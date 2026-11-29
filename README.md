@@ -56,7 +56,7 @@ cargo run -p photypeset                      # dashboard
 cargo run -p photypeset -- --sample          # open the bundled sample
 cargo run -p photypeset -- path/to/project   # or a folder / main file
 
-cargo run -p photypeset-cli -- build sample/hello --trust-project [--json]
+cargo run -p photypeset-cli -- build sample/hello --trust-project [--timeout SECONDS] [--json]
 cargo run -p photypeset-cli -- diagnose sample/hello
 cargo run -p photypeset-cli -- bib sample/bibliography
 ```
