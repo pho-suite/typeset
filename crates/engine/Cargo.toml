@@ -11,6 +11,7 @@ photypeset-project.workspace = true
 photypeset-log.workspace = true
 photypeset-synctex.workspace = true
 photypeset-build.workspace = true
+photypeset-setup.workspace = true
 photypeset-bib.workspace = true
 serde.workspace = true
 serde_json.workspace = true

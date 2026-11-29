@@ -458,6 +458,7 @@ impl PhoTypesetApp {
                 self.save_bib_edit();
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameProject(id, title)) => self.rename_project(&id, &title),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Setup(action)) => self.apply_setup(action),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Settings(prefs)) => {
                 self.apply_settings(ctx, *prefs);
             }
@@ -578,6 +579,7 @@ impl PhoTypesetApp {
                     self.diagnostic_help = None;
                 }
                 Some(dialogs::SPELLING) => self.spell_open = false,
+                Some(dialogs::SETUP) => self.close_setup(),
                 _ => {}
             },
             _ => {}
