@@ -17,6 +17,7 @@ photypeset-log = { path = "crates/log" }
 photypeset-synctex = { path = "crates/synctex" }
 photypeset-bib = { path = "crates/bib" }
 photypeset-build = { path = "crates/build" }
+photypeset-setup = { path = "crates/setup" }
 photypeset-engine = { path = "crates/engine" }
 photypeset-ui-egui = { path = "crates/ui-egui" }
 

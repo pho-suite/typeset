@@ -11,6 +11,7 @@ default-run = "photypeset-cli"
 [dependencies]
 photypeset-project.workspace = true
 photypeset-build.workspace = true
+photypeset-setup.workspace = true
 photypeset-engine.workspace = true
 photypeset-log.workspace = true
 photypeset-bib.workspace = true
