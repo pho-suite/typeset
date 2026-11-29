@@ -1,0 +1,22 @@
+[package]
+name = "photypeset-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+photypeset-project.workspace = true
+photypeset-log.workspace = true
+photypeset-synctex.workspace = true
+photypeset-build.workspace = true
+photypeset-bib.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+tempfile = "3"
+thiserror.workspace = true
+
+[lints]
+workspace = true
