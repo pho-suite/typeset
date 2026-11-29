@@ -1,8 +1,13 @@
 #![forbid(unsafe_code)]
 
 fn main() -> eframe::Result {
+    // The window and taskbar icon, drawn from assets/brand/PHOTypeset-AppIcon.svg.
+    let mut viewport = egui::ViewportBuilder::default();
+    if let Some(icon) = photypeset_ui_egui::window_icon(256) {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: viewport
             .with_app_id("ai.storyteller.photypeset")
             .with_title("PHO Typeset")
             .with_inner_size([1440.0, 900.0])

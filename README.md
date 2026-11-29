@@ -1,4 +1,10 @@
-# PHO Typeset
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/PHOTypeset-Horizontal-Dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/PHOTypeset-Horizontal-Light.svg">
+    <img alt="PHO Typeset" src="assets/brand/PHOTypeset-Horizontal-Light.svg" width="340">
+  </picture>
+</h1>
 
 > **Independent prototype.** PHO Typeset is a personal project. It is not an official Craft app
 > and was not built in response to an upstream request. A separate

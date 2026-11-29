@@ -22,6 +22,8 @@ pho-i18n.workspace = true
 pho-behavior.workspace = true
 pho-host.workspace = true
 pho-window.workspace = true
+# Rasterises the app icon SVG for the window and taskbar.
+pho-svg.workspace = true
 egui.workspace = true
 eframe.workspace = true
 rfd.workspace = true
