@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=PHO Typeset
+Comment=Local-first LaTeX and Typst editor
+Comment[vi]=Soạn thảo LaTeX và Typst trên máy
+Exec=photypeset %f
+Icon=ai.storyteller.photypeset
+Terminal=false
+Categories=Office;
+StartupNotify=true
+StartupWMClass=ai.storyteller.photypeset
+MimeType=text/x-tex;
