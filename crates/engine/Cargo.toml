@@ -13,11 +13,19 @@ photypeset-synctex.workspace = true
 photypeset-build.workspace = true
 photypeset-setup.workspace = true
 photypeset-bib.workspace = true
+photypeset-tex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+diffy.workspace = true
 flate2.workspace = true
+regex.workspace = true
 tempfile = "3"
 thiserror.workspace = true
+
+[dev-dependencies]
+ropey.workspace = true
+# TC04 spike: the language server is fed build records; no compiler runs in this test.
+retex-lsp = "=2.10.5"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }

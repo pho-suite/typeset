@@ -18,6 +18,8 @@ photypeset-synctex = { path = "crates/synctex" }
 photypeset-bib = { path = "crates/bib" }
 photypeset-build = { path = "crates/build" }
 photypeset-setup = { path = "crates/setup" }
+photypeset-mcp = { path = "crates/mcp" }
+photypeset-tex = { path = "crates/tex" }
 photypeset-engine = { path = "crates/engine" }
 photypeset-ui-egui = { path = "crates/ui-egui" }
 
@@ -31,6 +33,15 @@ flate2 = "1"
 toml = "0.9"
 # Ctrl+C and SIGTERM in the CLI, to stop a build's process group (MIT OR Apache-2.0).
 ctrlc = { version = "3.5", features = ["termination"] }
+
+# The experimental in-process TeX engine (CC0-1.0), pinned; no bundled data or downloads.
+retex = { version = "=2.10.4", default-features = false }
+
+# Candidate storage for the TC03 spike (MIT); only the engine's test target uses it.
+ropey = "1.6"
+
+# Three-way text merge for ED-01 v2 (MIT).
+diffy = "0.4"
 
 # UI
 egui = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564" }
