@@ -2342,12 +2342,23 @@ impl Session {
                     .into_iter()
                     .enumerate()
                     .map(|(index, table)| {
+                        let columns = table.columns();
+                        let alignment = tables::alignment(&document.text, &table);
+                        let booktabs = tables::booktabs(&document.text, &table);
                         let cells: Vec<Value> = table
                             .cells
                             .into_iter()
                             .map(|cell| json!({ "row": cell.row + 1, "column": cell.column + 1, "text": cell.text, "start": cell.start, "end": cell.end }))
                             .collect();
-                        json!({ "index": index + 1, "start": table.start, "end": table.end, "cells": cells })
+                        json!({
+                            "index": index + 1,
+                            "start": table.start,
+                            "end": table.end,
+                            "columns": columns,
+                            "alignment": alignment,
+                            "booktabs": booktabs,
+                            "cells": cells,
+                        })
                     })
                     .collect();
                 Ok(json!({ "tables": tables, "file": document.relative }))
@@ -2420,6 +2431,47 @@ impl Session {
                 })?;
                 self.apply_transaction(vec![BufferEdit { path, before, after }])?;
                 Ok(json!({ "row": cell.row + 1, "column": cell.column + 1 }))
+            }
+            "tables.set_alignment" | "tables.set_rules" => {
+                let start = params
+                    .get("start")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing cell offset".into() })?;
+                let (path, before) = {
+                    let document = self.active_document().ok_or(EngineError::NoProject)?;
+                    (document.path.clone(), document.text.clone())
+                };
+                let scanned = tables::scan(&before);
+                let table = scanned
+                    .iter()
+                    .find(|table| table.cells.iter().any(|cell| cell.start == start))
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
+                let after = if id == "tables.set_alignment" {
+                    let column = params
+                        .get("column")
+                        .and_then(Value::as_u64)
+                        .and_then(|value| usize::try_from(value).ok())
+                        .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing column".into() })?;
+                    let alignment = string_param(params, "alignment")?;
+                    let mut chars = alignment.chars();
+                    let (Some(alignment), None) = (chars.next(), chars.next()) else {
+                        return Err(EngineError::BadParams { cmd: id.into(), message: "alignment must be l, c or r".into() });
+                    };
+                    tables::set_alignment(&before, table, column, alignment)
+                } else {
+                    let booktabs = params
+                        .get("booktabs")
+                        .and_then(Value::as_bool)
+                        .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing rules style".into() })?;
+                    tables::set_rules(&before, table, booktabs)
+                }
+                .ok_or(EngineError::BadParams {
+                    cmd: id.into(),
+                    message: "this table's column spec or rules cannot be edited here; use the source".into(),
+                })?;
+                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
+                Ok(json!({ "changed": true }))
             }
             "slides.notes" => {
                 let page = params.get("page").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(1);
@@ -3521,6 +3573,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("tables.delete_row", "Delete Table Row"),
         ("tables.insert_column", "Insert Table Column"),
         ("tables.delete_column", "Delete Table Column"),
+        ("tables.set_alignment", "Set Column Alignment"),
+        ("tables.set_rules", "Set Table Rules"),
         ("slides.notes", "Presenter Notes for Page"),
         ("semantic.hover", "Semantic Hover"),
         ("semantic.definition", "Semantic Definition"),
@@ -4352,6 +4406,58 @@ mod tests {
         assert_eq!(session.active_document().unwrap().text, "\\begin{tabular}{l}\nA \\\\\nC \\\\\n\\end{tabular}\n");
         session.execute("edit.undo_transaction", &json!({})).unwrap();
         assert_eq!(session.active_document().unwrap().text, source);
+    }
+
+    #[test]
+    fn table_alignment_and_rules_convert_with_one_undo() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
+        fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
+        let start = cells.iter().find(|cell| cell["text"] == "A").unwrap()["start"].as_u64().unwrap();
+        session.execute("tables.set_alignment", &json!({ "start": start, "column": 1, "alignment": "c" })).unwrap();
+        assert_eq!(session.active_document().unwrap().text, source.replacen("{ll}", "{lc}", 1));
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, source);
+
+        session.execute("tables.set_rules", &json!({ "start": start, "booktabs": true })).unwrap();
+        let booktabs = "\\begin{tabular}{ll}\n\\toprule\nA & B \\\\\nC & D \\\\\n\\bottomrule\n\\end{tabular}\n";
+        assert_eq!(session.active_document().unwrap().text, booktabs);
+        let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
+        let start = cells.iter().find(|cell| cell["text"] == "A").unwrap()["start"].as_u64().unwrap();
+        session.execute("tables.set_rules", &json!({ "start": start, "booktabs": false })).unwrap();
+        assert_eq!(session.active_document().unwrap().text, "\\begin{tabular}{ll}\n\\hline\nA & B \\\\\nC & D \\\\\n\\hline\n\\end{tabular}\n");
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, booktabs);
+    }
+
+    #[test]
+    fn table_rules_convert_hline_positions_and_refuse_mixed_styles() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "\\begin{tabular}{ll}\n\\hline\nA & B \\\\\n\\hline\nC & D \\\\\n\\hline\n\\end{tabular}\n";
+        fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
+        let start = cells[0]["start"].as_u64().unwrap();
+        session.execute("tables.set_rules", &json!({ "start": start, "booktabs": true })).unwrap();
+        assert_eq!(
+            session.active_document().unwrap().text,
+            "\\begin{tabular}{ll}\n\\toprule\nA & B \\\\\n\\midrule\nC & D \\\\\n\\bottomrule\n\\end{tabular}\n"
+        );
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, source);
+
+        let mixed = "\\begin{tabular}{ll}\n\\hline\nA & B \\\\\n\\midrule\nC & D \\\\\n\\end{tabular}\n";
+        fs::write(root.path().join("main.tex"), mixed).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
+        let start = cells[0]["start"].as_u64().unwrap();
+        assert!(session.execute("tables.set_rules", &json!({ "start": start, "booktabs": true })).is_err());
+        assert_eq!(session.active_document().unwrap().text, mixed);
     }
 
     #[test]

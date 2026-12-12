@@ -153,6 +153,20 @@ impl PhoTypesetApp {
     }
 
     /// Inserts or deletes the row holding `start`, then reopens the cell list on the new text.
+    fn change_table_format(&mut self, ctx: &egui::Context, command: &str, params: serde_json::Value) {
+        match self.session.execute(command, &params) {
+            Ok(_) => {
+                if let Some(path) = self.session.active_document().map(|document| document.path.clone()) {
+                    self.reset_editor_after_disk_change(ctx, path.clone());
+                    self.relocate_comment_anchors(&[path]);
+                }
+                self.open_table_cells();
+                self.notify(i18n::t("Updated table format"));
+            }
+            Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
     fn change_table(&mut self, ctx: &egui::Context, command: &str, start: usize) {
         match self.session.execute(command, &serde_json::json!({ "start": start })) {
             Ok(_) => {
@@ -774,6 +788,12 @@ impl PhoTypesetApp {
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DeleteTableColumn(start)) => {
                 self.change_table(ctx, "tables.delete_column", start)
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableAlignment { start, column, alignment }) => {
+                self.change_table_format(ctx, "tables.set_alignment", serde_json::json!({ "start": start, "column": column, "alignment": alignment }))
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableRules { start, booktabs }) => {
+                self.change_table_format(ctx, "tables.set_rules", serde_json::json!({ "start": start, "booktabs": booktabs }))
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameHeading { start, end, original, title }) => {
                 match self

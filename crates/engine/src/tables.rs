@@ -16,7 +16,27 @@ pub struct Table {
     pub start: usize,
     pub end: usize,
     pub body_start: usize,
+    pub body_end: usize,
     pub cells: Vec<Cell>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    Hline,
+    Top,
+    Mid,
+    Bottom,
+}
+
+impl Rule {
+    fn command(self) -> &'static str {
+        match self {
+            Self::Hline => "\\hline",
+            Self::Top => "\\toprule",
+            Self::Mid => "\\midrule",
+            Self::Bottom => "\\bottomrule",
+        }
+    }
 }
 
 impl Table {
@@ -94,6 +114,105 @@ pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String>
         }
     }
     apply_edits(text, edits)
+}
+
+/// The table's column letters, when the spec is simple enough to edit here.
+pub fn alignment(text: &str, table: &Table) -> Option<String> {
+    let (start, end) = column_spec(text, table)?;
+    let tokens = spec_tokens(&text[start..end])?;
+    (tokens.len() == table.columns()).then(|| tokens.into_iter().collect())
+}
+
+/// Whether the table uses booktabs rules rather than `\hline`.
+pub fn booktabs(text: &str, table: &Table) -> bool {
+    rules(text, table).iter().any(|(_, rule)| *rule != Rule::Hline)
+}
+
+/// Changes one column's alignment letter (`l`, `c` or `r`) in a simple spec.
+pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) -> Option<String> {
+    if !matches!(alignment, 'l' | 'c' | 'r') {
+        return None;
+    }
+    let (start, end) = column_spec(text, table)?;
+    let tokens = spec_tokens(&text[start..end])?;
+    if tokens.len() != table.columns() || column >= tokens.len() {
+        return None;
+    }
+    let (token_start, token_end) = token_bounds(&text[start..end], column)?;
+    if text[start + token_start..start + token_end].starts_with(alignment) {
+        return Some(text.to_owned());
+    }
+    apply_edits(text, vec![(start + token_start, start + token_end, alignment.to_string())])
+}
+
+/// Converts the table's own-line rules between `\hline` and booktabs, adding top and bottom
+/// rules when the table has none. Mixed styles and inline tables stay in the source.
+pub fn set_rules(text: &str, table: &Table, to_booktabs: bool) -> Option<String> {
+    let found = rules(text, table);
+    let has_hline = found.iter().any(|(_, rule)| *rule == Rule::Hline);
+    let has_booktabs = found.iter().any(|(_, rule)| *rule != Rule::Hline);
+    if has_hline && has_booktabs {
+        return None;
+    }
+    if to_booktabs {
+        if has_booktabs {
+            return Some(text.to_owned());
+        }
+        if !has_hline {
+            if !text[..table.body_end].ends_with('\n') {
+                return None;
+            }
+            return apply_edits(
+                text,
+                vec![(table.body_start, table.body_start, "\\toprule\n".to_owned()), (table.body_end, table.body_end, "\\bottomrule\n".to_owned())],
+            );
+        }
+        let last = found.len() - 1;
+        let edits = found
+            .iter()
+            .enumerate()
+            .map(|(index, (at, _))| {
+                let new = if index == 0 {
+                    "\\toprule"
+                } else if index == last {
+                    "\\bottomrule"
+                } else {
+                    "\\midrule"
+                };
+                (*at, at + "\\hline".len(), new.to_owned())
+            })
+            .collect();
+        apply_edits(text, edits)
+    } else {
+        if !has_booktabs {
+            return Some(text.to_owned());
+        }
+        let edits =
+            found.iter().filter(|(_, rule)| *rule != Rule::Hline).map(|(at, rule)| (*at, at + rule.command().len(), "\\hline".to_owned())).collect();
+        apply_edits(text, edits)
+    }
+}
+
+/// Rule commands that sit on a line of their own, with their byte offset.
+fn rules(text: &str, table: &Table) -> Vec<(usize, Rule)> {
+    let mut found = Vec::new();
+    let body = &text[table.body_start..table.body_end];
+    let mut offset = table.body_start;
+    for line in body.split_inclusive('\n') {
+        let trimmed = line.trim();
+        let rule = match trimmed {
+            "\\hline" => Some(Rule::Hline),
+            "\\toprule" => Some(Rule::Top),
+            "\\midrule" => Some(Rule::Mid),
+            "\\bottomrule" => Some(Rule::Bottom),
+            _ => None,
+        };
+        if let Some(rule) = rule {
+            found.push((offset + (line.len() - line.trim_start().len()), rule));
+        }
+        offset += line.len();
+    }
+    found
 }
 
 /// The bytes of a `{…}` group whose body is a simple alignment spec (`ll`, `Xc`, `l l`).
@@ -237,7 +356,7 @@ pub fn scan(text: &str) -> Vec<Table> {
         }
         let cells = cells(text, body_start, body_end);
         if !cells.is_empty() {
-            tables.push(Table { start: begin, end: body_end + end_tag.len(), body_start, cells });
+            tables.push(Table { start: begin, end: body_end + end_tag.len(), body_start, body_end, cells });
         }
         cursor = body_end + end_tag.len();
     }

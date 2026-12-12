@@ -149,6 +149,27 @@ fn table_cell_edit_from_the_dialog_changes_only_that_cell() {
 }
 
 #[test]
+fn table_format_from_the_dialog_changes_alignment_and_rules() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
+    let start = value["tables"][0]["cells"][0]["start"].as_u64().unwrap() as usize;
+    let ctx = host_context();
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableAlignment { start, column: 1, alignment: "c".into() }),
+        None,
+    );
+    assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{lc}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n");
+    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableRules { start, booktabs: true }), None);
+    let text = app.session.active_document().unwrap().text.clone();
+    assert!(text.contains("\\toprule") && text.contains("\\bottomrule"), "{text}");
+}
+
+#[test]
 fn heading_rename_from_the_dialog_changes_only_the_title() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\section{One}\nText\n").unwrap();

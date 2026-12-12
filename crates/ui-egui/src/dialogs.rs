@@ -109,6 +109,7 @@ pub(crate) enum AppDialog {
     TableCells {
         file: String,
         cells: Vec<TableCellRow>,
+        formats: Vec<TableFormatRow>,
         selected: Option<usize>,
         text: String,
     },
@@ -343,6 +344,17 @@ pub(crate) struct TableCellRow {
     pub end: usize,
 }
 
+/// One table's editable formatting, as the cell list reports it.
+#[derive(Clone)]
+pub(crate) struct TableFormatRow {
+    pub table: usize,
+    pub start: usize,
+    pub columns: usize,
+    /// The simple spec's letters, or `None` when it needs the source.
+    pub alignment: Option<String>,
+    pub booktabs: bool,
+}
+
 /// One preflight row: what is wrong and where its source lives.
 #[derive(Clone)]
 pub(crate) struct PreflightIssue {
@@ -397,6 +409,8 @@ pub(crate) enum AppDialogResult {
     DeleteTableRow(usize),
     InsertTableColumn(usize),
     DeleteTableColumn(usize),
+    SetTableAlignment { start: usize, column: usize, alignment: String },
+    SetTableRules { start: usize, booktabs: bool },
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
     CommentJump(String, usize),
@@ -445,7 +459,9 @@ impl AppDialogResult {
             | AppDialogResult::InsertTableRow(_)
             | AppDialogResult::DeleteTableRow(_)
             | AppDialogResult::InsertTableColumn(_)
-            | AppDialogResult::DeleteTableColumn(_) => "table-cells",
+            | AppDialogResult::DeleteTableColumn(_)
+            | AppDialogResult::SetTableAlignment { .. }
+            | AppDialogResult::SetTableRules { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(_) => "comments",
             AppDialogResult::CommentJump(..) => "comments",
@@ -1691,7 +1707,7 @@ impl AppDialog {
                     }
                 }
             }
-            AppDialog::TableCells { file, cells, selected, text } => {
+            AppDialog::TableCells { file, cells, formats, selected, text } => {
                 ui.label(tf("Table cells in {file}", &[("file", file)]));
                 egui::ScrollArea::vertical().id_salt("table-cell-list").max_height(240.0).show(ui, |ui| {
                     for (index, cell) in cells.iter().enumerate() {
@@ -1734,6 +1750,49 @@ impl AppDialog {
                             result = Some(AppDialogResult::DeleteTableColumn(cell.start));
                         }
                     });
+                    if let Some(format) = formats.iter().find(|format| format.table == cell.table) {
+                        match &format.alignment {
+                            Some(spec) => {
+                                crate::components::section_title(ui, t("Column alignment"));
+                                for column in 0..format.columns {
+                                    let current = spec.chars().nth(column).unwrap_or('l');
+                                    let mut chosen = match current {
+                                        'c' => 1,
+                                        'r' => 2,
+                                        _ => 0,
+                                    };
+                                    ui.horizontal(|ui| {
+                                        ui.label(tf("Column {n}", &[("n", &(column + 1).to_string())]));
+                                        let entries = [
+                                            Entry::new(0_u32, t("Left").to_owned()),
+                                            Entry::new(1_u32, t("Center").to_owned()),
+                                            Entry::new(2_u32, t("Right").to_owned()),
+                                        ];
+                                        crate::components::select(
+                                            ui,
+                                            &tf("Column {n} alignment", &[("n", &(column + 1).to_string())]),
+                                            &mut chosen,
+                                            &entries,
+                                        );
+                                    });
+                                    let alignment = ["l", "c", "r"][chosen.min(2) as usize];
+                                    if !alignment.starts_with(current) {
+                                        result =
+                                            Some(AppDialogResult::SetTableAlignment { start: format.start, column, alignment: alignment.to_owned() });
+                                    }
+                                }
+                                let mut booktabs = format.booktabs;
+                                if crate::components::checkbox(ui, t("Booktabs rules"), &mut booktabs) {
+                                    result = Some(AppDialogResult::SetTableRules { start: format.start, booktabs });
+                                }
+                            }
+                            None => {
+                                ui.label(
+                                    egui::RichText::new(t("This table's column spec is too complex to align here; edit the source.")).small().weak(),
+                                );
+                            }
+                        }
+                    }
                     if result.is_none() {
                         let ready = text.trim() != cell.text && !text.trim().is_empty();
                         let (cancel, set) = crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);

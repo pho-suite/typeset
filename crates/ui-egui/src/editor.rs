@@ -315,8 +315,16 @@ impl PhoTypesetApp {
         };
         let file = value["file"].as_str().unwrap_or_default().to_owned();
         let mut cells = Vec::new();
+        let mut formats = Vec::new();
         for table in value["tables"].as_array().into_iter().flatten() {
             let number = table["index"].as_u64().unwrap_or(1) as usize;
+            formats.push(dialogs::TableFormatRow {
+                table: number,
+                start: table["start"].as_u64().unwrap_or(0) as usize,
+                columns: table["columns"].as_u64().unwrap_or(0) as usize,
+                alignment: table["alignment"].as_str().map(str::to_owned),
+                booktabs: table["booktabs"] == true,
+            });
             for cell in table["cells"].as_array().into_iter().flatten() {
                 cells.push(dialogs::TableCellRow {
                     table: number,
@@ -332,7 +340,7 @@ impl PhoTypesetApp {
             self.notify_error(i18n::t("No editable table cells found"));
             return;
         }
-        self.dialogs.open(dialogs::AppDialog::TableCells { file, cells, selected: None, text: String::new() });
+        self.dialogs.open(dialogs::AppDialog::TableCells { file, cells, formats, selected: None, text: String::new() });
     }
 
     /// Structured section-title editor: only the heading's title bytes change.
