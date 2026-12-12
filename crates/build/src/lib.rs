@@ -589,6 +589,41 @@ pub fn render_math(toolchain: &Toolchain, body: &str, macros: &str, cancel: &Ato
     Ok(Some(fs::read(pdf)?))
 }
 
+/// Renders one Typst formula to a PDF in a temporary document, for the editor's preview.
+/// `formula` is the math body; `$…$` delimiters are added when missing.
+pub fn render_typst_math(toolchain: &Toolchain, formula: &str, cancel: &AtomicBool) -> Result<Option<Vec<u8>>, BuildError> {
+    if formula.chars().count() > MATH_PREVIEW_LIMIT {
+        return Err(BuildError::MathPreview("the formula is too long to preview".into()));
+    }
+    let tool = toolchain.typst.as_ref().ok_or(BuildError::NoTypst)?;
+    let dir = tempfile::Builder::new().prefix("photypeset-typst-math-").tempdir()?;
+    let formula = formula.trim();
+    let body = if formula.starts_with('$') { formula.to_owned() } else { format!("$ {formula} $") };
+    fs::write(
+        dir.path().join("main.typ"),
+        format!("#set page(width: auto, height: auto, margin: 4pt, fill: white)\n#set text(size: 12pt)\n{body}\n"),
+    )?;
+    let pdf = dir.path().join("main.pdf");
+    let mut command = Command::new(&tool.path);
+    command.args(["compile", "--root", ".", "--format=pdf", "--diagnostic-format=short"]).arg("main.typ").arg(&pdf).current_dir(dir.path());
+    let (mut child, _stdout, mut stderr) =
+        spawn_captured(&mut command).map_err(|source| BuildError::Spawn { program: tool.path.display().to_string(), source })?;
+    let started = Instant::now();
+    let Some(status) = wait_for(&mut child, || cancel.load(Ordering::Relaxed) || started.elapsed() >= MATH_PREVIEW_TIMEOUT)? else {
+        return Ok(None);
+    };
+    if !status.success() || !pdf.is_file() {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut text = String::new();
+        if stderr.seek(SeekFrom::Start(0)).is_ok() {
+            let _ = stderr.read_to_string(&mut text);
+        }
+        let message = text.lines().find(|line| !line.trim().is_empty()).unwrap_or("the formula did not compile").trim().to_owned();
+        return Err(BuildError::MathPreview(message));
+    }
+    Ok(Some(fs::read(pdf)?))
+}
+
 fn artifact_metadata(stage: &Path, path: &Path) -> Result<Option<fs::Metadata>, BuildError> {
     check_path(stage, path, false)?;
     match fs::symlink_metadata(path) {
@@ -1146,6 +1181,28 @@ mod tests {
         assert!(pdf.starts_with(b"%PDF"));
         let error = render_math(&toolchain, "$\\undefinedmacro$", "", &cancel).unwrap_err();
         assert!(error.to_string().contains("Undefined control sequence"), "{error}");
+    }
+
+    #[test]
+    fn typst_math_preview_needs_typst_and_a_short_formula() {
+        let cancel = AtomicBool::new(false);
+        assert!(matches!(render_typst_math(&Toolchain::default(), "x^2", &cancel), Err(BuildError::NoTypst)));
+        let long = "x".repeat(MATH_PREVIEW_LIMIT + 1);
+        assert!(matches!(render_typst_math(&Toolchain::default(), &long, &cancel), Err(BuildError::MathPreview(_))));
+    }
+
+    /// Runs the real compiler when installed; skipped otherwise.
+    #[test]
+    fn typst_math_preview_compiles_with_a_local_typst() {
+        let toolchain = Toolchain::detect();
+        if toolchain.typst.is_none() {
+            return;
+        }
+        let cancel = AtomicBool::new(false);
+        let pdf = render_typst_math(&toolchain, "x^2 + y^2 = z^2", &cancel)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .unwrap_or_else(|| panic!("cancelled"));
+        assert!(pdf.starts_with(b"%PDF"));
     }
 
     #[test]

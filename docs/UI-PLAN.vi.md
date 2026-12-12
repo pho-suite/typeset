@@ -407,7 +407,11 @@ công thức: debounce 400 ms, chạy nền qua `photypeset_build::render_math` 
 cũ khi công thức đổi, không sửa source và không gọi TC05. Chỉ chạy khi project đã được duyệt
 compile; chưa duyệt thì dialog hiện hint. Lỗi compile hiện nguyên văn. Hạn chế: package khác
 trong preamble không có trong preview (chỉ macro một dòng), công thức dạng environment được đưa
-nguyên vào, chưa preview Typst, chưa hiện số thứ tự/label trong hình.
+nguyên vào, chưa hiện số thứ tự/label trong hình. **Typst preview (2026-12-13):** `render_typst_math` compile
+một document tạm (`#set page(auto)`, `$ formula $`) bằng Typst ngoài; MathPreview dùng cùng
+debounce/cancel, designer nhận biết project Typst và chèn `$ formula $` + `<label>` (ẩn checkbox
+đánh số). Test compile thật chạy khi máy có Typst (đã pass trên máy này); chưa nạp `#let`/`#set`
+từ preamble Typst, chưa hiện số/label trong hình.
 
 **TC09 Figure designer (2026-12-11):** Insert → Figure designer… (LaTeX): chọn ảnh qua
     file picker và lưu path project-relative, caption/label, width full/half/natural;
@@ -947,7 +951,7 @@ toàn bộ acceptance hay native QA.
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
 | TC07 | Table designer insert-only + dán CSV/TSV, sửa cell, chèn/xoá hàng–cột, căn cột và booktabs (spec đơn giản) theo byte range, transaction/undo; chưa spec phức tạp, Typst, dán vào bảng có sẵn |
-| TC08 | Equation designer insert-only + live preview (debounce, background, chỉ khi project đã tin cậy); chưa preview Typst, chưa số thứ tự/label trong hình |
+| TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort, copy key, source jump, số lần trích trong buffer mở; chưa tính file chưa mở hay sort theo usage |
 | TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |

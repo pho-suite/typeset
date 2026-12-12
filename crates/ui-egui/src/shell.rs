@@ -274,6 +274,7 @@ impl PhoTypesetApp {
                                 state: crate::designers::EquationDesigner::default(),
                                 preview: None,
                                 preview_enabled: self.build_trusted,
+                                typst: self.is_typst(),
                             });
                             ui.close();
                         }

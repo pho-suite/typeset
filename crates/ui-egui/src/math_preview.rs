@@ -238,21 +238,65 @@ impl MathPreview {
             ctx.request_repaint_after(DEBOUNCE - since.elapsed());
             return;
         }
+        let (toolchain, macros) = start();
+        let body = key.clone();
+        self.run_job(ctx, key, move |flag, pixels| {
+            photypeset_build::render_math(&toolchain, &body, &macros, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
+                Some(bytes) => rasterize(&bytes, pixels).map(Some),
+                None => Ok(None),
+            })
+        });
+    }
+
+    /// The same follow/debounce/cancel behaviour for a Typst formula.
+    pub(crate) fn update_typst(&mut self, ctx: &egui::Context, formula: Option<String>, start: impl FnOnce() -> Option<Toolchain>) {
+        let Some(key) = formula else {
+            self.clear();
+            return;
+        };
+        self.poll(ctx);
+        if self.shown.as_ref().is_some_and(|(shown, _)| *shown == key) || self.job.as_ref().is_some_and(|job| job.key == key) {
+            return;
+        }
+        let since = match &self.wanted {
+            Some((wanted, since)) if *wanted == key => *since,
+            _ => {
+                self.wanted = Some((key.clone(), Instant::now()));
+                Instant::now()
+            }
+        };
+        if since.elapsed() < DEBOUNCE {
+            ctx.request_repaint_after(DEBOUNCE - since.elapsed());
+            return;
+        }
+        let Some(toolchain) = start() else {
+            self.shown = Some((key, Err(crate::i18n::t("Typst is not installed.").to_owned())));
+            return;
+        };
+        let body = key.clone();
+        self.run_job(ctx, key, move |flag, pixels| {
+            photypeset_build::render_typst_math(&toolchain, &body, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
+                Some(bytes) => rasterize(&bytes, pixels).map(Some),
+                None => Ok(None),
+            })
+        });
+    }
+
+    fn run_job(
+        &mut self,
+        ctx: &egui::Context,
+        key: String,
+        build: impl FnOnce(Arc<AtomicBool>, f32) -> Result<Option<ColorImage>, String> + Send + 'static,
+    ) {
         if let Some(job) = self.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
         }
-        let (toolchain, macros) = start();
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
-        let (body, flag, repaint) = (key.clone(), cancel.clone(), ctx.clone());
+        let (flag, repaint) = (cancel.clone(), ctx.clone());
         let pixels = ctx.pixels_per_point();
         std::thread::spawn(move || {
-            let result =
-                photypeset_build::render_math(&toolchain, &body, &macros, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
-                    Some(bytes) => rasterize(&bytes, pixels).map(Some),
-                    None => Ok(None),
-                });
-            let _ = tx.send(result);
+            let _ = tx.send(build(flag, pixels));
             repaint.request_repaint();
         });
         self.job = Some(Job { key, cancel, rx });

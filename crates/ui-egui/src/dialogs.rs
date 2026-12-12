@@ -72,6 +72,7 @@ pub(crate) enum AppDialog {
         state: crate::designers::EquationDesigner,
         preview: Option<Result<egui::TextureHandle, String>>,
         preview_enabled: bool,
+        typst: bool,
     },
     FigureDesigner {
         state: crate::designers::FigureDesigner,
@@ -1473,7 +1474,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::TableSnippet(state.source()));
                 }
             }
-            AppDialog::EquationDesigner { state, preview, preview_enabled } => {
+            AppDialog::EquationDesigner { state, preview, preview_enabled, typst } => {
                 ui.label(t("Formula"));
                 crate::components::field(
                     ui,
@@ -1498,10 +1499,20 @@ impl AppDialog {
                         ui.label(egui::RichText::new(text).small().weak());
                     }
                 }
-                crate::components::checkbox(ui, t("Numbered equation"), &mut state.numbered);
-                if state.numbered {
+                if *typst {
                     ui.label(t("Label"));
                     crate::components::field(ui, t("Label"), &mut state.label, crate::components::FieldOptions { mono: true, ..Default::default() });
+                } else {
+                    crate::components::checkbox(ui, t("Numbered equation"), &mut state.numbered);
+                    if state.numbered {
+                        ui.label(t("Label"));
+                        crate::components::field(
+                            ui,
+                            t("Label"),
+                            &mut state.label,
+                            crate::components::FieldOptions { mono: true, ..Default::default() },
+                        );
+                    }
                 }
                 ui.label(t("Only a new equation is inserted; existing source is not edited."));
                 let ready = !state.formula.trim().is_empty();
@@ -1510,7 +1521,7 @@ impl AppDialog {
                     cancelled = true;
                 }
                 if insert.clicked() {
-                    result = Some(AppDialogResult::EquationSnippet(state.source()));
+                    result = Some(AppDialogResult::EquationSnippet(state.source_for(*typst)));
                 }
             }
             AppDialog::FigureDesigner { state, root } => {

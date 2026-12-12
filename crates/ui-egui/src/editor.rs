@@ -378,17 +378,28 @@ impl PhoTypesetApp {
         let dialog = pho_ui::dialog::dialog_id("equation-designer");
         // Compiling is a build action: without the project's approval the dialog keeps its hint.
         let trusted = self.build_trusted;
+        let typst = self.is_typst();
         let formula = self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog).and_then(|dialog| match dialog {
             dialogs::AppDialog::EquationDesigner { state, .. } => Some(state.formula.clone()),
             _ => None,
         });
         let body = if trusted { formula } else { None }.filter(|formula| !formula.trim().is_empty()).map(|formula| {
             let formula = formula.trim();
-            if formula.starts_with("\\begin{") { format!("\n{formula}\n") } else { format!("\\[\n{formula}\n\\]\n") }
+            if typst {
+                formula.to_owned()
+            } else if formula.starts_with("\\begin{") {
+                format!("\n{formula}\n")
+            } else {
+                format!("\\[\n{formula}\n\\]\n")
+            }
         });
         let PhoTypesetApp { equation_designer_preview, session, .. } = self;
         if trusted {
-            equation_designer_preview.update(ctx, body, || math_inputs(session));
+            if typst {
+                equation_designer_preview.update_typst(ctx, body, || Some(session.toolchain().clone()));
+            } else {
+                equation_designer_preview.update(ctx, body, || math_inputs(session));
+            }
         } else {
             equation_designer_preview.clear();
         }

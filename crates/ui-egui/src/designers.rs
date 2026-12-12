@@ -148,8 +148,22 @@ pub(crate) struct EquationDesigner {
 }
 
 impl EquationDesigner {
+    #[cfg(test)]
     pub fn source(&self) -> String {
+        self.source_for(false)
+    }
+
+    /// LaTeX, or Typst's `$ … $` with an optional `<label>`.
+    pub fn source_for(&self, typst: bool) -> String {
         let formula = self.formula.trim();
+        if typst {
+            let mut out = format!("$ {formula} $");
+            if !self.label.trim().is_empty() {
+                out.push_str(&format!(" <{}>", self.label.trim()));
+            }
+            out.push('\n');
+            return out;
+        }
         if !self.numbered {
             return format!("\\[\n  {formula}\n\\]\n");
         }
@@ -278,6 +292,9 @@ mod tests {
 
         let unnumbered = EquationDesigner { formula: "E = mc^2".into(), ..Default::default() };
         assert_eq!(unnumbered.source(), "\\[\n  E = mc^2\n\\]\n");
+        assert_eq!(unnumbered.source_for(true), "$ E = mc^2 $\n");
+        let labelled = EquationDesigner { formula: "x + y".into(), label: "eq:sum".into(), ..Default::default() };
+        assert_eq!(labelled.source_for(true), "$ x + y $ <eq:sum>\n");
         let numbered = EquationDesigner { formula: "  x + y  ".into(), label: "eq:sum_{1}".into(), numbered: true };
         assert_eq!(numbered.source(), "\\begin{equation}\n  x + y\n  \\label{eq:sum_{1}}\n\\end{equation}\n");
     }
