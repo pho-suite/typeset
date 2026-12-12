@@ -791,8 +791,10 @@ per-project snippets; multi-cursor/Vim vẫn mở.
 
 **TC10 usage v1 (2026-12-11):** panel Bibliography hiện “{count} cites” cho mỗi entry bằng
 `bib.usage`, dùng cùng scanner với preflight (bỏ comment) trên các buffer đang mở và làm mới tối
-đa mỗi giây sau khi revision đổi; không gọi mạng. Chưa tính file chưa mở, chưa sort theo usage,
-chưa cập nhật ngay từng phím.
+đa mỗi giây sau khi revision đổi; không gọi mạng. **Project-wide (2026-12-13):** usage quét thêm
+mọi file `.tex` chưa mở, cache theo mtime+length từng file nên không đọc lại khi không đổi; sort
+có thêm “Most cited”; tooltip đổi thành “Citations in the project”. Có test cho file chưa mở và
+cache invalidation. Chưa cập nhật ngay từng phím, chưa tính `.typ`.
 
 **TC12 replace v1 (2026-12-11):** Edit → Replace in open files… tìm/thay **literal** trong
 buffer đang mở, preview file/count, confirmation rồi apply qua transaction (undo một bước);
@@ -953,7 +955,7 @@ toàn bộ acceptance hay native QA.
 | TC07 | Table designer insert-only + dán CSV/TSV, sửa cell, chèn/xoá hàng–cột, căn cột và booktabs (spec đơn giản) theo byte range, transaction/undo; chưa spec phức tạp, Typst, dán vào bảng có sẵn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
-| TC10 | Panel live từ buffer, search/sort, copy key, source jump, số lần trích trong buffer mở; chưa tính file chưa mở hay sort theo usage |
+| TC10 | Panel live từ buffer, search/sort (thêm Most cited), copy key, source jump, usage toàn project có cache theo file; chưa .typ, chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |
 | TC12 | Line comment/folding/search, literal + regex replace có preview/transaction, custom snippets local; chưa multi-cursor/Vim, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, rendered first-page preview có session cache; chưa gallery thumbnail/persistent cache, render nền |

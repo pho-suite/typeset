@@ -156,6 +156,10 @@ struct BuildJob {
     cancel: Arc<AtomicBool>,
 }
 
+type CitationCounts = std::collections::BTreeMap<String, u64>;
+/// One unopened file's citation counts, with the mtime/length they were read at.
+type BibUsageFile = (Option<std::time::SystemTime>, u64, CitationCounts);
+
 /// A build the scheduler can run: the external toolchain's plan or the retex worker's.
 enum BuildRun {
     External(BuildPlan),
@@ -222,6 +226,8 @@ pub struct Session {
     build_options: photypeset_build::BuildOptions,
     job: Option<BuildJob>,
     queued_build: Option<(u64, BuildRun)>,
+    /// Citation counts per unopened file, kept until its mtime/length changes.
+    bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
     /// The retex worker, kept between builds so its preamble snapshot survives.
     retex: Option<Arc<Mutex<photypeset_tex::Compiler>>>,
     /// The last retex build's `symbols` record and the provider made from it.
@@ -271,6 +277,7 @@ impl Default for Session {
             build_options: photypeset_build::BuildOptions::default(),
             job: None,
             queued_build: None,
+            bib_usage_files: std::collections::HashMap::new(),
             retex: None,
             retex_symbols: None,
             retex_provider: None,
@@ -1308,6 +1315,7 @@ impl Session {
         self.active = Some(0);
         self.toolchain = None;
         self.engine = None;
+        self.bib_usage_files.clear();
         // The worker's sandbox names the old project, so it cannot build the new one.
         self.retex = None;
         self.retex_symbols = None;
@@ -2743,12 +2751,41 @@ impl Session {
             }
             "bib.usage" => {
                 let mut counts: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+                let mut counted: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
                 for document in &self.documents {
-                    for finding in preflight::findings(&document.text) {
-                        if let preflight::Finding::Citation { key, .. } = finding {
-                            *counts.entry(key).or_default() += 1;
+                    counted.insert(document.path.clone());
+                    add_citations(&mut counts, &document.text);
+                }
+                let files: Vec<PathBuf> = self
+                    .project
+                    .as_ref()
+                    .map(|project| {
+                        project
+                            .files()
+                            .iter()
+                            .filter(|file| matches!(file.kind, FileKind::Tex) && !counted.contains(&file.path))
+                            .map(|file| file.path.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for path in files {
+                    let metadata = fs::metadata(&path).ok();
+                    let key = (metadata.as_ref().and_then(|metadata| metadata.modified().ok()), metadata.as_ref().map_or(0, fs::Metadata::len));
+                    if let Some((mtime, len, cached)) = self.bib_usage_files.get(&path)
+                        && (*mtime, *len) == key
+                    {
+                        for (citation, count) in cached {
+                            *counts.entry(citation.clone()).or_default() += count;
                         }
+                        continue;
                     }
+                    let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else { continue };
+                    let mut file_counts = std::collections::BTreeMap::new();
+                    add_citations(&mut file_counts, &text);
+                    for (citation, count) in &file_counts {
+                        *counts.entry(citation.clone()).or_default() += count;
+                    }
+                    self.bib_usage_files.insert(path, (key.0, key.1, file_counts));
                 }
                 Ok(json!({ "counts": counts }))
             }
@@ -3333,6 +3370,14 @@ fn string_param(params: &Value, name: &str) -> Result<String> {
         .and_then(Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| EngineError::BadParams { cmd: "command".into(), message: format!("missing string parameter `{name}`") })
+}
+
+fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str) {
+    for finding in preflight::findings(text) {
+        if let preflight::Finding::Citation { key, .. } = finding {
+            *counts.entry(key).or_default() += 1;
+        }
+    }
 }
 
 /// Identifies the three texts a merge preview was made from, so apply refuses stale input.
@@ -4538,19 +4583,26 @@ mod tests {
     }
 
     #[test]
-    fn bib_usage_counts_citations_in_open_buffers() {
+    fn bib_usage_counts_open_buffers_and_unopened_files() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(
             root.path().join("main.tex"),
             "\\documentclass{article}\n\\begin{document}\n\\cite{a, b} and \\citep[p.~1]{a}\n% \\cite{ignored}\n\\end{document}\n",
         )
         .unwrap();
+        std::fs::write(root.path().join("extra.tex"), "\\cite{a, c}\n").unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let counts = session.execute("bib.usage", &json!({})).unwrap()["counts"].clone();
-        assert_eq!(counts["a"], 2);
+        assert_eq!(counts["a"], 3);
         assert_eq!(counts["b"], 1);
+        assert_eq!(counts["c"], 1);
         assert!(counts.get("ignored").is_none());
+        std::fs::write(root.path().join("extra.tex"), "\\cite{dd}\n").unwrap();
+        let counts = session.execute("bib.usage", &json!({})).unwrap()["counts"].clone();
+        assert_eq!(counts["a"], 2);
+        assert_eq!(counts["dd"], 1);
+        assert!(counts.get("c").is_none());
     }
 
     #[test]

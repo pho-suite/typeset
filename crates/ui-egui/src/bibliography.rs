@@ -120,13 +120,22 @@ impl PhoTypesetApp {
                 self.refresh_bibliography();
             }
         });
-        let entries = [Entry::new(0_u32, i18n::t("Key")), Entry::new(1_u32, i18n::t("Year (newest)")), Entry::new(2_u32, i18n::t("Title"))];
+        let entries = [
+            Entry::new(0_u32, i18n::t("Key")),
+            Entry::new(1_u32, i18n::t("Year (newest)")),
+            Entry::new(2_u32, i18n::t("Title")),
+            Entry::new(3_u32, i18n::t("Most cited")),
+        ];
         let mut sort = u32::from(self.bib_sort);
         components::select(ui, i18n::t("Sort bibliography"), &mut sort, &entries);
-        self.bib_sort = sort.min(2) as u8;
+        self.bib_sort = sort.min(3) as u8;
         match self.bib_sort {
             1 => rows.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0))),
             2 => rows.sort_by(|a, b| a.2.to_lowercase().cmp(&b.2.to_lowercase()).then_with(|| a.0.cmp(&b.0))),
+            3 => {
+                let usage = &self.bib_usage;
+                rows.sort_by(|a, b| usage.get(&b.0).copied().unwrap_or(0).cmp(&usage.get(&a.0).copied().unwrap_or(0)).then_with(|| a.0.cmp(&b.0)));
+            }
             _ => rows.sort_by_key(|row| row.0.to_lowercase()),
         }
         // The count only when there is something to count; the empty state says the rest.
@@ -191,7 +200,7 @@ impl PhoTypesetApp {
                                 ui.label(
                                     RichText::new(i18n::tf("{count} cites", &[("count", &uses.to_string())])).small().color(tokens.text_secondary),
                                 )
-                                .on_hover_text(i18n::t("Citations in open files"));
+                                .on_hover_text(i18n::t("Citations in the project"));
                             });
                         });
                         ui.add(egui::Label::new(RichText::new(title).small().color(tokens.text_secondary)).wrap());
