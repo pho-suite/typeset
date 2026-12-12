@@ -790,6 +790,9 @@ impl PhoTypesetApp {
         theme::install(&cc.egui_ctx);
         fonts::install(&cc.egui_ctx);
         let mut app = Self::empty();
+        // Code mode starts on the line editor: it meets the 5k typing gate (TextEdit does not)
+        // and its snapshots are pixel-identical to TextEdit. `--text-edit` keeps the old one.
+        app.line_editor = Some(line_editor::LineEditor::default());
         app.workspace_dir = directory.as_ref().map(|dir| dir.join("workspaces"));
         if let Some(dir) = &app.workspace_dir {
             workspace::prune(dir, 128);
@@ -993,9 +996,10 @@ impl PhoTypesetApp {
         if args.iter().any(|arg| arg == "--search") {
             self.side_tab = SideTab::Search;
         }
-        // `--line-editor` swaps `TextEdit` for the P2b spike editor (or TYPESETCRAFT_LINE_EDITOR=1).
-        if args.iter().any(|arg| arg == "--line-editor") || std::env::var_os("TYPESETCRAFT_LINE_EDITOR").is_some() {
-            self.line_editor = Some(line_editor::LineEditor::default());
+        // `--text-edit` returns to `TextEdit` (or TYPESETCRAFT_TEXT_EDIT=1); `--line-editor` is
+        // accepted for older scripts, since the line editor is now the default.
+        if args.iter().any(|arg| arg == "--text-edit") || std::env::var_os("TYPESETCRAFT_TEXT_EDIT").is_some() {
+            self.line_editor = None;
         }
         // `--gallery` shows every kit component, for design review and screenshots.
         if args.iter().any(|arg| arg == "--gallery") {

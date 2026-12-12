@@ -748,8 +748,17 @@ typing p95 > 4 ms. **Release, máy này (wrap bật):** 5k TextEdit typing p95 *
 **4.35 ms** lần sau (median 3.2–3.8) — sát/nhỉnh ngưỡng; line editor 2.31 ms. 50k: TextEdit
 23.4 ms, line editor 8.5 ms; 100k: TextEdit 46.3 ms, line editor 18.4 ms; scrolling TextEdit
 5k p95 5.2–5.3 ms, 100k 59 ms. Kết luận: gate 5k chỉ đạt không ổn định với TextEdit, đạt với
-line editor; 50k/100k vượt xa ngưỡng và Rope storage không sửa được chi phí layout. Chưa tối ưu
-frame hay chuyển mặc định.
+line editor; 50k/100k vượt xa ngưỡng và Rope storage không sửa được chi phí layout.
+**Đo lại 5 lần (2026-12-12):** TextEdit 5k typing p95 **4,65 / 3,92 / 3,97 / 3,92 / 4,22 ms**
+(2/5 vượt); line editor **2,66 / 2,50 / 2,52 / 2,48 / 2,53 ms**. 100k: TextEdit typing p95
+**46–47 ms**, line editor **18,4 ms**; scrolling TextEdit ~**59 ms** vs line editor **7,4 ms**.
+Thử chỉ duyệt row trong khung nhìn và bỏ vẽ gutter: p95 gần như không đổi → chi phí nằm ở
+layout/paint toàn galley của `TextEdit`, không phải vòng line-number; muốn hạ phải sửa egui fork
+hoặc chuyển Code mặc định sang line editor.
+**Quyết định (2026-12-12):** Code mode mặc định dùng line editor — đạt gate 5k (p95 2,48–2,66 ms)
+và snapshot `snapshot_line_editor_matches_text_edit` xác nhận ảnh giống TextEdit; `--text-edit`
+hoặc `TYPESETCRAFT_TEXT_EDIT=1` quay lại TextEdit. 50k/100k vẫn vượt 4 ms nhưng line editor
+nhanh hơn khoảng 2,5–3 lần và không còn regression 5k.
 
 **TC11 rename v1 (2026-12-11):** panel Bibliography có Rename… cho từng key; engine
 `bib.rename.preview/apply` chỉ đổi token trong lệnh cite của **buffer đang mở** (bỏ comment,
