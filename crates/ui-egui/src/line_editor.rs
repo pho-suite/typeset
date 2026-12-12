@@ -205,6 +205,10 @@ pub(crate) struct LineEditor {
     vim: bool,
     vim_normal: bool,
     vim_pending: Option<char>,
+    /// Extra selections for multi-cursor editing, the text they match, and where to search next.
+    extras: Vec<Range<usize>>,
+    multi_pattern: Option<String>,
+    multi_next: usize,
 }
 
 fn hash_of(value: impl std::hash::Hash) -> u64 {
@@ -224,6 +228,76 @@ fn byte_of_char(line: &str, chars: usize) -> usize {
 }
 
 impl LineEditor {
+    /// Replaces the primary selection and every extra selection as one undo step. Returns whether
+    /// the text changed.
+    fn replace_many(&mut self, text: &mut String, edits: Vec<(Range<usize>, String)>, typed: bool) -> bool {
+        if self.extras.is_empty() {
+            let (range, insert) = edits.into_iter().next().unwrap_or((0..0, String::new()));
+            self.replace(text, range, &insert, true, typed);
+            return true;
+        }
+        let mut edits = edits;
+        edits.retain(|(range, _)| range.start <= range.end && range.end <= text.len());
+        edits.sort_by_key(|(range, _)| range.start);
+        if edits.is_empty() {
+            return false;
+        }
+        // Overlapping selections cannot be replaced independently; keep the first.
+        let mut kept: Vec<(Range<usize>, String)> = Vec::new();
+        for (range, insert) in edits {
+            if kept.last().is_some_and(|(last, _)| range.start < last.end) {
+                continue;
+            }
+            kept.push((range, insert));
+        }
+        let mut positions = Vec::with_capacity(kept.len());
+        let mut delta = 0isize;
+        for (range, insert) in &kept {
+            positions.push(((range.start as isize + delta) as usize).saturating_add(insert.len()));
+            delta += insert.len() as isize - (range.end - range.start) as isize;
+        }
+        let mut next = text.clone();
+        for (range, insert) in kept.iter().rev() {
+            next.replace_range(range.clone(), insert);
+        }
+        self.replace(text, 0..text.len(), &next, true, false);
+        self.cursor = positions.first().copied().unwrap_or(self.cursor).min(text.len());
+        self.anchor = self.cursor;
+        self.extras = positions.iter().skip(1).map(|position| *position..*position).collect();
+        self.multi_next = self.extras.last().map_or(self.cursor, |range| range.end);
+        true
+    }
+
+    /// Adds the next occurrence of the current selection (or word) as another selection.
+    fn add_occurrence(&mut self, text: &str) {
+        let selected = self.selection();
+        if self.multi_pattern.is_none() {
+            let pattern = if selected.is_empty() {
+                let start = text[..self.cursor].char_indices().rev().take_while(|(_, ch)| is_word(*ch)).last().map_or(self.cursor, |(byte, _)| byte);
+                let end = self.cursor + text[self.cursor..].chars().take_while(|ch| is_word(*ch)).map(char::len_utf8).sum::<usize>();
+                if start == end {
+                    return;
+                }
+                self.anchor = start;
+                self.cursor = end;
+                text[start..end].to_owned()
+            } else {
+                text[selected.clone()].to_owned()
+            };
+            self.multi_pattern = Some(pattern);
+            self.multi_next = self.cursor.max(self.anchor);
+            return;
+        }
+        let Some(pattern) = self.multi_pattern.clone() else { return };
+        let Some(offset) = text[self.multi_next.min(text.len())..].find(&pattern) else { return };
+        let start = self.multi_next + offset;
+        let end = start + pattern.len();
+        if self.selection() != (start..end) && !self.extras.contains(&(start..end)) {
+            self.extras.push(start..end);
+            self.multi_next = end;
+        }
+    }
+
     /// `NORMAL`/`INSERT` while Vim mode is on, for the status bar.
     pub(crate) fn vim_mode(&self) -> Option<&'static str> {
         self.vim.then_some(if self.vim_normal { "NORMAL" } else { "INSERT" })
@@ -932,6 +1006,10 @@ impl LineEditor {
             } else if response.dragged() {
                 self.cursor = hit;
             }
+            if ui.input(|input| input.pointer.primary_pressed()) || response.double_clicked() || response.triple_clicked() {
+                self.extras.clear();
+                self.multi_pattern = None;
+            }
             self.desired_x = None;
             self.typing = false;
             if self.preedit.take().is_some() {
@@ -1024,6 +1102,10 @@ impl LineEditor {
                         self.vim_normal = true;
                         self.vim_pending = None;
                     }
+                    Event::Key { key: Key::Escape, pressed: true, .. } if !self.vim => {
+                        self.extras.clear();
+                        self.multi_pattern = None;
+                    }
                     // Vim commands are ordinary characters in Normal mode.
                     Event::Text(typed) if self.vim && self.vim_normal => {
                         let Some(command) = typed.chars().next() else { continue };
@@ -1082,6 +1164,8 @@ impl LineEditor {
                         if let Some(caret) = caret {
                             self.cursor = caret;
                             self.anchor = caret;
+                            self.extras.clear();
+                            self.multi_pattern = None;
                             self.desired_x = None;
                             self.typing = false;
                             moved = true;
@@ -1089,13 +1173,15 @@ impl LineEditor {
                     }
                     Event::Key { key: Key::Backspace | Key::Delete | Key::Enter | Key::Tab, pressed: true, .. } if self.vim && self.vim_normal => {}
                     Event::Text(typed) if !typed.is_empty() && !typed.chars().any(char::is_control) && self.preedit.is_none() => {
-                        self.replace(text, self.selection(), typed, true, true);
-                        mutated = true;
+                        let mut edits = vec![(self.selection(), typed.clone())];
+                        edits.extend(self.extras.iter().map(|range| (range.clone(), typed.clone())));
+                        mutated = self.replace_many(text, edits, true);
                     }
                     Event::Paste(pasted) => {
                         let pasted = pasted.replace("\r\n", "\n");
-                        self.replace(text, self.selection(), &pasted, true, false);
-                        mutated = true;
+                        let mut edits = vec![(self.selection(), pasted.clone())];
+                        edits.extend(self.extras.iter().map(|range| (range.clone(), pasted.clone())));
+                        mutated = self.replace_many(text, edits, false);
                     }
                     Event::Copy | Event::Cut => {
                         let selected = self.selection();
@@ -1103,11 +1189,15 @@ impl LineEditor {
                             ctx.copy_text(text[selected.clone()].to_owned());
                             if matches!(event, Event::Cut) {
                                 self.replace(text, selected, "", true, false);
+                                self.extras.clear();
+                                self.multi_pattern = None;
                                 mutated = true;
                             }
                         }
                     }
                     Event::Ime(ime_event) => {
+                        self.extras.clear();
+                        self.multi_pattern = None;
                         let committed =
                             |editor: &Self, text: &str| ImeMutationStamp::from_committed(text, editor.cursor, editor.anchor, editor.preedit.clone());
                         match ime_event {
@@ -1163,35 +1253,50 @@ impl LineEditor {
                         let selected = self.selection();
                         let mut caret = None;
                         match key {
+                            Key::D if modifiers.command => {
+                                self.add_occurrence(text);
+                                moved = true;
+                            }
                             Key::Enter if modifiers.is_none() || shift => {
-                                self.replace(text, selected, "\n", true, false);
-                                mutated = true;
+                                let mut edits = vec![(selected.clone(), "\n".to_owned())];
+                                edits.extend(self.extras.iter().map(|range| (range.clone(), "\n".to_owned())));
+                                mutated = self.replace_many(text, edits, false);
                             }
                             Key::Tab if modifiers.is_none() => {
-                                self.replace(text, selected, "\t", true, true);
-                                mutated = true;
+                                let mut edits = vec![(selected.clone(), "\t".to_owned())];
+                                edits.extend(self.extras.iter().map(|range| (range.clone(), "\t".to_owned())));
+                                mutated = self.replace_many(text, edits, true);
                             }
                             Key::Backspace | Key::Delete => {
-                                let range = if !selected.is_empty() {
-                                    selected
-                                } else if *key == Key::Backspace {
-                                    let start = if word_key(*modifiers) {
-                                        Self::word_left(text, self.cursor)
+                                let mut selections = vec![selected.clone()];
+                                selections.extend(self.extras.iter().cloned());
+                                let backspace = *key == Key::Backspace;
+                                let mut edits = Vec::new();
+                                for selection in selections {
+                                    let caret = selection.start;
+                                    let range = if !selection.is_empty() {
+                                        selection
+                                    } else if backspace {
+                                        let start = if word_key(*modifiers) {
+                                            Self::word_left(text, caret)
+                                        } else {
+                                            caret - text[..caret].chars().next_back().map_or(0, char::len_utf8)
+                                        };
+                                        start..caret
                                     } else {
-                                        self.cursor - text[..self.cursor].chars().next_back().map_or(0, char::len_utf8)
+                                        let end = if word_key(*modifiers) {
+                                            Self::word_right(text, caret)
+                                        } else {
+                                            caret + text[caret..].chars().next().map_or(0, char::len_utf8)
+                                        };
+                                        caret..end
                                     };
-                                    start..self.cursor
-                                } else {
-                                    let end = if word_key(*modifiers) {
-                                        Self::word_right(text, self.cursor)
-                                    } else {
-                                        self.cursor + text[self.cursor..].chars().next().map_or(0, char::len_utf8)
-                                    };
-                                    self.cursor..end
-                                };
-                                if !range.is_empty() {
-                                    self.replace(text, range, "", true, false);
-                                    mutated = true;
+                                    if !range.is_empty() {
+                                        edits.push((range, String::new()));
+                                    }
+                                }
+                                if !edits.is_empty() {
+                                    mutated = self.replace_many(text, edits, false);
                                 }
                             }
                             Key::ArrowLeft | Key::ArrowRight => {
@@ -1237,6 +1342,8 @@ impl LineEditor {
                             if !shift {
                                 self.anchor = caret;
                             }
+                            self.extras.clear();
+                            self.multi_pattern = None;
                             self.typing = false;
                             moved = true;
                         }
@@ -1300,7 +1407,11 @@ impl LineEditor {
                 !selected.is_empty() && selected.start <= range.end && selected.end >= range.start
             });
             let to_chars = |byte: usize| self.char_in_line(text, index, line, byte);
-            let spans = if closed.is_some() { Vec::new() } else { vec![(selected.clone(), None), (self.preedit.clone().unwrap_or(0..0), Some(()))] };
+            let mut spans =
+                if closed.is_some() { Vec::new() } else { vec![(selected.clone(), None), (self.preedit.clone().unwrap_or(0..0), Some(()))] };
+            if closed.is_none() {
+                spans.extend(self.extras.iter().map(|range| (range.clone(), None)));
+            }
             for (span, underline) in spans {
                 if span.is_empty() || span.end < bytes.start || span.start > bytes.end {
                     continue;
@@ -1374,6 +1485,11 @@ impl LineEditor {
         if focused {
             let stroke = ui.visuals().text_cursor.stroke;
             painter.line_segment([caret.center_top(), caret.center_bottom()], stroke);
+            let extras: Vec<usize> = self.extras.iter().map(|range| range.end).collect();
+            for end in extras {
+                let extra = self.caret(&ctx, text, cache, index, end, opts).translate(origin.to_vec2());
+                painter.line_segment([extra.center_top(), extra.center_bottom()], stroke);
+            }
             if moved {
                 ui.scroll_to_rect(caret.expand2(vec2(PAD, self.row_height)), None);
             }
@@ -1829,6 +1945,20 @@ mod tests {
         assert_eq!(rig.text, "two");
         rig.frame(vec![Event::Text("G".into())]);
         assert_eq!(rig.cursor().0, 3);
+    }
+
+    #[test]
+    fn ctrl_d_adds_occurrences_and_typing_replaces_them_as_one_undo() {
+        let mut rig = Rig::new("one two one two");
+        rig.place(0);
+        rig.key(Key::D, COMMAND);
+        let (primary, secondary) = rig.cursor();
+        assert_eq!(&rig.text[primary.min(secondary)..primary.max(secondary)], "one");
+        rig.key(Key::D, COMMAND);
+        assert!(rig.frame(vec![Event::Text("X".into())]));
+        assert_eq!(rig.text, "X two X two");
+        rig.key(Key::Z, COMMAND);
+        assert_eq!(rig.text, "one two one two");
     }
 
     #[test]
