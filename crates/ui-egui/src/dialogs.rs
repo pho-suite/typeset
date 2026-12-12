@@ -1442,6 +1442,28 @@ impl AppDialog {
                         }
                     });
                 });
+                ui.label(t("Paste CSV or TSV"));
+                ui.add(
+                    egui::TextEdit::multiline(&mut state.paste)
+                        .desired_rows(3)
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Monospace)
+                        .hint_text(t("Paste rows and columns here")),
+                );
+                if crate::components::button(ui, t("Fill table from pasted text"), crate::components::Kind::Secondary).clicked() {
+                    match crate::designers::parse_table(&state.paste) {
+                        Ok(rows) if !rows.is_empty() => {
+                            state.resize(rows.len(), rows[0].len());
+                            state.cells = rows;
+                            state.paste_error = None;
+                        }
+                        Ok(_) => state.paste_error = Some(t("Paste at least one row.").to_owned()),
+                        Err(error) => state.paste_error = Some(error),
+                    }
+                }
+                if let Some(error) = &state.paste_error {
+                    ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));
+                }
                 ui.label(t("Only new tables are built; existing source is not edited."));
                 let (cancel, insert) = crate::components::dialog_footer(ui, t("Cancel"), t("Insert"), crate::components::Confirm::Primary, true);
                 if cancel.clicked() {

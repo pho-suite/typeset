@@ -14,11 +14,24 @@ pub(crate) struct TableDesigner {
     pub caption: String,
     pub label: String,
     pub cells: Vec<Vec<String>>,
+    /// Pasted CSV/TSV waiting to fill the grid.
+    pub paste: String,
+    pub paste_error: Option<String>,
 }
 
 impl Default for TableDesigner {
     fn default() -> Self {
-        Self { rows: 2, cols: 2, header: true, booktabs: false, caption: String::new(), label: String::new(), cells: vec![vec![String::new(); 2]; 2] }
+        Self {
+            rows: 2,
+            cols: 2,
+            header: true,
+            booktabs: false,
+            caption: String::new(),
+            label: String::new(),
+            cells: vec![vec![String::new(); 2]; 2],
+            paste: String::new(),
+            paste_error: None,
+        }
     }
 }
 
@@ -63,6 +76,68 @@ impl TableDesigner {
         out.push_str(&format!("    {bottom}\n  \\end{{tabular}}\n\\end{{table}}\n"));
         out
     }
+}
+
+/// Rows and columns from pasted CSV or TSV: the tab wins when the first line has one, quoted
+/// fields may contain separators and newlines, and the grid stays within the designer's limit.
+pub(crate) fn parse_table(text: &str) -> Result<Vec<Vec<String>>, String> {
+    let text = text.trim_end_matches(['\r', '\n']);
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let delimiter = if text.lines().next().is_some_and(|line| line.contains('\t')) { '\t' } else { ',' };
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if quoted {
+            match ch {
+                '"' if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    field.push('"');
+                }
+                '"' => quoted = false,
+                _ => field.push(ch),
+            }
+            continue;
+        }
+        match ch {
+            '"' if field.trim().is_empty() => {
+                field.clear();
+                quoted = true;
+            }
+            ch if ch == delimiter => {
+                row.push(field.trim().to_owned());
+                field.clear();
+            }
+            '\n' => {
+                row.push(field.trim().to_owned());
+                field.clear();
+                rows.push(std::mem::take(&mut row));
+            }
+            '\r' => {}
+            _ => field.push(ch),
+        }
+    }
+    if quoted {
+        return Err("The pasted table has an unclosed quote.".into());
+    }
+    row.push(field.trim().to_owned());
+    rows.push(row);
+    rows.retain(|row| !(row.len() == 1 && row[0].is_empty()));
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if rows.len() > MAX || columns > MAX {
+        return Err(format!("The pasted table needs at most {MAX} rows and {MAX} columns."));
+    }
+    for row in &mut rows {
+        row.resize(columns, String::new());
+    }
+    Ok(rows)
 }
 
 #[derive(Clone, Default)]
@@ -144,6 +219,19 @@ fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pasted_csv_and_tsv_fill_rows_and_columns() {
+        assert_eq!(parse_table("a,b\n1,2\n").unwrap(), vec![vec!["a", "b"], vec!["1", "2"]]);
+        assert_eq!(parse_table("a\tb\n1\t2").unwrap(), vec![vec!["a", "b"], vec!["1", "2"]]);
+        assert_eq!(parse_table("\"a,b\",c\n\"x\ny\",z").unwrap(), vec![vec!["a,b", "c"], vec!["x\ny", "z"]]);
+        assert_eq!(parse_table("a,\"b\"\"c\"").unwrap(), vec![vec!["a", "b\"c"]]);
+        assert_eq!(parse_table("a,,c").unwrap(), vec![vec!["a", "", "c"]]);
+        assert!(parse_table("").unwrap().is_empty());
+        assert!(parse_table("\"open").is_err());
+        let too_many = (0..9).map(|row| format!("r{row}")).collect::<Vec<_>>().join("\n");
+        assert!(parse_table(&too_many).is_err());
+    }
 
     #[test]
     fn table_source_escapes_cells_and_keeps_the_chosen_shape() {

@@ -396,8 +396,10 @@ transaction/undo; spec có `|`, `@`, `>`, `p{}`, `*{}` bị từ chối để s�
 (2026-12-12):** dialog có căn từng cột Left/Center/Right và checkbox Booktabs rules; engine
 `tables.set_alignment`/`tables.set_rules` chỉ sửa spec chữ cái và rule trên dòng riêng, chuyển
 `\hline` ↔ top/mid/bottom theo vị trí, thêm top+bottom khi bảng chưa có rule, từ chối style trộn
-và bảng inline; mỗi thao tác một transaction/undo. Chưa CSV/TSV paste, chưa spec phức tạp, chưa
-Typst table.
+và bảng inline; mỗi thao tác một transaction/undo. **CSV/TSV v1 (2026-12-13):** Table designer
+có ô dán nhiều dòng + “Fill table from pasted text”; parser tự chọn tab nếu dòng đầu có tab,
+hỗ trợ field có quote (dấu phẩy/xuống dòng/`""`), bỏ CR, resize tối đa 8×8, báo lỗi quote chưa
+đóng hoặc quá giới hạn. Chưa spec phức tạp, chưa Typst table, chưa dán vào bảng có sẵn.
 
 **TC08 live preview v1 (2026-12-12):** dialog Equation designer hiện bản xem trước ngay dưới ô
 công thức: debounce 400 ms, chạy nền qua `photypeset_build::render_math` trong thư mục tạm
@@ -944,7 +946,7 @@ toàn bộ acceptance hay native QA.
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột; adapter retex-lsp nối completion/hover sau build retex (symbols record, full-text sync); chưa record thật trong test, definition/references, hover Visual |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
-| TC07 | Table designer insert-only + sửa cell, chèn/xoá hàng–cột, căn cột và booktabs (spec đơn giản) theo byte range, transaction/undo; chưa CSV/TSV, spec phức tạp, Typst |
+| TC07 | Table designer insert-only + dán CSV/TSV, sửa cell, chèn/xoá hàng–cột, căn cột và booktabs (spec đơn giản) theo byte range, transaction/undo; chưa spec phức tạp, Typst, dán vào bảng có sẵn |
 | TC08 | Equation designer insert-only + live preview (debounce, background, chỉ khi project đã tin cậy); chưa preview Typst, chưa số thứ tự/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort, copy key, source jump, số lần trích trong buffer mở; chưa tính file chưa mở hay sort theo usage |

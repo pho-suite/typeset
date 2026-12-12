@@ -689,6 +689,10 @@
 	Booktabs rules	Quy tắc booktabs
 	This table's column spec is too complex to align here; edit the source.	Spec cột của bảng quá phức tạp để căn ở đây; hãy sửa trực tiếp trong nguồn.
 	Updated table format	Đã cập nhật định dạng bảng
+	Paste CSV or TSV	Dán CSV hoặc TSV
+	Paste rows and columns here	Dán hàng và cột vào đây
+	Fill table from pasted text	Điền bảng từ văn bản đã dán
+	Paste at least one row.	Hãy dán ít nhất một hàng.
 	Preview appears after a moment.	Bản xem trước sẽ hiện sau giây lát.
 	Diff	Khác biệt
 	Merge…	Hợp nhất…
