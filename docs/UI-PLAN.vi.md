@@ -796,6 +796,11 @@ mọi file `.tex` chưa mở, cache theo mtime+length từng file nên không đ
 có thêm “Most cited”; tooltip đổi thành “Citations in the project”. Có test cho file chưa mở và
 cache invalidation. Chưa cập nhật ngay từng phím, chưa tính `.typ`.
 
+**TC12 Vim v1 (2026-12-13):** `--vim`/`TYPESETCRAFT_VIM=1` hoặc View → “Vim keys” bật chế độ
+modal trong Code editor (line editor): Normal/Insert, Esc (lùi một ký tự như Vim), `i a h j k l
+0 $ w b x dd gg G o O u`; status bar hiện NORMAL/INSERT. Tắt trong Visual. Có test line editor.
+Chưa visual mode, count/register/macro, `/` search, multi-cursor.
+
 **TC12 replace v1 (2026-12-11):** Edit → Replace in open files… tìm/thay **literal** trong
 buffer đang mở, preview file/count, confirmation rồi apply qua transaction (undo một bước);
 Save mới ghi disk; chặn kết quả rỗng và giới hạn kích thước. **Regex v1:** checkbox “Use regular
@@ -957,7 +962,7 @@ toàn bộ acceptance hay native QA.
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (thêm Most cited), copy key, source jump, usage toàn project có cache theo file; chưa .typ, chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |
-| TC12 | Line comment/folding/search, literal + regex replace có preview/transaction, custom snippets local; chưa multi-cursor/Vim, per-match chọn |
+| TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim mode v1 (Normal/Insert + motion cơ bản); chưa multi-cursor, visual mode/count/macro, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, rendered first-page preview có session cache; chưa gallery thumbnail/persistent cache, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/init/commit + 10 commit gần nhất qua `git` CLI, opt-in, chặn repo cha; chưa branch/ignore/staged diff/remote |

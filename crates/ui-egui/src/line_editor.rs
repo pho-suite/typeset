@@ -100,6 +100,8 @@ pub(crate) struct Options<'a> {
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
     pub math_note: Option<&'a str>,
+    /// Vim keys: Normal mode swallows typing and interprets a small command set.
+    pub vim: bool,
 }
 
 /// A laid-out line and whether its galley carries spelling underlines.
@@ -199,6 +201,10 @@ pub(crate) struct LineEditor {
     /// Cursor and anchor in bytes, valid during [`Self::show`].
     cursor: usize,
     anchor: usize,
+    /// Vim mode: enabled, normal rather than insert, and the operator waiting for its second key.
+    vim: bool,
+    vim_normal: bool,
+    vim_pending: Option<char>,
 }
 
 fn hash_of(value: impl std::hash::Hash) -> u64 {
@@ -218,6 +224,11 @@ fn byte_of_char(line: &str, chars: usize) -> usize {
 }
 
 impl LineEditor {
+    /// `NORMAL`/`INSERT` while Vim mode is on, for the status bar.
+    pub(crate) fn vim_mode(&self) -> Option<&'static str> {
+        self.vim.then_some(if self.vim_normal { "NORMAL" } else { "INSERT" })
+    }
+
     /// External reload starts a new undo baseline for this file, not an undoable edit.
     pub(crate) fn forget_document(&mut self, path: &Path) {
         self.histories.remove(path);
@@ -984,14 +995,99 @@ impl LineEditor {
         }
         if focused {
             ctx.memory_mut(|memory| {
-                memory.set_focus_lock_filter(id, EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: opts.escape })
+                memory.set_focus_lock_filter(
+                    id,
+                    EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: opts.escape || opts.vim },
+                )
             });
+            if opts.vim && !self.vim {
+                self.vim_normal = true;
+            }
+            self.vim = opts.vim;
+            if !opts.vim {
+                self.vim_normal = false;
+                self.vim_pending = None;
+            }
             let events = ui.input(|input| input.events.clone());
             let word_key = |modifiers: egui::Modifiers| if cfg!(target_os = "macos") { modifiers.alt } else { modifiers.ctrl };
             for event in &events {
                 let mut mutated = false;
                 let mut ime_receipt = None;
                 match event {
+                    Event::Key { key: Key::Escape, pressed: true, .. } if self.vim => {
+                        if !self.vim_normal && !text[..self.cursor].ends_with('\n') && self.cursor > 0 {
+                            self.cursor -= text[..self.cursor].chars().next_back().map_or(0, char::len_utf8);
+                            self.anchor = self.cursor;
+                            self.desired_x = None;
+                            moved = true;
+                        }
+                        self.vim_normal = true;
+                        self.vim_pending = None;
+                    }
+                    // Vim commands are ordinary characters in Normal mode.
+                    Event::Text(typed) if self.vim && self.vim_normal => {
+                        let Some(command) = typed.chars().next() else { continue };
+                        let line = index.line_of_byte(self.cursor);
+                        let bytes = index.line_bytes(line);
+                        let previous = self.cursor - text[..self.cursor].chars().next_back().map_or(0, char::len_utf8);
+                        let next = self.cursor + text[self.cursor..].chars().next().map_or(0, char::len_utf8);
+                        let mut caret = None;
+                        match (self.vim_pending.take(), command) {
+                            (Some('d'), 'd') => {
+                                let end = if bytes.end < text.len() { bytes.end + 1 } else { bytes.end };
+                                if end > bytes.start {
+                                    self.replace(text, bytes.start..end, "", true, false);
+                                    mutated = true;
+                                }
+                                caret = Some(bytes.start.min(text.len()));
+                            }
+                            (Some('g'), 'g') => caret = Some(0),
+                            (Some(_), _) => {}
+                            (None, 'd') => self.vim_pending = Some('d'),
+                            (None, 'g') => self.vim_pending = Some('g'),
+                            (None, 'i') => self.vim_normal = false,
+                            (None, 'a') => {
+                                if next > self.cursor {
+                                    caret = Some(next);
+                                }
+                                self.vim_normal = false;
+                            }
+                            (None, 'h') => caret = Some(previous),
+                            (None, 'l') if !text[self.cursor..].starts_with('\n') => caret = Some(next),
+                            (None, 'j' | 'k') => caret = Some(self.vertical(&ctx, text, cache, index, opts, command == 'j')),
+                            (None, '0') => caret = Some(bytes.start),
+                            (None, '$') => caret = Some(bytes.end),
+                            (None, 'w') => caret = Some(Self::word_right(text, self.cursor)),
+                            (None, 'b') => caret = Some(Self::word_left(text, self.cursor)),
+                            (None, 'x') if next > self.cursor => {
+                                self.replace(text, self.cursor..next, "", true, false);
+                                mutated = true;
+                            }
+                            (None, 'o') => {
+                                self.replace(text, bytes.end..bytes.end, "\n", true, false);
+                                caret = Some(bytes.end + 1);
+                                self.vim_normal = false;
+                                mutated = true;
+                            }
+                            (None, 'O') => {
+                                self.replace(text, bytes.start..bytes.start, "\n", true, false);
+                                caret = Some(bytes.start);
+                                self.vim_normal = false;
+                                mutated = true;
+                            }
+                            (None, 'G') => caret = Some(text.len()),
+                            (None, 'u') => mutated = self.step(text, false),
+                            _ => {}
+                        }
+                        if let Some(caret) = caret {
+                            self.cursor = caret;
+                            self.anchor = caret;
+                            self.desired_x = None;
+                            self.typing = false;
+                            moved = true;
+                        }
+                    }
+                    Event::Key { key: Key::Backspace | Key::Delete | Key::Enter | Key::Tab, pressed: true, .. } if self.vim && self.vim_normal => {}
                     Event::Text(typed) if !typed.is_empty() && !typed.chars().any(char::is_control) && self.preedit.is_none() => {
                         self.replace(text, self.selection(), typed, true, true);
                         mutated = true;
@@ -1607,6 +1703,7 @@ mod tests {
         copied: Vec<String>,
         spelling: Vec<(usize, usize)>,
         visual: bool,
+        vim: bool,
         ime: Option<IMEOutput>,
         accesskit: Option<accesskit::TreeUpdate>,
         wanted: Vec<crate::visual_assets::Asset>,
@@ -1625,6 +1722,7 @@ mod tests {
                 id: Id::unique("line-editor-test"),
                 spelling: Vec::new(),
                 visual: false,
+                vim: false,
                 copied: Vec::new(),
                 ime: None,
                 accesskit: None,
@@ -1652,6 +1750,7 @@ mod tests {
                 visual: self.visual,
                 pictures: None,
                 math_note: None,
+                vim: self.vim,
             };
             let mut changed = false;
             let mut wanted = Vec::new();
@@ -1706,6 +1805,31 @@ mod tests {
         mac_cmd: false,
         shift: false,
     };
+
+    #[test]
+    fn vim_normal_mode_moves_and_edits() {
+        let mut rig = Rig::new("one\ntwo");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        assert_eq!(rig.editor.vim_mode(), Some("NORMAL"));
+        rig.frame(vec![Event::Text("l".into())]);
+        assert_eq!(rig.cursor().0, 1);
+        rig.frame(vec![Event::Text("i".into())]);
+        assert_eq!(rig.editor.vim_mode(), Some("INSERT"));
+        rig.frame(vec![Event::Text("X".into())]);
+        assert_eq!(rig.text, "oXne\ntwo");
+        rig.key(Key::Escape, NONE);
+        assert_eq!(rig.editor.vim_mode(), Some("NORMAL"));
+        assert_eq!(rig.cursor().0, 1);
+        rig.frame(vec![Event::Text("x".into())]);
+        assert_eq!(rig.text, "one\ntwo");
+        rig.frame(vec![Event::Text("d".into())]);
+        rig.frame(vec![Event::Text("d".into())]);
+        assert_eq!(rig.text, "two");
+        rig.frame(vec![Event::Text("G".into())]);
+        assert_eq!(rig.cursor().0, 3);
+    }
 
     #[test]
     fn typing_inserts_at_the_cursor_and_undo_takes_back_the_word() {

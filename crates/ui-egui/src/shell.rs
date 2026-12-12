@@ -619,6 +619,10 @@ impl PhoTypesetApp {
                     let engine = if self.is_typst() { "Typst" } else { self.engine_choice.map_or("LaTeX", Engine::label) };
                     ui.label(RichText::new(engine).small().weak());
                     theme::vrule(ui);
+                    if let Some(mode) = self.line_editor.as_ref().and_then(|editor| editor.vim_mode()) {
+                        ui.label(RichText::new(mode).small().weak());
+                        theme::vrule(ui);
+                    }
                     ui.label(RichText::new(i18n::tf("{count} words", &[("count", &self.word_count.to_string())])).small().weak());
                     theme::vrule(ui);
                     ui.label(
@@ -681,6 +685,7 @@ impl PhoTypesetApp {
             self.open_headings();
             ui.close();
         }
+        components::checkbox(ui, i18n::t("Vim keys"), &mut self.vim);
         components::menu_separator(ui);
         egui::global_theme_preference_buttons(ui);
         components::menu_separator(ui);

@@ -630,6 +630,8 @@ pub struct PhoTypesetApp {
     line_wrap: bool,
     show_breadcrumbs: bool,
     equation_preview: bool,
+    /// Vim keys in the code editor (`--vim` or View → Vim keys).
+    vim: bool,
     math_preview: math_preview::MathPreview,
     /// The Equation designer's own preview, kept apart from the cursor card's state.
     equation_designer_preview: math_preview::MathPreview,
@@ -860,6 +862,7 @@ impl PhoTypesetApp {
             line_wrap: true,
             show_breadcrumbs: true,
             equation_preview: true,
+            vim: false,
             math_preview: math_preview::MathPreview::default(),
             equation_designer_preview: math_preview::MathPreview::default(),
             template_previews: HashMap::new(),
@@ -995,6 +998,9 @@ impl PhoTypesetApp {
         }
         if args.iter().any(|arg| arg == "--search") {
             self.side_tab = SideTab::Search;
+        }
+        if args.iter().any(|arg| arg == "--vim") || std::env::var_os("TYPESETCRAFT_VIM").is_some() {
+            self.vim = true;
         }
         // `--text-edit` returns to `TextEdit` (or TYPESETCRAFT_TEXT_EDIT=1); `--line-editor` is
         // accepted for older scripts, since the line editor is now the default.

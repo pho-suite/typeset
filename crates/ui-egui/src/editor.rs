@@ -909,6 +909,7 @@ impl PhoTypesetApp {
                             } else {
                                 i18n::t("Approve compiling to see the typeset formula")
                             }),
+                            vim: self.vim && !visual,
                         };
                         let output = line_editor.show(ui, id, &path, &mut document.text, highlight_cache, text_index, &options);
                         visual_wanted = output.wanted.clone();
