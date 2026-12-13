@@ -37,8 +37,10 @@ Layout:
 - `crates/engine` — session, build scheduler, recovery drafts, editor search/completion and the
   command surface.
 - `crates/ui-egui` — panels, editor, find/replace, project search and PDF preview.
-- `crates/mcp` — read-only MCP server over stdio (`photypeset-cli mcp <project>`): project
-  info, file list, literal search and diagnostics parsed from the last build's log; no write,
+- `crates/mcp` — MCP server over stdio (`photypeset-cli mcp <project>`): project info, file
+  list, literal search and diagnostics parsed from the last build's log. It is read-only unless
+  `--allow-write` is passed, which adds `preview_write` (diff + token) and `apply_write` (writes
+  only while the token still matches the file, ≤1 MiB, inside the project, no symlinks). No
   build, shell or network tool. Each call logs only its tool name to stderr; queries and source
   stay out of the log, and search is capped at 256 characters.
 - `crates/tex` — experimental retex backend (`photypeset-cli retex <project> --trust-project`,

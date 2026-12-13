@@ -876,6 +876,12 @@ repo chưa có upstream. Chưa fetch/push/OAuth hay tạo/xoá nhánh.
 
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
+**TC17 write v1 (2026-12-14):** `photypeset-cli mcp --allow-write` mới bật hai tool
+`preview_write` (diff bounded + token hash của path/current/new, không ghi) và `apply_write`
+(chỉ ghi khi token khớp nội dung hiện tại, ≤1 MiB, atomic temp+rename, từ chối path tuyệt
+đối/`..`/backslash/symlink hoặc parent ngoài project). Mặc định vẫn read-only, không tool build/
+shell/network; audit vẫn chỉ tên tool. Có test read-only 4 tool → 6, preview/apply, stale token
+và traversal. Chưa build tool, chưa GUI.
 **TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
 không nội dung file); search giới hạn 256 ký tự; thêm test symlink ngoài project không xuất hiện
 trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Chưa có write/
@@ -1024,7 +1030,7 @@ toàn bộ acceptance hay native QA.
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remote/upstream read-only (URL redacted); chưa fetch/push/OAuth, tạo/xoá nhánh |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
-| TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics), audit tên tool ra stderr, query cap, symlink test; chưa write/build, roots client, audit bền vững, GUI |
+| TC17 | MCP stdio: read-only mặc định (project_info/list_files/search/diagnostics) + `--allow-write` preview/apply có token; audit tên tool, query cap, symlink test; chưa build tool, roots client, audit bền vững, GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu; spell local hiện có; chưa per-rule ignore/provider ngoài |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
 
