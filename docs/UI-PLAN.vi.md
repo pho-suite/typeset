@@ -980,7 +980,10 @@ line link, không gửi mạng, không auto-apply. Có test scanner + preflight.
 fact that`, `at this point in time`, `a large number of`, `in spite of the fact that`), `alot`,
 và khoảng trắng trước dấu câu; scanner bỏ comment, math `$…$`, `\(…\)`, `\[…\]`, tên lệnh và
 brace trước khi so khớp. Issue kind `grammar` trong cùng dialog, không auto-apply. Có unit test
-scanner + preflight. Chưa spell/grammar đầy đủ, chưa per-rule ignore, chưa provider ngoài.
+scanner + preflight. **Per-rule ignore (2026-12-14):** mỗi grammar issue có rule id (`wordy`,
+`alot`, `space-punctuation`) và nút “Ignore rule”; danh sách ignore lưu trong `ui.json`
+(`ignored_grammar_rules`), preflight lọc theo danh sách; dialog liệt kê rule đã bỏ qua với
+“Restore”. Có test engine filter và UI ignore/restore. Chưa spell/grammar đầy đủ, chưa provider ngoài.
 
 **TC16 comments v1 (2026-12-11):** View → Comments… lưu bình luận local theo project
 (`comments-<hash>.json` trong thư mục recovery, bounded, ghi atomic), anchor theo char range +
@@ -1035,7 +1038,7 @@ toàn bộ acceptance hay native QA.
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remotes/upstream, fetch/push có xác nhận; chưa OAuth, async/timeout, tạo/xoá nhánh |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP stdio: read-only mặc định (project_info/list_files/search/diagnostics) + `--allow-write` preview/apply có token; audit tên tool, query cap, symlink test; chưa build tool, roots client, audit bền vững, GUI |
-| TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu; spell local hiện có; chưa per-rule ignore/provider ngoài |
+| TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không

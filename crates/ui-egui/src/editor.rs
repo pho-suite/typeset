@@ -482,7 +482,7 @@ impl PhoTypesetApp {
     pub(crate) fn open_preflight(&mut self) {
         self.refresh_pdf_freshness();
         let stale = self.loaded_pdf.is_some() && self.pdf_freshness != PdfFreshness::UpToDate;
-        let value = match self.session.execute("project.preflight", &serde_json::json!({})) {
+        let value = match self.session.execute("project.preflight", &serde_json::json!({ "ignore_grammar": self.ignored_grammar_rules })) {
             Ok(value) => value,
             Err(error) => {
                 self.notify_error(error.to_string());
@@ -502,21 +502,23 @@ impl PhoTypesetApp {
                 _ => i18n::tf("Image {path} does not exist", &[("path", key)]),
             };
             let file = issue["file"].as_str().map(|relative| root.join(relative));
-            issues.push(dialogs::PreflightIssue { message, file, line: issue["line"].as_u64().unwrap_or(0) as u32 });
+            let rule = issue["rule"].as_str().map(str::to_owned);
+            issues.push(dialogs::PreflightIssue { message, file, line: issue["line"].as_u64().unwrap_or(0) as u32, rule });
         }
         if stale {
             issues.push(dialogs::PreflightIssue {
                 message: i18n::t("The PDF is not current; compile before submitting.").to_owned(),
                 file: None,
                 line: 0,
+                rule: None,
             });
         }
         if let Some(path) = &self.loaded_pdf {
             for message in pdf_preflight_notes(path) {
-                issues.push(dialogs::PreflightIssue { message, file: None, line: 0 });
+                issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None });
             }
         }
-        self.dialogs.open(dialogs::AppDialog::Preflight { issues });
+        self.dialogs.open(dialogs::AppDialog::Preflight { issues, ignored: self.ignored_grammar_rules.clone() });
     }
 
     /// Reload the active file from disk when it is clean.

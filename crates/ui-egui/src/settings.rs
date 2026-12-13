@@ -54,6 +54,8 @@ pub(crate) struct UiSettings {
     pub editor_font_size: f32,
     pub halt_on_error: bool,
     pub draft_mode: bool,
+    /// Local grammar rule ids the user chose not to see.
+    pub ignored_grammar_rules: Vec<String>,
 }
 
 impl Default for UiSettings {
@@ -73,6 +75,7 @@ impl Default for UiSettings {
             editor_font_size: 13.0,
             halt_on_error: false,
             draft_mode: false,
+            ignored_grammar_rules: Vec::new(),
         }
     }
 }

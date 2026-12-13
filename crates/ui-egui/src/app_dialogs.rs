@@ -780,6 +780,18 @@ impl PhoTypesetApp {
                 self.insert_figure_snippet(&path, &source);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightOpen(path, line)) => self.open_file_at(&path, line),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::IgnoreGrammarRule(rule)) => {
+                if !self.ignored_grammar_rules.contains(&rule) {
+                    self.ignored_grammar_rules.push(rule);
+                }
+                self.sync_settings(ctx);
+                self.open_preflight();
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RestoreGrammarRule(rule)) => {
+                self.ignored_grammar_rules.retain(|ignored| *ignored != rule);
+                self.sync_settings(ctx);
+                self.open_preflight();
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameCitation(from, to)) => self.preview_rename_citation(ctx, &from, &to),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReplaceProject(query, replacement, regex)) => {
                 self.preview_replace_in_project(ctx, &query, &replacement, regex)

@@ -81,6 +81,7 @@ pub(crate) enum AppDialog {
     },
     Preflight {
         issues: Vec<PreflightIssue>,
+        ignored: Vec<String>,
     },
     Git {
         available: bool,
@@ -372,6 +373,8 @@ pub(crate) struct PreflightIssue {
     pub message: String,
     pub file: Option<std::path::PathBuf>,
     pub line: u32,
+    /// The local grammar rule, when the issue came from one.
+    pub rule: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -410,6 +413,8 @@ pub(crate) enum AppDialogResult {
     EquationSnippet(String),
     FigureSnippet(String, String),
     PreflightOpen(std::path::PathBuf, u32),
+    IgnoreGrammarRule(String),
+    RestoreGrammarRule(String),
     GitInit,
     GitCommit(String),
     GitIgnoreArtifacts,
@@ -466,7 +471,7 @@ impl AppDialogResult {
             AppDialogResult::TableSnippet(_) => "table-designer",
             AppDialogResult::EquationSnippet(_) => "equation-designer",
             AppDialogResult::FigureSnippet(..) => "figure-designer",
-            AppDialogResult::PreflightOpen(..) => "preflight",
+            AppDialogResult::PreflightOpen(..) | AppDialogResult::IgnoreGrammarRule(_) | AppDialogResult::RestoreGrammarRule(_) => "preflight",
             AppDialogResult::GitInit
             | AppDialogResult::GitCommit(_)
             | AppDialogResult::GitIgnoreArtifacts
@@ -1590,7 +1595,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::FigureSnippet(state.path.trim().to_owned(), state.source()));
                 }
             }
-            AppDialog::Preflight { issues } => {
+            AppDialog::Preflight { issues, ignored } => {
                 if issues.is_empty() {
                     ui.label(t("No unresolved citations, references or figures found."));
                 } else {
@@ -1604,13 +1609,31 @@ impl AppDialog {
                                 None => issue.message.clone(),
                             };
                             let icon = if issue.file.is_some() { crate::icons::ERROR } else { crate::icons::INFO };
-                            if crate::widgets::row(ui, crate::widgets::Row::new(&label).icon(icon)).response.clicked()
-                                && let Some(file) = &issue.file
-                            {
-                                result = Some(AppDialogResult::PreflightOpen(file.clone(), issue.line));
-                            }
+                            ui.horizontal(|ui| {
+                                if crate::widgets::row(ui, crate::widgets::Row::new(&label).icon(icon)).response.clicked()
+                                    && let Some(file) = &issue.file
+                                {
+                                    result = Some(AppDialogResult::PreflightOpen(file.clone(), issue.line));
+                                }
+                                if let Some(rule) = &issue.rule
+                                    && crate::components::button(ui, t("Ignore rule"), crate::components::Kind::Ghost).clicked()
+                                {
+                                    result = Some(AppDialogResult::IgnoreGrammarRule(rule.clone()));
+                                }
+                            });
                         }
                     });
+                }
+                if !ignored.is_empty() {
+                    crate::components::section_title(ui, t("Ignored grammar rules"));
+                    for rule in ignored {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(rule.as_str()).small().weak());
+                            if crate::components::button(ui, t("Restore"), crate::components::Kind::Ghost).clicked() {
+                                result = Some(AppDialogResult::RestoreGrammarRule(rule.clone()));
+                            }
+                        });
+                    }
                 }
                 ui.label(egui::RichText::new(t("Conservative source scan; it does not prove the PDF is submission-ready.")).small().weak());
                 if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {

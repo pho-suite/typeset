@@ -49,7 +49,7 @@ pub fn findings(text: &str) -> Vec<Finding> {
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
 /// punctuation. Comments, math and command names are removed first; nothing is applied.
-pub fn grammar(text: &str) -> Vec<(u32, String)> {
+pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
     const PHRASES: [(&str, &str); 5] = [
         ("in order to", "to"),
         ("due to the fact that", "because"),
@@ -64,14 +64,14 @@ pub fn grammar(text: &str) -> Vec<(u32, String)> {
         let line_number = index as u32 + 1;
         for (phrase, replacement) in PHRASES {
             if tokens(&lower).windows(phrase.split(' ').count()).any(|window| window.join(" ") == phrase) {
-                issues.push((line_number, format!("“{phrase}” can be shorter: “{replacement}”")));
+                issues.push((line_number, "wordy", format!("“{phrase}” can be shorter: “{replacement}”")));
             }
         }
         if tokens(&lower).contains(&"alot") {
-            issues.push((line_number, "Write “a lot” as two words.".into()));
+            issues.push((line_number, "alot", "Write “a lot” as two words.".into()));
         }
         if has_space_before_punctuation(&line) {
-            issues.push((line_number, "Remove the space before punctuation.".into()));
+            issues.push((line_number, "space-punctuation", "Remove the space before punctuation.".into()));
         }
     }
     issues
@@ -382,10 +382,10 @@ mod tests {
         let text = "This is fine\nin order to test , and alot of $x , y$ text.\n% in order to hidden\n\\cite{x} then.\n";
         let issues = grammar(text);
         assert_eq!(issues.len(), 3, "{issues:?}");
-        assert!(issues.iter().all(|(line, _)| *line == 2));
-        assert!(issues.iter().any(|(_, message)| message.contains("in order to")));
-        assert!(issues.iter().any(|(_, message)| message.contains("a lot")));
-        assert!(issues.iter().any(|(_, message)| message.contains("space before punctuation")));
+        assert!(issues.iter().all(|(line, _, _)| *line == 2));
+        assert!(issues.iter().any(|(_, rule, message)| *rule == "wordy" && message.contains("in order to")));
+        assert!(issues.iter().any(|(_, rule, _)| *rule == "alot"));
+        assert!(issues.iter().any(|(_, rule, _)| *rule == "space-punctuation"));
     }
 
     #[test]

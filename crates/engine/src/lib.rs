@@ -1552,7 +1552,7 @@ impl Session {
 
     /// Conservative submission scan: unresolved citations/references and missing figures.
     /// Open buffers win over disk; commented text is skipped. This is not a compliance check.
-    pub fn preflight(&mut self) -> Result<Value> {
+    pub fn preflight(&mut self, ignore_grammar: &[String]) -> Result<Value> {
         self.refresh_labels();
         let Some(project) = &self.project else { return Err(EngineError::NoProject) };
         let root = project.root().to_path_buf();
@@ -1591,8 +1591,11 @@ impl Session {
             for (line, word) in preflight::doubled_words(text) {
                 issues.push(json!({ "kind": "writing", "file": relative, "line": line, "key": word }));
             }
-            for (line, message) in preflight::grammar(text) {
-                issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message }));
+            for (line, rule, message) in preflight::grammar(text) {
+                if ignore_grammar.iter().any(|ignored| ignored == rule) {
+                    continue;
+                }
+                issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message, "rule": rule }));
             }
         }
         // Typesetting warnings from the last build already carry a file and line; they are the
@@ -2831,7 +2834,14 @@ impl Session {
                 let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
                 Ok(json!({ "message": git::commit(&root, &message).map_err(EngineError::Io)? }))
             }
-            "project.preflight" => self.preflight(),
+            "project.preflight" => {
+                let ignore: Vec<String> = params
+                    .get("ignore_grammar")
+                    .and_then(Value::as_array)
+                    .map(|rules| rules.iter().filter_map(|rule| rule.as_str().map(str::to_owned)).collect())
+                    .unwrap_or_default();
+                self.preflight(&ignore)
+            }
             "project.export_zip" => {
                 let dest = string_param(params, "dest")?;
                 self.export_zip(Path::new(&dest))
@@ -4871,6 +4881,8 @@ mod tests {
             .collect();
         assert_eq!(grammar.len(), 3, "{grammar:?}");
         assert!(grammar.iter().all(|(_, line)| *line == 3));
+        let ignored = session.execute("project.preflight", &json!({ "ignore_grammar": ["wordy", "alot", "space-punctuation"] })).unwrap();
+        assert!(ignored["issues"].as_array().unwrap().iter().all(|issue| issue["kind"] != "grammar"));
     }
 
     #[test]

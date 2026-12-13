@@ -232,6 +232,21 @@ fn replace_in_open_files_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn ignoring_a_grammar_rule_filters_and_restores_it() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\nin order to test.\n\\end{document}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = host_context();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::IgnoreGrammarRule("wordy".into())), None);
+    assert_eq!(app.ignored_grammar_rules, vec!["wordy".to_owned()]);
+    let filtered = app.session.execute("project.preflight", &serde_json::json!({ "ignore_grammar": app.ignored_grammar_rules })).unwrap();
+    assert!(filtered["issues"].as_array().unwrap().iter().all(|issue| issue["kind"] != "grammar"));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RestoreGrammarRule("wordy".into())), None);
+    assert!(app.ignored_grammar_rules.is_empty());
+}
+
+#[test]
 fn the_sample_pdf_has_no_local_preflight_notes() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
     if !path.is_file() {
@@ -293,7 +308,7 @@ fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     app.pdf_session_built = true;
     app.pdf_fingerprint = Some("older-build".into());
     app.open_preflight();
-    let Some(dialogs::AppDialog::Preflight { issues }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
         panic!("preflight dialog");
     };
     assert_eq!(

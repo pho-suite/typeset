@@ -715,6 +715,8 @@
 	Push {branch} to {upstream}? It uses the network and the machine's Git credentials; nothing is stored here and the push is never forced.	Đẩy {branch} lên {upstream}? Việc này dùng mạng và thông tin đăng nhập Git của máy; không lưu gì ở đây và không bao giờ force.
 	Fetched from the remote.	Đã tải từ remote.
 	Pushed to the remote.	Đã đẩy lên remote.
+	Ignore rule	Bỏ qua quy tắc
+	Ignored grammar rules	Quy tắc ngữ pháp đã bỏ qua
 	No remotes configured.	Chưa cấu hình remote.
 	Upstream: {branch} ({ahead} ahead, {behind} behind)	Nhánh theo dõi: {branch} ({ahead} đi trước, {behind} đi sau)
 	Switched to {branch}	Đã chuyển sang {branch}

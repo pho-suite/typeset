@@ -634,6 +634,8 @@ pub struct PhoTypesetApp {
     equation_preview: bool,
     /// Vim keys in the code editor (`--vim` or View → Vim keys).
     vim: bool,
+    /// Local grammar rule ids the user chose not to see in the preflight.
+    ignored_grammar_rules: Vec<String>,
     math_preview: math_preview::MathPreview,
     /// The Equation designer's own preview, kept apart from the cursor card's state.
     equation_designer_preview: math_preview::MathPreview,
@@ -814,6 +816,7 @@ impl PhoTypesetApp {
         app.editor_font_size = loaded.editor_font_size.clamp(10.0, 22.0);
         app.halt_on_error = loaded.halt_on_error;
         app.draft_mode = loaded.draft_mode;
+        app.ignored_grammar_rules = loaded.ignored_grammar_rules.clone();
         app.preferred_engine = loaded.engine;
         app.saved_settings = loaded;
         if let Some(directory) = recovery_directory() {
@@ -867,6 +870,7 @@ impl PhoTypesetApp {
             show_breadcrumbs: true,
             equation_preview: true,
             vim: false,
+            ignored_grammar_rules: Vec::new(),
             math_preview: math_preview::MathPreview::default(),
             equation_designer_preview: math_preview::MathPreview::default(),
             template_previews: HashMap::new(),
@@ -1891,7 +1895,7 @@ impl PhoTypesetApp {
         self.toast = Some(Toast { message: message.into(), error: true, at: Instant::now() });
     }
 
-    fn sync_settings(&mut self, ctx: &egui::Context) {
+    pub(crate) fn sync_settings(&mut self, ctx: &egui::Context) {
         let defaults = if self.workspace_dir.is_some() && self.session.project().is_some() {
             self.workspace_defaults.unwrap_or((self.saved_settings.pane_layout, self.saved_settings.editor_view, self.saved_settings.show_left))
         } else {
@@ -1912,6 +1916,7 @@ impl PhoTypesetApp {
             editor_font_size: self.editor_font_size,
             halt_on_error: self.halt_on_error,
             draft_mode: self.draft_mode,
+            ignored_grammar_rules: self.ignored_grammar_rules.clone(),
         };
         if current == self.saved_settings {
             return;
