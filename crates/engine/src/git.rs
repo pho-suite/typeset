@@ -38,8 +38,17 @@ pub fn status(root: &Path) -> Result<String, String> {
 
 /// Unstaged differences as a plain unified diff, bounded so a huge file cannot flood the dialog.
 pub fn diff(root: &Path) -> Result<String, String> {
+    bounded_diff(root, &["diff", "--no-color", "--no-ext-diff"])
+}
+
+/// Staged differences (the index against HEAD), bounded like [`diff`].
+pub fn diff_staged(root: &Path) -> Result<String, String> {
+    bounded_diff(root, &["diff", "--cached", "--no-color", "--no-ext-diff"])
+}
+
+fn bounded_diff(root: &Path, args: &[&str]) -> Result<String, String> {
     const LIMIT: usize = 128 * 1024;
-    let output = run(root, &["diff", "--no-color", "--no-ext-diff"])?;
+    let output = run(root, args)?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
@@ -202,6 +211,11 @@ mod tests {
         std::fs::write(dir.path().join("main.tex"), "changed").unwrap();
         let changes = diff(dir.path()).unwrap();
         assert!(changes.contains("-source"), "{changes}");
+        let staged = Command::new("git").args(["add", "main.tex"]).current_dir(dir.path()).output().unwrap();
+        assert!(staged.status.success());
+        assert!(diff(dir.path()).unwrap().is_empty());
+        let changes = diff_staged(dir.path()).unwrap();
+        assert!(changes.contains("-source") && changes.contains("+changed"), "{changes}");
         assert!(commit(dir.path(), "  ").is_err());
     }
 }

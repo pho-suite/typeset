@@ -699,6 +699,7 @@
 	Preview appears after a moment.	Bản xem trước sẽ hiện sau giây lát.
 	Diff	Khác biệt
 	Ignore build artifacts	Bỏ qua tệp build
+	Staged diff	Khác biệt đã stage
 	Branch	Nhánh
 	Current branch: {branch}	Nhánh hiện tại: {branch}
 	Switch branch	Chuyển nhánh

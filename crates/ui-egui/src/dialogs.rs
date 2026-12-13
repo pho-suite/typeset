@@ -87,6 +87,7 @@ pub(crate) enum AppDialog {
         status: String,
         history: String,
         diff: String,
+        staged: String,
         branch: String,
         branches: Vec<String>,
         choice: usize,
@@ -1604,7 +1605,7 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Git { available, repository, status, history, diff, branch, branches, choice, dirty, message, focus } => {
+            AppDialog::Git { available, repository, status, history, diff, staged, branch, branches, choice, dirty, message, focus } => {
                 if !*available {
                     ui.label(t("Git is not installed. Install it and reopen this dialog."));
                 } else if !*repository {
@@ -1623,6 +1624,12 @@ impl AppDialog {
                         crate::components::section_title(ui, t("Diff"));
                         egui::ScrollArea::vertical().id_salt("git-diff").max_height(200.0).show(ui, |ui| {
                             ui.add(egui::Label::new(egui::RichText::new(diff.as_str()).monospace().small()).wrap());
+                        });
+                    }
+                    if !staged.is_empty() {
+                        crate::components::section_title(ui, t("Staged diff"));
+                        egui::ScrollArea::vertical().id_salt("git-staged").max_height(200.0).show(ui, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(staged.as_str()).monospace().small()).wrap());
                         });
                     }
                     crate::components::section_title(ui, t("Branch"));

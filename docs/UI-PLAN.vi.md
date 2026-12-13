@@ -847,7 +847,9 @@ pattern đã có, giữ dòng cũ; engine từ chối khi project không phải 
 giữ dòng custom). **Branch guard (2026-12-13):** dialog hiện nhánh hiện tại + chọn nhánh local +
 “Switch branch”; engine từ chối khi còn buffer dirty hoặc build đang chạy, chỉ switch nhánh local
 đã biết, sau đó reload các buffer sạch từ đĩa và refresh labels/bibliography; lỗi git hiện nguyên
-văn. Có engine test dirty → từ chối, save → switch. Chưa staged diff, remote hay tạo/xoá nhánh.
+văn. Có engine test dirty → từ chối, save → switch. **Staged diff (2026-12-13):** dialog hiện thêm
+`git diff --cached` (giới hạn 128 KiB) trong vùng cuộn riêng; test engine stage file rồi kiểm diff
+staged có `-source`/`+changed` và diff thường rỗng. Chưa remote hay tạo/xoá nhánh.
 
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
@@ -985,7 +987,7 @@ toàn bộ acceptance hay native QA.
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim v1, multi-cursor v1 (Ctrl+D, edit một undo); chưa Alt+click/column, visual mode/count/macro, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
-| TC15 | Local Git status/diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa staged diff, tạo/xoá nhánh, remote |
+| TC15 | Local Git status/diff/staged diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa tạo/xoá nhánh, remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics từ log cũ) + CLI; chưa write/build, permission roots/audit, GUI |
 | TC18 | Writing check local (từ lặp trong prose) trong preflight; spell local hiện có; chưa grammar/provider ngoài |

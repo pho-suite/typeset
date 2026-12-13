@@ -2689,10 +2689,11 @@ impl Session {
                 let status = if repository { git::status(&root).unwrap_or_else(|error| error) } else { String::new() };
                 let history = if repository { git::history(&root, 10).unwrap_or_default() } else { String::new() };
                 let diff = if repository { git::diff(&root).unwrap_or_else(|error| error) } else { String::new() };
+                let staged = if repository { git::diff_staged(&root).unwrap_or_else(|error| error) } else { String::new() };
                 let (branch, branches) = if repository { git::branches(&root).unwrap_or_default() } else { Default::default() };
                 Ok(json!({
                     "available": available, "repository": repository, "status": status,
-                    "history": history, "diff": diff, "branch": branch, "branches": branches,
+                    "history": history, "diff": diff, "staged": staged, "branch": branch, "branches": branches,
                 }))
             }
             "git.switch_branch" => {
