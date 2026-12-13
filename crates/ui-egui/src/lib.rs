@@ -649,6 +649,8 @@ pub struct PhoTypesetApp {
     presenting: bool,
     /// Presenter notes for the frame mapped to the visible PDF page, when available.
     slide_notes: Option<String>,
+    /// `(index, count)` of the current page among the overlays of its frame.
+    slide_overlay: Option<(u32, u32)>,
     presenting_return: Option<(PaneLayout, RightTab)>,
     editor_font_size: f32,
     halt_on_error: bool,
@@ -874,6 +876,7 @@ impl PhoTypesetApp {
             pane_layout: PaneLayout::Split,
             presenting: false,
             slide_notes: None,
+            slide_overlay: None,
             presenting_return: None,
             editor_font_size: 13.0,
             halt_on_error: false,

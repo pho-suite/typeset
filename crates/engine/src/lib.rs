@@ -2498,6 +2498,48 @@ impl Session {
                 let relative = self.project.as_ref().map(|project| project.relative(&point.file));
                 Ok(json!({ "file": relative, "line": point.line, "notes": notes }))
             }
+            "slides.overlays" => {
+                let page = params.get("page").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(1);
+                let pages = params.get("pages").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(page);
+                let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                let mut texts: std::collections::HashMap<PathBuf, Option<String>> = std::collections::HashMap::new();
+                let mut frame_of = |session: &Session, page: u32| -> Option<(PathBuf, u32)> {
+                    let point = session.sync_inverse(page, x, y)?;
+                    let text = texts
+                        .entry(point.file.clone())
+                        .or_insert_with(|| {
+                            session
+                                .documents
+                                .iter()
+                                .find(|document| document.path == point.file)
+                                .map(|document| document.text.clone())
+                                .or_else(|| session.project.as_ref().and_then(|project| project.read_text(&point.file).ok()))
+                        })
+                        .clone()?;
+                    let start = slides::frame_range(&text, point.line)?.0;
+                    Some((point.file, start))
+                };
+                let Some((file, frame_start)) = frame_of(self, page) else {
+                    return Ok(json!({ "page": page, "start": page, "end": page, "index": 1, "count": 1 }));
+                };
+                let mut start = page;
+                while start > 1 && frame_of(self, start - 1).is_some_and(|(other_file, other_start)| other_file == file && other_start == frame_start)
+                {
+                    start -= 1;
+                }
+                let mut end = page;
+                while end < pages && frame_of(self, end + 1).is_some_and(|(other_file, other_start)| other_file == file && other_start == frame_start)
+                {
+                    end += 1;
+                }
+                let relative = self.project.as_ref().map(|project| project.relative(&file));
+                Ok(json!({
+                    "page": page, "start": start, "end": end,
+                    "index": page - start + 1, "count": end - start + 1,
+                    "file": relative, "line": frame_start,
+                }))
+            }
             "semantic.hover" | "semantic.definition" => {
                 let offset = params
                     .get("offset")
@@ -3654,6 +3696,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("tables.set_alignment", "Set Column Alignment"),
         ("tables.set_rules", "Set Table Rules"),
         ("slides.notes", "Presenter Notes for Page"),
+        ("slides.overlays", "Group Slide Overlays"),
         ("semantic.hover", "Semantic Hover"),
         ("semantic.definition", "Semantic Definition"),
         ("headings.list", "List Section Headings"),

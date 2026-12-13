@@ -828,6 +828,13 @@ per-user (`template-previews/<hash>.png`, hash theo nội dung template), lần 
 vì compile; lỗi đọc/ghi cache bị bỏ qua. Có test đường dẫn ổn định/theo template. Chưa có
 gallery thumbnail trong danh sách template, chưa render nền.
 
+**TC14 overlay grouping v1 (2026-12-13):** `slides.frame_range` lấy frame chứa dòng nguồn;
+command `slides.overlays` map page hiện tại + các page lân cận qua SyncTeX về cùng frame/file và
+trả `start/end/index/count`, nên presenter biết page này là overlay thứ mấy và hiện
+“Overlay {index}/{count}” khi count > 1; page vẫn đi từng overlay như cũ. Có test frame_range.
+Chưa gom thumbnail theo frame, chưa cửa sổ presenter riêng, chưa xử lý overlay không có
+SyncTeX point.
+
 **TC14 presenter lite (2026-12-11):** View → Present (khi PDF đã nạp) chuyển fullscreen +
 PDF-only, giữ layout/tab cũ để Escape khôi phục; Arrow/Page/Space/Home/End điều hướng trang,
 Escape thoát. Thumbnail page overview đã có sẵn trong PDF pane. **Notes v1:** khi present, dùng
@@ -986,7 +993,7 @@ toàn bộ acceptance hay native QA.
 | TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim v1, multi-cursor v1 (Ctrl+D, edit một undo); chưa Alt+click/column, visual mode/count/macro, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
-| TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
+| TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa tạo/xoá nhánh, remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics từ log cũ) + CLI; chưa write/build, permission roots/audit, GUI |

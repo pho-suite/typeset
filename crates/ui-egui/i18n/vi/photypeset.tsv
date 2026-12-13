@@ -700,6 +700,7 @@
 	Diff	Khác biệt
 	Ignore build artifacts	Bỏ qua tệp build
 	Staged diff	Khác biệt đã stage
+	Overlay {index}/{count}	Lớp phủ {index}/{count}
 	Branch	Nhánh
 	Current branch: {branch}	Nhánh hiện tại: {branch}
 	Switch branch	Chuyển nhánh

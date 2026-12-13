@@ -1,15 +1,22 @@
 //! Presenter notes for the frame around a source line, used with SyncTeX page mapping.
 
-/// `\note{...}` texts in the `frame` that contains `line` (1-based); empty outside a frame.
-pub fn notes_in_frame(text: &str, line: u32) -> Vec<String> {
+/// The 1-based start and end lines of the `frame` that contains `line`.
+pub fn frame_range(text: &str, line: u32) -> Option<(u32, u32)> {
     let lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
-        return Vec::new();
+        return None;
     }
     let index = usize::try_from(line.saturating_sub(1)).unwrap_or(0).min(lines.len() - 1);
-    let Some(begin) = (0..=index).rev().find(|at| lines[*at].contains("\\begin{frame}")) else { return Vec::new() };
-    let Some(end) = (index..lines.len()).find(|at| lines[*at].contains("\\end{frame}")) else { return Vec::new() };
-    extract_notes(&lines[begin..=end].join("\n"))
+    let begin = (0..=index).rev().find(|at| lines[*at].contains("\\begin{frame}"))?;
+    let end = (index..lines.len()).find(|at| lines[*at].contains("\\end{frame}"))?;
+    Some((begin as u32 + 1, end as u32 + 1))
+}
+
+/// `\note{...}` texts in the `frame` that contains `line` (1-based); empty outside a frame.
+pub fn notes_in_frame(text: &str, line: u32) -> Vec<String> {
+    let Some((begin, end)) = frame_range(text, line) else { return Vec::new() };
+    let lines: Vec<&str> = text.lines().collect();
+    extract_notes(&lines[begin as usize - 1..=end as usize - 1].join("\n"))
 }
 
 fn extract_notes(text: &str) -> Vec<String> {
@@ -62,5 +69,8 @@ mod tests {
         assert_eq!(notes, vec!["First note".to_owned(), "Second {nested} note".to_owned()]);
         assert_eq!(notes_in_frame(text, 1).len(), 2);
         assert!(notes_in_frame("plain text", 1).is_empty());
+        assert_eq!(frame_range(text, 3), Some((1, 5)));
+        assert_eq!(frame_range(text, 7), Some((6, 9)));
+        assert_eq!(frame_range("plain text", 1), None);
     }
 }

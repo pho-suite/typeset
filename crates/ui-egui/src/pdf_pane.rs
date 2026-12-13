@@ -207,6 +207,13 @@ impl PhoTypesetApp {
             PdfFreshness::UpToDate | PdfFreshness::Unknown => {}
         }
         if self.presenting
+            && let Some((index, count)) = self.slide_overlay
+        {
+            ui.label(
+                RichText::new(i18n::tf("Overlay {index}/{count}", &[("index", &index.to_string()), ("count", &count.to_string())])).small().weak(),
+            );
+        }
+        if self.presenting
             && let Some(notes) = self.slide_notes.clone()
         {
             Frame::new().fill(theme::tokens(ui).raised).inner_margin(Margin::symmetric(theme::spacing::SM as i8, theme::spacing::XS as i8)).show(
@@ -504,6 +511,7 @@ impl PhoTypesetApp {
             self.right_tab = tab;
         }
         self.slide_notes = None;
+        self.slide_overlay = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
     }
 
@@ -529,16 +537,25 @@ impl PhoTypesetApp {
     fn refresh_slide_notes(&mut self) {
         let Some((page, x, y)) = self.pdf.view_anchor() else {
             self.slide_notes = None;
+            self.slide_overlay = None;
             return;
         };
         let Ok(value) = self.session.execute("slides.notes", &serde_json::json!({ "page": page, "x": x, "y": y })) else {
             self.slide_notes = None;
+            self.slide_overlay = None;
             return;
         };
         self.slide_notes = value["notes"]
             .as_array()
             .map(|notes| notes.iter().filter_map(|note| note.as_str()).collect::<Vec<_>>().join("\n"))
             .filter(|notes| !notes.is_empty());
+        let pages = self.pdf.page_count();
+        self.slide_overlay =
+            self.session.execute("slides.overlays", &serde_json::json!({ "page": page, "pages": pages, "x": x, "y": y })).ok().and_then(|value| {
+                let count = value["count"].as_u64()? as u32;
+                let index = value["index"].as_u64()? as u32;
+                (count > 1).then_some((index, count))
+            });
     }
 
     pub(crate) fn sync_forward(&mut self) {
