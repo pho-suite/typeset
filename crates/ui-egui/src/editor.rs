@@ -173,6 +173,18 @@ impl PhoTypesetApp {
             self.dialogs.open(dialogs::AppDialog::TemplatePreview { texture: texture.clone() });
             return;
         }
+        let cache = template_cache_path(kind);
+        if let Some(path) = &cache
+            && let Ok(image) = image::open(path)
+        {
+            let image = image.to_rgba8();
+            let size = [image.width() as usize, image.height() as usize];
+            let color = egui::ColorImage::from_rgba_premultiplied(size, image.as_raw());
+            let texture = ctx.load_texture("template-preview", color, egui::TextureOptions::LINEAR);
+            self.template_previews.insert(kind, texture.clone());
+            self.dialogs.open(dialogs::AppDialog::TemplatePreview { texture });
+            return;
+        }
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |age| age.as_nanos());
         let dir = std::env::temp_dir().join(format!("photypeset-template-{}-{stamp}", std::process::id()));
         let build = (|| -> Result<egui::TextureHandle, String> {
@@ -195,6 +207,12 @@ impl PhoTypesetApp {
             }
             let bytes = std::fs::read(&plan.pdf_path).map_err(|error| error.to_string())?;
             let image = crate::math_preview::rasterize_width(&bytes, 480.0)?;
+            if let Some(path) = &cache {
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = image::save_buffer(path, image.as_raw(), image.size[0] as u32, image.size[1] as u32, image::ExtendedColorType::Rgba8);
+            }
             Ok(ctx.load_texture("template-preview", image, egui::TextureOptions::LINEAR))
         })();
         let _ = std::fs::remove_dir_all(&dir);
@@ -1343,6 +1361,20 @@ pub(crate) fn format_menu(ui: &mut Ui) -> Option<format::FormatAction> {
         chosen = Some(action);
     }
     chosen
+}
+
+/// Where the rendered first page of `kind` is cached: per-user state, keyed by the template text.
+pub(crate) fn template_cache_path(kind: TemplateKind) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    kind.hash(&mut hasher);
+    kind.content().hash(&mut hasher);
+    for (name, body) in kind.files() {
+        name.hash(&mut hasher);
+        body.hash(&mut hasher);
+    }
+    let base = crate::recovery_directory()?.parent()?.join("template-previews");
+    Some(base.join(format!("{:016x}.png", hasher.finish())))
 }
 
 /// A citation or label card beside the mouse, after the pointer rested on a token.

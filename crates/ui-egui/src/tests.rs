@@ -204,6 +204,16 @@ fn replace_in_open_files_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn template_preview_cache_paths_are_stable_per_template() {
+    let article = crate::editor::template_cache_path(TemplateKind::Article).expect("test state directory");
+    let same = crate::editor::template_cache_path(TemplateKind::Article).expect("test state directory");
+    let beamer = crate::editor::template_cache_path(TemplateKind::Beamer).expect("test state directory");
+    assert_eq!(article, same);
+    assert_ne!(article, beamer);
+    assert_eq!(article.extension().and_then(|extension| extension.to_str()), Some("png"));
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

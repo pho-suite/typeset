@@ -823,7 +823,10 @@ writer→reader và import. **Rendered preview v1:** New Project → Render prev
 compile template một lần trong thư mục tạm bằng compiler ngoài rồi rasterize trang đầu và hiện
 trong dialog; xoá thư mục tạm sau đó, không cài gì. Chạy đồng bộ (UI đứng ~1s với template nhỏ).
 **Session cache (2026-12-12):** texture trang đầu được nhớ theo template trong phiên, lần xem lại
-không compile lần nữa; chưa có gallery thumbnail/persistent cache, chưa đổi sang render nền.
+không compile lần nữa. **Persistent cache (2026-12-13):** ảnh PNG trang đầu lưu trong state
+per-user (`template-previews/<hash>.png`, hash theo nội dung template), lần mở sau đọc PNG thay
+vì compile; lỗi đọc/ghi cache bị bỏ qua. Có test đường dẫn ổn định/theo template. Chưa có
+gallery thumbnail trong danh sách template, chưa render nền.
 
 **TC14 presenter lite (2026-12-11):** View → Present (khi PDF đã nạp) chuyển fullscreen +
 PDF-only, giữ layout/tab cũ để Escape khôi phục; Arrow/Page/Space/Home/End điều hướng trang,
@@ -970,7 +973,7 @@ toàn bộ acceptance hay native QA.
 | TC10 | Panel live từ buffer, search/sort (thêm Most cited), copy key, source jump, usage toàn project có cache theo file; chưa .typ, chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim v1, multi-cursor v1 (Ctrl+D, edit một undo); chưa Alt+click/column, visual mode/count/macro, per-match chọn |
-| TC13 | Multi-file Report/Book, provenance/license, ZIP import, rendered first-page preview có session cache; chưa gallery thumbnail/persistent cache, render nền |
+| TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/init/commit + 10 commit gần nhất qua `git` CLI, opt-in, chặn repo cha; chưa branch/ignore/staged diff/remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump tới line, lưu JSON, anchor dời sau transaction và sau burst gõ tay; chưa marks/undo integration, export/share |
