@@ -438,12 +438,20 @@ impl PhoTypesetApp {
                 return;
             }
         };
+        let branch = value["branch"].as_str().unwrap_or_default().to_owned();
+        let branches: Vec<String> =
+            value["branches"].as_array().into_iter().flatten().filter_map(|branch| branch.as_str().map(str::to_owned)).collect();
+        let choice = branches.iter().position(|name| *name == branch).unwrap_or(0);
         self.dialogs.open(dialogs::AppDialog::Git {
             available: value["available"] == true,
             repository: value["repository"] == true,
             status: value["status"].as_str().unwrap_or_default().to_owned(),
             history: value["history"].as_str().unwrap_or_default().to_owned(),
             diff: value["diff"].as_str().unwrap_or_default().to_owned(),
+            branch,
+            branches,
+            choice,
+            dirty: self.any_dirty(),
             message: String::new(),
             focus: true,
         });

@@ -699,6 +699,11 @@
 	Preview appears after a moment.	Bản xem trước sẽ hiện sau giây lát.
 	Diff	Khác biệt
 	Ignore build artifacts	Bỏ qua tệp build
+	Branch	Nhánh
+	Current branch: {branch}	Nhánh hiện tại: {branch}
+	Switch branch	Chuyển nhánh
+	Switched to {branch}	Đã chuyển sang {branch}
+	Save or discard unsaved changes before switching branches.	Hãy lưu hoặc bỏ thay đổi chưa lưu trước khi chuyển nhánh.
 	Added .gitignore rules: {rules}	Đã thêm quy tắc .gitignore: {rules}
 	Build artifacts are already ignored.	Tệp build đã được bỏ qua.
 	Merge…	Hợp nhất…

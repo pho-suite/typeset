@@ -87,6 +87,10 @@ pub(crate) enum AppDialog {
         status: String,
         history: String,
         diff: String,
+        branch: String,
+        branches: Vec<String>,
+        choice: usize,
+        dirty: bool,
         message: String,
         focus: bool,
     },
@@ -403,6 +407,7 @@ pub(crate) enum AppDialogResult {
     GitInit,
     GitCommit(String),
     GitIgnoreArtifacts,
+    GitSwitchBranch(String),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     RenameHeading { start: usize, end: usize, original: String, title: String },
@@ -453,7 +458,9 @@ impl AppDialogResult {
             AppDialogResult::EquationSnippet(_) => "equation-designer",
             AppDialogResult::FigureSnippet(..) => "figure-designer",
             AppDialogResult::PreflightOpen(..) => "preflight",
-            AppDialogResult::GitInit | AppDialogResult::GitCommit(_) | AppDialogResult::GitIgnoreArtifacts => "git",
+            AppDialogResult::GitInit | AppDialogResult::GitCommit(_) | AppDialogResult::GitIgnoreArtifacts | AppDialogResult::GitSwitchBranch(_) => {
+                "git"
+            }
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
@@ -1594,7 +1601,7 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Git { available, repository, status, history, diff, message, focus } => {
+            AppDialog::Git { available, repository, status, history, diff, branch, branches, choice, dirty, message, focus } => {
                 if !*available {
                     ui.label(t("Git is not installed. Install it and reopen this dialog."));
                 } else if !*repository {
@@ -1614,6 +1621,25 @@ impl AppDialog {
                         egui::ScrollArea::vertical().id_salt("git-diff").max_height(200.0).show(ui, |ui| {
                             ui.add(egui::Label::new(egui::RichText::new(diff.as_str()).monospace().small()).wrap());
                         });
+                    }
+                    crate::components::section_title(ui, t("Branch"));
+                    ui.label(tf("Current branch: {branch}", &[("branch", branch)]));
+                    if !branches.is_empty() {
+                        let entries: Vec<Entry<u32>> =
+                            branches.iter().enumerate().map(|(index, name)| Entry::new(index as u32, name.clone())).collect();
+                        let mut chosen = (*choice as u32).min(branches.len() as u32 - 1);
+                        ui.horizontal(|ui| {
+                            crate::components::select(ui, t("Branch"), &mut chosen, &entries);
+                            *choice = chosen as usize;
+                            let selected = branches.get(chosen as usize).cloned().unwrap_or_default();
+                            if crate::components::button(ui, t("Switch branch"), crate::components::Kind::Secondary).clicked() && selected != *branch
+                            {
+                                result = Some(AppDialogResult::GitSwitchBranch(selected));
+                            }
+                        });
+                    }
+                    if *dirty {
+                        ui.label(egui::RichText::new(t("Save or discard unsaved changes before switching branches.")).small().weak());
                     }
                     crate::components::section_title(ui, t("Recent commits"));
                     egui::ScrollArea::vertical().id_salt("git-history").max_height(120.0).show(ui, |ui| {

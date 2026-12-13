@@ -819,6 +819,19 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error.to_string()),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitSwitchBranch(name)) => {
+                match self.session.execute("git.switch_branch", &serde_json::json!({ "name": name })) {
+                    Ok(_) => {
+                        let paths: Vec<PathBuf> = self.session.documents().iter().map(|document| document.path.clone()).collect();
+                        for path in paths {
+                            self.reset_editor_after_disk_change(ctx, path);
+                        }
+                        self.notify(i18n::tf("Switched to {branch}", &[("branch", &name)]));
+                        self.open_git();
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitIgnoreArtifacts) => {
                 match self.session.execute("git.ignore_artifacts", &serde_json::json!({})) {
                     Ok(value) => {

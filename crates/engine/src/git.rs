@@ -67,6 +67,38 @@ pub fn history(root: &Path, limit: usize) -> Result<String, String> {
     }
 }
 
+/// The checked-out branch and the local branch names; a repository without commits has no branch.
+pub fn branches(root: &Path) -> Result<(String, Vec<String>), String> {
+    let current = run(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let current = if current.status.success() { String::from_utf8_lossy(&current.stdout).trim().to_owned() } else { String::new() };
+    let list = run(root, &["branch", "--format=%(refname:short)"])?;
+    if !list.status.success() {
+        return Err(String::from_utf8_lossy(&list.stderr).trim().to_owned());
+    }
+    let mut names: Vec<String> =
+        String::from_utf8_lossy(&list.stdout).lines().map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect();
+    names.sort();
+    Ok((current, names))
+}
+
+/// Switches to a local branch; only the checked-out files change, never the working tree's
+/// unsaved state (the engine refuses dirty buffers before calling this).
+pub fn switch_branch(root: &Path, name: &str) -> Result<String, String> {
+    if name.is_empty() || name.starts_with('-') {
+        return Err("choose a local branch".into());
+    }
+    let (_, branches) = branches(root)?;
+    if !branches.iter().any(|branch| branch == name) {
+        return Err(format!("there is no local branch {name}"));
+    }
+    let output = run(root, &["switch", name])?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
 /// Adds the common TeX build artifacts to `.gitignore`; returns the rules it added.
 pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
     const PATTERNS: [&str; 9] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm"];
@@ -157,6 +189,11 @@ mod tests {
         assert!(commit(dir.path(), "first").is_ok());
         assert!(history(dir.path(), 10).unwrap().contains("first"));
         std::fs::write(dir.path().join(".gitignore"), "custom\n").unwrap();
+        let switched = run(dir.path(), &["switch", "-c", "side"]).unwrap();
+        assert!(switched.status.success());
+        assert_eq!(branches(dir.path()).unwrap().0, "side");
+        switch_branch(dir.path(), "master").or_else(|_| switch_branch(dir.path(), "main")).unwrap();
+        assert!(switch_branch(dir.path(), "missing").is_err());
         let added = ignore_build_artifacts(dir.path()).unwrap();
         assert!(added.contains(&"*.aux".to_owned()));
         assert!(ignore_build_artifacts(dir.path()).unwrap().is_empty());

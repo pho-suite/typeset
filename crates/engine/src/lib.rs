@@ -2689,7 +2689,31 @@ impl Session {
                 let status = if repository { git::status(&root).unwrap_or_else(|error| error) } else { String::new() };
                 let history = if repository { git::history(&root, 10).unwrap_or_default() } else { String::new() };
                 let diff = if repository { git::diff(&root).unwrap_or_else(|error| error) } else { String::new() };
-                Ok(json!({ "available": available, "repository": repository, "status": status, "history": history, "diff": diff }))
+                let (branch, branches) = if repository { git::branches(&root).unwrap_or_default() } else { Default::default() };
+                Ok(json!({
+                    "available": available, "repository": repository, "status": status,
+                    "history": history, "diff": diff, "branch": branch, "branches": branches,
+                }))
+            }
+            "git.switch_branch" => {
+                let name = string_param(params, "name")?;
+                if self.documents.iter().any(|document| document.dirty) {
+                    return Err(EngineError::Io("save or discard unsaved changes before switching branches".into()));
+                }
+                if self.status.is_running() {
+                    return Err(EngineError::Io("wait for the build to finish before switching branches".into()));
+                }
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                git::switch_branch(&root, &name).map_err(EngineError::Io)?;
+                for index in 0..self.documents.len() {
+                    let _ = self.reload_clean_document(index);
+                }
+                self.refresh_bibliography();
+                self.refresh_labels();
+                Ok(json!({ "branch": name, "revision": self.revision }))
             }
             "git.ignore_artifacts" => {
                 let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
@@ -3640,6 +3664,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("bib.rename.apply", "Rename Citation Key in Open Files"),
         ("git.status", "Git Status"),
         ("git.ignore_artifacts", "Ignore Build Artifacts"),
+        ("git.switch_branch", "Switch Git Branch"),
         ("git.init", "Initialise Git Repository"),
         ("git.commit", "Git Commit"),
         ("project.preflight", "Submission Preflight"),
@@ -3767,6 +3792,34 @@ mod tests {
         assert_eq!(fs::read_to_string(&main).unwrap(), "mine external");
         assert!(session.execute("file.save_conflict_copy", &json!({})).is_err());
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn git_branch_switch_requires_a_clean_session() {
+        if !git::available() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "one\n").unwrap();
+        git::init(root.path()).unwrap();
+        for (key, value) in [("user.name", "PHO Typeset test"), ("user.email", "test@example.invalid")] {
+            assert!(std::process::Command::new("git").args(["config", key, value]).current_dir(root.path()).output().unwrap().status.success());
+        }
+        assert!(std::process::Command::new("git").args(["add", "main.tex"]).current_dir(root.path()).output().unwrap().status.success());
+        assert!(std::process::Command::new("git").args(["commit", "-m", "first"]).current_dir(root.path()).output().unwrap().status.success());
+        assert!(std::process::Command::new("git").args(["switch", "-c", "side"]).current_dir(root.path()).output().unwrap().status.success());
+        assert!(
+            std::process::Command::new("git").args(["switch", "master"]).current_dir(root.path()).output().unwrap().status.success()
+                || std::process::Command::new("git").args(["switch", "main"]).current_dir(root.path()).output().unwrap().status.success()
+        );
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({ "text": "dirty " })).unwrap();
+        assert!(session.execute("git.switch_branch", &json!({ "name": "side" })).is_err());
+        session.execute("file.save", &json!({})).unwrap();
+        session.execute("git.switch_branch", &json!({ "name": "side" })).unwrap();
+        assert_eq!(session.execute("git.status", &json!({})).unwrap()["branch"], "side");
     }
 
     #[test]
