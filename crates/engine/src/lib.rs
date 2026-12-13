@@ -2829,21 +2829,21 @@ impl Session {
                 let mut counted: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
                 for document in &self.documents {
                     counted.insert(document.path.clone());
-                    add_citations(&mut counts, &document.text);
+                    add_citations(&mut counts, &document.text, FileKind::from_path(&document.path));
                 }
-                let files: Vec<PathBuf> = self
+                let files: Vec<(PathBuf, FileKind)> = self
                     .project
                     .as_ref()
                     .map(|project| {
                         project
                             .files()
                             .iter()
-                            .filter(|file| matches!(file.kind, FileKind::Tex) && !counted.contains(&file.path))
-                            .map(|file| file.path.clone())
+                            .filter(|file| matches!(file.kind, FileKind::Tex | FileKind::Typst) && !counted.contains(&file.path))
+                            .map(|file| (file.path.clone(), file.kind))
                             .collect()
                     })
                     .unwrap_or_default();
-                for path in files {
+                for (path, kind) in files {
                     let metadata = fs::metadata(&path).ok();
                     let key = (metadata.as_ref().and_then(|metadata| metadata.modified().ok()), metadata.as_ref().map_or(0, fs::Metadata::len));
                     if let Some((mtime, len, cached)) = self.bib_usage_files.get(&path)
@@ -2856,7 +2856,7 @@ impl Session {
                     }
                     let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else { continue };
                     let mut file_counts = std::collections::BTreeMap::new();
-                    add_citations(&mut file_counts, &text);
+                    add_citations(&mut file_counts, &text, kind);
                     for (citation, count) in &file_counts {
                         *counts.entry(citation.clone()).or_default() += count;
                     }
@@ -3447,9 +3447,14 @@ fn string_param(params: &Value, name: &str) -> Result<String> {
         .ok_or_else(|| EngineError::BadParams { cmd: "command".into(), message: format!("missing string parameter `{name}`") })
 }
 
-fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str) {
+fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
     for finding in preflight::findings(text) {
         if let preflight::Finding::Citation { key, .. } = finding {
+            *counts.entry(key).or_default() += 1;
+        }
+    }
+    if matches!(kind, FileKind::Typst) {
+        for key in preflight::typst_citations(text) {
             *counts.entry(key).or_default() += 1;
         }
     }
@@ -4697,12 +4702,16 @@ mod tests {
         )
         .unwrap();
         std::fs::write(root.path().join("extra.tex"), "\\cite{a, c}\n").unwrap();
+        std::fs::write(root.path().join("notes.typ"), "See @smith and @smith, plus \\@escaped.\n").unwrap();
+        std::fs::write(root.path().join("photypeset.toml"), "main = \"main.tex\"\n").unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let counts = session.execute("bib.usage", &json!({})).unwrap()["counts"].clone();
         assert_eq!(counts["a"], 3);
         assert_eq!(counts["b"], 1);
         assert_eq!(counts["c"], 1);
+        assert_eq!(counts["smith"], 2);
+        assert!(counts.get("escaped").is_none());
         assert!(counts.get("ignored").is_none());
         std::fs::write(root.path().join("extra.tex"), "\\cite{dd}\n").unwrap();
         let counts = session.execute("bib.usage", &json!({})).unwrap()["counts"].clone();

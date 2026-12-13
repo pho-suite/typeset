@@ -47,6 +47,34 @@ pub fn findings(text: &str) -> Vec<Finding> {
     found
 }
 
+/// `@key` references in Typst (citations and labels share the syntax); escaped `\@` is skipped.
+pub fn typst_citations(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'@' && (index == 0 || bytes[index - 1] != b'\\') {
+            let start = index + 1;
+            let mut end = start;
+            while end < bytes.len() {
+                let ch = bytes[end] as char;
+                if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.') {
+                    end += 1;
+                } else {
+                    break;
+                }
+            }
+            if end > start {
+                found.push(text[start..end].to_owned());
+                index = end;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    found
+}
+
 /// Replace `from` with `to` inside citation commands (any command whose name contains
 /// `cite`), leaving comments and every other occurrence untouched. Returns the new text and
 /// the number of keys changed.
@@ -245,6 +273,12 @@ mod tests {
         assert_eq!(count, 2);
         assert_eq!(renamed, "See \\cite{new, other} and \\citep[see][p.~2]{ new }.\n% \\cite{old} in a comment\n\\ref{old}\n");
         assert_eq!(rename_citations(&renamed, "old", "new"), (renamed, 0));
+    }
+
+    #[test]
+    fn typst_citations_skip_escapes_and_stop_at_punctuation() {
+        assert_eq!(typst_citations("See @smith2020, @doe:2021 and \\@escaped."), vec!["smith2020", "doe:2021"]);
+        assert!(typst_citations("no citations @ alone").is_empty());
     }
 
     #[test]
