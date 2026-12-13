@@ -951,8 +951,12 @@ chính thức, Windows/macOS, và quyết định thay thế toolchain ngoài.
 
 **TC18 writing check v1 (2026-12-11):** preflight thêm kiểm tra local cho từ lặp liền kề
 trong prose (bỏ comment, `$…$`, tên lệnh); issue hiện trong dialog Check for submission với
-line link, không gửi mạng, không auto-apply. Có test scanner + preflight. Chưa grammar/spell
-đầy đủ, chưa per-rule ignore hay provider ngoài.
+line link, không gửi mạng, không auto-apply. Có test scanner + preflight.
+**Grammar v1 (2026-12-13):** thêm rule local thận trọng: cụm dài (`in order to`, `due to the
+fact that`, `at this point in time`, `a large number of`, `in spite of the fact that`), `alot`,
+và khoảng trắng trước dấu câu; scanner bỏ comment, math `$…$`, `\(…\)`, `\[…\]`, tên lệnh và
+brace trước khi so khớp. Issue kind `grammar` trong cùng dialog, không auto-apply. Có unit test
+scanner + preflight. Chưa spell/grammar đầy đủ, chưa per-rule ignore, chưa provider ngoài.
 
 **TC16 comments v1 (2026-12-11):** View → Comments… lưu bình luận local theo project
 (`comments-<hash>.json` trong thư mục recovery, bounded, ghi atomic), anchor theo char range +
@@ -1004,7 +1008,7 @@ toàn bộ acceptance hay native QA.
 | TC15 | Local Git status/diff/staged diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa tạo/xoá nhánh, remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics), audit tên tool ra stderr, query cap, symlink test; chưa write/build, roots client, audit bền vững, GUI |
-| TC18 | Writing check local (từ lặp trong prose) trong preflight; spell local hiện có; chưa grammar/provider ngoài |
+| TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu; spell local hiện có; chưa per-rule ignore/provider ngoài |
 | TC19 | Preflight conservative (cite/ref/image) + stale-PDF row + Overfull/Underfull từ build gần nhất; chưa font/PDF-UA/X/validator thật |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không

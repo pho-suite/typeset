@@ -1591,6 +1591,9 @@ impl Session {
             for (line, word) in preflight::doubled_words(text) {
                 issues.push(json!({ "kind": "writing", "file": relative, "line": line, "key": word }));
             }
+            for (line, message) in preflight::grammar(text) {
+                issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message }));
+            }
         }
         // Typesetting warnings from the last build already carry a file and line; they are the
         // only overfull/underfull evidence the project has without a real validator.
@@ -4799,6 +4802,22 @@ mod tests {
         session.open_project(root.path()).unwrap();
         let error = session.start_build_with(true, Backend::Retex).unwrap_err();
         assert!(matches!(&error, EngineError::Io(message) if message.contains("LaTeX only")), "{error}");
+    }
+
+    #[test]
+    fn preflight_reports_local_grammar_issues() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\nin order to test , alot.\n\\end{document}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let issues = session.execute("project.preflight", &json!({})).unwrap()["issues"].as_array().unwrap().clone();
+        let grammar: Vec<(&str, u64)> = issues
+            .iter()
+            .filter(|issue| issue["kind"] == "grammar")
+            .map(|issue| (issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(grammar.len(), 3, "{grammar:?}");
+        assert!(grammar.iter().all(|(_, line)| *line == 3));
     }
 
     #[test]

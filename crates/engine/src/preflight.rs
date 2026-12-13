@@ -47,6 +47,108 @@ pub fn findings(text: &str) -> Vec<Finding> {
     found
 }
 
+/// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
+/// punctuation. Comments, math and command names are removed first; nothing is applied.
+pub fn grammar(text: &str) -> Vec<(u32, String)> {
+    const PHRASES: [(&str, &str); 5] = [
+        ("in order to", "to"),
+        ("due to the fact that", "because"),
+        ("at this point in time", "now"),
+        ("a large number of", "many"),
+        ("in spite of the fact that", "although"),
+    ];
+    let mut issues = Vec::new();
+    for (index, raw) in text.lines().enumerate() {
+        let line = prose(raw);
+        let lower = line.to_lowercase();
+        let line_number = index as u32 + 1;
+        for (phrase, replacement) in PHRASES {
+            if tokens(&lower).windows(phrase.split(' ').count()).any(|window| window.join(" ") == phrase) {
+                issues.push((line_number, format!("“{phrase}” can be shorter: “{replacement}”")));
+            }
+        }
+        if tokens(&lower).contains(&"alot") {
+            issues.push((line_number, "Write “a lot” as two words.".into()));
+        }
+        if has_space_before_punctuation(&line) {
+            issues.push((line_number, "Remove the space before punctuation.".into()));
+        }
+    }
+    issues
+}
+
+/// Prose on one source line: comments, inline/display math, command names and braces removed.
+fn prose(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::new();
+    let mut index = 0;
+    while index < chars.len() {
+        match chars[index] {
+            '%' => break,
+            '$' => {
+                index += 1;
+                while index < chars.len() && chars[index] != '$' {
+                    index += 1;
+                }
+                index += 1;
+                out.push(' ');
+            }
+            '\\' => {
+                let next = chars.get(index + 1).copied();
+                match next {
+                    Some('(') => {
+                        index += 2;
+                        while index + 1 < chars.len() && !(chars[index] == '\\' && chars[index + 1] == ')') {
+                            index += 1;
+                        }
+                        index = (index + 2).min(chars.len());
+                    }
+                    Some('[') => {
+                        index += 2;
+                        while index + 1 < chars.len() && !(chars[index] == '\\' && chars[index + 1] == ']') {
+                            index += 1;
+                        }
+                        index = (index + 2).min(chars.len());
+                    }
+                    Some(ch) if ch.is_ascii_alphabetic() => {
+                        index += 1;
+                        while index < chars.len() && chars[index].is_ascii_alphabetic() {
+                            index += 1;
+                        }
+                        if chars.get(index) == Some(&'*') {
+                            index += 1;
+                        }
+                    }
+                    Some(_) => index += 2,
+                    None => index += 1,
+                }
+            }
+            '{' | '}' => {
+                out.push(' ');
+                index += 1;
+            }
+            '~' => {
+                out.push(' ');
+                index += 1;
+            }
+            ch => {
+                out.push(ch);
+                index += 1;
+            }
+        }
+    }
+    out
+}
+
+fn tokens(line: &str) -> Vec<&str> {
+    line.split(|ch: char| !ch.is_alphanumeric() && ch != '\'').filter(|token| !token.is_empty()).collect()
+}
+
+fn has_space_before_punctuation(line: &str) -> bool {
+    let chars: Vec<char> = line.chars().collect();
+    chars.windows(2).any(|pair| pair[0] == ' ' && matches!(pair[1], ',' | ';' | ':' | '!' | '?' | '.'))
+}
+
 /// `@key` references in Typst (citations and labels share the syntax); escaped `\@` is skipped.
 pub fn typst_citations(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
@@ -273,6 +375,17 @@ mod tests {
         assert_eq!(count, 2);
         assert_eq!(renamed, "See \\cite{new, other} and \\citep[see][p.~2]{ new }.\n% \\cite{old} in a comment\n\\ref{old}\n");
         assert_eq!(rename_citations(&renamed, "old", "new"), (renamed, 0));
+    }
+
+    #[test]
+    fn grammar_checks_prose_and_skips_math_comments_and_commands() {
+        let text = "This is fine\nin order to test , and alot of $x , y$ text.\n% in order to hidden\n\\cite{x} then.\n";
+        let issues = grammar(text);
+        assert_eq!(issues.len(), 3, "{issues:?}");
+        assert!(issues.iter().all(|(line, _)| *line == 2));
+        assert!(issues.iter().any(|(_, message)| message.contains("in order to")));
+        assert!(issues.iter().any(|(_, message)| message.contains("a lot")));
+        assert!(issues.iter().any(|(_, message)| message.contains("space before punctuation")));
     }
 
     #[test]
