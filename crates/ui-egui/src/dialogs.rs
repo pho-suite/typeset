@@ -414,6 +414,8 @@ pub(crate) enum AppDialogResult {
     GitCommit(String),
     GitIgnoreArtifacts,
     GitSwitchBranch(String),
+    GitFetch,
+    GitPush,
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     RenameHeading { start: usize, end: usize, original: String, title: String },
@@ -465,9 +467,12 @@ impl AppDialogResult {
             AppDialogResult::EquationSnippet(_) => "equation-designer",
             AppDialogResult::FigureSnippet(..) => "figure-designer",
             AppDialogResult::PreflightOpen(..) => "preflight",
-            AppDialogResult::GitInit | AppDialogResult::GitCommit(_) | AppDialogResult::GitIgnoreArtifacts | AppDialogResult::GitSwitchBranch(_) => {
-                "git"
-            }
+            AppDialogResult::GitInit
+            | AppDialogResult::GitCommit(_)
+            | AppDialogResult::GitIgnoreArtifacts
+            | AppDialogResult::GitSwitchBranch(_)
+            | AppDialogResult::GitFetch
+            | AppDialogResult::GitPush => "git",
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
@@ -735,6 +740,8 @@ impl AppDialog {
                     | Confirmation::ExportStalePdf
                     | Confirmation::RenameCitation { .. }
                     | Confirmation::ReplaceInProject { .. }
+                    | Confirmation::GitFetch
+                    | Confirmation::GitPush
                     | Confirmation::PreviewTemplate(_) => (false, false),
                 };
                 ui.horizontal(|ui| {
@@ -1694,9 +1701,17 @@ impl AppDialog {
                         let text = if history.is_empty() { t("No commits yet.") } else { history.as_str() };
                         ui.add(egui::Label::new(egui::RichText::new(text).monospace().small()).wrap());
                     });
-                    if crate::components::button(ui, t("Ignore build artifacts"), crate::components::Kind::Secondary).clicked() {
-                        result = Some(AppDialogResult::GitIgnoreArtifacts);
-                    }
+                    ui.horizontal(|ui| {
+                        if crate::components::button(ui, t("Fetch"), crate::components::Kind::Secondary).clicked() {
+                            result = Some(AppDialogResult::GitFetch);
+                        }
+                        if crate::components::button(ui, t("Push"), crate::components::Kind::Secondary).clicked() {
+                            result = Some(AppDialogResult::GitPush);
+                        }
+                        if crate::components::button(ui, t("Ignore build artifacts"), crate::components::Kind::Secondary).clicked() {
+                            result = Some(AppDialogResult::GitIgnoreArtifacts);
+                        }
+                    });
                     ui.label(t("Commit message"));
                     crate::components::field(
                         ui,

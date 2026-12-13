@@ -2808,6 +2808,17 @@ impl Session {
                 let added = git::ignore_build_artifacts(&root).map_err(EngineError::Io)?;
                 Ok(json!({ "added": added }))
             }
+            "git.fetch" | "git.push" => {
+                if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "a network Git operation needs explicit confirmation".into() });
+                }
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                let output = if id == "git.fetch" { git::fetch(&root) } else { git::push(&root) }.map_err(EngineError::Io)?;
+                Ok(json!({ "output": output }))
+            }
             "git.init" => {
                 if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "creating a repository needs explicit confirmation".into() });
@@ -3755,6 +3766,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("bib.rename.apply", "Rename Citation Key in Open Files"),
         ("git.status", "Git Status"),
         ("git.ignore_artifacts", "Ignore Build Artifacts"),
+        ("git.fetch", "Fetch Git Remote"),
+        ("git.push", "Push Git Branch"),
         ("git.switch_branch", "Switch Git Branch"),
         ("git.init", "Initialise Git Repository"),
         ("git.commit", "Git Commit"),

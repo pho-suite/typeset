@@ -76,6 +76,26 @@ pub fn history(root: &Path, limit: usize) -> Result<String, String> {
     }
 }
 
+/// Fetches the configured remotes; the caller has already asked the user. No credentials are
+/// stored and a prompt is disabled, so an unconfigured credential helper fails with git's error.
+pub fn fetch(root: &Path) -> Result<String, String> {
+    network(root, &["fetch"])
+}
+
+/// Pushes the current branch to its configured upstream; never forces and never stores credentials.
+pub fn push(root: &Path) -> Result<String, String> {
+    network(root, &["push"])
+}
+
+fn network(root: &Path, args: &[&str]) -> Result<String, String> {
+    let output = run(root, args)?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
 /// Configured remotes (name and URL) with credentials in the URL redacted; read-only.
 pub fn remotes(root: &Path) -> Result<Vec<(String, String)>, String> {
     let output = run(root, &["remote", "-v"])?;
@@ -252,6 +272,16 @@ mod tests {
         assert_eq!(branches(dir.path()).unwrap().0, "side");
         switch_branch(dir.path(), "master").or_else(|_| switch_branch(dir.path(), "main")).unwrap();
         assert!(switch_branch(dir.path(), "missing").is_err());
+        let bare = tempfile::tempdir().unwrap();
+        let bare_repo = bare.path().join("remote.git");
+        let init = Command::new("git").args(["init", "--bare"]).arg(&bare_repo).output().unwrap();
+        assert!(init.status.success());
+        let add_remote = Command::new("git").args(["remote", "add", "origin"]).arg(&bare_repo).current_dir(dir.path()).output().unwrap();
+        assert!(add_remote.status.success());
+        let upstream_push = Command::new("git").args(["push", "-u", "origin", "HEAD"]).current_dir(dir.path()).output().unwrap();
+        assert!(upstream_push.status.success());
+        assert!(fetch(dir.path()).is_ok());
+        assert!(push(dir.path()).is_ok());
         let added = ignore_build_artifacts(dir.path()).unwrap();
         assert!(added.contains(&"*.aux".to_owned()));
         assert!(ignore_build_artifacts(dir.path()).unwrap().is_empty());
@@ -261,13 +291,13 @@ mod tests {
         let changes = diff(dir.path()).unwrap();
         assert!(changes.contains("-source"), "{changes}");
         let remote = Command::new("git")
-            .args(["remote", "add", "origin", "https://user:secret@example.invalid/paper.git"])
+            .args(["remote", "set-url", "origin", "https://user:secret@example.invalid/paper.git"])
             .current_dir(dir.path())
             .output()
             .unwrap();
         assert!(remote.status.success());
         assert_eq!(remotes(dir.path()).unwrap(), vec![("origin".to_owned(), "https://***@example.invalid/paper.git".to_owned())]);
-        assert!(upstream(dir.path()).is_none());
+        assert!(upstream(dir.path()).is_some());
         let staged = Command::new("git").args(["add", "main.tex"]).current_dir(dir.path()).output().unwrap();
         assert!(staged.status.success());
         assert!(diff(dir.path()).unwrap().is_empty());

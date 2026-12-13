@@ -134,6 +134,41 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Render"),
             ),
+            Confirmation::GitFetch => (
+                i18n::t("Fetch from remote?"),
+                i18n::t("Run git fetch for the configured remotes? It uses the network and the machine's Git credentials; nothing is stored here.")
+                    .to_string(),
+                None,
+                i18n::t("Fetch"),
+            ),
+            Confirmation::GitPush => (
+                i18n::t("Push branch?"),
+                i18n::tf(
+                    "Push {branch} to {upstream}? It uses the network and the machine's Git credentials; nothing is stored here and the push is never forced.",
+                    &[
+                        (
+                            "branch",
+                            &self
+                                .session
+                                .execute("git.status", &serde_json::json!({}))
+                                .ok()
+                                .and_then(|value| value["branch"].as_str().map(str::to_owned))
+                                .unwrap_or_default(),
+                        ),
+                        (
+                            "upstream",
+                            &self
+                                .session
+                                .execute("git.status", &serde_json::json!({}))
+                                .ok()
+                                .and_then(|value| value["upstream"]["name"].as_str().map(str::to_owned))
+                                .unwrap_or_default(),
+                        ),
+                    ],
+                ),
+                None,
+                i18n::t("Push"),
+            ),
             Confirmation::ExportStalePdf => (
                 i18n::t("Export a PDF that may be outdated?"),
                 i18n::t("The preview did not come from a successful build in this session, or the sources changed after it. Export the file anyway?")
@@ -153,6 +188,17 @@ impl PhoTypesetApp {
     }
 
     /// Inserts or deletes the row holding `start`, then reopens the cell list on the new text.
+    /// Runs a confirmed network Git operation and refreshes the dialog.
+    fn run_git_network(&mut self, _ctx: &egui::Context, command: &str, success: &str) {
+        match self.session.execute(command, &serde_json::json!({ "confirmed": true })) {
+            Ok(_) => {
+                self.notify(success.to_owned());
+                self.open_git();
+            }
+            Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
     fn change_table_format(&mut self, ctx: &egui::Context, command: &str, params: serde_json::Value) {
         match self.session.execute(command, &params) {
             Ok(_) => {
@@ -353,6 +399,8 @@ impl PhoTypesetApp {
                     self.render_template_preview(ctx, kind);
                 }
             }
+            Confirmation::GitFetch => self.run_git_network(ctx, "git.fetch", i18n::t("Fetched from the remote.")),
+            Confirmation::GitPush => self.run_git_network(ctx, "git.push", i18n::t("Pushed to the remote.")),
             Confirmation::ExportStalePdf => self.export_pdf_now(),
             Confirmation::BuildDirty => self.request_build(ctx, choice == dialogs::ConfirmChoice::Save),
             Confirmation::BuildTrust { save } => {
@@ -868,6 +916,8 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error.to_string()),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitFetch) => self.confirm(ctx, Confirmation::GitFetch),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitPush) => self.confirm(ctx, Confirmation::GitPush),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitIgnoreArtifacts) => {
                 match self.session.execute("git.ignore_artifacts", &serde_json::json!({})) {
                     Ok(value) => {
