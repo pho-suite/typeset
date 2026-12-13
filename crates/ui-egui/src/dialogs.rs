@@ -402,6 +402,7 @@ pub(crate) enum AppDialogResult {
     PreflightOpen(std::path::PathBuf, u32),
     GitInit,
     GitCommit(String),
+    GitIgnoreArtifacts,
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     RenameHeading { start: usize, end: usize, original: String, title: String },
@@ -452,7 +453,7 @@ impl AppDialogResult {
             AppDialogResult::EquationSnippet(_) => "equation-designer",
             AppDialogResult::FigureSnippet(..) => "figure-designer",
             AppDialogResult::PreflightOpen(..) => "preflight",
-            AppDialogResult::GitInit | AppDialogResult::GitCommit(_) => "git",
+            AppDialogResult::GitInit | AppDialogResult::GitCommit(_) | AppDialogResult::GitIgnoreArtifacts => "git",
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
@@ -1619,6 +1620,9 @@ impl AppDialog {
                         let text = if history.is_empty() { t("No commits yet.") } else { history.as_str() };
                         ui.add(egui::Label::new(egui::RichText::new(text).monospace().small()).wrap());
                     });
+                    if crate::components::button(ui, t("Ignore build artifacts"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::GitIgnoreArtifacts);
+                    }
                     ui.label(t("Commit message"));
                     crate::components::field(
                         ui,

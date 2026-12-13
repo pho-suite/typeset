@@ -840,9 +840,11 @@ hay presenter cửa sổ riêng.
 nút và engine đòi `confirmed: true`; commit chỉ commit những gì user đã stage, không `git add`
 tự động. **History v1:** dialog đọc thêm 10 commit gần nhất (`git log` read-only, `%h %ad %s`);
 repo chưa có commit hiện “No commits yet”. **Diff v1 (2026-12-12):** dialog hiện unified diff
-chưa stage (`git diff --no-color`, cắt ở 128 KiB) trong vùng cuộn riêng, chỉ đọc. Có engine test
-tạo repo tạm (bỏ qua khi máy không có git). Chưa có branch UI, ignore build artifacts, staged
-diff hay remote.
+chưa stage (`git diff --no-color`, cắt ở 128 KiB) trong vùng cuộn riêng, chỉ đọc. **Ignore
+artifacts (2026-12-13):** nút trong dialog thêm các pattern TeX build (`*.aux`, `*.log`, `*.out`,
+`*.toc`, `*.fls`, `*.fdb_latexmk`, `*.synctex.gz`, `*.nav`, `*.snm`) vào `.gitignore`, bỏ qua
+pattern đã có, giữ dòng cũ; engine từ chối khi project không phải repo. Có engine test (idempotent,
+giữ dòng custom). Chưa có branch UI, staged diff hay remote.
 
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
@@ -975,7 +977,7 @@ toàn bộ acceptance hay native QA.
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim v1, multi-cursor v1 (Ctrl+D, edit một undo); chưa Alt+click/column, visual mode/count/macro, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
-| TC15 | Local Git status/diff/init/commit + 10 commit gần nhất qua `git` CLI, opt-in, chặn repo cha; chưa branch/ignore/staged diff/remote |
+| TC15 | Local Git status/diff/init/commit, history, ignore build artifacts qua `git` CLI, opt-in, chặn repo cha; chưa branch/staged diff/remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump tới line, lưu JSON, anchor dời sau transaction và sau burst gõ tay; chưa marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics từ log cũ) + CLI; chưa write/build, permission roots/audit, GUI |
 | TC18 | Writing check local (từ lặp trong prose) trong preflight; spell local hiện có; chưa grammar/provider ngoài |

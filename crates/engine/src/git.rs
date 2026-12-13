@@ -67,6 +67,29 @@ pub fn history(root: &Path, limit: usize) -> Result<String, String> {
     }
 }
 
+/// Adds the common TeX build artifacts to `.gitignore`; returns the rules it added.
+pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
+    const PATTERNS: [&str; 9] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm"];
+    let path = root.join(".gitignore");
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let has = |pattern: &str| existing.lines().any(|line| line.trim() == pattern);
+    let added: Vec<String> = PATTERNS.iter().filter(|pattern| !has(pattern)).map(|pattern| (*pattern).to_owned()).collect();
+    if added.is_empty() {
+        return Ok(added);
+    }
+    let mut text = existing;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str("\n# PHO Typeset build artifacts\n");
+    for pattern in &added {
+        text.push_str(pattern);
+        text.push('\n');
+    }
+    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(added)
+}
+
 /// Create a repository at `root`; the caller has already asked the user.
 pub fn init(root: &Path) -> Result<String, String> {
     if is_repository(root) {
@@ -133,6 +156,12 @@ mod tests {
         assert!(add.status.success());
         assert!(commit(dir.path(), "first").is_ok());
         assert!(history(dir.path(), 10).unwrap().contains("first"));
+        std::fs::write(dir.path().join(".gitignore"), "custom\n").unwrap();
+        let added = ignore_build_artifacts(dir.path()).unwrap();
+        assert!(added.contains(&"*.aux".to_owned()));
+        assert!(ignore_build_artifacts(dir.path()).unwrap().is_empty());
+        let ignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
+        assert!(ignore.starts_with("custom\n") && ignore.contains("*.aux") && ignore.matches("*.aux").count() == 1, "{ignore}");
         std::fs::write(dir.path().join("main.tex"), "changed").unwrap();
         let changes = diff(dir.path()).unwrap();
         assert!(changes.contains("-source"), "{changes}");

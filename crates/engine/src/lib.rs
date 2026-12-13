@@ -2691,6 +2691,14 @@ impl Session {
                 let diff = if repository { git::diff(&root).unwrap_or_else(|error| error) } else { String::new() };
                 Ok(json!({ "available": available, "repository": repository, "status": status, "history": history, "diff": diff }))
             }
+            "git.ignore_artifacts" => {
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                let added = git::ignore_build_artifacts(&root).map_err(EngineError::Io)?;
+                Ok(json!({ "added": added }))
+            }
             "git.init" => {
                 if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "creating a repository needs explicit confirmation".into() });
@@ -3631,6 +3639,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("bib.rename.preview", "Preview Citation Key Rename"),
         ("bib.rename.apply", "Rename Citation Key in Open Files"),
         ("git.status", "Git Status"),
+        ("git.ignore_artifacts", "Ignore Build Artifacts"),
         ("git.init", "Initialise Git Repository"),
         ("git.commit", "Git Commit"),
         ("project.preflight", "Submission Preflight"),

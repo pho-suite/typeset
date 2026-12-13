@@ -698,6 +698,9 @@
 	Vim keys	Phím Vim
 	Preview appears after a moment.	Bản xem trước sẽ hiện sau giây lát.
 	Diff	Khác biệt
+	Ignore build artifacts	Bỏ qua tệp build
+	Added .gitignore rules: {rules}	Đã thêm quy tắc .gitignore: {rules}
+	Build artifacts are already ignored.	Tệp build đã được bỏ qua.
 	Merge…	Hợp nhất…
 	Three-way merge	Hợp nhất ba chiều
 	The changes merge cleanly.	Các thay đổi hợp nhất sạch.

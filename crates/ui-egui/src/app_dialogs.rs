@@ -819,6 +819,20 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error.to_string()),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitIgnoreArtifacts) => {
+                match self.session.execute("git.ignore_artifacts", &serde_json::json!({})) {
+                    Ok(value) => {
+                        let added = value["added"].as_array().into_iter().flatten().filter_map(|rule| rule.as_str()).collect::<Vec<_>>().join(" ");
+                        if added.is_empty() {
+                            self.notify(i18n::t("Build artifacts are already ignored."));
+                        } else {
+                            self.notify(i18n::tf("Added .gitignore rules: {rules}", &[("rules", &added)]));
+                        }
+                        self.open_git();
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCommit(message)) => {
                 match self.session.execute("git.commit", &serde_json::json!({ "message": message })) {
                     Ok(_) => {
