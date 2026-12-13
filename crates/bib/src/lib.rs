@@ -47,6 +47,52 @@ pub struct BibEntry {
     pub end_line: u32,
 }
 
+/// Byte range of `key` in the entry that starts at `start_line` (1-based).
+pub fn key_range(text: &str, start_line: u32, key: &str) -> Option<std::ops::Range<usize>> {
+    let start = line_start(text, start_line)?;
+    let rest = &text[start..];
+    let at = rest.find('@')?;
+    let mut index = at + 1;
+    let bytes = rest.as_bytes();
+    while index < bytes.len() && (bytes[index].is_ascii_alphanumeric()) {
+        index += 1;
+    }
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    if !matches!(bytes.get(index), Some(b'{' | b'(')) {
+        return None;
+    }
+    index += 1;
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    let key_start = index;
+    let key_end = rest[key_start..].find([',', '}', ')']).map(|end| key_start + end)?;
+    let raw = &rest[key_start..key_end];
+    let leading = raw.len() - raw.trim_start().len();
+    let trailing = raw.trim_end().len();
+    (raw.trim() == key).then(|| start + key_start + leading..start + key_start + trailing)
+}
+
+fn line_start(text: &str, line: u32) -> Option<usize> {
+    if line == 0 {
+        return None;
+    }
+    let mut current = 1u32;
+    let mut at = 0usize;
+    for (index, ch) in text.char_indices() {
+        if current == line {
+            return Some(at);
+        }
+        if ch == '\n' {
+            current += 1;
+            at = index + 1;
+        }
+    }
+    (current == line).then_some(at)
+}
+
 impl BibEntry {
     pub fn field(&self, name: &str) -> Option<&str> {
         self.fields.iter().find(|field| field.name == name).map(|field| field.value.trim())
@@ -662,6 +708,16 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn key_range_points_at_the_entry_key_only() {
+        let text = "% refs\n\n@article{ old ,\n  title = {Known}\n}\n@book{other,\n  title = {B}\n}\n";
+        let range = key_range(text, 3, "old").unwrap();
+        assert_eq!(&text[range], "old");
+        let other = key_range(text, 6, "other").unwrap();
+        assert_eq!(&text[other], "other");
+        assert!(key_range(text, 3, "missing").is_none());
+    }
 
     #[test]
     fn load_budget_charges_actual_handle_read_and_rejects_over_remaining_limit() {

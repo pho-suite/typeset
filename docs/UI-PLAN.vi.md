@@ -775,7 +775,10 @@ nhanh hơn khoảng 2,5–3 lần và không còn regression 5k.
 giữ `\ref` và text khác), chặn key mới trùng hoặc chứa space/comma/brace, preview trước và
 confirmation liệt kê file/count; apply đánh dấu buffer dirty, disk đổi khi Save; có test engine
 và UI flow. Chưa quét/rename file chưa mở, chưa undo một bước (chờ TC03), chưa đổi entry key
-trong `.bib` hay DOI/duplicate tooling.
+trong `.bib` hay DOI/duplicate tooling. **Entry key (2026-12-13):** `bib.rename.preview/apply` giờ
+đổi cả key trong định nghĩa entry `.bib` (mở buffer nếu chưa mở, không đổi tab đang active), dùng
+`bib::key_range` để thay đúng token; preview liệt kê cả file `.bib`, undo một bước hoàn nguyên cả
+citation và entry. Chưa rename citation trong file chưa mở, chưa DOI/duplicate tooling.
 
 **TC06 structured heading v1 (2026-12-11):** View → Headings… liệt kê heading LaTeX với byte
 range chính xác của title (optional short title/nested braces/comment đều xử lý); rename chỉ
@@ -1007,7 +1010,7 @@ toàn bộ acceptance hay native QA.
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
-| TC11 | Rename key preview/confirm/apply trong buffer mở, transaction + undo; chưa rename file chưa mở/`.bib` entry |
+| TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim v1, multi-cursor v1 (Ctrl+D, edit một undo); chưa Alt+click/column, visual mode/count/macro, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |

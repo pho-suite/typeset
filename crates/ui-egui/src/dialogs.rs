@@ -1716,7 +1716,7 @@ impl AppDialog {
                 }
             }
             AppDialog::RenameCitation { from, to, focus } => {
-                ui.label(tf("Rename {key} in open files only.", &[("key", from)]));
+                ui.label(tf("Rename {key} in open files and the bibliography entry.", &[("key", from)]));
                 ui.label(t("New citation key"));
                 crate::components::field(
                     ui,

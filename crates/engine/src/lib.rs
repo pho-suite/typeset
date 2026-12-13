@@ -2701,29 +2701,57 @@ impl Session {
                 if self.live_bibliography().citation_keys().iter().any(|key| *key == to) {
                     return Err(EngineError::Io(format!("citation key {to} already exists")));
                 }
-                let mut planned: Vec<(usize, String, usize)> = Vec::new();
-                for (index, document) in self.documents.iter().enumerate() {
+                let previous_active = self.active;
+                let mut planned: Vec<BufferEdit> = Vec::new();
+                let mut files: Vec<Value> = Vec::new();
+                let mut total = 0usize;
+                for document in &self.documents {
                     let (text, count) = preflight::rename_citations(&document.text, &from, &to);
                     if count > 0 {
-                        planned.push((index, text, count));
+                        files.push(json!({ "file": document.relative, "count": count }));
+                        planned.push(BufferEdit { path: document.path.clone(), before: document.text.clone(), after: text });
+                        total += count;
                     }
                 }
-                if planned.is_empty() {
-                    return Err(EngineError::Io(format!("{from} is not cited in an open file")));
+                // The entry definition itself, in the .bib buffer or on disk.
+                let entry = {
+                    let bibliography = self.live_bibliography();
+                    bibliography.entries().find(|(_, entry)| entry.key == from).map(|(file, entry)| (file.path.clone(), entry.start_line))
+                };
+                if let Some((path, start_line)) = entry {
+                    let open = self.documents.iter().position(|document| document.path == path);
+                    let text = open
+                        .and_then(|index| self.documents.get(index))
+                        .map(|document| document.text.clone())
+                        .or_else(|| self.project.as_ref().and_then(|project| project.read_text(&path).ok()));
+                    if let Some(text) = text
+                        && let Some(range) = photypeset_bib::key_range(&text, start_line, &from)
+                    {
+                        let after = format!("{}{}{}", &text[..range.start], to, &text[range.end..]);
+                        let index = match open {
+                            Some(index) => Some(index),
+                            None if id == "bib.rename.apply" => {
+                                self.open_file(&path)?;
+                                self.documents.iter().position(|document| document.path == path)
+                            }
+                            None => None,
+                        };
+                        if let Some(index) = index {
+                            planned.push(BufferEdit { path: self.documents[index].path.clone(), before: self.documents[index].text.clone(), after });
+                        }
+                        let relative = self.project.as_ref().map(|project| project.relative(&path)).unwrap_or_else(|| path.display().to_string());
+                        files.push(json!({ "file": relative, "count": 1 }));
+                        total += 1;
+                    }
                 }
-                let total: usize = planned.iter().map(|(_, _, count)| count).sum();
-                let files: Vec<Value> =
-                    planned.iter().map(|(index, _, count)| json!({ "file": self.documents[*index].relative, "count": count })).collect();
+                if files.is_empty() {
+                    return Err(EngineError::Io(format!("{from} is not cited in an open file or defined in the bibliography")));
+                }
                 if id == "bib.rename.apply" {
-                    let edits: Vec<BufferEdit> = planned
-                        .iter()
-                        .map(|(index, text, _)| BufferEdit {
-                            path: self.documents[*index].path.clone(),
-                            before: self.documents[*index].text.clone(),
-                            after: text.clone(),
-                        })
-                        .collect();
-                    self.apply_transaction(edits)?;
+                    self.apply_transaction(planned)?;
+                    if previous_active.is_some() {
+                        self.active = previous_active;
+                    }
                 }
                 Ok(json!({ "files": files, "total": total }))
             }
@@ -4735,7 +4763,7 @@ mod tests {
     }
 
     #[test]
-    fn citation_key_rename_previews_then_applies_to_open_files_only() {
+    fn citation_key_rename_updates_open_citations_and_the_bib_entry() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\\begin{document}\\cite{old}\\end{document}\n").unwrap();
         std::fs::write(root.path().join("extra.tex"), "\\cite{old}\n").unwrap();
@@ -4743,18 +4771,19 @@ mod tests {
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let preview = session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})).unwrap();
-        assert_eq!(preview["total"], 1);
-        assert_eq!(preview["files"][0]["file"], "main.tex");
+        assert_eq!(preview["total"], 2);
+        assert!(preview["files"].as_array().unwrap().iter().any(|file| file["file"] == "main.tex"));
+        assert!(preview["files"].as_array().unwrap().iter().any(|file| file["file"] == "refs.bib"));
         assert!(session.active_document().unwrap().text.contains("\\cite{old}"));
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_ok());
         assert!(session.active_document().unwrap().text.contains("\\cite{newkey}"));
         assert!(session.active_document().unwrap().dirty);
+        assert!(session.documents().iter().any(|document| document.relative == "refs.bib" && document.text.contains("{newkey,")));
         assert!(std::fs::read_to_string(root.path().join("main.tex")).unwrap().contains("\\cite{old}"));
         assert!(std::fs::read_to_string(root.path().join("extra.tex")).unwrap().contains("\\cite{old}"));
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_err());
-        assert!(session.execute("bib.rename.preview", &json!({"from":"newkey","to":"old"})).is_err());
         // One step of undo puts the previous key back; a later edit makes that undo stale.
-        assert_eq!(session.execute("edit.undo_transaction", &json!({})).unwrap()["restored"], 1);
+        assert_eq!(session.execute("edit.undo_transaction", &json!({})).unwrap()["restored"], 2);
         assert!(session.active_document().unwrap().text.contains("\\cite{old}"));
         assert!(session.execute("edit.undo_transaction", &json!({})).is_err());
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_ok());

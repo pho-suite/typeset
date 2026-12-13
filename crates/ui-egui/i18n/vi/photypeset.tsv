@@ -658,7 +658,7 @@
 	The install stopped unexpectedly.	Việc cài dừng bất ngờ.
 	Rename citation key	Đổi khóa trích dẫn
 	New citation key	Khóa trích dẫn mới
-	Rename {key} in open files only.	Chỉ đổi {key} trong các tệp đang mở.
+	Rename {key} in open files and the bibliography entry.	Đổi {key} trong các tệp đang mở và mục bibliography.
 	Use letters, digits, ':', '-', '_' or '.' only, and a new name.	Chỉ dùng chữ, số, ':', '-', '_' hoặc '.' và phải là tên mới.
 	Only open files change now; saving writes them.	Chỉ các tệp đang mở thay đổi; lưu mới ghi ra đĩa.
 	Renamed in {count} place(s)	Đã đổi tại {count} vị trí
