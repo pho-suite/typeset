@@ -757,6 +757,42 @@ impl PhoTypesetApp {
                     }
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(mut list, index)) => {
+                let Some(comment) = list.get(index).cloned() else { return };
+                let Some(suggestion) = comment.suggestion.clone() else { return };
+                let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else { return };
+                let path = root.join(&comment.file);
+                if let Err(error) = self.session.open_file(&path) {
+                    self.notify_error(error.to_string());
+                    return;
+                }
+                let result = self.session.execute(
+                    "editor.replace_range",
+                    &serde_json::json!({
+                        "path": path.to_string_lossy(),
+                        "start": comment.start,
+                        "end": comment.end,
+                        "original": comment.quote,
+                        "replacement": suggestion,
+                    }),
+                );
+                match result {
+                    Ok(_) => {
+                        list[index].quote = suggestion.clone();
+                        list[index].end = comment.start + suggestion.chars().count();
+                        list[index].suggestion = None;
+                        list[index].resolved = true;
+                        if let Some(directory) = crate::recovery_directory() {
+                            match crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list) {
+                                Ok(()) => self.notify(i18n::t("Applied suggestion")),
+                                Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
+                            }
+                        }
+                        self.relocate_comment_anchors(&[root.join(&list[index].file)]);
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Snippets(list, insert)) => {
                 if let Some(path) = crate::recovery_directory().map(|directory| directory.join("snippets.json"))
                     && let Err(error) = crate::snippets_store::save(&path, &list)

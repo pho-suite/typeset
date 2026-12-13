@@ -946,7 +946,12 @@ chưa export/import review qua Git.
 
 **TC16 anchor relocation (2026-12-11):** sau rename/replace/heading/table-cell transaction,
 app relocate comment anchor tới lần xuất hiện quote gần nhất (giữ range cũ nếu mất quote để
-hiện “moved”); có test store. **Typing v1 (2026-12-12):** khi revision đổi, app chờ 1 giây rồi
+hiện “moved”); có test store. **Reply/suggestion v1 (2026-12-13):** comment có `replies` và
+`suggestion` (serde default nên JSON cũ vẫn đọc được); dialog thêm danh sách reply, ô Reply, ô
+Suggestion với Save/Apply/Reject. Apply mở file, thay đúng quote bằng `editor.replace_range`
+(từ chối nếu quote đã đổi), cập nhật quote/end, đánh resolved và lưu store; Reject chỉ xoá đề xuất.
+Có test store backward-compatible và UI apply. Chưa threaded replies, chưa export/share.
+**Typing v1 (2026-12-12):** khi revision đổi, app chờ 1 giây rồi
 relocate theo quote trên các buffer đang mở, nên gõ tay cũng dời anchor; không có transaction
 marks/undo integration và có thể chạy lại sau mỗi burst gõ.
 
@@ -981,7 +986,7 @@ toàn bộ acceptance hay native QA.
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview; chưa overlay grouping/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa staged diff, tạo/xoá nhánh, remote |
-| TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump tới line, lưu JSON, anchor dời sau transaction và sau burst gõ tay; chưa marks/undo integration, export/share |
+| TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics từ log cũ) + CLI; chưa write/build, permission roots/audit, GUI |
 | TC18 | Writing check local (từ lặp trong prose) trong preflight; spell local hiện có; chưa grammar/provider ngoài |
 | TC19 | Preflight conservative (cite/ref/image) + stale-PDF row + Overfull/Underfull từ build gần nhất; chưa font/PDF-UA/X/validator thật |

@@ -704,6 +704,14 @@
 	Switch branch	Chuyển nhánh
 	Switched to {branch}	Đã chuyển sang {branch}
 	Save or discard unsaved changes before switching branches.	Hãy lưu hoặc bỏ thay đổi chưa lưu trước khi chuyển nhánh.
+	Replies	Trả lời
+	Reply	Trả lời
+	{count} replies	{count} trả lời
+	Suggestion	Đề xuất
+	suggestion	đề xuất
+	Save suggestion	Lưu đề xuất
+	Reject suggestion	Bỏ đề xuất
+	Applied suggestion	Đã áp dụng đề xuất
 	Added .gitignore rules: {rules}	Đã thêm quy tắc .gitignore: {rules}
 	Build artifacts are already ignored.	Tệp build đã được bỏ qua.
 	Merge…	Hợp nhất…

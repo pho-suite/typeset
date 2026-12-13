@@ -309,7 +309,16 @@ impl PhoTypesetApp {
                 text.is_none_or(|text| !crate::comments_store::anchored(comment, &text))
             })
             .collect();
-        self.dialogs.open(dialogs::AppDialog::Comments { list, stale, selected: None, text: String::new(), anchor, focus: true });
+        self.dialogs.open(dialogs::AppDialog::Comments {
+            list,
+            stale,
+            selected: None,
+            text: String::new(),
+            reply: String::new(),
+            suggestion: String::new(),
+            anchor,
+            focus: true,
+        });
     }
 
     /// User snippets stored next to the recovery drafts.

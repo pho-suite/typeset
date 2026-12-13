@@ -19,6 +19,12 @@ pub(crate) struct Comment {
     pub quote: String,
     pub text: String,
     pub resolved: bool,
+    /// Short local replies, oldest first.
+    #[serde(default)]
+    pub replies: Vec<String>,
+    /// A proposed replacement for the quoted text; applied only when the user chooses.
+    #[serde(default)]
+    pub suggestion: Option<String>,
 }
 
 pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
@@ -89,7 +95,27 @@ mod tests {
     use super::*;
 
     fn comment() -> Comment {
-        Comment { file: "main.tex".into(), start: 1, end: 4, quote: "his".into(), text: "Check this".into(), resolved: false }
+        Comment {
+            file: "main.tex".into(),
+            start: 1,
+            end: 4,
+            quote: "his".into(),
+            text: "Check this".into(),
+            resolved: false,
+            replies: Vec::new(),
+            suggestion: None,
+        }
+    }
+
+    #[test]
+    fn old_comments_load_without_replies_or_a_suggestion() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("comments.json");
+        fs::write(&file, r#"[{"file":"main.tex","start":1,"end":4,"quote":"his","text":"Check this","resolved":false}]"#).unwrap();
+        let loaded = load(&file);
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded[0].replies.is_empty());
+        assert!(loaded[0].suggestion.is_none());
     }
 
     #[test]

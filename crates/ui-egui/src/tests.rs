@@ -149,6 +149,34 @@ fn table_cell_edit_from_the_dialog_changes_only_that_cell() {
 }
 
 #[test]
+fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "Check this line\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let comment = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 6,
+        end: 10,
+        quote: "this".into(),
+        text: "Fix it".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: Some("that".into()),
+    };
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::comments_store::path(&directory, root.path());
+    crate::comments_store::save(&file, std::slice::from_ref(&comment)).unwrap();
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0)), None);
+    assert_eq!(app.session.active_document().unwrap().text, "Check that line\n");
+    let saved = crate::comments_store::load(&file);
+    assert_eq!(saved[0].quote, "that");
+    assert_eq!((saved[0].start, saved[0].end), (6, 10));
+    assert!(saved[0].resolved);
+    assert!(saved[0].suggestion.is_none());
+}
+
+#[test]
 fn table_format_from_the_dialog_changes_alignment_and_rules() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n").unwrap();

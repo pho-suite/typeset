@@ -136,6 +136,8 @@ pub(crate) enum AppDialog {
         stale: Vec<bool>,
         selected: Option<usize>,
         text: String,
+        reply: String,
+        suggestion: String,
         anchor: Option<(String, usize, usize, String)>,
         focus: bool,
     },
@@ -420,6 +422,7 @@ pub(crate) enum AppDialogResult {
     SetTableRules { start: usize, booktabs: bool },
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
+    CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
     CommentJump(String, usize),
     PreviewTemplate(crate::TemplateKind),
     Setup(crate::setup_view::SetupAction),
@@ -472,7 +475,7 @@ impl AppDialogResult {
             | AppDialogResult::SetTableAlignment { .. }
             | AppDialogResult::SetTableRules { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
-            AppDialogResult::Comments(_) => "comments",
+            AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) => "comments",
             AppDialogResult::CommentJump(..) => "comments",
             AppDialogResult::PreviewTemplate(_) => "template-preview",
             AppDialogResult::Cite(_) => CITE,
@@ -1958,7 +1961,7 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Comments { list, stale, selected, text, anchor, focus } => {
+            AppDialog::Comments { list, stale, selected, text, reply, suggestion, anchor, focus } => {
                 egui::ScrollArea::vertical().id_salt("comment-list").max_height(200.0).show(ui, |ui| {
                     for (index, comment) in list.iter().enumerate() {
                         let mut label = comment.text.clone();
@@ -1968,11 +1971,18 @@ impl AppDialog {
                         if stale.get(index).copied().unwrap_or(false) {
                             label.push_str(&format!(" ({})", t("moved")));
                         }
+                        if !comment.replies.is_empty() {
+                            label.push_str(&format!(" · {}", tf("{count} replies", &[("count", &comment.replies.len().to_string())])));
+                        }
+                        if comment.suggestion.is_some() {
+                            label.push_str(&format!(" · {}", t("suggestion")));
+                        }
                         let chosen = *selected == Some(index);
                         let row = crate::widgets::row(ui, crate::widgets::Row::new(&label).selected(chosen));
                         let row = row.response.on_hover_text(format!("{} · {}", comment.file, comment.quote));
                         if row.clicked() {
                             *selected = Some(index);
+                            suggestion.clone_from(&comment.suggestion.clone().unwrap_or_default());
                         }
                     }
                 });
@@ -1995,6 +2005,42 @@ impl AppDialog {
                             result = Some(AppDialogResult::CommentJump(comment.file.clone(), comment.start));
                         }
                     });
+                    if !list[index].replies.is_empty() {
+                        ui.label(t("Replies"));
+                        for entry in &list[index].replies {
+                            ui.label(egui::RichText::new(entry.as_str()).small());
+                        }
+                    }
+                    ui.label(t("Reply"));
+                    ui.horizontal(|ui| {
+                        crate::components::field(ui, t("Reply"), reply, crate::components::FieldOptions { fill: true, ..Default::default() });
+                        if crate::components::button(ui, t("Reply"), crate::components::Kind::Secondary).clicked() && !reply.trim().is_empty() {
+                            list[index].replies.push(reply.trim().to_owned());
+                            reply.clear();
+                        }
+                    });
+                    ui.label(t("Suggestion"));
+                    crate::components::field(
+                        ui,
+                        t("Suggestion"),
+                        suggestion,
+                        crate::components::FieldOptions { mono: true, fill: true, ..Default::default() },
+                    );
+                    ui.horizontal(|ui| {
+                        if crate::components::button(ui, t("Save suggestion"), crate::components::Kind::Secondary).clicked() {
+                            let value = suggestion.trim();
+                            list[index].suggestion = (!value.is_empty()).then(|| value.to_owned());
+                        }
+                        if list[index].suggestion.is_some() {
+                            if crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary).clicked() {
+                                result = Some(AppDialogResult::CommentApplySuggestion(list.clone(), index));
+                            }
+                            if crate::components::button(ui, t("Reject suggestion"), crate::components::Kind::Ghost).clicked() {
+                                list[index].suggestion = None;
+                                suggestion.clear();
+                            }
+                        }
+                    });
                 }
                 if let Some((file, start, end, quote)) = anchor.clone() {
                     ui.label(tf("Comment on “{quote}” in {file}", &[("quote", &quote), ("file", &file)]));
@@ -2007,7 +2053,16 @@ impl AppDialog {
                     );
                     let ready = !text.trim().is_empty();
                     if crate::components::button(ui, t("Add comment"), crate::components::Kind::Primary).clicked() && ready {
-                        list.push(crate::comments_store::Comment { file, start, end, quote, text: text.trim().to_owned(), resolved: false });
+                        list.push(crate::comments_store::Comment {
+                            file,
+                            start,
+                            end,
+                            quote,
+                            text: text.trim().to_owned(),
+                            resolved: false,
+                            replies: Vec::new(),
+                            suggestion: None,
+                        });
                         stale.push(false);
                         text.clear();
                         *anchor = None;
