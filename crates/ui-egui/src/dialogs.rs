@@ -67,6 +67,7 @@ pub(crate) enum AppDialog {
     },
     TableDesigner {
         state: crate::designers::TableDesigner,
+        typst: bool,
     },
     EquationDesigner {
         state: crate::designers::EquationDesigner,
@@ -1412,7 +1413,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::MergeApply(*token));
                 }
             }
-            AppDialog::TableDesigner { state } => {
+            AppDialog::TableDesigner { state, typst } => {
                 state.resize(state.rows, state.cols);
                 for (label, add, remove) in [("Rows", "Add row", "Remove row"), ("Columns", "Add column", "Remove column")] {
                     ui.horizontal(|ui| {
@@ -1435,7 +1436,9 @@ impl AppDialog {
                     });
                 }
                 crate::components::checkbox(ui, t("Header row"), &mut state.header);
-                crate::components::checkbox(ui, t("Booktabs rules (requires booktabs)"), &mut state.booktabs);
+                if !*typst {
+                    crate::components::checkbox(ui, t("Booktabs rules (requires booktabs)"), &mut state.booktabs);
+                }
                 ui.label(t("Caption"));
                 crate::components::field(ui, t("Caption"), &mut state.caption, crate::components::FieldOptions::default());
                 ui.label(t("Label"));
@@ -1485,7 +1488,7 @@ impl AppDialog {
                     cancelled = true;
                 }
                 if insert.clicked() {
-                    result = Some(AppDialogResult::TableSnippet(state.source()));
+                    result = Some(AppDialogResult::TableSnippet(state.source_for(*typst)));
                 }
             }
             AppDialog::EquationDesigner { state, preview, preview_enabled, typst } => {

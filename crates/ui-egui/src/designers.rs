@@ -46,7 +46,67 @@ impl TableDesigner {
         }
     }
 
+    #[cfg(test)]
     pub fn source(&self) -> String {
+        self.source_for(false)
+    }
+
+    /// LaTeX, or Typst's `#table`/`#figure` with escaped content cells.
+    pub fn source_for(&self, typst: bool) -> String {
+        if !typst {
+            return self.source_latex();
+        }
+        let cols = self.cols.clamp(1, MAX);
+        let rows = self.rows.clamp(1, MAX);
+        let cell =
+            |row: usize, column: usize| escape_typst(self.cells.get(row).and_then(|row| row.get(column)).map(String::as_str).unwrap_or_default());
+        let mut table = String::from("#table(\n");
+        table.push_str(&format!("  columns: {cols},\n"));
+        let first = usize::from(self.header);
+        if self.header {
+            table.push_str("  table.header(");
+            for column in 0..cols {
+                if column > 0 {
+                    table.push_str(", ");
+                }
+                table.push_str(&format!("[{}]", cell(0, column)));
+            }
+            table.push_str("),\n");
+        }
+        for row in first..rows {
+            for column in 0..cols {
+                if column > 0 {
+                    table.push_str(", ");
+                }
+                table.push_str(&format!("[{}]", cell(row, column)));
+            }
+            table.push_str(",\n");
+        }
+        table.push_str(")\n");
+        let caption = self.caption.trim();
+        let label = self.label.trim();
+        if caption.is_empty() && label.is_empty() {
+            return table;
+        }
+        let mut out = String::from("#figure(\n  table(\n");
+        for line in table.lines().skip(1) {
+            out.push_str("    ");
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push_str("  ),\n");
+        if !caption.is_empty() {
+            out.push_str(&format!("  caption: [{}],\n", escape_typst(caption)));
+        }
+        out.push(')');
+        if !label.is_empty() {
+            out.push_str(&format!(" <{label}>"));
+        }
+        out.push('\n');
+        out
+    }
+
+    fn source_latex(&self) -> String {
         let cols = self.cols.clamp(1, MAX);
         let rows = self.rows.clamp(1, MAX);
         let spec = "l".repeat(cols);
@@ -212,6 +272,21 @@ impl FigureDesigner {
     }
 }
 
+/// Escape Typst content used inside `[…]`, where `[`, `]`, `#`, `$`, `@` and `\` are markup.
+fn escape_typst(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' | '[' | ']' | '#' | '$' | '@' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// Escape text typed into a designer cell so it cannot change the structure it is inserted in.
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -245,6 +320,22 @@ mod tests {
         assert!(parse_table("\"open").is_err());
         let too_many = (0..9).map(|row| format!("r{row}")).collect::<Vec<_>>().join("\n");
         assert!(parse_table(&too_many).is_err());
+    }
+
+    #[test]
+    fn typst_table_source_uses_a_header_and_figure() {
+        let mut designer = TableDesigner::default();
+        designer.cells[0][0] = "A [x]".into();
+        designer.cells[0][1] = "B#".into();
+        designer.caption = "Cap".into();
+        designer.label = "tab:one".into();
+        let source = designer.source_for(true);
+        assert!(source.starts_with("#figure(\n  table(\n"), "{source}");
+        assert!(source.contains("columns: 2,"), "{source}");
+        assert!(source.contains("table.header([A \\[x\\]], [B\\#]),"), "{source}");
+        assert!(source.contains("caption: [Cap],"), "{source}");
+        assert!(source.ends_with(") <tab:one>\n"), "{source}");
+        assert!(!source.contains("tabular"));
     }
 
     #[test]

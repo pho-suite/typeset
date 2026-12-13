@@ -266,7 +266,10 @@ impl PhoTypesetApp {
                             ui.close();
                         }
                         if components::menu_item(ui, i18n::t("Table designer…"), true).clicked() {
-                            self.dialogs.open(dialogs::AppDialog::TableDesigner { state: crate::designers::TableDesigner::default() });
+                            self.dialogs.open(dialogs::AppDialog::TableDesigner {
+                                state: crate::designers::TableDesigner::default(),
+                                typst: self.is_typst(),
+                            });
                             ui.close();
                         }
                         if components::menu_item(ui, i18n::t("Equation designer…"), true).clicked() {
