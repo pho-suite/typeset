@@ -983,6 +983,9 @@ thêm cảnh báo PDF chưa current từ F01. **Typeset warnings:** preflight c�
 từ diagnostics của lần build gần nhất (đã có file:line, cùng click để mở), vì đây là bằng chứng
 duy nhất về tràn lề khi chưa có validator. Scanner là heuristic, câu chữ nói rõ không chứng minh
 PDF sẵn sàng nộp; chưa kiểm font/PDF-UA/X, kích thước hay validator thật, và không tự build lại.
+**PDF notes v1 (2026-12-13):** preflight đọc PDF đang nạp và thêm cảnh báo local nếu file > 50 MB
+hoặc các trang không cùng kích thước (dùng `craft_pdf::raster::dimensions`); không suy đoán
+font/metadata/PDF-UA/X. Có smoke test trên sample PDF nếu có. Chưa validator thật, chưa metadata.
 
 ### Trạng thái triển khai §1.3 (2026-12-11)
 
@@ -1009,7 +1012,7 @@ toàn bộ acceptance hay native QA.
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics), audit tên tool ra stderr, query cap, symlink test; chưa write/build, roots client, audit bền vững, GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu; spell local hiện có; chưa per-rule ignore/provider ngoài |
-| TC19 | Preflight conservative (cite/ref/image) + stale-PDF row + Overfull/Underfull từ build gần nhất; chưa font/PDF-UA/X/validator thật |
+| TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không
 được đánh dấu hoàn tất và không chặn reliability gate hiện tại.

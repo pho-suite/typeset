@@ -232,6 +232,15 @@ fn replace_in_open_files_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn the_sample_pdf_has_no_local_preflight_notes() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
+    if !path.is_file() {
+        return;
+    }
+    assert!(crate::editor::pdf_preflight_notes(&path).is_empty());
+}
+
+#[test]
 fn template_preview_cache_paths_are_stable_per_template() {
     let article = crate::editor::template_cache_path(TemplateKind::Article).expect("test state directory");
     let same = crate::editor::template_cache_path(TemplateKind::Article).expect("test state directory");

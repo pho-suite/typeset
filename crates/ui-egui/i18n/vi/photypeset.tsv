@@ -701,6 +701,8 @@
 	Ignore build artifacts	Bỏ qua tệp build
 	Staged diff	Khác biệt đã stage
 	Overlay {index}/{count}	Lớp phủ {index}/{count}
+	The PDF is larger than 50 MB; check image resolution and embedded fonts.	PDF lớn hơn 50 MB; hãy kiểm tra độ phân giải ảnh và font nhúng.
+	The PDF pages do not all have the same size.	Các trang PDF không cùng kích thước.
 	Branch	Nhánh
 	Current branch: {branch}	Nhánh hiện tại: {branch}
 	Switch branch	Chuyển nhánh
