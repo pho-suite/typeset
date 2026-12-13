@@ -39,7 +39,8 @@ Layout:
 - `crates/ui-egui` — panels, editor, find/replace, project search and PDF preview.
 - `crates/mcp` — read-only MCP server over stdio (`photypeset-cli mcp <project>`): project
   info, file list, literal search and diagnostics parsed from the last build's log; no write,
-  build, shell or network tool.
+  build, shell or network tool. Each call logs only its tool name to stderr; queries and source
+  stay out of the log, and search is capped at 256 characters.
 - `crates/tex` — experimental retex backend (`photypeset-cli retex <project> --trust-project`,
   Linux first): a retex worker process confined by the platform sandbox, downloads always off,
   shell escape off, diagnostics mapped to `crates/log`. The engine keeps the worker between

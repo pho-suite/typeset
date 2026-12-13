@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use photypeset_project::Project;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
+/// Long queries are pointless for a literal search and make a client mistake expensive.
+const MAX_QUERY_CHARS: usize = 256;
 
 pub fn handle(project: &Project, request: &Value) -> Option<Value> {
     let id = request.get("id").cloned();
@@ -62,6 +64,8 @@ fn tools() -> Vec<Value> {
 
 fn call(project: &Project, params: &Value) -> Result<Value, (i32, String)> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+    // Audit on stderr: the tool and nothing else, so queries and source never enter the log.
+    eprintln!("photypeset-mcp: tool={name}");
     let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
     let text = match name {
         "project_info" => Ok(json!({
@@ -75,6 +79,9 @@ fn call(project: &Project, params: &Value) -> Result<Value, (i32, String)> {
             let query = arguments.get("query").and_then(Value::as_str).unwrap_or_default();
             if query.is_empty() {
                 return Ok(content("enter a non-empty query", true));
+            }
+            if query.chars().count() > MAX_QUERY_CHARS {
+                return Ok(content("the query is too long", true));
             }
             let mut hits = Vec::new();
             for file in project.files().iter().filter(|file| file.kind.is_text()) {
@@ -163,5 +170,35 @@ mod tests {
         let diagnostics = lines[3]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(diagnostics.contains("Undefined control sequence"), "{diagnostics}");
         assert_eq!(lines[4]["error"]["code"], -32700);
+    }
+
+    #[test]
+    fn search_rejects_an_oversized_query() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let response = handle(
+            &project,
+            &json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "search", "arguments": { "query": "x".repeat(MAX_QUERY_CHARS + 1) } },
+            }),
+        )
+        .unwrap();
+        assert_eq!(response["result"]["isError"], true);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_files_never_follows_symlinks_outside_the_root() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.tex"), "secret\n").unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.tex"), root.path().join("leak.tex")).unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let response = handle(&project, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_files" } })).unwrap();
+        let files = response["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(!files.contains("leak.tex"), "{files}");
     }
 }

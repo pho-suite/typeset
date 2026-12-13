@@ -862,6 +862,11 @@ staged có `-source`/`+changed` và diff thường rỗng. Chưa remote hay tạ
 
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
+**TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
+không nội dung file); search giới hạn 256 ký tự; thêm test symlink ngoài project không xuất hiện
+trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Chưa có write/
+build tool, roots client-provided, GUI hay audit file bền vững.
+
 **TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `photypeset-cli mcp <project>`
 phục vụ JSON-RPC newline-delimited: `initialize`/`ping`/`tools/list`/`tools/call` với ba tool
 read-only `project_info`, `list_files`, `search` (literal, 200 hit cap). Không tool ghi/shell/
@@ -998,7 +1003,7 @@ toàn bộ acceptance hay native QA.
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged diff/init/commit, history, ignore artifacts, branch list/switch có dirty guard; chưa tạo/xoá nhánh, remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
-| TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics từ log cũ) + CLI; chưa write/build, permission roots/audit, GUI |
+| TC17 | MCP read-only stdio (project_info/list_files/search/diagnostics), audit tên tool ra stderr, query cap, symlink test; chưa write/build, roots client, audit bền vững, GUI |
 | TC18 | Writing check local (từ lặp trong prose) trong preflight; spell local hiện có; chưa grammar/provider ngoài |
 | TC19 | Preflight conservative (cite/ref/image) + stale-PDF row + Overfull/Underfull từ build gần nhất; chưa font/PDF-UA/X/validator thật |
 
