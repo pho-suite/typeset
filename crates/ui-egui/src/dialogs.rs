@@ -91,6 +91,8 @@ pub(crate) enum AppDialog {
         branch: String,
         branches: Vec<String>,
         choice: usize,
+        remotes: Vec<(String, String)>,
+        upstream: Option<(String, u32, u32)>,
         dirty: bool,
         message: String,
         focus: bool,
@@ -1605,7 +1607,22 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Git { available, repository, status, history, diff, staged, branch, branches, choice, dirty, message, focus } => {
+            AppDialog::Git {
+                available,
+                repository,
+                status,
+                history,
+                diff,
+                staged,
+                branch,
+                branches,
+                choice,
+                remotes,
+                upstream,
+                dirty,
+                message,
+                focus,
+            } => {
                 if !*available {
                     ui.label(t("Git is not installed. Install it and reopen this dialog."));
                 } else if !*repository {
@@ -1650,6 +1667,24 @@ impl AppDialog {
                     }
                     if *dirty {
                         ui.label(egui::RichText::new(t("Save or discard unsaved changes before switching branches.")).small().weak());
+                    }
+                    crate::components::section_title(ui, t("Remotes"));
+                    if remotes.is_empty() {
+                        ui.label(egui::RichText::new(t("No remotes configured.")).small().weak());
+                    } else {
+                        for (name, url) in remotes {
+                            ui.label(egui::RichText::new(format!("{name} · {url}")).small().weak());
+                        }
+                    }
+                    if let Some((name, ahead, behind)) = upstream {
+                        ui.label(
+                            egui::RichText::new(tf(
+                                "Upstream: {branch} ({ahead} ahead, {behind} behind)",
+                                &[("branch", name), ("ahead", &ahead.to_string()), ("behind", &behind.to_string())],
+                            ))
+                            .small()
+                            .weak(),
+                        );
                     }
                     crate::components::section_title(ui, t("Recent commits"));
                     egui::ScrollArea::vertical().id_salt("git-history").max_height(120.0).show(ui, |ui| {

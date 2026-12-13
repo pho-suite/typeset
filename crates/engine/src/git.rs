@@ -76,6 +76,55 @@ pub fn history(root: &Path, limit: usize) -> Result<String, String> {
     }
 }
 
+/// Configured remotes (name and URL) with credentials in the URL redacted; read-only.
+pub fn remotes(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let output = run(root, &["remote", "-v"])?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let mut remotes: Vec<(String, String)> = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(name), Some(url)) = (parts.next(), parts.next()) else { continue };
+        if remotes.iter().any(|(known, _)| known == name) {
+            continue;
+        }
+        remotes.push((name.to_owned(), redact_url(url)));
+    }
+    remotes.sort();
+    Ok(remotes)
+}
+
+/// The URL without any userinfo, which may carry a token.
+fn redact_url(url: &str) -> String {
+    let (Some(scheme), Some(rest)) = (url.find("://"), url.find("://").map(|at| at + 3)) else { return url.to_owned() };
+    let tail = &url[rest..];
+    let authority_end = tail.find('/').unwrap_or(tail.len());
+    let authority = &tail[..authority_end];
+    match authority.find('@') {
+        Some(at) => format!("{}://***@{}", &url[..scheme], &tail[at + 1..]),
+        None => url.to_owned(),
+    }
+}
+
+/// The branch's upstream and how far HEAD is ahead/behind it, from local refs only.
+pub fn upstream(root: &Path) -> Option<(String, u32, u32)> {
+    let name = run(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).ok()?;
+    if !name.status.success() {
+        return None;
+    }
+    let name = String::from_utf8_lossy(&name.stdout).trim().to_owned();
+    let counts = run(root, &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]).ok()?;
+    if !counts.status.success() {
+        return Some((name, 0, 0));
+    }
+    let text = String::from_utf8_lossy(&counts.stdout);
+    let mut parts = text.split_whitespace();
+    let ahead = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let behind = parts.next().and_then(|value| value.parse().ok()).unwrap_or(0);
+    Some((name, ahead, behind))
+}
+
 /// The checked-out branch and the local branch names; a repository without commits has no branch.
 pub fn branches(root: &Path) -> Result<(String, Vec<String>), String> {
     let current = run(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
@@ -211,6 +260,14 @@ mod tests {
         std::fs::write(dir.path().join("main.tex"), "changed").unwrap();
         let changes = diff(dir.path()).unwrap();
         assert!(changes.contains("-source"), "{changes}");
+        let remote = Command::new("git")
+            .args(["remote", "add", "origin", "https://user:secret@example.invalid/paper.git"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(remote.status.success());
+        assert_eq!(remotes(dir.path()).unwrap(), vec![("origin".to_owned(), "https://***@example.invalid/paper.git".to_owned())]);
+        assert!(upstream(dir.path()).is_none());
         let staged = Command::new("git").args(["add", "main.tex"]).current_dir(dir.path()).output().unwrap();
         assert!(staged.status.success());
         assert!(diff(dir.path()).unwrap().is_empty());

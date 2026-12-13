@@ -451,6 +451,15 @@ impl PhoTypesetApp {
         let branches: Vec<String> =
             value["branches"].as_array().into_iter().flatten().filter_map(|branch| branch.as_str().map(str::to_owned)).collect();
         let choice = branches.iter().position(|name| *name == branch).unwrap_or(0);
+        let remotes: Vec<(String, String)> = value["remotes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|remote| Some((remote["name"].as_str()?.to_owned(), remote["url"].as_str()?.to_owned())))
+            .collect();
+        let upstream = value["upstream"].as_object().and_then(|upstream| {
+            Some((upstream["name"].as_str()?.to_owned(), upstream["ahead"].as_u64()? as u32, upstream["behind"].as_u64()? as u32))
+        });
         self.dialogs.open(dialogs::AppDialog::Git {
             available: value["available"] == true,
             repository: value["repository"] == true,
@@ -461,6 +470,8 @@ impl PhoTypesetApp {
             branch,
             branches,
             choice,
+            remotes,
+            upstream,
             dirty: self.any_dirty(),
             message: String::new(),
             focus: true,

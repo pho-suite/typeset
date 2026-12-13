@@ -706,6 +706,9 @@
 	Branch	Nhánh
 	Current branch: {branch}	Nhánh hiện tại: {branch}
 	Switch branch	Chuyển nhánh
+	Remotes	Remote
+	No remotes configured.	Chưa cấu hình remote.
+	Upstream: {branch} ({ahead} ahead, {behind} behind)	Nhánh theo dõi: {branch} ({ahead} đi trước, {behind} đi sau)
 	Switched to {branch}	Đã chuyển sang {branch}
 	Save or discard unsaved changes before switching branches.	Hãy lưu hoặc bỏ thay đổi chưa lưu trước khi chuyển nhánh.
 	Replies	Trả lời

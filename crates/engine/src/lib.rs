@@ -2736,9 +2736,20 @@ impl Session {
                 let diff = if repository { git::diff(&root).unwrap_or_else(|error| error) } else { String::new() };
                 let staged = if repository { git::diff_staged(&root).unwrap_or_else(|error| error) } else { String::new() };
                 let (branch, branches) = if repository { git::branches(&root).unwrap_or_default() } else { Default::default() };
+                let remotes: Vec<Value> = if repository {
+                    git::remotes(&root).unwrap_or_default().into_iter().map(|(name, url)| json!({ "name": name, "url": url })).collect()
+                } else {
+                    Vec::new()
+                };
+                let upstream = if repository {
+                    git::upstream(&root).map(|(name, ahead, behind)| json!({ "name": name, "ahead": ahead, "behind": behind }))
+                } else {
+                    None
+                };
                 Ok(json!({
                     "available": available, "repository": repository, "status": status,
                     "history": history, "diff": diff, "staged": staged, "branch": branch, "branches": branches,
+                    "remotes": remotes, "upstream": upstream,
                 }))
             }
             "git.switch_branch" => {
