@@ -4659,9 +4659,9 @@ mod tests {
     }
 
     #[test]
-    fn table_column_edit_refuses_complex_specs_and_the_last_column() {
+    fn table_column_edit_refuses_decorated_specs_and_the_last_column() {
         let root = tempfile::tempdir().unwrap();
-        let source = "\\begin{tabular}{|l|l|}\nA & B \\\\\n\\end{tabular}\n";
+        let source = "\\begin{tabular}{>{\\bfseries}ll}\nA & B \\\\\n\\end{tabular}\n";
         std::fs::write(root.path().join("main.tex"), source).unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();

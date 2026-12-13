@@ -75,14 +75,15 @@ pub fn delete_row(text: &str, table: &Table, row: usize) -> Option<String> {
     Some(format!("{}{}", &text[..start], &text[end..]))
 }
 
-/// Adds an empty cell after `column` in every row and one `l` to a simple alignment spec.
+/// Adds an empty cell after `column` in every row and one `l` to the spec.
 pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String> {
     let (spec_start, spec_end) = column_spec(text, table)?;
-    let (_, token_end) = token_bounds(&text[spec_start..spec_end], column)?;
-    if table.columns() != spec_tokens(&text[spec_start..spec_end])?.len() {
+    let columns = spec_columns(&text[spec_start..spec_end])?;
+    if table.columns() != columns.len() || column >= columns.len() {
         return None;
     }
-    let mut edits = vec![(spec_start + token_end, spec_start + token_end, "l".to_owned())];
+    let at = spec_start + columns[column].end;
+    let mut edits = vec![(at, at, "l".to_owned())];
     for row in 0..table.rows() {
         let cell = table.cells.iter().find(|cell| cell.row == row && cell.column == column)?;
         edits.push((cell.end, cell.end, " & ".to_owned()));
@@ -90,18 +91,25 @@ pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String>
     apply_edits(text, edits)
 }
 
-/// Removes `column` from every row and from a simple alignment spec.
+/// Removes `column` from every row and from the spec, keeping surrounding rules tidy.
 pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String> {
     if table.columns() < 2 {
         return None;
     }
     let (spec_start, spec_end) = column_spec(text, table)?;
-    let tokens = spec_tokens(&text[spec_start..spec_end])?;
-    if table.columns() != tokens.len() || column >= tokens.len() {
+    let spec = &text[spec_start..spec_end];
+    let columns = spec_columns(spec)?;
+    if table.columns() != columns.len() || column >= columns.len() {
         return None;
     }
-    let (token_start, token_end) = token_bounds(&text[spec_start..spec_end], column)?;
-    let mut edits = vec![(spec_start + token_start, spec_start + token_end, String::new())];
+    let target = &columns[column];
+    let mut from = spec_start + target.start;
+    let to = spec_start + target.end;
+    // `l|c` removing one of two neighbouring bars, rather than leaving `||`.
+    if target.start > 0 && spec.as_bytes()[target.start - 1] == b'|' && spec.as_bytes().get(target.end) == Some(&b'|') {
+        from -= 1;
+    }
+    let mut edits = vec![(from, to, String::new())];
     for row in 0..table.rows() {
         let cell = table.cells.iter().find(|cell| cell.row == row && cell.column == column)?;
         match table.cells.iter().find(|next| next.row == row && next.column == column + 1) {
@@ -116,11 +124,14 @@ pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String>
     apply_edits(text, edits)
 }
 
-/// The table's column letters, when the spec is simple enough to edit here.
+/// The table's column letters, when every column is a single letter (bars are ignored).
 pub fn alignment(text: &str, table: &Table) -> Option<String> {
     let (start, end) = column_spec(text, table)?;
-    let tokens = spec_tokens(&text[start..end])?;
-    (tokens.len() == table.columns()).then(|| tokens.into_iter().collect())
+    let columns = spec_columns(&text[start..end])?;
+    if columns.len() != table.columns() {
+        return None;
+    }
+    columns.iter().map(|column| column.letter).collect()
 }
 
 /// Whether the table uses booktabs rules rather than `\hline`.
@@ -134,15 +145,16 @@ pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) 
         return None;
     }
     let (start, end) = column_spec(text, table)?;
-    let tokens = spec_tokens(&text[start..end])?;
-    if tokens.len() != table.columns() || column >= tokens.len() {
+    let columns = spec_columns(&text[start..end])?;
+    if columns.len() != table.columns() || column >= columns.len() {
         return None;
     }
-    let (token_start, token_end) = token_bounds(&text[start..end], column)?;
-    if text[start + token_start..start + token_end].starts_with(alignment) {
+    let target = &columns[column];
+    let current = target.letter?;
+    if current == alignment {
         return Some(text.to_owned());
     }
-    apply_edits(text, vec![(start + token_start, start + token_end, alignment.to_string())])
+    apply_edits(text, vec![(start + target.start, start + target.end, alignment.to_string())])
 }
 
 /// Converts the table's own-line rules between `\hline` and booktabs, adding top and bottom
@@ -271,14 +283,38 @@ fn matching_brace(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-fn spec_tokens(spec: &str) -> Option<Vec<char>> {
-    let tokens: Vec<char> = spec.chars().filter(|ch| !ch.is_whitespace()).collect();
-    tokens.iter().all(char::is_ascii_alphabetic).then_some(tokens)
+struct SpecColumn {
+    start: usize,
+    end: usize,
+    /// The alignment letter, or `None` for `p{…}`/`m{…}`/`b{…}`.
+    letter: Option<char>,
 }
 
-/// The byte range of the `index`th non-space character in `spec`.
-fn token_bounds(spec: &str, index: usize) -> Option<(usize, usize)> {
-    spec.char_indices().filter(|(_, ch)| !ch.is_whitespace()).nth(index).map(|(start, ch)| (start, start + ch.len_utf8()))
+/// Columns of a spec, ignoring `|` rules and tolerating fixed-width columns. `@`, `>`, `<` and
+/// `*` decorations are left to the source.
+fn spec_columns(spec: &str) -> Option<Vec<SpecColumn>> {
+    let bytes = spec.as_bytes();
+    let mut columns = Vec::new();
+    let mut index = 0;
+    while index < spec.len() {
+        let ch = bytes[index] as char;
+        if ch.is_whitespace() || ch == '|' {
+            index += 1;
+            continue;
+        }
+        if !ch.is_ascii_alphabetic() {
+            return None;
+        }
+        if matches!(ch, 'p' | 'm' | 'b') && bytes.get(index + 1) == Some(&b'{') {
+            let close = matching_brace(spec, index + 1)?;
+            columns.push(SpecColumn { start: index, end: close + 1, letter: None });
+            index = close + 1;
+        } else {
+            columns.push(SpecColumn { start: index, end: index + 1, letter: Some(ch) });
+            index += 1;
+        }
+    }
+    Some(columns)
 }
 
 /// Applies disjoint `(start, end, replacement)` edits, refusing overlaps and invalid ranges.
@@ -484,6 +520,27 @@ mod tests {
         assert_eq!(&text[cells[1].start..cells[1].end], "A \\& B");
         assert_eq!(cells[3].text, "$x & y$");
         assert_eq!(&text[cells[3].start..cells[3].end], "$x & y$");
+    }
+
+    #[test]
+    fn rules_and_fixed_width_columns_stay_editable() {
+        let text = "\\begin{tabular}{|l|c|}\nA & B \\\\\n\\end{tabular}\n";
+        let table = &scan(text)[0];
+        assert_eq!(alignment(text, table).as_deref(), Some("lc"));
+        assert!(set_alignment(text, table, 0, 'r').unwrap().contains("{|r|c|}"));
+        assert!(insert_column(text, table, 0).unwrap().contains("{|ll|c|}"));
+        assert!(delete_column(text, table, 1).unwrap().contains("{|l|}"));
+
+        let fixed = "\\begin{tabular}{|p{2cm}|l|}\nA & B \\\\\n\\end{tabular}\n";
+        let table = &scan(fixed)[0];
+        assert!(alignment(fixed, table).is_none());
+        assert!(insert_column(fixed, table, 0).unwrap().contains("{|p{2cm}l|l|}"));
+        assert!(delete_column(fixed, table, 0).unwrap().contains("{|l|}"));
+
+        let decorated = "\\begin{tabular}{@{}l@{}}\nA \\\\\n\\end{tabular}\n";
+        let table = &scan(decorated)[0];
+        assert!(alignment(decorated, table).is_none());
+        assert!(insert_column(decorated, table, 0).is_none());
     }
 
     #[test]

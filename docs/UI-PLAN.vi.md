@@ -399,7 +399,10 @@ transaction/undo; spec có `|`, `@`, `>`, `p{}`, `*{}` bị từ chối để s�
 và bảng inline; mỗi thao tác một transaction/undo. **CSV/TSV v1 (2026-12-13):** Table designer
 có ô dán nhiều dòng + “Fill table from pasted text”; parser tự chọn tab nếu dòng đầu có tab,
 hỗ trợ field có quote (dấu phẩy/xuống dòng/`""`), bỏ CR, resize tối đa 8×8, báo lỗi quote chưa
-đóng hoặc quá giới hạn. Chưa spec phức tạp, chưa Typst table, chưa dán vào bảng có sẵn.
+đóng hoặc quá giới hạn. **Spec có rule/fixed width (2026-12-13):** parser spec bỏ qua `|` nên
+`|l|c|` vẫn căn cột được; `p{…}`/`m{…}`/`b{…}` được coi là một cột cho chèn/xoá (không đổi
+alignment), và xoá cột có hai `|` kề sẽ bỏ bớt một `|`; `@`, `>`, `<`, `*` vẫn để sửa tay. Có
+unit test cho bars, fixed width và decorated spec. Chưa Typst table, chưa dán vào bảng có sẵn.
 
 **TC08 live preview v1 (2026-12-12):** dialog Equation designer hiện bản xem trước ngay dưới ô
 công thức: debounce 400 ms, chạy nền qua `photypeset_build::render_math` trong thư mục tạm
@@ -1008,7 +1011,7 @@ toàn bộ acceptance hay native QA.
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột; adapter retex-lsp nối completion/hover sau build retex (symbols record, full-text sync); chưa record thật trong test, definition/references, hover Visual |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
-| TC07 | Table designer insert-only + dán CSV/TSV, sửa cell, chèn/xoá hàng–cột, căn cột và booktabs (spec đơn giản) theo byte range, transaction/undo; chưa spec phức tạp, Typst, dán vào bảng có sẵn |
+| TC07 | Table designer insert-only + dán CSV/TSV, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|` và `p{}` xử lý được, `@`/`>`/`<`/`*` để nguồn; chưa Typst, dán vào bảng có sẵn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
