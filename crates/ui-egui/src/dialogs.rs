@@ -122,6 +122,8 @@ pub(crate) enum AppDialog {
         formats: Vec<TableFormatRow>,
         selected: Option<usize>,
         text: String,
+        paste: String,
+        paste_error: Option<String>,
     },
     Snippets {
         list: Vec<crate::snippets_store::Snippet>,
@@ -431,6 +433,7 @@ pub(crate) enum AppDialogResult {
     DeleteTableColumn(usize),
     SetTableAlignment { start: usize, column: usize, alignment: String },
     SetTableRules { start: usize, booktabs: bool },
+    PasteTableCells { start: usize, rows: Vec<Vec<String>> },
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
@@ -487,7 +490,8 @@ impl AppDialogResult {
             | AppDialogResult::InsertTableColumn(_)
             | AppDialogResult::DeleteTableColumn(_)
             | AppDialogResult::SetTableAlignment { .. }
-            | AppDialogResult::SetTableRules { .. } => "table-cells",
+            | AppDialogResult::SetTableRules { .. }
+            | AppDialogResult::PasteTableCells { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) => "comments",
             AppDialogResult::CommentJump(..) => "comments",
@@ -1856,7 +1860,7 @@ impl AppDialog {
                     }
                 }
             }
-            AppDialog::TableCells { file, cells, formats, selected, text } => {
+            AppDialog::TableCells { file, cells, formats, selected, text, paste, paste_error } => {
                 ui.label(tf("Table cells in {file}", &[("file", file)]));
                 egui::ScrollArea::vertical().id_salt("table-cell-list").max_height(240.0).show(ui, |ui| {
                     for (index, cell) in cells.iter().enumerate() {
@@ -1899,6 +1903,27 @@ impl AppDialog {
                             result = Some(AppDialogResult::DeleteTableColumn(cell.start));
                         }
                     });
+                    ui.label(t("Paste CSV or TSV into the table"));
+                    ui.add(
+                        egui::TextEdit::multiline(paste)
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY)
+                            .font(egui::TextStyle::Monospace)
+                            .hint_text(t("Paste rows and columns here")),
+                    );
+                    if crate::components::button(ui, t("Paste into cells"), crate::components::Kind::Secondary).clicked() {
+                        match crate::designers::parse_table(paste) {
+                            Ok(rows) if !rows.is_empty() => {
+                                *paste_error = None;
+                                result = Some(AppDialogResult::PasteTableCells { start: cell.start, rows });
+                            }
+                            Ok(_) => *paste_error = Some(t("Paste at least one row.").to_owned()),
+                            Err(error) => *paste_error = Some(error),
+                        }
+                    }
+                    if let Some(error) = paste_error.as_ref() {
+                        ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));
+                    }
                     if let Some(format) = formats.iter().find(|format| format.table == cell.table) {
                         match &format.alignment {
                             Some(spec) => {

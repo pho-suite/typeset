@@ -177,6 +177,29 @@ fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
 }
 
 #[test]
+fn pasting_cells_fills_the_existing_table_as_one_transaction() {
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
+    let start = value["tables"][0]["cells"][0]["start"].as_u64().unwrap() as usize;
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PasteTableCells {
+            start,
+            rows: vec![vec!["1".into(), "2".into()], vec!["3".into(), "4".into()]],
+        }),
+        None,
+    );
+    assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{ll}\n1 & 2 \\\\\n3 & 4 \\\\\n\\end{tabular}\n");
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
+    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
+    assert_eq!(app.session.active_document().unwrap().text, source);
+}
+
+#[test]
 fn table_format_from_the_dialog_changes_alignment_and_rules() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n").unwrap();

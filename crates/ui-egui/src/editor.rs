@@ -367,7 +367,15 @@ impl PhoTypesetApp {
             self.notify_error(i18n::t("No editable table cells found"));
             return;
         }
-        self.dialogs.open(dialogs::AppDialog::TableCells { file, cells, formats, selected: None, text: String::new() });
+        self.dialogs.open(dialogs::AppDialog::TableCells {
+            file,
+            cells,
+            formats,
+            selected: None,
+            text: String::new(),
+            paste: String::new(),
+            paste_error: None,
+        });
     }
 
     /// Structured section-title editor: only the heading's title bytes change.

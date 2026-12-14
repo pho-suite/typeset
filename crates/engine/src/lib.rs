@@ -2487,6 +2487,44 @@ impl Session {
                 self.apply_transaction(vec![BufferEdit { path, before, after }])?;
                 Ok(json!({ "changed": true }))
             }
+            "tables.paste_cells" => {
+                let start = params
+                    .get("start")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing cell offset".into() })?;
+                let rows: Vec<Vec<String>> = params
+                    .get("rows")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .map(|row| {
+                                row.as_array()
+                                    .map(|cells| cells.iter().map(|cell| cell.as_str().unwrap_or_default().to_owned()).collect())
+                                    .unwrap_or_default()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if rows.is_empty() {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "paste at least one row".into() });
+                }
+                let (path, before) = {
+                    let document = self.active_document().ok_or(EngineError::NoProject)?;
+                    (document.path.clone(), document.text.clone())
+                };
+                let scanned = tables::scan(&before);
+                let (table, cell) = scanned
+                    .iter()
+                    .find_map(|table| table.cells.iter().find(|cell| cell.start == start).map(|cell| (table, cell)))
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
+                let after = tables::fill_cells(&before, table, cell.row, cell.column, &rows).ok_or(EngineError::BadParams {
+                    cmd: id.into(),
+                    message: "the pasted cells do not fit the table or contain unescaped &, \\\\, newlines or unbalanced braces".into(),
+                })?;
+                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
+                Ok(json!({ "changed": true }))
+            }
             "slides.notes" => {
                 let page = params.get("page").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(1);
                 let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -3763,6 +3801,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("tables.delete_column", "Delete Table Column"),
         ("tables.set_alignment", "Set Column Alignment"),
         ("tables.set_rules", "Set Table Rules"),
+        ("tables.paste_cells", "Paste Table Cells"),
         ("slides.notes", "Presenter Notes for Page"),
         ("slides.overlays", "Group Slide Overlays"),
         ("semantic.hover", "Semantic Hover"),

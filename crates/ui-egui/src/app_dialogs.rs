@@ -891,6 +891,9 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableRules { start, booktabs }) => {
                 self.change_table_format(ctx, "tables.set_rules", serde_json::json!({ "start": start, "booktabs": booktabs }))
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PasteTableCells { start, rows }) => {
+                self.change_table_format(ctx, "tables.paste_cells", serde_json::json!({ "start": start, "rows": rows }))
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameHeading { start, end, original, title }) => {
                 match self
                     .session

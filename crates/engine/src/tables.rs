@@ -124,6 +124,63 @@ pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String>
     apply_edits(text, edits)
 }
 
+/// Replaces the cells from `row, column` with `rows` (ragged rows are allowed); refuses when
+/// they do not fit or a value would break the table structure.
+pub fn fill_cells(text: &str, table: &Table, row: usize, column: usize, rows: &[Vec<String>]) -> Option<String> {
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if rows.is_empty() || width == 0 || row + rows.len() > table.rows() || column + width > table.columns() {
+        return None;
+    }
+    let mut edits = Vec::new();
+    for (offset_row, values) in rows.iter().enumerate() {
+        for (offset_column, value) in values.iter().enumerate() {
+            let cell = table.cells.iter().find(|cell| cell.row == row + offset_row && cell.column == column + offset_column)?;
+            let value = value.trim();
+            if !valid_cell(value) {
+                return None;
+            }
+            if cell.text != value {
+                edits.push((cell.start, cell.end, value.to_owned()));
+            }
+        }
+    }
+    apply_edits(text, edits)
+}
+
+/// A cell value that cannot end the row, add a column or unbalance braces.
+fn valid_cell(text: &str) -> bool {
+    if text.contains('\n') {
+        return false;
+    }
+    let mut depth = 0i32;
+    let mut escaped = false;
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' => {
+                if chars.peek() == Some(&'\\') {
+                    return false;
+                }
+                escaped = true;
+            }
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            '&' => return false,
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
 /// The table's column letters, when every column is a single letter (bars are ignored).
 pub fn alignment(text: &str, table: &Table) -> Option<String> {
     let (start, end) = column_spec(text, table)?;
@@ -520,6 +577,19 @@ mod tests {
         assert_eq!(&text[cells[1].start..cells[1].end], "A \\& B");
         assert_eq!(cells[3].text, "$x & y$");
         assert_eq!(&text[cells[3].start..cells[3].end], "$x & y$");
+    }
+
+    #[test]
+    fn pasted_cells_fill_from_the_chosen_cell_and_reject_bad_values() {
+        let text = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
+        let table = &scan(text)[0];
+        let rows = vec![vec!["1".to_owned(), "2".to_owned()], vec!["3".to_owned(), "4".to_owned()]];
+        let filled = fill_cells(text, table, 0, 0, &rows).unwrap();
+        assert_eq!(filled, "\\begin{tabular}{ll}\n1 & 2 \\\\\n3 & 4 \\\\\n\\end{tabular}\n");
+        assert!(fill_cells(text, table, 1, 1, &rows).is_none());
+        assert!(fill_cells(text, table, 0, 0, &[vec!["a & b".into()]]).is_none());
+        assert!(fill_cells(text, table, 0, 0, &[vec!["{x".into()]]).is_none());
+        assert!(fill_cells(text, table, 0, 0, &[vec!["A \\& B".into()]]).is_some());
     }
 
     #[test]
