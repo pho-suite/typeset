@@ -143,6 +143,8 @@ pub(crate) struct Output {
     pub caret: Option<Rect>,
     /// Pictures Visual's folds would show and the app has not been asked for yet.
     pub wanted: Vec<crate::visual_assets::Asset>,
+    /// Character offset under a resting mouse pointer and its screen position.
+    pub hover: Option<(usize, egui::Pos2)>,
 }
 
 /// What a file keeps while another file is shown: its undo steps and the text they apply to.
@@ -1126,6 +1128,18 @@ impl LineEditor {
             }
         }
 
+        let hover = if opts.interactive
+            && response.hovered()
+            && !ui.input(|input| input.pointer.any_down())
+            && let Some(pointer) = ui.input(|input| input.pointer.hover_pos())
+            && rect.contains(pointer)
+        {
+            let hit = self.hit(&ctx, text, cache, index, pointer - origin, opts);
+            Some((index.byte_to_char(hit), pointer))
+        } else {
+            None
+        };
+
         // Screen readers: set the whole value, replace the selection, or move the selection, by
         // positions in the text runs given out last frame.
         if opts.interactive {
@@ -1833,7 +1847,7 @@ impl LineEditor {
                 self.wanted.push(asset);
             }
         }
-        Output { response, changed, cursor: focused.then_some((cursor, anchor)), caret: Some(caret), wanted: std::mem::take(&mut self.wanted) }
+        Output { response, changed, cursor: focused.then_some((cursor, anchor)), caret: Some(caret), wanted: std::mem::take(&mut self.wanted), hover }
     }
 
     /// The column of `byte` in its line's galley: (line, row, column within the row).
@@ -2104,6 +2118,7 @@ mod tests {
         ime: Option<IMEOutput>,
         accesskit: Option<accesskit::TreeUpdate>,
         wanted: Vec<crate::visual_assets::Asset>,
+        hover: Option<(usize, egui::Pos2)>,
     }
 
     impl Rig {
@@ -2124,6 +2139,7 @@ mod tests {
                 ime: None,
                 accesskit: None,
                 wanted: Vec::new(),
+                hover: None,
             };
             rig.frame(vec![]);
             rig.ctx.memory_mut(|memory| memory.request_focus(rig.id));
@@ -2151,6 +2167,7 @@ mod tests {
             };
             let mut changed = false;
             let mut wanted = Vec::new();
+            let mut hover = None;
             let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 400.0))), ..Default::default() };
             let (editor, cache, index, text, path, id) = (&mut self.editor, &mut self.cache, &mut self.index, &mut self.text, &self.path, self.id);
             let mut output = self.ctx.run_ui(input, |ui| {
@@ -2158,6 +2175,7 @@ mod tests {
                     let result = editor.show(ui, id, path, text, cache, index, &options);
                     changed = result.changed;
                     wanted = result.wanted;
+                    hover = result.hover;
                 });
             });
             output.textures_delta.clear();
@@ -2167,6 +2185,7 @@ mod tests {
                 }
             }
             self.wanted = wanted;
+            self.hover = hover;
             self.ime = output.platform_output.ime.clone();
             self.accesskit = output.platform_output.accesskit_update.take();
             changed
@@ -2271,6 +2290,25 @@ mod tests {
         let single = LineEditor::column_ranges(text, 2, 2);
         assert_eq!(single.len(), 1);
         assert!(single[0].is_empty());
+    }
+
+    #[test]
+    fn hover_reports_the_source_offset_in_visual_mode() {
+        let mut rig = Rig::new("alpha beta\ngamma");
+        rig.visual = true;
+        rig.frame(vec![]);
+        let mut found = None;
+        'outer: for y in [2.0, 6.0, 10.0, 14.0, 18.0, 22.0] {
+            for x in [44.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 110.0, 120.0] {
+                rig.frame(vec![Event::PointerMoved(pos2(x, y))]);
+                if let Some((offset, _)) = rig.hover {
+                    found = Some(offset);
+                    break 'outer;
+                }
+            }
+        }
+        let offset = found.expect("the pointer should hover a character");
+        assert!(offset <= rig.text.chars().count(), "{offset}");
     }
 
     #[test]

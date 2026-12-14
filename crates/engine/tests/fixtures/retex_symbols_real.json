@@ -1,0 +1,131 @@
+{
+  "bibliography": [],
+  "citations": [],
+  "commands": [
+    {
+      "arguments": "",
+      "file": 5,
+      "kind": "macro",
+      "line": 3,
+      "meaning": "\\mathbb {R}",
+      "name": "R"
+    }
+  ],
+  "environments": [
+    {
+      "arguments": "",
+      "file": 2,
+      "line": 2942,
+      "name": "equation"
+    }
+  ],
+  "files": [
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/latex.ltx",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/tuenc.def",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/amsmath/amsmath.sty",
+      "package": "amsmath"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/fontmath.ltx",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/l3kernel/expl3-code.tex",
+      "package": "expl3"
+    },
+    {
+      "name": "document.tex",
+      "package": null
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/l3kernel/expl3.ltx",
+      "package": "expl3"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/firstaid/latex2e-first-aid-for-external-files.ltx",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/amsmath/amstext.sty",
+      "package": "amsmath"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/size10.clo",
+      "package": "article (class)"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/amsmath/amsopn.sty",
+      "package": "amsmath"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/article.cls",
+      "package": "article (class)"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/generic/babel/hyphen.cfg",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/fonttext.ltx",
+      "package": "LaTeX kernel"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/amsmath/amsbsy.sty",
+      "package": "amsmath"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/amsmath/amsgen.sty",
+      "package": "amsmath"
+    },
+    {
+      "name": "/usr/share/texlive/texmf-dist/tex/latex/base/t1enc.def",
+      "package": "LaTeX kernel"
+    }
+  ],
+  "labels": [
+    {
+      "name": "sec:one",
+      "number": "1",
+      "page": "1",
+      "title": ""
+    }
+  ],
+  "places": [
+    {
+      "column": 10,
+      "command": "section",
+      "end_column": 13,
+      "file": "document.tex",
+      "kind": "section",
+      "level": 2,
+      "line": 5,
+      "name": "One"
+    },
+    {
+      "column": 21,
+      "command": "label",
+      "end_column": 28,
+      "file": "document.tex",
+      "kind": "label",
+      "line": 5,
+      "name": "sec:one"
+    },
+    {
+      "column": 10,
+      "command": "ref",
+      "end_column": 17,
+      "file": "document.tex",
+      "kind": "ref",
+      "line": 6,
+      "name": "sec:one"
+    }
+  ],
+  "type": "symbols"
+}

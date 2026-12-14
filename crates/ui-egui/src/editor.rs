@@ -988,6 +988,9 @@ impl PhoTypesetApp {
                             cursor = text_index.update(&document.text).line_col(index);
                             cursor_char = index;
                         }
+                        if let Some((offset, pointer)) = output.hover {
+                            hover_probe = Some((offset, pointer));
+                        }
                         if (math_enabled || math_hint)
                             && output.response.has_focus()
                             && let Some(caret) = output.caret

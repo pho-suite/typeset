@@ -5330,6 +5330,27 @@ mod tests {
     }
 
     #[test]
+    fn a_real_retex_symbols_record_drives_hover_definition_and_references() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "\\documentclass{article}\n\\usepackage{amsmath}\n\\newcommand{\\R}{\\mathbb{R}}\n\\begin{document}\n\\section{One}\\label{sec:one}\nSee \\ref{sec:one}. Value in $\\R$.\n\\end{document}\n";
+        fs::write(root.path().join("document.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let symbols: Value = serde_json::from_str(include_str!("../tests/fixtures/retex_symbols_real.json")).unwrap();
+        session.retex_symbols = Some(symbols);
+        let macro_offset = source.find("\\R}").unwrap() + 1;
+        let hover = session.execute("semantic.hover", &json!({ "offset": macro_offset })).unwrap();
+        assert_eq!(hover["result"]["kind"], "markdown", "{hover}");
+        assert!(hover["result"]["markdown"].as_str().unwrap().contains("mathbb"), "{hover}");
+        let definition = session.execute("editor.definition", &json!({ "cursor": macro_offset })).unwrap();
+        assert!(definition["path"].as_str().unwrap().ends_with("document.tex"), "{definition}");
+        assert_eq!(definition["line"], 3);
+        let reference_offset = source.find("\\ref{").unwrap() + "\\ref{".len();
+        let references = session.execute("semantic.references", &json!({ "offset": reference_offset })).unwrap();
+        assert_eq!(references["locations"].as_array().unwrap().len(), 2, "{references}");
+    }
+
+    #[test]
     fn retex_rejects_typst_projects_instead_of_falling_back() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.typ"), "#set text(size: 11pt)\nHello\n").unwrap();
