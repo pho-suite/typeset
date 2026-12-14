@@ -836,8 +836,12 @@ xoá, `y` copy vào clipboard, `c` xoá và vào Insert, `v`/`V`/Esc thoát; sta
 VISUAL/VISUAL LINE; có test xoá/yank/Esc. Chưa count/register/macro, `/` search, multi-cursor.
 
 **TC12 Vim count/search (2026-12-14):** số đếm trước motion/lệnh (`3j`, `2w`, `5x`, `3dd`, `3G`/`3gg`)
-ở Normal và Visual; `/pattern` hiện trên status bar khi gõ, Enter tìm literal xuôi, `n`/`N` lặp lại;
-Esc huỷ ô tìm. Chưa regex, `?` tìm ngược, register/macro.
+ở Normal và Visual; `/pattern` hiện trên status bar khi gõ, Enter tìm xuôi, `n`/`N` lặp lại;
+Esc huỷ ô tìm. **Backward/regex (2026-12-15):** `?pattern` tìm ngược (prompt `?…`), `n`/`N` giữ
+chiều; pattern dùng regex của workspace (budget mặc định), pattern không phải regex hợp lệ fallback
+literal. **Registers/macros (2026-12-15):** `"a` chọn register cho `dd`/`x`/visual `d/x/y`, `p`/`P` dán
+register (hoặc unnamed); `q{a-z}` ghi macro, `q` dừng, `@{a-z}` phát lại (ghi cả gõ Insert và Esc,
+giới hạn 10.000 event để chặn macro tự lặp/vòng). Có test register/paste, macro `j x`, macro gõ.
 **TC12 replace v1 (2026-12-11):** Edit → Replace in open files… tìm/thay **literal** trong
 buffer đang mở, preview file/count, confirmation rồi apply qua transaction (undo một bước);
 Save mới ghi disk; chặn kết quả rỗng và giới hạn kích thước. **Regex v1:** checkbox “Use regular
@@ -1084,7 +1088,7 @@ toàn bộ acceptance hay native QA.
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
-| TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/` search `n`/`N`, multi-cursor + Alt+click/column; chưa register/macro, `?`/regex search |
+| TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |

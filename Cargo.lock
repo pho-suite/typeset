@@ -5878,6 +5878,7 @@ dependencies = [
  "egui_kittest",
  "image",
  "kurbo",
+ "regex",
  "rfd",
  "rustix 1.1.6",
  "same-file",

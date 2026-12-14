@@ -15,6 +15,7 @@ photypeset-synctex.workspace = true
 photypeset-bib.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+regex.workspace = true
 pho-pdf.workspace = true
 pho-ui.workspace = true
 pho-theme.workspace = true

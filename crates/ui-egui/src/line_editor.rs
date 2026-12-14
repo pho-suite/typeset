@@ -71,6 +71,8 @@ const GUTTER: f32 = 48.0;
 const PAD: f32 = 8.0;
 /// Width the classic editor leaves for the scroll bar when wrapping.
 const SCROLL_BAR: f32 = 14.0;
+/// Upper bound on events a macro may queue, so a self-replaying macro cannot loop forever.
+const MAX_MACRO_STEPS: usize = 10_000;
 
 /// One undo step: `removed` at `at` became `inserted`; the cursors are `(cursor, anchor)`.
 #[derive(Clone, Debug)]
@@ -214,6 +216,13 @@ pub(crate) struct LineEditor {
     vim_search_input: Option<String>,
     vim_search: Option<String>,
     vim_search_forward: bool,
+    vim_search_asking_forward: bool,
+    vim_registers: std::collections::HashMap<char, String>,
+    vim_macros: std::collections::HashMap<char, Vec<Event>>,
+    vim_register: Option<char>,
+    vim_unnamed: String,
+    vim_recording: Option<(char, Vec<Event>)>,
+    vim_replay_left: usize,
     /// Extra selections for multi-cursor editing, the text they match, and where to search next.
     extras: Vec<Range<usize>>,
     multi_pattern: Option<String>,
@@ -319,17 +328,44 @@ impl LineEditor {
         })
     }
 
-    /// The status-bar text: `NORMAL`/`VISUAL`, or `/pattern` while typing a search.
+    /// The status-bar text: `NORMAL`/`VISUAL`, or `/pattern`/`?pattern` while typing a search.
     pub(crate) fn vim_prompt(&self) -> Option<String> {
         if let Some(input) = &self.vim_search_input {
-            return Some(format!("/{input}"));
+            let prefix = if self.vim_search_asking_forward { '/' } else { '?' };
+            return Some(format!("{prefix}{input}"));
         }
         self.vim_mode().map(str::to_owned)
+    }
+
+    /// Stores yanked or deleted text in the unnamed register and the selected named register.
+    fn vim_remember(&mut self, value: &str) {
+        if !value.is_empty() {
+            self.vim_unnamed = value.to_owned();
+        }
+        if let Some(register) = self.vim_register.take()
+            && !value.is_empty()
+        {
+            self.vim_registers.insert(register, value.to_owned());
+        }
     }
 
     fn vim_find(text: &str, cursor: usize, pattern: &str, forward: bool) -> Option<usize> {
         if pattern.is_empty() {
             return None;
+        }
+        // Vim searches are patterns; if the pattern is not valid Rust regex syntax, search
+        // literally instead of failing the motion.
+        if let Ok(regex) = regex::Regex::new(pattern) {
+            if forward {
+                let from = text[cursor..].char_indices().nth(1).map_or(text.len(), |(offset, _)| cursor + offset);
+                return regex.find(&text[from..]).map(|matched| from + matched.start()).or_else(|| regex.find(text).map(|matched| matched.start()));
+            }
+            return regex
+                .find_iter(text)
+                .take_while(|matched| matched.start() < cursor)
+                .last()
+                .map(|matched| matched.start())
+                .or_else(|| regex.find_iter(text).last().map(|matched| matched.start()));
         }
         if forward {
             let from = text[cursor..].char_indices().nth(1).map_or(text.len(), |(offset, _)| cursor + offset);
@@ -1208,13 +1244,30 @@ impl LineEditor {
             if !opts.vim {
                 self.vim_normal = false;
                 self.vim_pending = None;
+                self.vim_recording = None;
             }
             let events = ui.input(|input| input.events.clone());
             let word_key = |modifiers: egui::Modifiers| if cfg!(target_os = "macos") { modifiers.alt } else { modifiers.ctrl };
-            for event in &events {
+            let mut queue: std::collections::VecDeque<Event> = events.into_iter().collect();
+            while let Some(event) = queue.pop_front() {
+                let replaying = self.vim_replay_left > 0;
+                if replaying {
+                    self.vim_replay_left -= 1;
+                }
+                if self.vim_recording.is_some() && !replaying {
+                    let stop_q = self.vim_normal && matches!(&event, Event::Text(text) if text == "q");
+                    let recordable = matches!(&event, Event::Text(_) | Event::Paste(_))
+                        || matches!(&event, Event::Key { key: Key::Escape | Key::Enter | Key::Backspace | Key::Delete, pressed: true, .. });
+                    if !stop_q
+                        && recordable
+                        && let Some((_, recorded)) = &mut self.vim_recording
+                    {
+                        recorded.push(event.clone());
+                    }
+                }
                 let mut mutated = false;
                 let mut ime_receipt = None;
-                match event {
+                match &event {
                     Event::Key { key: Key::Escape, pressed: true, .. } if self.vim => {
                         if self.vim_search_input.is_some() {
                             self.vim_search_input = None;
@@ -1246,14 +1299,15 @@ impl LineEditor {
                         self.vim_count = None;
                         self.vim_normal = true;
                         if !input.is_empty() {
-                            if let Some(at) = Self::vim_find(text, self.cursor, &input, true) {
+                            let forward = self.vim_search_asking_forward;
+                            if let Some(at) = Self::vim_find(text, self.cursor, &input, forward) {
                                 self.cursor = at;
                                 self.anchor = at;
                                 self.desired_x = None;
                                 moved = true;
                             }
                             self.vim_search = Some(input);
-                            self.vim_search_forward = true;
+                            self.vim_search_forward = forward;
                         }
                     }
                     Event::Key { key: Key::Backspace, pressed: true, .. } if self.vim && self.vim_search_input.is_some() => {
@@ -1268,6 +1322,17 @@ impl LineEditor {
                             if !command.is_control() {
                                 input.push(command);
                             }
+                            continue;
+                        }
+                        if self.vim_pending == Some('"') {
+                            self.vim_pending = None;
+                            if command.is_ascii_lowercase() {
+                                self.vim_register = Some(command);
+                            }
+                            continue;
+                        }
+                        if command == '"' && self.vim_pending.is_none() {
+                            self.vim_pending = Some('"');
                             continue;
                         }
                         if let Some(digit) = command.to_digit(10)
@@ -1324,11 +1389,14 @@ impl LineEditor {
                                 }
                                 'd' | 'x' | 'c' | 'y' => {
                                     let range = self.vim_visual_range(text, index, self.vim_linewise);
+                                    let removed = text[range.clone()].to_owned();
                                     if command == 'y' {
-                                        if !range.is_empty() {
-                                            ctx.copy_text(text[range.clone()].to_owned());
+                                        if !removed.is_empty() {
+                                            ctx.copy_text(removed.clone());
                                         }
+                                        self.vim_remember(&removed);
                                     } else {
+                                        self.vim_remember(&removed);
                                         self.replace(text, range.clone(), "", true, false);
                                         mutated = true;
                                         if command == 'c' {
@@ -1348,8 +1416,14 @@ impl LineEditor {
                                 }
                                 _ => {}
                             }
-                        } else if command == '/' {
+                        } else if command == 'q' && self.vim_recording.is_some() {
+                            if let Some((register, recorded)) = self.vim_recording.take() {
+                                self.vim_macros.insert(register, recorded);
+                            }
+                            self.vim_pending = None;
+                        } else if matches!(command, '/' | '?') {
                             self.vim_search_input = Some(String::new());
+                            self.vim_search_asking_forward = command == '/';
                             self.vim_visual = false;
                             self.vim_normal = true;
                             continue;
@@ -1367,8 +1441,12 @@ impl LineEditor {
                                     let end = index.line_bytes(end_line).end;
                                     let end = if end < text.len() { end + 1 } else { end };
                                     if end > bytes.start {
+                                        let removed = text[bytes.start..end].to_owned();
+                                        self.vim_remember(&removed);
                                         self.replace(text, bytes.start..end, "", true, false);
                                         mutated = true;
+                                    } else {
+                                        let _ = self.vim_register.take();
                                     }
                                     caret = Some(bytes.start.min(text.len()));
                                 }
@@ -1377,6 +1455,21 @@ impl LineEditor {
                                         Some(line_number) => index.line_bytes((line_number.saturating_sub(1)).min(last_line)).start,
                                         None => 0,
                                     });
+                                }
+                                (Some('q'), register) if register.is_ascii_lowercase() => {
+                                    self.vim_recording = Some((register, Vec::new()));
+                                }
+                                (Some('@'), register) if register.is_ascii_lowercase() => {
+                                    if let Some(recorded) = self.vim_macros.get(&register).cloned()
+                                        && !recorded.is_empty()
+                                        && self.vim_replay_left < MAX_MACRO_STEPS
+                                    {
+                                        let take = recorded.len().min(MAX_MACRO_STEPS - self.vim_replay_left);
+                                        for macro_event in recorded[..take].iter().rev() {
+                                            queue.push_front(macro_event.clone());
+                                        }
+                                        self.vim_replay_left += take;
+                                    }
                                 }
                                 (Some(_), _) => {}
                                 (None, 'd') => {
@@ -1398,6 +1491,20 @@ impl LineEditor {
                                     self.anchor = bytes.start;
                                     caret = Some(bytes.end);
                                 }
+                                (None, 'p' | 'P') => {
+                                    let pasted = match self.vim_register.take() {
+                                        Some(register) => self.vim_registers.get(&register).cloned().unwrap_or_default(),
+                                        None => self.vim_unnamed.clone(),
+                                    };
+                                    if !pasted.is_empty() {
+                                        let at = if command == 'p' { next.min(text.len()) } else { self.cursor };
+                                        self.replace(text, at..at, &pasted, true, false);
+                                        caret = Some(self.cursor);
+                                        mutated = true;
+                                    }
+                                }
+                                (None, 'q') => self.vim_pending = Some('q'),
+                                (None, '@') => self.vim_pending = Some('@'),
                                 (None, 'i') => self.vim_normal = false,
                                 (None, 'a') => {
                                     if next > self.cursor {
@@ -1428,8 +1535,12 @@ impl LineEditor {
                                         end += text[end..].chars().next().map_or(0, char::len_utf8);
                                     }
                                     if end > self.cursor {
+                                        let removed = text[self.cursor..end].to_owned();
+                                        self.vim_remember(&removed);
                                         self.replace(text, self.cursor..end, "", true, false);
                                         mutated = true;
+                                    } else {
+                                        let _ = self.vim_register.take();
                                     }
                                 }
                                 (None, 'o') => {
@@ -2309,6 +2420,86 @@ mod tests {
         }
         let offset = found.expect("the pointer should hover a character");
         assert!(offset <= rig.text.chars().count(), "{offset}");
+    }
+
+    #[test]
+    fn vim_backward_and_regex_search() {
+        let text = "item 12\nitem 345\nitem 12";
+        let mut rig = Rig::new(text);
+        rig.vim = true;
+        rig.place(text.chars().count());
+        rig.frame(vec![]);
+        rig.frame(vec![Event::Text("?".into())]);
+        assert_eq!(rig.editor.vim_prompt().as_deref(), Some("?"));
+        for ch in "item 12".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        assert_eq!(rig.editor.vim_prompt().as_deref(), Some("?item 12"));
+        rig.key(Key::Enter, NONE);
+        assert_eq!(rig.cursor().0, 17);
+        rig.frame(vec![Event::Text("n".into())]);
+        assert_eq!(rig.cursor().0, 0);
+        rig.frame(vec![Event::Text("N".into())]);
+        assert_eq!(rig.cursor().0, 17);
+
+        let mut rig = Rig::new("a1 b22\na1 b22");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        for ch in "/a\\d+".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        rig.key(Key::Enter, NONE);
+        assert_eq!(rig.cursor().0, 7);
+        rig.frame(vec![Event::Text("n".into())]);
+        assert_eq!(rig.cursor().0, 0);
+        rig.frame(vec![Event::Text("N".into())]);
+        assert_eq!(rig.cursor().0, 7);
+    }
+
+    #[test]
+    fn vim_registers_and_macros() {
+        let mut rig = Rig::new("one two\n");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        for ch in "\"ax".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        assert_eq!(rig.text, "ne two\n");
+        rig.frame(vec![Event::Text("p".into())]);
+        assert_eq!(rig.text, "noe two\n");
+
+        let mut rig = Rig::new("abc\ndef\n");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        for ch in "qajxq".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        assert_eq!(rig.text, "abc\nef\n");
+        rig.place(0);
+        for ch in "@a".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        assert_eq!(rig.text, "abc\nf\n");
+
+        let mut rig = Rig::new("ab\n");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        for ch in "qa".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        rig.frame(vec![Event::Text("i".into())]);
+        rig.frame(vec![Event::Text("X".into())]);
+        rig.key(Key::Escape, NONE);
+        rig.frame(vec![Event::Text("q".into())]);
+        assert_eq!(rig.text, "Xab\n");
+        for ch in "@a".chars() {
+            rig.frame(vec![Event::Text(ch.to_string())]);
+        }
+        assert_eq!(rig.text, "XXab\n");
     }
 
     #[test]
