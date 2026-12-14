@@ -2441,6 +2441,7 @@ impl Session {
                         let columns = table.columns();
                         let alignment = tables::alignment(&document.text, &table);
                         let booktabs = tables::booktabs(&document.text, &table);
+                        let complex = table.complex();
                         let cells: Vec<Value> = table
                             .cells
                             .into_iter()
@@ -2453,6 +2454,7 @@ impl Session {
                             "columns": columns,
                             "alignment": alignment,
                             "booktabs": booktabs,
+                            "complex": complex,
                             "cells": cells,
                         })
                     })
@@ -2493,6 +2495,9 @@ impl Session {
                     let document = self.active_document().ok_or(EngineError::NoProject)?;
                     (document.path.clone(), document.text.clone())
                 };
+                if tables::scan(&before).iter().any(|table| table.complex() && table.cells.iter().any(|cell| cell.start == start)) {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
+                }
                 if before.get(start..end) != Some(original.as_str()) {
                     return Err(EngineError::SourceChanged(path));
                 }
@@ -2515,6 +2520,9 @@ impl Session {
                     .iter()
                     .find_map(|table| table.cells.iter().find(|cell| cell.start == start).map(|cell| (table, cell)))
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
+                if table.complex() {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
+                }
                 let after = match id {
                     "tables.insert_row" => tables::insert_row(&before, table, cell.row),
                     "tables.delete_row" => tables::delete_row(&before, table, cell.row),
@@ -2543,6 +2551,9 @@ impl Session {
                     .iter()
                     .find(|table| table.cells.iter().any(|cell| cell.start == start))
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
+                if table.complex() {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
+                }
                 let after = if id == "tables.set_alignment" {
                     let column = params
                         .get("column")
@@ -2600,6 +2611,9 @@ impl Session {
                     .iter()
                     .find_map(|table| table.cells.iter().find(|cell| cell.start == start).map(|cell| (table, cell)))
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
+                if table.complex() {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
+                }
                 let after = tables::fill_cells(&before, table, cell.row, cell.column, &rows).ok_or(EngineError::BadParams {
                     cmd: id.into(),
                     message: "the pasted cells do not fit the table or contain unescaped &, \\\\, newlines or unbalanced braces".into(),
@@ -5219,6 +5233,28 @@ mod tests {
         assert!(
             session.execute("graphics.update", &json!({ "start": start, "original": "figures/new.png", "path": "figures/missing.png" })).is_err()
         );
+    }
+
+    #[test]
+    fn merged_cell_tables_fall_back_to_the_source() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "\\begin{tabular}{lll}\n\\multicolumn{2}{c}{AB} & C \\\\\n1 & 2 & 3 \\\\\n\\end{tabular}\n";
+        std::fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let listed = session.execute("tables.cells", &json!({})).unwrap();
+        assert_eq!(listed["tables"][0]["complex"], true);
+        let cells = listed["tables"][0]["cells"].as_array().unwrap().clone();
+        let merged = cells.iter().find(|cell| cell["row"] == 1 && cell["column"] == 1).unwrap();
+        let start = merged["start"].as_u64().unwrap();
+        let end = merged["end"].as_u64().unwrap();
+        let original = merged["text"].as_str().unwrap();
+        assert!(session.execute("tables.set_cell", &json!({ "start": start, "end": end, "original": original, "text": "X" })).is_err());
+        assert!(session.execute("tables.insert_row", &json!({ "start": start })).is_err());
+        assert!(session.execute("tables.delete_column", &json!({ "start": start })).is_err());
+        assert!(session.execute("tables.paste_cells", &json!({ "start": start, "rows": [["X"]] })).is_err());
+        assert!(session.execute("tables.set_rules", &json!({ "start": start, "booktabs": true })).is_err());
+        assert_eq!(session.active_document().unwrap().text, source);
     }
 
     #[test]

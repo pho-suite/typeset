@@ -411,7 +411,11 @@ Có unit test cho bars, fixed width và decorated spec. **Decorated/repeat specs
 `@{}` bỏ qua khi đếm cột, `>{…}`/`<{…}` gắn vào cột kề nên căn lề chỉ đổi ký tự lõi và chèn/xoá
 giữ decoration; `*{n}{spec}` được expand khi đọc (căn lề hiển thị đủ cột, cap 256) và khi sửa
 thì viết lại cả spec thành dạng tường minh; spec lỗi/quá lớn vẫn trả `None` để sửa tay (fallback
-nguồn). Có unit test decorated/repeated/malformed. **Typst table (2026-12-13):** designer nhận biết
+nguồn). Có unit test decorated/repeated/malformed. **Merged cells (2026-12-15):** bảng có
+`\multicolumn`/`\multirow` được đánh dấu `complex` trong `tables.cells`; mọi structured edit
+(`set_cell`, chèn/xoá hàng–cột, paste, alignment/rules) từ chối trong engine và dialog Table cells
+chỉ hiện thông báo sửa trong nguồn (không sửa cell). Có test `complex` + engine từ chối giữ nguyên
+text. **Typst table (2026-12-13):** designer nhận biết
 project Typst và sinh `#table(columns: n, table.header(...), …)`; nếu có caption/label thì bọc
 `#figure(...) <label>`; cell escape `\ [ ] # $ @`; ẩn Booktabs. Có unit test source. **Paste vào
 bảng có sẵn (2026-12-14):** dialog Table cells có ô dán CSV/TSV + “Paste into cells”, dùng parser
@@ -1095,7 +1099,7 @@ toàn bộ acceptance hay native QA.
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột cả Visual, adapter retex-lsp nối completion/hover/definition/references + menu/dialog references, test với record retex thật rút gọn |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell/math/graphic structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual |
-| TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn |
+| TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn; `\multicolumn`/`\multirow` fallback nguồn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), nạp macro `#let` Typst từ main, preview hiện số `(1)`/label, chèn đúng cú pháp Typst; chưa nạp `#set` Typst |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache, cập nhật từng revision khi gõ |

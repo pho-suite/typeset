@@ -392,6 +392,7 @@ pub(crate) struct TableFormatRow {
     /// The simple spec's letters, or `None` when it needs the source.
     pub alignment: Option<String>,
     pub booktabs: bool,
+    pub complex: bool,
 }
 
 /// One preflight row: what is wrong and where its source lives.
@@ -2004,105 +2005,121 @@ impl AppDialog {
                     }
                 });
                 if let Some(index) = *selected {
-                    ui.label(t("Cell text"));
-                    crate::components::field(
-                        ui,
-                        t("Cell text"),
-                        text,
-                        crate::components::FieldOptions { mono: true, fill: true, ..Default::default() },
-                    );
                     let cell = &cells[index];
-                    ui.horizontal(|ui| {
-                        if crate::components::button(ui, t("Insert row below"), crate::components::Kind::Secondary).clicked() {
-                            result = Some(AppDialogResult::InsertTableRow(cell.start));
-                        }
-                        if crate::components::button(ui, t("Delete row"), crate::components::Kind::Ghost).clicked() {
-                            result = Some(AppDialogResult::DeleteTableRow(cell.start));
-                        }
-                        if crate::components::button(ui, t("Insert column right"), crate::components::Kind::Secondary).clicked() {
-                            result = Some(AppDialogResult::InsertTableColumn(cell.start));
-                        }
-                        if crate::components::button(ui, t("Delete column"), crate::components::Kind::Ghost).clicked() {
-                            result = Some(AppDialogResult::DeleteTableColumn(cell.start));
-                        }
-                    });
-                    ui.label(t("Paste CSV or TSV into the table"));
-                    ui.add(
-                        egui::TextEdit::multiline(paste)
-                            .desired_rows(3)
-                            .desired_width(f32::INFINITY)
-                            .font(egui::TextStyle::Monospace)
-                            .hint_text(t("Paste rows and columns here")),
-                    );
-                    if crate::components::button(ui, t("Paste into cells"), crate::components::Kind::Secondary).clicked() {
-                        match crate::designers::parse_table(paste) {
-                            Ok(rows) if !rows.is_empty() => {
-                                *paste_error = None;
-                                result = Some(AppDialogResult::PasteTableCells { start: cell.start, rows });
-                            }
-                            Ok(_) => *paste_error = Some(t("Paste at least one row.").to_owned()),
-                            Err(error) => *paste_error = Some(error),
-                        }
-                    }
-                    if let Some(error) = paste_error.as_ref() {
-                        ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));
-                    }
-                    if let Some(format) = formats.iter().find(|format| format.table == cell.table) {
-                        match &format.alignment {
-                            Some(spec) => {
-                                crate::components::section_title(ui, t("Column alignment"));
-                                for column in 0..format.columns {
-                                    let current = spec.chars().nth(column).unwrap_or('l');
-                                    let mut chosen = match current {
-                                        'c' => 1,
-                                        'r' => 2,
-                                        _ => 0,
-                                    };
-                                    ui.horizontal(|ui| {
-                                        ui.label(tf("Column {n}", &[("n", &(column + 1).to_string())]));
-                                        let entries = [
-                                            Entry::new(0_u32, t("Left").to_owned()),
-                                            Entry::new(1_u32, t("Center").to_owned()),
-                                            Entry::new(2_u32, t("Right").to_owned()),
-                                        ];
-                                        crate::components::select(
-                                            ui,
-                                            &tf("Column {n} alignment", &[("n", &(column + 1).to_string())]),
-                                            &mut chosen,
-                                            &entries,
-                                        );
-                                    });
-                                    let alignment = ["l", "c", "r"][chosen.min(2) as usize];
-                                    if !alignment.starts_with(current) {
-                                        result =
-                                            Some(AppDialogResult::SetTableAlignment { start: format.start, column, alignment: alignment.to_owned() });
-                                    }
-                                }
-                                let mut booktabs = format.booktabs;
-                                if crate::components::checkbox(ui, t("Booktabs rules"), &mut booktabs) {
-                                    result = Some(AppDialogResult::SetTableRules { start: format.start, booktabs });
-                                }
-                            }
-                            None => {
-                                ui.label(
-                                    egui::RichText::new(t("This table's column spec is too complex to align here; edit the source.")).small().weak(),
-                                );
-                            }
-                        }
-                    }
-                    if result.is_none() {
-                        let ready = text.trim() != cell.text && !text.trim().is_empty();
-                        let (cancel, set) = crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);
-                        if cancel.clicked() {
+                    let complex = formats.iter().find(|format| format.table == cell.table).is_some_and(|format| format.complex);
+                    if complex {
+                        ui.label(
+                            egui::RichText::new(t("This table has merged cells (\\multicolumn or \\multirow); edit the source.")).small().weak(),
+                        );
+                        if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
                             cancelled = true;
                         }
-                        if set.clicked() && ready {
-                            result = Some(AppDialogResult::SetTableCell {
-                                start: cell.start,
-                                end: cell.end,
-                                original: cell.text.clone(),
-                                text: text.trim().to_owned(),
-                            });
+                    } else {
+                        ui.label(t("Cell text"));
+                        crate::components::field(
+                            ui,
+                            t("Cell text"),
+                            text,
+                            crate::components::FieldOptions { mono: true, fill: true, ..Default::default() },
+                        );
+                        ui.horizontal(|ui| {
+                            if crate::components::button(ui, t("Insert row below"), crate::components::Kind::Secondary).clicked() {
+                                result = Some(AppDialogResult::InsertTableRow(cell.start));
+                            }
+                            if crate::components::button(ui, t("Delete row"), crate::components::Kind::Ghost).clicked() {
+                                result = Some(AppDialogResult::DeleteTableRow(cell.start));
+                            }
+                            if crate::components::button(ui, t("Insert column right"), crate::components::Kind::Secondary).clicked() {
+                                result = Some(AppDialogResult::InsertTableColumn(cell.start));
+                            }
+                            if crate::components::button(ui, t("Delete column"), crate::components::Kind::Ghost).clicked() {
+                                result = Some(AppDialogResult::DeleteTableColumn(cell.start));
+                            }
+                        });
+                        ui.label(t("Paste CSV or TSV into the table"));
+                        ui.add(
+                            egui::TextEdit::multiline(paste)
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY)
+                                .font(egui::TextStyle::Monospace)
+                                .hint_text(t("Paste rows and columns here")),
+                        );
+                        if crate::components::button(ui, t("Paste into cells"), crate::components::Kind::Secondary).clicked() {
+                            match crate::designers::parse_table(paste) {
+                                Ok(rows) if !rows.is_empty() => {
+                                    *paste_error = None;
+                                    result = Some(AppDialogResult::PasteTableCells { start: cell.start, rows });
+                                }
+                                Ok(_) => *paste_error = Some(t("Paste at least one row.").to_owned()),
+                                Err(error) => *paste_error = Some(error),
+                            }
+                        }
+                        if let Some(error) = paste_error.as_ref() {
+                            ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));
+                        }
+                        if let Some(format) = formats.iter().find(|format| format.table == cell.table) {
+                            match &format.alignment {
+                                Some(spec) => {
+                                    crate::components::section_title(ui, t("Column alignment"));
+                                    for column in 0..format.columns {
+                                        let current = spec.chars().nth(column).unwrap_or('l');
+                                        let mut chosen = match current {
+                                            'c' => 1,
+                                            'r' => 2,
+                                            _ => 0,
+                                        };
+                                        ui.horizontal(|ui| {
+                                            ui.label(tf("Column {n}", &[("n", &(column + 1).to_string())]));
+                                            let entries = [
+                                                Entry::new(0_u32, t("Left").to_owned()),
+                                                Entry::new(1_u32, t("Center").to_owned()),
+                                                Entry::new(2_u32, t("Right").to_owned()),
+                                            ];
+                                            crate::components::select(
+                                                ui,
+                                                &tf("Column {n} alignment", &[("n", &(column + 1).to_string())]),
+                                                &mut chosen,
+                                                &entries,
+                                            );
+                                        });
+                                        let alignment = ["l", "c", "r"][chosen.min(2) as usize];
+                                        if !alignment.starts_with(current) {
+                                            result = Some(AppDialogResult::SetTableAlignment {
+                                                start: format.start,
+                                                column,
+                                                alignment: alignment.to_owned(),
+                                            });
+                                        }
+                                    }
+                                    let mut booktabs = format.booktabs;
+                                    if crate::components::checkbox(ui, t("Booktabs rules"), &mut booktabs) {
+                                        result = Some(AppDialogResult::SetTableRules { start: format.start, booktabs });
+                                    }
+                                }
+                                None => {
+                                    ui.label(
+                                        egui::RichText::new(t("This table's column spec is too complex to align here; edit the source."))
+                                            .small()
+                                            .weak(),
+                                    );
+                                }
+                            }
+                        }
+                        if result.is_none() {
+                            let ready = text.trim() != cell.text && !text.trim().is_empty();
+                            let (cancel, set) =
+                                crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);
+                            if cancel.clicked() {
+                                cancelled = true;
+                            }
+                            if set.clicked() && ready {
+                                result = Some(AppDialogResult::SetTableCell {
+                                    start: cell.start,
+                                    end: cell.end,
+                                    original: cell.text.clone(),
+                                    text: text.trim().to_owned(),
+                                });
+                            }
                         }
                     }
                 } else {

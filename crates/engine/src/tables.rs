@@ -40,6 +40,11 @@ impl Rule {
 }
 
 impl Table {
+    /// Tables with merged cells need the source: column counts and cell positions are ambiguous.
+    pub fn complex(&self) -> bool {
+        self.cells.iter().any(|cell| contains_command(&cell.text, "\\multicolumn") || contains_command(&cell.text, "\\multirow"))
+    }
+
     pub fn columns(&self) -> usize {
         self.cells.iter().map(|cell| cell.column).max().map_or(0, |column| column + 1)
     }
@@ -47,6 +52,25 @@ impl Table {
     pub fn rows(&self) -> usize {
         self.cells.iter().map(|cell| cell.row).max().map_or(0, |row| row + 1)
     }
+}
+
+fn contains_command(text: &str, command: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(offset) = text[from..].find(command) {
+        let at = from + offset;
+        let mut backslashes = 0;
+        let mut index = at;
+        while index > 0 && bytes[index - 1] == b'\\' {
+            backslashes += 1;
+            index -= 1;
+        }
+        if backslashes % 2 == 0 {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
 }
 
 /// A new empty row with the table's column count, ready to insert after `row`.
@@ -77,6 +101,9 @@ pub fn delete_row(text: &str, table: &Table, row: usize) -> Option<String> {
 
 /// Adds an empty cell after `column` in every row and one `l` to the spec.
 pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     let (spec_start, spec_end, expanded, columns) = spec_with_columns(text, table)?;
     if table.columns() != columns.len() || column >= columns.len() {
         return None;
@@ -92,6 +119,9 @@ pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String>
 
 /// Removes `column` from every row and from the spec, keeping surrounding rules tidy.
 pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     if table.columns() < 2 {
         return None;
     }
@@ -124,6 +154,9 @@ pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String>
 /// Replaces the cells from `row, column` with `rows` (ragged rows are allowed); refuses when
 /// they do not fit or a value would break the table structure.
 pub fn fill_cells(text: &str, table: &Table, row: usize, column: usize, rows: &[Vec<String>]) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
     if rows.is_empty() || width == 0 || row + rows.len() > table.rows() || column + width > table.columns() {
         return None;
@@ -181,6 +214,9 @@ fn valid_cell(text: &str) -> bool {
 /// The table's column letters, when every column is a single letter (bars and decorations are
 /// ignored, repeated `*{n}{…}` specs are expanded for reading).
 pub fn alignment(text: &str, table: &Table) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     let (_, _, _, columns) = spec_with_columns(text, table)?;
     if columns.len() != table.columns() {
         return None;
@@ -196,6 +232,9 @@ pub fn booktabs(text: &str, table: &Table) -> bool {
 /// Changes one column's alignment letter (`l`, `c` or `r`) in a spec, keeping decorations and
 /// rewriting a repeated `*{n}{…}` group only when the changed column is inside it.
 pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     if !matches!(alignment, 'l' | 'c' | 'r') {
         return None;
     }
@@ -215,6 +254,9 @@ pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) 
 /// Converts the table's own-line rules between `\hline` and booktabs, adding top and bottom
 /// rules when the table has none. Mixed styles and inline tables stay in the source.
 pub fn set_rules(text: &str, table: &Table, to_booktabs: bool) -> Option<String> {
+    if table.complex() {
+        return None;
+    }
     let found = rules(text, table);
     let has_hline = found.iter().any(|(_, rule)| *rule == Rule::Hline);
     let has_booktabs = found.iter().any(|(_, rule)| *rule != Rule::Hline);
@@ -737,6 +779,15 @@ mod tests {
         assert!(alignment(fixed, table).is_none());
         assert!(insert_column(fixed, table, 0).unwrap().contains("{|p{2cm}l|l|}"));
         assert!(delete_column(fixed, table, 0).unwrap().contains("{|l|}"));
+
+        let merged = "\\begin{tabular}{lll}\n\\multicolumn{2}{c}{AB} & C \\\\\n1 & 2 & 3 \\\\\n\\end{tabular}\n";
+        let table = &scan(merged)[0];
+        assert!(table.complex());
+        assert!(insert_column(merged, table, 0).is_none());
+        let plain = "\\begin{tabular}{ll}\n\\text{not multicolumn} & B \\\\\n\\end{tabular}\n";
+        assert!(!scan(plain)[0].complex());
+        let escaped = "\\begin{tabular}{ll}\nA \\\\multicolumn & B \\\\\n\\end{tabular}\n";
+        assert!(!scan(escaped)[0].complex());
 
         let decorated = "\\begin{tabular}{@{}l@{}}\nA \\\\\n\\end{tabular}\n";
         let table = &scan(decorated)[0];

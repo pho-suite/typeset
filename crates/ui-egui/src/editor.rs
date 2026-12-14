@@ -351,6 +351,7 @@ impl PhoTypesetApp {
                 columns: table["columns"].as_u64().unwrap_or(0) as usize,
                 alignment: table["alignment"].as_str().map(str::to_owned),
                 booktabs: table["booktabs"] == true,
+                complex: table["complex"] == true,
             });
             for cell in table["cells"].as_array().into_iter().flatten() {
                 cells.push(dialogs::TableCellRow {
