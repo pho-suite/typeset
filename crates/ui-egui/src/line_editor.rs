@@ -208,6 +208,10 @@ pub(crate) struct LineEditor {
     vim_visual: bool,
     vim_linewise: bool,
     vim_pending: Option<char>,
+    vim_count: Option<usize>,
+    vim_search_input: Option<String>,
+    vim_search: Option<String>,
+    vim_search_forward: bool,
     /// Extra selections for multi-cursor editing, the text they match, and where to search next.
     extras: Vec<Range<usize>>,
     multi_pattern: Option<String>,
@@ -309,6 +313,26 @@ impl LineEditor {
             _ if self.vim_normal => "NORMAL",
             _ => "INSERT",
         })
+    }
+
+    /// The status-bar text: `NORMAL`/`VISUAL`, or `/pattern` while typing a search.
+    pub(crate) fn vim_prompt(&self) -> Option<String> {
+        if let Some(input) = &self.vim_search_input {
+            return Some(format!("/{input}"));
+        }
+        self.vim_mode().map(str::to_owned)
+    }
+
+    fn vim_find(text: &str, cursor: usize, pattern: &str, forward: bool) -> Option<usize> {
+        if pattern.is_empty() {
+            return None;
+        }
+        if forward {
+            let from = text[cursor..].char_indices().nth(1).map_or(text.len(), |(offset, _)| cursor + offset);
+            text.get(from..).and_then(|rest| rest.find(pattern)).map(|offset| from + offset).or_else(|| text.find(pattern))
+        } else {
+            text[..cursor].rfind(pattern).or_else(|| text.rfind(pattern))
+        }
     }
 
     /// External reload starts a new undo baseline for this file, not an undoable edit.
@@ -1118,6 +1142,14 @@ impl LineEditor {
                 let mut ime_receipt = None;
                 match event {
                     Event::Key { key: Key::Escape, pressed: true, .. } if self.vim => {
+                        if self.vim_search_input.is_some() {
+                            self.vim_search_input = None;
+                            self.vim_count = None;
+                            self.vim_pending = None;
+                            self.vim_normal = true;
+                            continue;
+                        }
+                        self.vim_count = None;
                         if self.vim_visual {
                             self.vim_visual = false;
                             self.vim_linewise = false;
@@ -1135,35 +1167,87 @@ impl LineEditor {
                         self.extras.clear();
                         self.multi_pattern = None;
                     }
+                    Event::Key { key: Key::Enter, pressed: true, .. } if self.vim && self.vim_search_input.is_some() => {
+                        let input = self.vim_search_input.take().unwrap_or_default();
+                        self.vim_count = None;
+                        self.vim_normal = true;
+                        if !input.is_empty() {
+                            if let Some(at) = Self::vim_find(text, self.cursor, &input, true) {
+                                self.cursor = at;
+                                self.anchor = at;
+                                self.desired_x = None;
+                                moved = true;
+                            }
+                            self.vim_search = Some(input);
+                            self.vim_search_forward = true;
+                        }
+                    }
+                    Event::Key { key: Key::Backspace, pressed: true, .. } if self.vim && self.vim_search_input.is_some() => {
+                        if let Some(input) = &mut self.vim_search_input {
+                            input.pop();
+                        }
+                    }
                     // Vim commands are ordinary characters in Normal and Visual modes.
                     Event::Text(typed) if self.vim && (self.vim_normal || self.vim_visual) => {
                         let Some(command) = typed.chars().next() else { continue };
+                        if let Some(input) = &mut self.vim_search_input {
+                            if !command.is_control() {
+                                input.push(command);
+                            }
+                            continue;
+                        }
+                        if let Some(digit) = command.to_digit(10)
+                            && (digit > 0 || self.vim_count.is_some())
+                        {
+                            let count = self.vim_count.unwrap_or(0).saturating_mul(10).saturating_add(digit as usize);
+                            self.vim_count = Some(count.min(9999));
+                            continue;
+                        }
+                        let explicit = self.vim_count.take();
+                        let count = explicit.unwrap_or(1).max(1);
                         let line = index.line_of_byte(self.cursor);
                         let bytes = index.line_bytes(line);
-                        let previous = self.cursor - text[..self.cursor].chars().next_back().map_or(0, char::len_utf8);
+                        let last_line = index.line_count().saturating_sub(1);
                         let next = self.cursor + text[self.cursor..].chars().next().map_or(0, char::len_utf8);
+                        let run = |command: char, at: usize, count: usize| -> usize {
+                            match command {
+                                'h' => (0..count).fold(at, |at, _| at - text[..at].chars().next_back().map_or(0, char::len_utf8)),
+                                'l' => (0..count).fold(at, |at, _| {
+                                    if text[at..].starts_with('\n') { at } else { at + text[at..].chars().next().map_or(0, char::len_utf8) }
+                                }),
+                                'w' => (0..count).fold(at, |at, _| Self::word_right(text, at)),
+                                'b' => (0..count).fold(at, |at, _| Self::word_left(text, at)),
+                                _ => at,
+                            }
+                        };
                         let mut caret = None;
                         if self.vim_visual {
                             match command {
-                                'h' if !self.vim_linewise => caret = Some(previous),
-                                'l' if !self.vim_linewise && !text[self.cursor..].starts_with('\n') => caret = Some(next),
+                                'h' if !self.vim_linewise => caret = Some(run('h', self.cursor, count)),
+                                'l' if !self.vim_linewise => caret = Some(run('l', self.cursor, count)),
                                 'j' | 'k' => {
                                     if self.vim_linewise {
-                                        let target = if command == 'j' {
-                                            (line + 1).min(index.line_count().saturating_sub(1))
-                                        } else {
-                                            line.saturating_sub(1)
-                                        };
+                                        let target = if command == 'j' { (line + count).min(last_line) } else { line.saturating_sub(count) };
                                         caret = Some(index.line_bytes(target).end);
                                     } else {
-                                        caret = Some(self.vertical(&ctx, text, cache, index, opts, command == 'j'));
+                                        let mut at = self.cursor;
+                                        for _ in 0..count {
+                                            self.cursor = at;
+                                            at = self.vertical(&ctx, text, cache, index, opts, command == 'j');
+                                        }
+                                        caret = Some(at);
                                     }
                                 }
                                 '0' => caret = Some(bytes.start),
                                 '$' => caret = Some(bytes.end),
-                                'w' => caret = Some(Self::word_right(text, self.cursor)),
-                                'b' => caret = Some(Self::word_left(text, self.cursor)),
-                                'G' => caret = Some(text.len()),
+                                'w' => caret = Some(run('w', self.cursor, count)),
+                                'b' => caret = Some(run('b', self.cursor, count)),
+                                'G' => {
+                                    caret = Some(match explicit {
+                                        Some(line_number) => index.line_bytes((line_number.saturating_sub(1)).min(last_line)).start,
+                                        None => text.len(),
+                                    });
+                                }
                                 'd' | 'x' | 'c' | 'y' => {
                                     let range = self.vim_visual_range(text, index, self.vim_linewise);
                                     if command == 'y' {
@@ -1190,20 +1274,45 @@ impl LineEditor {
                                 }
                                 _ => {}
                             }
+                        } else if command == '/' {
+                            self.vim_search_input = Some(String::new());
+                            self.vim_visual = false;
+                            self.vim_normal = true;
+                            continue;
+                        } else if matches!(command, 'n' | 'N') {
+                            if let Some(pattern) = self.vim_search.clone() {
+                                let forward = if command == 'n' { self.vim_search_forward } else { !self.vim_search_forward };
+                                if let Some(at) = Self::vim_find(text, self.cursor, &pattern, forward) {
+                                    caret = Some(at);
+                                }
+                            }
                         } else {
                             match (self.vim_pending.take(), command) {
                                 (Some('d'), 'd') => {
-                                    let end = if bytes.end < text.len() { bytes.end + 1 } else { bytes.end };
+                                    let end_line = (line + count - 1).min(last_line);
+                                    let end = index.line_bytes(end_line).end;
+                                    let end = if end < text.len() { end + 1 } else { end };
                                     if end > bytes.start {
                                         self.replace(text, bytes.start..end, "", true, false);
                                         mutated = true;
                                     }
                                     caret = Some(bytes.start.min(text.len()));
                                 }
-                                (Some('g'), 'g') => caret = Some(0),
+                                (Some('g'), 'g') => {
+                                    caret = Some(match explicit {
+                                        Some(line_number) => index.line_bytes((line_number.saturating_sub(1)).min(last_line)).start,
+                                        None => 0,
+                                    });
+                                }
                                 (Some(_), _) => {}
-                                (None, 'd') => self.vim_pending = Some('d'),
-                                (None, 'g') => self.vim_pending = Some('g'),
+                                (None, 'd') => {
+                                    self.vim_pending = Some('d');
+                                    self.vim_count = explicit;
+                                }
+                                (None, 'g') => {
+                                    self.vim_pending = Some('g');
+                                    self.vim_count = explicit;
+                                }
                                 (None, 'v') => {
                                     self.vim_visual = true;
                                     self.vim_linewise = false;
@@ -1222,16 +1331,32 @@ impl LineEditor {
                                     }
                                     self.vim_normal = false;
                                 }
-                                (None, 'h') => caret = Some(previous),
-                                (None, 'l') if !text[self.cursor..].starts_with('\n') => caret = Some(next),
-                                (None, 'j' | 'k') => caret = Some(self.vertical(&ctx, text, cache, index, opts, command == 'j')),
+                                (None, 'h') => caret = Some(run('h', self.cursor, count)),
+                                (None, 'l') => caret = Some(run('l', self.cursor, count)),
+                                (None, 'j' | 'k') => {
+                                    let mut at = self.cursor;
+                                    for _ in 0..count {
+                                        self.cursor = at;
+                                        at = self.vertical(&ctx, text, cache, index, opts, command == 'j');
+                                    }
+                                    caret = Some(at);
+                                }
                                 (None, '0') => caret = Some(bytes.start),
                                 (None, '$') => caret = Some(bytes.end),
-                                (None, 'w') => caret = Some(Self::word_right(text, self.cursor)),
-                                (None, 'b') => caret = Some(Self::word_left(text, self.cursor)),
-                                (None, 'x') if next > self.cursor => {
-                                    self.replace(text, self.cursor..next, "", true, false);
-                                    mutated = true;
+                                (None, 'w') => caret = Some(run('w', self.cursor, count)),
+                                (None, 'b') => caret = Some(run('b', self.cursor, count)),
+                                (None, 'x') => {
+                                    let mut end = self.cursor;
+                                    for _ in 0..count {
+                                        if end >= bytes.end || text[end..].starts_with('\n') {
+                                            break;
+                                        }
+                                        end += text[end..].chars().next().map_or(0, char::len_utf8);
+                                    }
+                                    if end > self.cursor {
+                                        self.replace(text, self.cursor..end, "", true, false);
+                                        mutated = true;
+                                    }
                                 }
                                 (None, 'o') => {
                                     self.replace(text, bytes.end..bytes.end, "\n", true, false);
@@ -1245,7 +1370,12 @@ impl LineEditor {
                                     self.vim_normal = false;
                                     mutated = true;
                                 }
-                                (None, 'G') => caret = Some(text.len()),
+                                (None, 'G') => {
+                                    caret = Some(match explicit {
+                                        Some(line_number) => index.line_bytes((line_number.saturating_sub(1)).min(last_line)).start,
+                                        None => text.len(),
+                                    });
+                                }
                                 (None, 'u') => mutated = self.step(text, false),
                                 _ => {}
                             }
@@ -2069,6 +2199,42 @@ mod tests {
         rig.key(Key::Escape, NONE);
         assert_eq!(rig.editor.vim_mode(), Some("NORMAL"));
         assert_eq!(rig.text, "three");
+    }
+
+    #[test]
+    fn vim_counts_and_search() {
+        let mut rig = Rig::new("one two three\nfour five six\nseven five nine\nlast");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        for key in ["3", "j"] {
+            rig.frame(vec![Event::Text(key.into())]);
+        }
+        assert_eq!(rig.cursor().0, 44);
+        rig.place(0);
+        for key in ["5", "x"] {
+            rig.frame(vec![Event::Text(key.into())]);
+        }
+        assert_eq!(rig.text, "wo three\nfour five six\nseven five nine\nlast");
+        rig.place(0);
+        rig.frame(vec![Event::Text("/".into())]);
+        assert_eq!(rig.editor.vim_prompt().as_deref(), Some("/"));
+        for word in ["f", "i", "v", "e"] {
+            rig.frame(vec![Event::Text(word.into())]);
+        }
+        assert_eq!(rig.editor.vim_prompt().as_deref(), Some("/five"));
+        rig.key(Key::Enter, NONE);
+        assert_eq!(rig.editor.vim_prompt().as_deref(), Some("NORMAL"));
+        assert_eq!(rig.cursor().0, 14);
+        rig.frame(vec![Event::Text("n".into())]);
+        assert_eq!(rig.cursor().0, 29);
+        rig.frame(vec![Event::Text("N".into())]);
+        assert_eq!(rig.cursor().0, 14);
+        rig.place(0);
+        for key in ["3", "d", "d"] {
+            rig.frame(vec![Event::Text(key.into())]);
+        }
+        assert_eq!(rig.text, "last");
     }
 
     #[test]

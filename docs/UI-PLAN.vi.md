@@ -824,6 +824,9 @@ modal trong Code editor (line editor): Normal/Insert, Esc (lùi một ký tự n
 xoá, `y` copy vào clipboard, `c` xoá và vào Insert, `v`/`V`/Esc thoát; status bar hiện
 VISUAL/VISUAL LINE; có test xoá/yank/Esc. Chưa count/register/macro, `/` search, multi-cursor.
 
+**TC12 Vim count/search (2026-12-14):** số đếm trước motion/lệnh (`3j`, `2w`, `5x`, `3dd`, `3G`/`3gg`)
+ở Normal và Visual; `/pattern` hiện trên status bar khi gõ, Enter tìm literal xuôi, `n`/`N` lặp lại;
+Esc huỷ ô tìm. Chưa regex, `?` tìm ngược, register/macro.
 **TC12 replace v1 (2026-12-11):** Edit → Replace in open files… tìm/thay **literal** trong
 buffer đang mở, preview file/count, confirmation rồi apply qua transaction (undo một bước);
 Save mới ghi disk; chặn kết quả rỗng và giới hạn kích thước. **Regex v1:** checkbox “Use regular
@@ -1038,7 +1041,7 @@ toàn bộ acceptance hay native QA.
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
-| TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim Normal/Insert/Visual, multi-cursor v1; chưa count/register/macro, `/` search, Alt+click/column, per-match chọn |
+| TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim Normal/Insert/Visual + count + `/` search `n`/`N`, multi-cursor v1; chưa register/macro, `?`/regex search, Alt+click/column, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, tạo/xoá nhánh |

@@ -622,7 +622,7 @@ impl PhoTypesetApp {
                     let engine = if self.is_typst() { "Typst" } else { self.engine_choice.map_or("LaTeX", Engine::label) };
                     ui.label(RichText::new(engine).small().weak());
                     theme::vrule(ui);
-                    if let Some(mode) = self.line_editor.as_ref().and_then(|editor| editor.vim_mode()) {
+                    if let Some(mode) = self.line_editor.as_ref().and_then(|editor| editor.vim_prompt()) {
                         ui.label(RichText::new(mode).small().weak());
                         theme::vrule(ui);
                     }
