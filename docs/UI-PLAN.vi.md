@@ -406,8 +406,12 @@ có ô dán nhiều dòng + “Fill table from pasted text”; parser tự chọ
 hỗ trợ field có quote (dấu phẩy/xuống dòng/`""`), bỏ CR, resize tối đa 8×8, báo lỗi quote chưa
 đóng hoặc quá giới hạn. **Spec có rule/fixed width (2026-12-13):** parser spec bỏ qua `|` nên
 `|l|c|` vẫn căn cột được; `p{…}`/`m{…}`/`b{…}` được coi là một cột cho chèn/xoá (không đổi
-alignment), và xoá cột có hai `|` kề sẽ bỏ bớt một `|`; `@`, `>`, `<`, `*` vẫn để sửa tay. Có
-unit test cho bars, fixed width và decorated spec. **Typst table (2026-12-13):** designer nhận biết
+alignment), và xoá cột có hai `|` kề sẽ bỏ bớt một `|`; trước đây `@`, `>`, `<`, `*` để sửa tay.
+Có unit test cho bars, fixed width và decorated spec. **Decorated/repeat specs (2026-12-15):**
+`@{}` bỏ qua khi đếm cột, `>{…}`/`<{…}` gắn vào cột kề nên căn lề chỉ đổi ký tự lõi và chèn/xoá
+giữ decoration; `*{n}{spec}` được expand khi đọc (căn lề hiển thị đủ cột, cap 256) và khi sửa
+thì viết lại cả spec thành dạng tường minh; spec lỗi/quá lớn vẫn trả `None` để sửa tay (fallback
+nguồn). Có unit test decorated/repeated/malformed. **Typst table (2026-12-13):** designer nhận biết
 project Typst và sinh `#table(columns: n, table.header(...), …)`; nếu có caption/label thì bọc
 `#figure(...) <label>`; cell escape `\ [ ] # $ @`; ẩn Booktabs. Có unit test source. **Paste vào
 bảng có sẵn (2026-12-14):** dialog Table cells có ô dán CSV/TSV + “Paste into cells”, dùng parser
@@ -1066,7 +1070,7 @@ toàn bộ acceptance hay native QA.
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột; adapter retex-lsp nối completion/hover/definition/references sau build retex (symbols record, full-text sync) + menu/dialog references; chưa record thật trong test, hover Visual |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
-| TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}` xử lý được, `@`/`>`/`<`/`*` để nguồn |
+| TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |

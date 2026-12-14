@@ -5102,7 +5102,7 @@ mod tests {
     }
 
     #[test]
-    fn table_column_edit_refuses_decorated_specs_and_the_last_column() {
+    fn table_column_edit_handles_decorated_specs_and_refuses_the_last_column() {
         let root = tempfile::tempdir().unwrap();
         let source = "\\begin{tabular}{>{\\bfseries}ll}\nA & B \\\\\n\\end{tabular}\n";
         std::fs::write(root.path().join("main.tex"), source).unwrap();
@@ -5110,9 +5110,15 @@ mod tests {
         session.open_project(root.path()).unwrap();
         let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
         let a = cells.iter().find(|cell| cell["text"] == "A").unwrap()["start"].as_u64().unwrap();
-        assert!(session.execute("tables.insert_column", &json!({ "start": a })).is_err());
-        assert!(session.execute("tables.delete_column", &json!({ "start": a })).is_err());
+        session.execute("tables.insert_column", &json!({ "start": a })).unwrap();
+        assert!(session.active_document().unwrap().text.contains(">{\\bfseries}lll"));
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
         assert_eq!(session.active_document().unwrap().text, source);
+        session.execute("tables.delete_column", &json!({ "start": a })).unwrap();
+        assert!(session.active_document().unwrap().text.contains("{l}"));
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, source);
+        session.save_active().unwrap();
 
         let single = "\\begin{tabular}{l}\nA \\\\\n\\end{tabular}\n";
         std::fs::write(root.path().join("main.tex"), single).unwrap();

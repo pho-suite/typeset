@@ -77,13 +77,12 @@ pub fn delete_row(text: &str, table: &Table, row: usize) -> Option<String> {
 
 /// Adds an empty cell after `column` in every row and one `l` to the spec.
 pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String> {
-    let (spec_start, spec_end) = column_spec(text, table)?;
-    let columns = spec_columns(&text[spec_start..spec_end])?;
+    let (spec_start, spec_end, expanded, columns) = spec_with_columns(text, table)?;
     if table.columns() != columns.len() || column >= columns.len() {
         return None;
     }
-    let at = spec_start + columns[column].end;
-    let mut edits = vec![(at, at, "l".to_owned())];
+    let at = columns[column].unit_end;
+    let mut edits = vec![spec_edit(text, spec_start, spec_end, &expanded, at, at, "l")];
     for row in 0..table.rows() {
         let cell = table.cells.iter().find(|cell| cell.row == row && cell.column == column)?;
         edits.push((cell.end, cell.end, " & ".to_owned()));
@@ -96,20 +95,18 @@ pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String>
     if table.columns() < 2 {
         return None;
     }
-    let (spec_start, spec_end) = column_spec(text, table)?;
-    let spec = &text[spec_start..spec_end];
-    let columns = spec_columns(spec)?;
+    let (spec_start, spec_end, expanded, columns) = spec_with_columns(text, table)?;
     if table.columns() != columns.len() || column >= columns.len() {
         return None;
     }
     let target = &columns[column];
-    let mut from = spec_start + target.start;
-    let to = spec_start + target.end;
-    // `l|c` removing one of two neighbouring bars, rather than leaving `||`.
-    if target.start > 0 && spec.as_bytes()[target.start - 1] == b'|' && spec.as_bytes().get(target.end) == Some(&b'|') {
+    let mut from = target.unit_start;
+    let to = target.unit_end;
+    // `l|c|r` removing the middle column should leave `l|r`, not `l||r`.
+    if from > 0 && expanded.as_bytes()[from - 1] == b'|' && expanded.as_bytes().get(to) == Some(&b'|') {
         from -= 1;
     }
-    let mut edits = vec![(from, to, String::new())];
+    let mut edits = vec![spec_edit(text, spec_start, spec_end, &expanded, from, to, "")];
     for row in 0..table.rows() {
         let cell = table.cells.iter().find(|cell| cell.row == row && cell.column == column)?;
         match table.cells.iter().find(|next| next.row == row && next.column == column + 1) {
@@ -181,10 +178,10 @@ fn valid_cell(text: &str) -> bool {
     depth == 0
 }
 
-/// The table's column letters, when every column is a single letter (bars are ignored).
+/// The table's column letters, when every column is a single letter (bars and decorations are
+/// ignored, repeated `*{n}{…}` specs are expanded for reading).
 pub fn alignment(text: &str, table: &Table) -> Option<String> {
-    let (start, end) = column_spec(text, table)?;
-    let columns = spec_columns(&text[start..end])?;
+    let (_, _, _, columns) = spec_with_columns(text, table)?;
     if columns.len() != table.columns() {
         return None;
     }
@@ -196,13 +193,13 @@ pub fn booktabs(text: &str, table: &Table) -> bool {
     rules(text, table).iter().any(|(_, rule)| *rule != Rule::Hline)
 }
 
-/// Changes one column's alignment letter (`l`, `c` or `r`) in a simple spec.
+/// Changes one column's alignment letter (`l`, `c` or `r`) in a spec, keeping decorations and
+/// rewriting a repeated `*{n}{…}` group only when the changed column is inside it.
 pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) -> Option<String> {
     if !matches!(alignment, 'l' | 'c' | 'r') {
         return None;
     }
-    let (start, end) = column_spec(text, table)?;
-    let columns = spec_columns(&text[start..end])?;
+    let (spec_start, spec_end, expanded, columns) = spec_with_columns(text, table)?;
     if columns.len() != table.columns() || column >= columns.len() {
         return None;
     }
@@ -211,7 +208,8 @@ pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) 
     if current == alignment {
         return Some(text.to_owned());
     }
-    apply_edits(text, vec![(start + target.start, start + target.end, alignment.to_string())])
+    let edit = spec_edit(text, spec_start, spec_end, &expanded, target.core_start, target.core_end, &alignment.to_string());
+    apply_edits(text, vec![edit])
 }
 
 /// Converts the table's own-line rules between `\hline` and booktabs, adding top and bottom
@@ -284,8 +282,8 @@ fn rules(text: &str, table: &Table) -> Vec<(usize, Rule)> {
     found
 }
 
-/// The bytes of a `{…}` group whose body is a simple alignment spec (`ll`, `Xc`, `l l`).
-/// Anything with rules, `@`, `>`, `p{…}`, `*{…}` or other structure is left to the source.
+/// The bytes of a `{…}` group holding the column spec. Parsing of rules, decorations and repeats
+/// happens in [`spec_with_columns`]; anything too complex returns `None` and stays in the source.
 fn column_spec(text: &str, table: &Table) -> Option<(usize, usize)> {
     let mut index = table.start;
     index += "\\begin{".len();
@@ -340,38 +338,171 @@ fn matching_brace(text: &str, open: usize) -> Option<usize> {
     None
 }
 
+#[derive(Clone)]
 struct SpecColumn {
-    start: usize,
-    end: usize,
+    /// The column plus its adjacent `>{…}`/`<{…}` decorations.
+    unit_start: usize,
+    unit_end: usize,
+    /// The alignment letter (or `p{…}`/`m{…}`/`b{…}` group) itself.
+    core_start: usize,
+    core_end: usize,
     /// The alignment letter, or `None` for `p{…}`/`m{…}`/`b{…}`.
     letter: Option<char>,
 }
 
-/// Columns of a spec, ignoring `|` rules and tolerating fixed-width columns. `@`, `>`, `<` and
-/// `*` decorations are left to the source.
-fn spec_columns(spec: &str) -> Option<Vec<SpecColumn>> {
+const MAX_SPEC_EXPANSION: usize = 256;
+const MAX_SPEC_BYTES: usize = 8192;
+
+/// Expands `*{n}{spec}` groups for reading or editing. `@`, `>` and `<` decoration groups are
+/// copied verbatim so their contents are never expanded. Anything malformed or too large returns
+/// `None`, leaving the table to the source.
+fn expand_repeats(spec: &str, depth: usize) -> Option<String> {
+    if depth > 8 {
+        return None;
+    }
     let bytes = spec.as_bytes();
-    let mut columns = Vec::new();
+    let mut out = String::with_capacity(spec.len());
     let mut index = 0;
     while index < spec.len() {
-        let ch = bytes[index] as char;
-        if ch.is_whitespace() || ch == '|' {
+        let byte = bytes[index];
+        match byte {
+            b'@' | b'>' | b'<' => {
+                let start = index;
+                index += 1;
+                while matches!(bytes.get(index), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+                    index += 1;
+                }
+                if bytes.get(index) != Some(&b'{') {
+                    return None;
+                }
+                let close = matching_brace(spec, index)?;
+                out.push_str(&spec[start..=close]);
+                index = close + 1;
+            }
+            b'*' => {
+                index += 1;
+                while matches!(bytes.get(index), Some(b' ' | b'\t')) {
+                    index += 1;
+                }
+                if bytes.get(index) != Some(&b'{') {
+                    return None;
+                }
+                let count_close = matching_brace(spec, index)?;
+                let count_text = &spec[index + 1..count_close];
+                if count_text.is_empty() || !count_text.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                let count: usize = count_text.parse().ok()?;
+                if count == 0 || count > MAX_SPEC_EXPANSION {
+                    return None;
+                }
+                index = count_close + 1;
+                while matches!(bytes.get(index), Some(b' ' | b'\t')) {
+                    index += 1;
+                }
+                if bytes.get(index) != Some(&b'{') {
+                    return None;
+                }
+                let inner_close = matching_brace(spec, index)?;
+                let inner = expand_repeats(&spec[index + 1..inner_close], depth + 1)?;
+                if out.len().saturating_add(inner.len().saturating_mul(count)) > MAX_SPEC_BYTES {
+                    return None;
+                }
+                for _ in 0..count {
+                    out.push_str(&inner);
+                }
+                index = inner_close + 1;
+            }
+            b'{' => {
+                let close = matching_brace(spec, index)?;
+                out.push_str(&spec[index..=close]);
+                index = close + 1;
+            }
+            _ => {
+                let ch = spec[index..].chars().next()?;
+                out.push(ch);
+                index += ch.len_utf8();
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Columns of an expanded spec. `|` and spaces are ignored; `@{…}` separators are skipped,
+/// `>{…}` prefixes and `<{…}` suffixes stay attached to their column. `None` means the spec is
+/// too complex and stays in the source.
+fn parse_columns(spec: &str) -> Option<Vec<SpecColumn>> {
+    let bytes = spec.as_bytes();
+    let mut columns: Vec<SpecColumn> = Vec::new();
+    let mut pending_start: Option<usize> = None;
+    let mut index = 0;
+    while index < spec.len() {
+        let byte = bytes[index];
+        if byte.is_ascii_whitespace() || byte == b'|' {
             index += 1;
             continue;
         }
-        if !ch.is_ascii_alphabetic() {
+        if matches!(byte, b'@' | b'>' | b'<') {
+            let start = index;
+            index += 1;
+            while matches!(bytes.get(index), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+                index += 1;
+            }
+            if bytes.get(index) != Some(&b'{') {
+                return None;
+            }
+            let close = matching_brace(spec, index)?;
+            let end = close + 1;
+            match byte {
+                b'>' => {
+                    if pending_start.is_none() {
+                        pending_start = Some(start);
+                    }
+                }
+                b'<' => {
+                    let previous = columns.last_mut()?;
+                    previous.unit_end = end;
+                }
+                _ => {}
+            }
+            index = end;
+            continue;
+        }
+        // Repeats were expanded before parsing; `*` here means malformed decoration.
+        if byte == b'*' || !byte.is_ascii_alphabetic() {
             return None;
         }
-        if matches!(ch, 'p' | 'm' | 'b') && bytes.get(index + 1) == Some(&b'{') {
+        let start = pending_start.take().unwrap_or(index);
+        let (core_end, letter) = if matches!(byte, b'p' | b'm' | b'b') && bytes.get(index + 1) == Some(&b'{') {
             let close = matching_brace(spec, index + 1)?;
-            columns.push(SpecColumn { start: index, end: close + 1, letter: None });
-            index = close + 1;
+            (close + 1, None)
         } else {
-            columns.push(SpecColumn { start: index, end: index + 1, letter: Some(ch) });
-            index += 1;
-        }
+            (index + 1, Some(byte as char))
+        };
+        columns.push(SpecColumn { unit_start: start, unit_end: core_end, core_start: index, core_end, letter });
+        index = core_end;
+    }
+    if pending_start.is_some() {
+        return None;
     }
     Some(columns)
+}
+
+fn spec_with_columns(text: &str, table: &Table) -> Option<(usize, usize, String, Vec<SpecColumn>)> {
+    let (start, end) = column_spec(text, table)?;
+    let expanded = expand_repeats(&text[start..end], 0)?;
+    let columns = parse_columns(&expanded)?;
+    Some((start, end, expanded, columns))
+}
+
+/// Builds a document edit for a change inside the expanded spec. When no repeat was expanded the
+/// original span is edited in place; otherwise the whole spec is replaced with its expanded form.
+fn spec_edit(text: &str, spec_start: usize, spec_end: usize, expanded: &str, from: usize, to: usize, replacement: &str) -> (usize, usize, String) {
+    if expanded == &text[spec_start..spec_end] {
+        (spec_start + from, spec_start + to, replacement.to_owned())
+    } else {
+        (spec_start, spec_end, format!("{}{}{}", &expanded[..from], replacement, &expanded[to..]))
+    }
 }
 
 /// Applies disjoint `(start, end, replacement)` edits, refusing overlaps and invalid ranges.
@@ -609,8 +740,31 @@ mod tests {
 
         let decorated = "\\begin{tabular}{@{}l@{}}\nA \\\\\n\\end{tabular}\n";
         let table = &scan(decorated)[0];
-        assert!(alignment(decorated, table).is_none());
-        assert!(insert_column(decorated, table, 0).is_none());
+        assert_eq!(alignment(decorated, table).as_deref(), Some("l"));
+        assert!(insert_column(decorated, table, 0).unwrap().contains("{@{}ll@{}}"));
+    }
+
+    #[test]
+    fn decorated_and_repeated_specs_are_editable_or_left_to_the_source() {
+        let decorated = "\\begin{tabular}{@{}>{\\bfseries}l<{\\hspace{1em}}@{}c@{}}\nA & B \\\\\n\\end{tabular}\n";
+        let table = &scan(decorated)[0];
+        assert_eq!(alignment(decorated, table).as_deref(), Some("lc"));
+        let aligned = set_alignment(decorated, table, 0, 'r').unwrap();
+        assert!(aligned.contains(">{\\bfseries}r<{\\hspace{1em}}@{}c"), "{aligned}");
+        let inserted = insert_column(decorated, table, 0).unwrap();
+        assert!(inserted.contains("l<{\\hspace{1em}}l@{}c"), "{inserted}");
+
+        let repeated = "\\begin{tabular}{*{3}{c}}\nA & B & C \\\\\n\\end{tabular}\n";
+        let table = &scan(repeated)[0];
+        assert_eq!(alignment(repeated, table).as_deref(), Some("ccc"));
+        assert!(set_alignment(repeated, table, 1, 'r').unwrap().contains("{crc}"));
+        assert!(insert_column(repeated, table, 1).unwrap().contains("{cclc}"));
+        assert!(delete_column(repeated, table, 1).unwrap().contains("{cc}"));
+
+        let malformed = "\\begin{tabular}{*{0}{c}}\nA \\\\\n\\end{tabular}\n";
+        let table = &scan(malformed)[0];
+        assert!(alignment(malformed, table).is_none());
+        assert!(insert_column(malformed, table, 0).is_none());
     }
 
     #[test]
