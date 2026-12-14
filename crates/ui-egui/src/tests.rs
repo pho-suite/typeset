@@ -1469,6 +1469,28 @@ fn equation_preview_waits_for_build_approval() {
 }
 
 #[test]
+fn bibliography_usage_follows_each_buffer_revision() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("references.bib"), "@book{a, title={Alpha}, author={A}, year={2024}}\n").unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\end{document}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = crate::fonts::test_context();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+    let pump = |app: &mut PhoTypesetApp| {
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| app.show_bibliography(ui));
+        output.textures_delta.clear();
+    };
+    pump(&mut app);
+    assert_eq!(app.bib_usage.get("a"), Some(&1));
+    app.session.execute("file.insert", &serde_json::json!({ "offset": 0, "text": "% head\n" })).unwrap();
+    pump(&mut app);
+    app.session.execute("file.insert", &serde_json::json!({ "offset": 0, "text": "\\cite{a} " })).unwrap();
+    pump(&mut app);
+    assert_eq!(app.bib_usage.get("a"), Some(&2));
+}
+
+#[test]
 fn rail_tabs_switch_the_side_panel_like_overleaf() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.show_left && app.side_tab == SideTab::Files);

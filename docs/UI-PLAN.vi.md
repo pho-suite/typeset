@@ -817,7 +817,9 @@ mọi file `.tex` chưa mở, cache theo mtime+length từng file nên không đ
 có thêm “Most cited”; tooltip đổi thành “Citations in the project”. Có test cho file chưa mở và
 cache invalidation. **Typst (2026-12-13):** usage tính thêm `@key` trong file `.typ` (bỏ `\@`);
 cùng cache theo file. Đây là heuristic vì `@key` trong Typst có thể là label/reference, không chỉ
-citation. Chưa cập nhật ngay từng phím.
+citation. **Live per revision (2026-12-15):** bỏ throttle 1 giây; panel tính lại `bib.usage` mỗi khi
+revision của buffer đổi nên số citation cập nhật ngay khi gõ. Có test UI insert citation rồi pump
+panel liền trong cùng giây thấy count tăng.
 
 **TC12 multi-cursor v1 (2026-12-13):** Ctrl+D chọn từ dưới caret rồi thêm lần xuất hiện kế tiếp
 thành selection phụ; gõ/paste/Enter/Tab/Backspace/Delete áp dụng cho mọi selection, caret phụ được
@@ -1086,7 +1088,7 @@ toàn bộ acceptance hay native QA.
 | TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
-| TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
+| TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache, cập nhật từng revision khi gõ |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
 | TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |

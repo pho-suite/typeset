@@ -55,17 +55,16 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_bibliography(&mut self, ui: &mut Ui) {
-        // Citation counts follow the open buffers; rescanning at most once a second keeps typing cheap.
+        // Citation counts follow the open buffers on every revision, so they update while typing.
         let revision = self.session.revision();
-        if self.bib_usage_revision != Some(revision) && self.bib_usage_at.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
-            if let Ok(value) = self.session.execute("bib.usage", &serde_json::json!({})) {
-                self.bib_usage = value["counts"]
-                    .as_object()
-                    .map(|counts| counts.iter().filter_map(|(key, count)| Some((key.clone(), count.as_u64()?))).collect())
-                    .unwrap_or_default();
-                self.bib_usage_revision = Some(revision);
-            }
-            self.bib_usage_at = Some(Instant::now());
+        if self.bib_usage_revision != Some(revision)
+            && let Ok(value) = self.session.execute("bib.usage", &serde_json::json!({}))
+        {
+            self.bib_usage = value["counts"]
+                .as_object()
+                .map(|counts| counts.iter().filter_map(|(key, count)| Some((key.clone(), count.as_u64()?))).collect())
+                .unwrap_or_default();
+            self.bib_usage_revision = Some(revision);
         }
         enum Action {
             Cite(String),
