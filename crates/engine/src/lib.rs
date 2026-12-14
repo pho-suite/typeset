@@ -1543,7 +1543,10 @@ impl Session {
         if current != document.original && current != document.text {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
-        write_document(document).map_err(|error| EngineError::Io(format!("{}: {error}", document.path.display())))?;
+        write_document_checked(document, &current).map_err(|failure| match failure {
+            WriteFailure::Changed => EngineError::SourceChanged(document.path.clone()),
+            WriteFailure::Io(error) => EngineError::Io(format!("{}: {error}", document.path.display())),
+        })?;
         document.dirty = false;
         document.original.clone_from(&document.text);
         self.recovery_dirty = true;
@@ -2173,7 +2176,18 @@ impl Session {
                 if after == ours {
                     return Ok(json!({ "changed": false, "revision": self.revision }));
                 }
-                self.apply_transaction(vec![BufferEdit { path, before: ours, after }])?;
+                let was_dirty = self.active_document().is_some_and(|document| document.dirty);
+                self.apply_transaction(vec![BufferEdit { path: path.clone(), before: ours, after }])?;
+                // Re-read after the transaction: if the disk changed while applying, roll the
+                // merge back so a stale "theirs" is never presented as applied.
+                let unchanged = self.project.as_ref().ok_or(EngineError::NoProject)?.read_text(&path).is_ok_and(|text| text == disk);
+                if !unchanged {
+                    let _ = self.undo_last_transaction();
+                    if let Some(document) = self.documents.iter_mut().find(|document| document.path == path) {
+                        document.dirty = was_dirty;
+                    }
+                    return Err(EngineError::Io("the file changed while applying the merge; preview again".into()));
+                }
                 Ok(json!({ "changed": true, "revision": self.revision }))
             }
             "file.external_status" => {
@@ -3479,17 +3493,65 @@ fn rename_noclobber_windows(from: &Path, to: &Path) -> std::io::Result<()> {
     renamore::rename_exclusive(from, to)
 }
 
-fn write_document(document: &Document) -> std::io::Result<()> {
+#[derive(Debug)]
+enum WriteFailure {
+    Changed,
+    Io(std::io::Error),
+}
+
+impl From<std::io::Error> for WriteFailure {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn exchange_paths(first: &Path, second: &Path) -> std::io::Result<()> {
+    rustix::fs::renameat_with(rustix::fs::CWD, first, rustix::fs::CWD, second, rustix::fs::RenameFlags::EXCHANGE).map_err(std::io::Error::from)
+}
+
+/// Writes `document.text` only if the file still holds `expected`. Where the OS can exchange
+/// two paths atomically, the old content is inspected after the swap and put back on a
+/// mismatch; elsewhere the check is repeated immediately before the rename. A writer that
+/// changes the file during the post-swap check can still race the restore, but the earlier
+/// read-to-write window is gone.
+fn write_document_checked(document: &Document, expected: &str) -> std::result::Result<(), WriteFailure> {
     let metadata = fs::symlink_metadata(&document.path)?;
     if !metadata.is_file() {
-        return Err(std::io::Error::other("the source path is no longer a regular file"));
+        return Err(WriteFailure::Io(std::io::Error::other("the source path is no longer a regular file")));
     }
-    let parent = document.path.parent().ok_or_else(|| std::io::Error::other("the source file has no parent directory"))?;
+    let parent = document.path.parent().ok_or_else(|| WriteFailure::Io(std::io::Error::other("the source file has no parent directory")))?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(document.text.as_bytes())?;
     temp.as_file().set_permissions(metadata.permissions())?;
     temp.as_file().sync_all()?;
-    temp.persist(&document.path)?;
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    match exchange_paths(temp.path(), &document.path) {
+        Ok(()) => {
+            let old = match fs::read(temp.path()) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    let _ = exchange_paths(temp.path(), &document.path);
+                    return Err(WriteFailure::Io(error));
+                }
+            };
+            if old == expected.as_bytes() {
+                drop(temp);
+                return Ok(());
+            }
+            return match exchange_paths(temp.path(), &document.path) {
+                Ok(()) => Err(WriteFailure::Changed),
+                Err(error) => Err(WriteFailure::Io(error)),
+            };
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput || error.kind() == std::io::ErrorKind::Unsupported => {}
+        Err(error) => return Err(WriteFailure::Io(error)),
+    }
+    let current = fs::read(&document.path)?;
+    if current != expected.as_bytes() {
+        return Err(WriteFailure::Changed);
+    }
+    temp.persist(&document.path).map_err(|error| WriteFailure::Io(error.error))?;
     Ok(())
 }
 
@@ -4157,6 +4219,19 @@ mod tests {
         assert!(!main.exists());
         assert_eq!(session.active_document().unwrap().text, "unsaved original");
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn save_swap_restores_the_file_when_the_expected_content_is_stale() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "original").unwrap();
+        let document =
+            Document { path: main.clone(), relative: "main.tex".into(), text: "new buffer".into(), original: "original".into(), dirty: true };
+        assert!(matches!(write_document_checked(&document, "stale expectation"), Err(WriteFailure::Changed)));
+        assert_eq!(fs::read_to_string(&main).unwrap(), "original");
+        write_document_checked(&document, "original").unwrap();
+        assert_eq!(fs::read_to_string(&main).unwrap(), "new buffer");
     }
 
     #[test]

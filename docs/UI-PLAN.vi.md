@@ -306,8 +306,13 @@ trước polish:
    (MIT/Apache-2.0), trả text hợp nhất, cờ conflict và token hash của cả ba; dialog xem trước,
    chỉ bật Apply khi sạch, conflict hiện nguyên marker `<<<<<<<` và không áp dụng. `file.merge_apply`
    từ chối token stale hoặc buffer/disk đổi sau preview, áp dụng qua transaction nên undo một
-   bước; disk chỉ đổi khi Save. Có regression engine và UI. Vẫn còn race đọc-disk-giữa-apply
-   (token được tính lại từ nội dung vừa đọc, không phải atomic compare-and-swap với filesystem).
+   bước; disk chỉ đổi khi Save. Có regression engine và UI.
+   **Disk race guard (2026-12-15):** `file.merge_apply` đọc lại disk sau transaction và rollback
+   nếu file đổi trong lúc apply; Save trên Linux/Android/Apple dùng `renameat2`/`renameatx_np`
+   `EXCHANGE` để hoán đổi file tạm với đích, kiểm nội dung cũ sau khi hoán đổi và hoán đổi lại
+   nếu lệch (`SourceChanged`), nền tảng khác đọc lại ngay trước rename. Cửa sổ còn lại rất hẹp:
+   writer khác ghi đúng lúc kiểm tra sau hoán đổi/rollback (không phải atomic compare-and-swap
+   hoàn chỉnh); có test helper save stale expectation.
 6. **P1 — QA-03 IME/accessibility.** fcitx5/IBus Telex, Orca/NVDA/VoiceOver, HiDPI và
    multi-monitor trên package thật.
 7. **P2 — F06 command registry.** Một bảng lệnh cho palette/menu/shortcut/toolbar với enable
@@ -1035,7 +1040,7 @@ toàn bộ acceptance hay native QA.
 | ID | Trạng thái |
 |---|---|
 | TC01 | Increment: shortcut dùng chung `run_command`/predicate với palette (F06). Chưa typed ID/JSON adapter, toolbar/menu chưa chung catalog |
-| TC02 | Engine Save chặn overwrite; UI ED-01 detect/compare/conflict/clean reload; three-way merge v2 (`diffy`) preview/apply, conflict/stale chặn. Còn race đọc disk khi apply |
+| TC02 | Engine Save chặn overwrite + exchange-check chống race; UI ED-01 detect/compare/conflict/clean reload; three-way merge v2 (`diffy`) preview/apply, conflict/stale chặn, re-read sau apply + rollback |
 | TC03 | Transaction lite + ropey oracle/cost + đo frame release 5k/50k/100k (5k TextEdit sát 4 ms, line editor đạt; 50k/100k vượt). Chưa Rope production, marks, UTF-16, tối ưu layout |
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột; adapter retex-lsp nối completion/hover sau build retex (symbols record, full-text sync); chưa record thật trong test, definition/references, hover Visual |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
