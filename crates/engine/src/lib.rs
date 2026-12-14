@@ -147,6 +147,11 @@ impl Drop for AiJob {
     }
 }
 
+struct GitJob {
+    rx: Receiver<std::result::Result<String, String>>,
+    cancel: Arc<AtomicBool>,
+}
+
 #[derive(Debug)]
 struct BuildJob {
     id: u64,
@@ -225,6 +230,7 @@ pub struct Session {
     engine: Option<Engine>,
     build_options: photypeset_build::BuildOptions,
     job: Option<BuildJob>,
+    git_job: Option<GitJob>,
     queued_build: Option<(u64, BuildRun)>,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
@@ -276,6 +282,7 @@ impl Default for Session {
             engine: None,
             build_options: photypeset_build::BuildOptions::default(),
             job: None,
+            git_job: None,
             queued_build: None,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
@@ -1306,6 +1313,9 @@ impl Session {
         self.ai_job = None;
         self.rewrite_job = None;
         self.cancel_build();
+        if let Some(job) = self.git_job.take() {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
         self.current_build = None;
         self.history = self.history_base.as_deref().and_then(|base| history::History::open(base, project.root()).ok());
         // A new project's first autosave takes a snapshot, whatever the last project did.
@@ -2857,8 +2867,44 @@ impl Session {
                 if !git::is_repository(&root) {
                     return Err(EngineError::Io("this project is not a Git repository".into()));
                 }
-                let output = if id == "git.fetch" { git::fetch(&root) } else { git::push(&root) }.map_err(EngineError::Io)?;
-                Ok(json!({ "output": output }))
+                if self.git_job.is_some() {
+                    return Err(EngineError::Io("a Git network operation is already running".into()));
+                }
+                let (tx, rx) = mpsc::channel();
+                let cancel = Arc::new(AtomicBool::new(false));
+                let worker_cancel = cancel.clone();
+                let fetch = id == "git.fetch";
+                std::thread::spawn(move || {
+                    let timeout = Duration::from_secs(60);
+                    let result = if fetch { git::fetch_job(&root, &worker_cancel, timeout) } else { git::push_job(&root, &worker_cancel, timeout) };
+                    let _ = tx.send(result);
+                });
+                self.git_job = Some(GitJob { rx, cancel });
+                Ok(json!({ "started": true }))
+            }
+            "git.network.poll" => {
+                let Some(job) = self.git_job.take() else { return Ok(json!({ "running": false, "done": false })) };
+                match job.rx.try_recv() {
+                    Ok(result) => match result {
+                        Ok(output) => Ok(json!({ "running": false, "done": true, "ok": true, "output": output })),
+                        Err(error) => Ok(json!({ "running": false, "done": true, "ok": false, "error": error })),
+                    },
+                    Err(TryRecvError::Empty) => {
+                        self.git_job = Some(job);
+                        Ok(json!({ "running": true, "done": false }))
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        Ok(json!({ "running": false, "done": true, "ok": false, "error": "the Git worker stopped unexpectedly" }))
+                    }
+                }
+            }
+            "git.network.cancel" => {
+                if let Some(job) = &self.git_job {
+                    job.cancel.store(true, Ordering::Relaxed);
+                    Ok(json!({ "cancelling": true }))
+                } else {
+                    Ok(json!({ "cancelling": false }))
+                }
             }
             "git.init" => {
                 if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
@@ -3817,6 +3863,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("git.ignore_artifacts", "Ignore Build Artifacts"),
         ("git.fetch", "Fetch Git Remote"),
         ("git.push", "Push Git Branch"),
+        ("git.network.poll", "Read Git Network Result"),
+        ("git.network.cancel", "Cancel Git Network Operation"),
         ("git.switch_branch", "Switch Git Branch"),
         ("git.init", "Initialise Git Repository"),
         ("git.commit", "Git Commit"),
@@ -3973,6 +4021,52 @@ mod tests {
         session.execute("file.save", &json!({})).unwrap();
         session.execute("git.switch_branch", &json!({ "name": "side" })).unwrap();
         assert_eq!(session.execute("git.status", &json!({})).unwrap()["branch"], "side");
+    }
+
+    #[test]
+    fn git_fetch_and_push_run_in_the_background() {
+        if !git::available() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "one\n").unwrap();
+        git::init(root.path()).unwrap();
+        for (key, value) in [("user.name", "PHO Typeset test"), ("user.email", "test@example.invalid")] {
+            assert!(std::process::Command::new("git").args(["config", key, value]).current_dir(root.path()).output().unwrap().status.success());
+        }
+        assert!(std::process::Command::new("git").args(["add", "main.tex"]).current_dir(root.path()).output().unwrap().status.success());
+        assert!(std::process::Command::new("git").args(["commit", "-m", "first"]).current_dir(root.path()).output().unwrap().status.success());
+        let bare = tempfile::tempdir().unwrap();
+        let remote = bare.path().join("remote.git");
+        assert!(std::process::Command::new("git").args(["init", "--bare"]).arg(&remote).output().unwrap().status.success());
+        assert!(
+            std::process::Command::new("git")
+                .args(["remote", "add", "origin"])
+                .arg(&remote)
+                .current_dir(root.path())
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(std::process::Command::new("git").args(["push", "-u", "origin", "HEAD"]).current_dir(root.path()).output().unwrap().status.success());
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert!(session.execute("git.fetch", &json!({})).is_err());
+        for command in ["git.fetch", "git.push"] {
+            assert_eq!(session.execute(command, &json!({ "confirmed": true })).unwrap()["started"], true);
+            let mut done = false;
+            for _ in 0..200 {
+                let poll = session.execute("git.network.poll", &json!({})).unwrap();
+                if poll["done"] == true {
+                    assert_eq!(poll["ok"], true, "{poll}");
+                    done = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(done, "{command} did not finish");
+        }
     }
 
     #[test]

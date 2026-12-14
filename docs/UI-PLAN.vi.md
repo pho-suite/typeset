@@ -878,8 +878,11 @@ local (`rev-list --left-right --count`); không fetch/push, không credential. C
 repo chưa có upstream. **Fetch/push v1 (2026-12-14):** dialog có Fetch/Push, mỗi lệnh qua dialog
 xác nhận riêng; engine đòi `confirmed:true`, chạy `git fetch`/`git push` (không force) với
 `GIT_TERMINAL_PROMPT=0`, không lưu credential — credential helper của máy tự xử lý, thiếu thì git
-báo lỗi. Lệnh chạy đồng bộ nên UI chờ mạng; có test bằng bare remote local. Chưa OAuth, chưa
-timeout/async, tạo/xoá nhánh vẫn ngoài scope.
+báo lỗi. Có test bằng bare remote local. **Async v1 (2026-12-14):** fetch/push chạy trên thread nền kèm
+timeout 60 s và cờ huỷ (kill child); dialog hiện trạng thái đang chạy + nút “Cancel network
+operation”, app poll `git.network.poll` mỗi 100 ms, báo kết quả/lỗi git rồi mở lại dialog. Chỉ
+một thao tác mạng một lúc. Có test engine poll thành công cho fetch/push; chưa OAuth, chưa
+timeout cấu hình, tạo/xoá nhánh vẫn ngoài scope.
 
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
@@ -1038,7 +1041,7 @@ toàn bộ acceptance hay native QA.
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim Normal/Insert/Visual, multi-cursor v1; chưa count/register/macro, `/` search, Alt+click/column, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
-| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remotes/upstream, fetch/push có xác nhận; chưa OAuth, async/timeout, tạo/xoá nhánh |
+| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, tạo/xoá nhánh |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP stdio: read-only mặc định (project_info/list_files/search/diagnostics) + `--allow-write` preview/apply có token; audit tên tool, query cap, symlink test; chưa build tool, roots client, audit bền vững, GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |

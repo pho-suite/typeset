@@ -480,6 +480,7 @@ impl PhoTypesetApp {
             choice,
             remotes,
             upstream,
+            network_running: self.git_network_running,
             dirty: self.any_dirty(),
             message: String::new(),
             focus: true,

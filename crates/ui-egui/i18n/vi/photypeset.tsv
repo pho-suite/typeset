@@ -715,8 +715,6 @@
 	Run git fetch for the configured remotes? It uses the network and the machine's Git credentials; nothing is stored here.	Chạy git fetch cho các remote đã cấu hình? Việc này dùng mạng và thông tin đăng nhập Git của máy; không lưu gì ở đây.
 	Push branch?	Đẩy nhánh lên?
 	Push {branch} to {upstream}? It uses the network and the machine's Git credentials; nothing is stored here and the push is never forced.	Đẩy {branch} lên {upstream}? Việc này dùng mạng và thông tin đăng nhập Git của máy; không lưu gì ở đây và không bao giờ force.
-	Fetched from the remote.	Đã tải từ remote.
-	Pushed to the remote.	Đã đẩy lên remote.
 	Ignore rule	Bỏ qua quy tắc
 	Ignored grammar rules	Quy tắc ngữ pháp đã bỏ qua
 	No remotes configured.	Chưa cấu hình remote.
@@ -796,3 +794,9 @@
 	Nothing under the caret.	Không có gì dưới con trỏ.
 	Label {key} is defined in the project.	Nhãn {key} có trong dự án.
 	Label {key} is not defined in the project.	Nhãn {key} không có trong dự án.
+	A network Git operation is running…	Thao tác Git qua mạng đang chạy…
+	Cancel network operation	Huỷ thao tác mạng
+	Starting the Git operation…	Đang bắt đầu thao tác Git…
+	Stopping the Git operation…	Đang dừng thao tác Git…
+	Git operation finished.	Thao tác Git đã xong.
+	Git: {output}	Git: {output}

@@ -95,6 +95,7 @@ pub(crate) enum AppDialog {
         choice: usize,
         remotes: Vec<(String, String)>,
         upstream: Option<(String, u32, u32)>,
+        network_running: bool,
         dirty: bool,
         message: String,
         focus: bool,
@@ -423,6 +424,7 @@ pub(crate) enum AppDialogResult {
     GitSwitchBranch(String),
     GitFetch,
     GitPush,
+    GitCancelNetwork,
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     RenameHeading { start: usize, end: usize, original: String, title: String },
@@ -480,7 +482,8 @@ impl AppDialogResult {
             | AppDialogResult::GitIgnoreArtifacts
             | AppDialogResult::GitSwitchBranch(_)
             | AppDialogResult::GitFetch
-            | AppDialogResult::GitPush => "git",
+            | AppDialogResult::GitPush
+            | AppDialogResult::GitCancelNetwork => "git",
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
@@ -1656,6 +1659,7 @@ impl AppDialog {
                 choice,
                 remotes,
                 upstream,
+                network_running,
                 dirty,
                 message,
                 focus,
@@ -1728,17 +1732,24 @@ impl AppDialog {
                         let text = if history.is_empty() { t("No commits yet.") } else { history.as_str() };
                         ui.add(egui::Label::new(egui::RichText::new(text).monospace().small()).wrap());
                     });
-                    ui.horizontal(|ui| {
-                        if crate::components::button(ui, t("Fetch"), crate::components::Kind::Secondary).clicked() {
-                            result = Some(AppDialogResult::GitFetch);
+                    if *network_running {
+                        ui.label(egui::RichText::new(t("A network Git operation is running…")).small().weak());
+                        if crate::components::button(ui, t("Cancel network operation"), crate::components::Kind::Secondary).clicked() {
+                            result = Some(AppDialogResult::GitCancelNetwork);
                         }
-                        if crate::components::button(ui, t("Push"), crate::components::Kind::Secondary).clicked() {
-                            result = Some(AppDialogResult::GitPush);
-                        }
-                        if crate::components::button(ui, t("Ignore build artifacts"), crate::components::Kind::Secondary).clicked() {
-                            result = Some(AppDialogResult::GitIgnoreArtifacts);
-                        }
-                    });
+                    } else {
+                        ui.horizontal(|ui| {
+                            if crate::components::button(ui, t("Fetch"), crate::components::Kind::Secondary).clicked() {
+                                result = Some(AppDialogResult::GitFetch);
+                            }
+                            if crate::components::button(ui, t("Push"), crate::components::Kind::Secondary).clicked() {
+                                result = Some(AppDialogResult::GitPush);
+                            }
+                            if crate::components::button(ui, t("Ignore build artifacts"), crate::components::Kind::Secondary).clicked() {
+                                result = Some(AppDialogResult::GitIgnoreArtifacts);
+                            }
+                        });
+                    }
                     ui.label(t("Commit message"));
                     crate::components::field(
                         ui,

@@ -636,6 +636,8 @@ pub struct PhoTypesetApp {
     vim: bool,
     /// Local grammar rule ids the user chose not to see in the preflight.
     ignored_grammar_rules: Vec<String>,
+    /// A background fetch/push is running.
+    git_network_running: bool,
     math_preview: math_preview::MathPreview,
     /// The Equation designer's own preview, kept apart from the cursor card's state.
     equation_designer_preview: math_preview::MathPreview,
@@ -871,6 +873,7 @@ impl PhoTypesetApp {
             equation_preview: true,
             vim: false,
             ignored_grammar_rules: Vec::new(),
+            git_network_running: false,
             math_preview: math_preview::MathPreview::default(),
             equation_designer_preview: math_preview::MathPreview::default(),
             template_previews: HashMap::new(),

@@ -188,15 +188,44 @@ impl PhoTypesetApp {
     }
 
     /// Inserts or deletes the row holding `start`, then reopens the cell list on the new text.
-    /// Runs a confirmed network Git operation and refreshes the dialog.
-    fn run_git_network(&mut self, _ctx: &egui::Context, command: &str, success: &str) {
+    /// Starts a confirmed network Git operation; [`Self::poll_git_network`] reports its end.
+    fn run_git_network(&mut self, _ctx: &egui::Context, command: &str) {
         match self.session.execute(command, &serde_json::json!({ "confirmed": true })) {
             Ok(_) => {
-                self.notify(success.to_owned());
+                self.git_network_running = true;
+                self.notify(i18n::t("Starting the Git operation…"));
                 self.open_git();
             }
             Err(error) => self.notify_error(error.to_string()),
         }
+    }
+
+    /// Polls the background fetch/push; announces the result and refreshes the Git dialog.
+    pub(crate) fn poll_git_network(&mut self, ctx: &egui::Context) {
+        if !self.git_network_running {
+            return;
+        }
+        let Ok(value) = self.session.execute("git.network.poll", &serde_json::json!({})) else {
+            self.git_network_running = false;
+            return;
+        };
+        if value["done"] != true {
+            ctx.request_repaint_after(Duration::from_millis(100));
+            return;
+        }
+        self.git_network_running = false;
+        if value["ok"] == true {
+            let output = value["output"].as_str().unwrap_or_default().trim();
+            if output.is_empty() {
+                self.notify(i18n::t("Git operation finished."));
+            } else {
+                let summary = output.lines().last().unwrap_or(output);
+                self.notify(i18n::tf("Git: {output}", &[("output", summary)]));
+            }
+        } else {
+            self.notify_error(value["error"].as_str().unwrap_or("the Git operation failed").to_owned());
+        }
+        self.open_git();
     }
 
     fn change_table_format(&mut self, ctx: &egui::Context, command: &str, params: serde_json::Value) {
@@ -399,8 +428,8 @@ impl PhoTypesetApp {
                     self.render_template_preview(ctx, kind);
                 }
             }
-            Confirmation::GitFetch => self.run_git_network(ctx, "git.fetch", i18n::t("Fetched from the remote.")),
-            Confirmation::GitPush => self.run_git_network(ctx, "git.push", i18n::t("Pushed to the remote.")),
+            Confirmation::GitFetch => self.run_git_network(ctx, "git.fetch"),
+            Confirmation::GitPush => self.run_git_network(ctx, "git.push"),
             Confirmation::ExportStalePdf => self.export_pdf_now(),
             Confirmation::BuildDirty => self.request_build(ctx, choice == dialogs::ConfirmChoice::Save),
             Confirmation::BuildTrust { save } => {
@@ -933,6 +962,13 @@ impl PhoTypesetApp {
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitFetch) => self.confirm(ctx, Confirmation::GitFetch),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitPush) => self.confirm(ctx, Confirmation::GitPush),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCancelNetwork) => {
+                match self.session.execute("git.network.cancel", &serde_json::json!({})) {
+                    Ok(value) if value["cancelling"] == true => self.notify(i18n::t("Stopping the Git operation…")),
+                    Ok(_) => {}
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitIgnoreArtifacts) => {
                 match self.session.execute("git.ignore_artifacts", &serde_json::json!({})) {
                     Ok(value) => {

@@ -76,24 +76,68 @@ pub fn history(root: &Path, limit: usize) -> Result<String, String> {
     }
 }
 
-/// Fetches the configured remotes; the caller has already asked the user. No credentials are
-/// stored and a prompt is disabled, so an unconfigured credential helper fails with git's error.
-pub fn fetch(root: &Path) -> Result<String, String> {
-    network(root, &["fetch"])
+/// Fetches the configured remotes; the caller has already asked the user, and this can be
+/// cancelled or time out while the network waits. No credentials are stored and a prompt is
+/// disabled, so an unconfigured credential helper fails with git's error. or time out while the network waits.
+pub fn fetch_job(root: &Path, cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
+    network_job(root, &["fetch"], cancel, timeout)
 }
 
-/// Pushes the current branch to its configured upstream; never forces and never stores credentials.
-pub fn push(root: &Path) -> Result<String, String> {
-    network(root, &["push"])
+/// Pushes the current branch to its configured upstream; never forces, can be cancelled or time
+/// out, and never stores credentials. or time out while the network waits.
+pub fn push_job(root: &Path, cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
+    network_job(root, &["push"], cancel, timeout)
 }
 
-fn network(root: &Path, args: &[&str]) -> Result<String, String> {
-    let output = run(root, args)?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
-    }
+fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
+    use std::{
+        io::{Read, Seek, SeekFrom},
+        process::Stdio,
+        sync::atomic::Ordering,
+        time::Instant,
+    };
+    let stdout = tempfile::tempfile().map_err(|error| error.to_string())?;
+    let stderr = tempfile::tempfile().map_err(|error| error.to_string())?;
+    let mut child = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(stdout.try_clone().map_err(|error| error.to_string())?)
+        .stderr(stderr.try_clone().map_err(|error| error.to_string())?)
+        .spawn()
+        .map_err(|error| format!("could not run git: {error}"))?;
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("git: {error}"));
+            }
+        }
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("the Git operation was cancelled".into());
+        }
+        if started.elapsed() >= timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("the Git operation timed out after {} seconds", timeout.as_secs()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let read = |mut file: std::fs::File| -> String {
+        let mut text = String::new();
+        let _ = file.seek(SeekFrom::Start(0)).and_then(|_| file.read_to_string(&mut text));
+        text
+    };
+    let stdout = read(stdout);
+    let stderr = read(stderr);
+    if status.success() { Ok(stdout) } else { Err(stderr.trim().to_owned()) }
 }
 
 /// Configured remotes (name and URL) with credentials in the URL redacted; read-only.
@@ -280,8 +324,9 @@ mod tests {
         assert!(add_remote.status.success());
         let upstream_push = Command::new("git").args(["push", "-u", "origin", "HEAD"]).current_dir(dir.path()).output().unwrap();
         assert!(upstream_push.status.success());
-        assert!(fetch(dir.path()).is_ok());
-        assert!(push(dir.path()).is_ok());
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        assert!(fetch_job(dir.path(), &cancel, std::time::Duration::from_secs(10)).is_ok());
+        assert!(push_job(dir.path(), &cancel, std::time::Duration::from_secs(10)).is_ok());
         let added = ignore_build_artifacts(dir.path()).unwrap();
         assert!(added.contains(&"*.aux".to_owned()));
         assert!(ignore_build_artifacts(dir.path()).unwrap().is_empty());
