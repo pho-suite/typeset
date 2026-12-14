@@ -414,9 +414,20 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
+/// Rotates the audit log to `<path>.1` once it reaches 1 MiB, keeping one backup.
+const MAX_AUDIT_BYTES: u64 = 1024 * 1024;
+
 fn open_audit(path: &Path) -> std::io::Result<std::fs::File> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
+    }
+    if std::fs::metadata(path).is_ok_and(|metadata| metadata.len() >= MAX_AUDIT_BYTES) {
+        let mut backup = path.as_os_str().to_os_string();
+        backup.push(".1");
+        let backup = PathBuf::from(backup);
+        let _ = std::fs::remove_file(&backup);
+        // If rotation fails, keep appending to the existing log instead of losing entries.
+        let _ = std::fs::rename(path, backup);
     }
     std::fs::OpenOptions::new().create(true).append(true).open(path)
 }
@@ -595,6 +606,25 @@ mod tests {
         assert!(lines[0].ends_with(" tool=search"), "{text}");
         assert!(lines[1].ends_with(" tool=preview_write"), "{text}");
         assert!(!text.contains("needle") && !text.contains("secret"), "{text}");
+    }
+
+    #[test]
+    fn audit_file_rotates_once_it_reaches_the_limit() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let log_dir = tempfile::tempdir().unwrap();
+        let audit = log_dir.path().join("mcp-audit.log");
+        std::fs::create_dir_all(audit.parent().unwrap()).unwrap();
+        std::fs::write(&audit, vec![b'x'; MAX_AUDIT_BYTES as usize + 1]).unwrap();
+        let input = Cursor::new("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_files\"}}\n");
+        let mut output = Vec::new();
+        serve_with_audit(&project, input, &mut output, Options::default(), Some(&audit)).unwrap();
+        let backup = PathBuf::from(format!("{}.1", audit.display()));
+        assert!(backup.exists());
+        assert!(std::fs::metadata(&backup).unwrap().len() >= MAX_AUDIT_BYTES);
+        let current = std::fs::read_to_string(&audit).unwrap();
+        assert!(current.ends_with(" tool=list_files\n"), "{current}");
     }
 
     #[test]

@@ -44,8 +44,8 @@ Layout:
   `--allow-build --trust-project` adds `build`, which runs only when called with `confirm=true`
   and reuses the engine build scheduler; it never starts a build by itself. No shell or network
   tool. Each call logs only its tool name (plus a timestamp) to stderr and appends it to
-  `<state>/photypeset/mcp-audit.log`; queries and source stay out of the log, and search is
-  capped at 256 characters. When the client advertises the MCP `roots` capability the server
+  `<state>/photypeset/mcp-audit.log` (rotated to `.1` at 1 MiB); queries and source stay out of
+  the log, and search is capped at 256 characters. When the client advertises the MCP `roots` capability the server
   requests `roots/list` after `notifications/initialized`, refuses tool calls while the project
   is outside those roots, and re-requests on `notifications/roots/list_changed`.
 - `crates/tex` — experimental retex backend (`photypeset-cli retex <project> --trust-project`,
