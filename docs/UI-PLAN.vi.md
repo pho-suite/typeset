@@ -819,8 +819,10 @@ citation. Chưa cập nhật ngay từng phím.
 thành selection phụ; gõ/paste/Enter/Tab/Backspace/Delete áp dụng cho mọi selection, caret phụ được
 vẽ và selection phụ được tô; mỗi thao tác là một undo (thay cả buffer một lần). Selection phụ bị
 xoá khi di chuyển caret/click/Esc/IME/Cut. Có test line editor (2 lần “one” → gõ X → một undo).
-Hạn chế: chưa Alt+click/column mode, chưa giữ selection phụ qua di chuyển, thay cả buffer nên
-multi-cursor gõ trên file rất lớn sẽ chậm hơn đường thường.
+**Alt+click/column (2026-12-15):** Alt+click thêm caret phụ tại vị trí bấm; Alt+drag tạo
+selection chữ nhật theo cột ký tự trên các dòng (clamp dòng ngắn) thành selection phụ, gõ thay
+mọi dòng như multi-cursor; có test hàm column ranges. Hạn chế: chưa giữ selection phụ qua di
+chuyển, thay cả buffer nên multi-cursor gõ trên file rất lớn sẽ chậm hơn đường thường.
 
 **TC12 Vim v1 (2026-12-13):** `--vim`/`TYPESETCRAFT_VIM=1` hoặc View → “Vim keys” bật chế độ
 modal trong Code editor (line editor): Normal/Insert, Esc (lùi một ký tự như Vim), `i a h j k l
@@ -837,8 +839,11 @@ buffer đang mở, preview file/count, confirmation rồi apply qua transaction 
 Save mới ghi disk; chặn kết quả rỗng và giới hạn kích thước. **Regex v1:** checkbox “Use regular
 expression”, `regex` crate có sẵn của workspace, compile budget 10 MiB, `$1` thay nhóm bắt,
 pattern lỗi báo nguyên văn, kết quả vẫn kiểm giới hạn file; preview/confirmation/apply dùng
-cùng transaction nên stale apply bị từ chối. Chưa file chưa mở, chưa per-match checkbox, chưa
-cấu hình budget; custom snippets/multi-cursor/Vim vẫn mở.
+cùng transaction nên stale apply bị từ chối. **Per-match (2026-12-15):** preview trả `matches`
+(id, file, line, text, replacement) + `token`; dialog ReplaceMatches có checkbox từng match,
+mặc định chọn hết, apply gửi danh sách id đã chọn kèm token, engine từ chối token stale hoặc
+selection rỗng và chỉ sửa các match được chọn (vẫn một transaction/undo). Chưa file chưa mở,
+chưa cấu hình budget; custom snippets/multi-cursor/Vim vẫn mở.
 
 **TC13 ZIP import v1 (2026-12-11):** File → Import project from ZIP… đọc archive bằng reader
 nội bộ (stored/deflate, giới hạn entry/size, từ chối encrypted/ZIP64/unsafe name), tạo thư mục
@@ -1066,7 +1071,7 @@ toàn bộ acceptance hay native QA.
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache; chưa cập nhật từng phím |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
-| TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim Normal/Insert/Visual + count + `/` search `n`/`N`, multi-cursor v1; chưa register/macro, `?`/regex search, Alt+click/column, per-match chọn |
+| TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/` search `n`/`N`, multi-cursor + Alt+click/column; chưa register/macro, `?`/regex search |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |

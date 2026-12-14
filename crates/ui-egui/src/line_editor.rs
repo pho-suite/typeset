@@ -216,6 +216,8 @@ pub(crate) struct LineEditor {
     extras: Vec<Range<usize>>,
     multi_pattern: Option<String>,
     multi_next: usize,
+    /// Start offset of an Alt+drag rectangular (column) selection.
+    column_anchor: Option<usize>,
 }
 
 fn hash_of(value: impl std::hash::Hash) -> u64 {
@@ -922,6 +924,43 @@ impl LineEditor {
         at + chars.peek().map_or(rest.len(), |(byte, _)| *byte)
     }
 
+    /// Rectangular selections between two byte offsets, one per line at equal character columns.
+    fn column_ranges(text: &str, anchor: usize, current: usize) -> Vec<Range<usize>> {
+        let anchor = anchor.min(text.len());
+        let current = current.min(text.len());
+        let mut starts = vec![0usize];
+        for (index, byte) in text.bytes().enumerate() {
+            if byte == b'\n' {
+                starts.push(index + 1);
+            }
+        }
+        let line_bounds = |offset: usize| {
+            let line = starts.iter().rposition(|start| *start <= offset).unwrap_or(0);
+            let start = starts[line];
+            let end = if line + 1 < starts.len() { starts[line + 1] - 1 } else { text.len() };
+            (line, start, end)
+        };
+        let (anchor_line, anchor_start, _) = line_bounds(anchor);
+        let (current_line, current_start, _) = line_bounds(current);
+        let anchor_col = text[anchor_start..anchor].chars().count();
+        let current_col = text[current_start..current].chars().count();
+        let (first, last, min_col, max_col) = if anchor_line <= current_line {
+            (anchor_line, current_line, anchor_col.min(current_col), anchor_col.max(current_col))
+        } else {
+            (current_line, anchor_line, anchor_col.min(current_col), anchor_col.max(current_col))
+        };
+        (first..=last)
+            .map(|line| {
+                let start = starts[line];
+                let end = if line + 1 < starts.len() { starts[line + 1] - 1 } else { text.len() };
+                let line_text = &text[start..end];
+                let from = start + byte_of_char(line_text, min_col.min(line_text.chars().count()));
+                let to = start + byte_of_char(line_text, max_col.min(line_text.chars().count()));
+                from..to
+            })
+            .collect()
+    }
+
     /// Moves the caret one row up or down, keeping its x.
     #[allow(clippy::too_many_arguments)]
     fn vertical(&mut self, ctx: &egui::Context, text: &str, cache: &highlight::Cache, index: &TextIndex, opts: &Options, down: bool) -> usize {
@@ -1035,18 +1074,39 @@ impl LineEditor {
         let mut moved = false;
 
         // Pointer: press places the caret (Shift extends), drag selects, double and triple click
-        // select a word and a line.
+        // select a word and a line; Alt+click adds a caret and Alt+drag selects a column.
+        if opts.interactive && !ui.input(|input| input.pointer.primary_down()) {
+            self.column_anchor = None;
+        }
         if opts.interactive
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let hit = self.hit(&ctx, text, cache, index, pointer - origin, opts);
             let shift = ui.input(|input| input.modifiers.shift);
+            let alt = ui.input(|input| input.modifiers.alt);
+            let pressed = ui.input(|input| input.pointer.primary_pressed());
             if response.triple_clicked() {
                 let bytes = index.line_bytes(index.line_of_byte(hit));
                 (self.anchor, self.cursor) = (bytes.start, (bytes.end + 1).min(text.len()));
             } else if response.double_clicked() {
                 (self.anchor, self.cursor) = (Self::word_left(text, hit.min(Self::word_right(text, hit))), Self::word_right(text, hit));
-            } else if ui.input(|input| input.pointer.primary_pressed()) {
+            } else if alt && pressed {
+                response.request_focus();
+                self.column_anchor = Some(hit);
+                if self.cursor != hit && !self.extras.iter().any(|range| range.start == hit && range.end == hit) {
+                    self.extras.push(hit..hit);
+                }
+            } else if alt && response.dragged() {
+                if let Some(anchor) = self.column_anchor {
+                    let mut ranges = Self::column_ranges(text, anchor, hit).into_iter();
+                    if let Some(first) = ranges.next() {
+                        self.anchor = first.start;
+                        self.cursor = first.end;
+                    }
+                    self.extras = ranges.collect();
+                    self.multi_pattern = None;
+                }
+            } else if pressed {
                 response.request_focus();
                 self.cursor = hit;
                 if !shift {
@@ -1055,7 +1115,7 @@ impl LineEditor {
             } else if response.dragged() {
                 self.cursor = hit;
             }
-            if ui.input(|input| input.pointer.primary_pressed()) || response.double_clicked() || response.triple_clicked() {
+            if !alt && (pressed || response.double_clicked() || response.triple_clicked()) {
                 self.extras.clear();
                 self.multi_pattern = None;
             }
@@ -2199,6 +2259,18 @@ mod tests {
         rig.key(Key::Escape, NONE);
         assert_eq!(rig.editor.vim_mode(), Some("NORMAL"));
         assert_eq!(rig.text, "three");
+    }
+
+    #[test]
+    fn column_selections_span_lines_at_the_same_columns() {
+        let text = "abcde\nxy\n12345\n";
+        // Anchor line 0 column 1, current line 2 column 3.
+        let ranges = LineEditor::column_ranges(text, 1, 12);
+        let slices: Vec<&str> = ranges.iter().map(|range| &text[range.clone()]).collect();
+        assert_eq!(slices, ["bc", "y", "23"]);
+        let single = LineEditor::column_ranges(text, 2, 2);
+        assert_eq!(single.len(), 1);
+        assert!(single[0].is_empty());
     }
 
     #[test]

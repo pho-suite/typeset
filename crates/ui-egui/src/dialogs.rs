@@ -112,6 +112,13 @@ pub(crate) enum AppDialog {
         regex: bool,
         focus: bool,
     },
+    ReplaceMatches {
+        query: String,
+        replacement: String,
+        regex: bool,
+        token: u64,
+        matches: Vec<ReplaceMatchRow>,
+    },
     Headings {
         file: String,
         headings: Vec<HeadingRow>,
@@ -268,7 +275,7 @@ impl AppDialog {
             AppDialog::Preflight { .. } => "preflight",
             AppDialog::Git { .. } => "git",
             AppDialog::RenameCitation { .. } => "rename-citation",
-            AppDialog::ReplaceInProject { .. } => "replace-project",
+            AppDialog::ReplaceInProject { .. } | AppDialog::ReplaceMatches { .. } => "replace-project",
             AppDialog::Headings { .. } => "headings",
             AppDialog::TableCells { .. } => "table-cells",
             AppDialog::Snippets { .. } => "snippets",
@@ -310,7 +317,7 @@ impl AppDialog {
             AppDialog::Preflight { .. } => t("Submission check").to_owned(),
             AppDialog::Git { .. } => t("Version control").to_owned(),
             AppDialog::RenameCitation { .. } => t("Rename citation key").to_owned(),
-            AppDialog::ReplaceInProject { .. } => t("Replace in open files").to_owned(),
+            AppDialog::ReplaceInProject { .. } | AppDialog::ReplaceMatches { .. } => t("Replace in open files").to_owned(),
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
             AppDialog::TableCells { .. } => t("Table cells").to_owned(),
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
@@ -342,6 +349,17 @@ impl AppDialog {
             AppDialog::Shortcuts => t("Keyboard shortcuts").to_owned(),
         }
     }
+}
+
+/// One occurrence shown in the replace preview, with its checkbox.
+#[derive(Clone)]
+pub(crate) struct ReplaceMatchRow {
+    pub id: u64,
+    pub file: String,
+    pub line: u32,
+    pub text: String,
+    pub replacement: String,
+    pub selected: bool,
 }
 
 /// One section heading offered by the structured editor.
@@ -436,6 +454,7 @@ pub(crate) enum AppDialogResult {
     OpenLocation(std::path::PathBuf, u32, u32),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
+    ReplaceSelected { query: String, replacement: String, regex: bool, token: u64, selected: Vec<u64> },
     RenameHeading { start: usize, end: usize, original: String, title: String },
     SetTableCell { start: usize, end: usize, original: String, text: String },
     InsertTableRow(usize),
@@ -497,7 +516,7 @@ impl AppDialogResult {
             | AppDialogResult::GitCancelNetwork => "git",
             AppDialogResult::OpenLocation(..) => "references",
             AppDialogResult::RenameCitation(..) => "rename-citation",
-            AppDialogResult::ReplaceProject(..) => "replace-project",
+            AppDialogResult::ReplaceProject(..) | AppDialogResult::ReplaceSelected { .. } => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
             AppDialogResult::SetTableCell { .. }
             | AppDialogResult::InsertTableRow(_)
@@ -763,7 +782,6 @@ impl AppDialog {
                     | Confirmation::BuildTrust { .. }
                     | Confirmation::ExportStalePdf
                     | Confirmation::RenameCitation { .. }
-                    | Confirmation::ReplaceInProject { .. }
                     | Confirmation::GitFetch
                     | Confirmation::GitPush
                     | Confirmation::PreviewTemplate(_) => (false, false),
@@ -1890,6 +1908,33 @@ impl AppDialog {
                 }
                 if replace.clicked() && ready {
                     result = Some(AppDialogResult::ReplaceProject(query.clone(), replacement.clone(), *regex));
+                }
+            }
+            AppDialog::ReplaceMatches { query, replacement, regex, token, matches } => {
+                ui.label(egui::RichText::new(t("Select the occurrences to replace. Unchecked matches stay unchanged.")).small().weak());
+                egui::ScrollArea::vertical().id_salt("replace-matches-list").max_height(300.0).show(ui, |ui| {
+                    for row in matches.iter_mut() {
+                        let shown_text = row.text.replace('\n', " ");
+                        let shown_replacement = row.replacement.replace('\n', " ");
+                        let label = format!("{}:{} · {shown_text} → {shown_replacement}", row.file, row.line);
+                        crate::components::checkbox(ui, &label, &mut row.selected);
+                    }
+                });
+                let selected: Vec<u64> = matches.iter().filter(|row| row.selected).map(|row| row.id).collect();
+                let ready = !selected.is_empty();
+                let (cancel, replace) =
+                    crate::components::dialog_footer(ui, t("Cancel"), t("Replace selected"), crate::components::Confirm::Primary, ready);
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if replace.clicked() && ready {
+                    result = Some(AppDialogResult::ReplaceSelected {
+                        query: query.clone(),
+                        replacement: replacement.clone(),
+                        regex: *regex,
+                        token: *token,
+                        selected,
+                    });
                 }
             }
             AppDialog::Headings { file, headings, selected, title } => {

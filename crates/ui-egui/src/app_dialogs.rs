@@ -114,19 +114,6 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Rename"),
             ),
-            Confirmation::ReplaceInProject { query, replacement, regex, files, total } => (
-                i18n::t("Replace in open files"),
-                format!(
-                    "{}{}",
-                    i18n::tf(
-                        "Replace {count} occurrence(s) of “{query}” with “{replacement}”? Open files become unsaved; disk files change only when you save. Files: {files}",
-                        &[("count", &total.to_string()), ("query", query), ("replacement", replacement), ("files", files)],
-                    ),
-                    if *regex { format!("\n\n{}", i18n::t("Matches use a regular expression.")) } else { String::new() },
-                ),
-                None,
-                i18n::t("Replace"),
-            ),
             Confirmation::PreviewTemplate(_) => (
                 i18n::t("Preview template"),
                 i18n::t("Compile this template once to render its first page? The external compiler runs locally and nothing is installed.")
@@ -256,21 +243,32 @@ impl PhoTypesetApp {
         }
     }
 
-    fn preview_replace_in_project(&mut self, ctx: &egui::Context, query: &str, replacement: &str, regex: bool) {
+    fn preview_replace_in_project(&mut self, _ctx: &egui::Context, query: &str, replacement: &str, regex: bool) {
         match self.session.execute("project.replace_preview", &serde_json::json!({ "query": query, "replacement": replacement, "regex": regex })) {
             Ok(value) => {
-                let files = value["files"]
+                let matches: Vec<dialogs::ReplaceMatchRow> = value["matches"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter_map(|file| Some(format!("{} ({})", file["file"].as_str()?, file["count"].as_u64()?)))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let total = value["total"].as_u64().unwrap_or(0) as usize;
-                self.confirm(
-                    ctx,
-                    Confirmation::ReplaceInProject { query: query.to_owned(), replacement: replacement.to_owned(), regex, files, total },
-                );
+                    .filter_map(|matched| {
+                        Some(dialogs::ReplaceMatchRow {
+                            id: matched["id"].as_u64()?,
+                            file: matched["file"].as_str()?.to_owned(),
+                            line: matched["line"].as_u64()? as u32,
+                            text: matched["text"].as_str().unwrap_or_default().to_owned(),
+                            replacement: matched["replacement"].as_str().unwrap_or_default().to_owned(),
+                            selected: true,
+                        })
+                    })
+                    .collect();
+                let token = value["token"].as_u64().unwrap_or(0);
+                self.dialogs.open(dialogs::AppDialog::ReplaceMatches {
+                    query: query.to_owned(),
+                    replacement: replacement.to_owned(),
+                    regex,
+                    token,
+                    matches,
+                });
             }
             Err(error) => self.notify_error(error.to_string()),
         }
@@ -370,28 +368,6 @@ impl PhoTypesetApp {
                                 self.relocate_comment_anchors(&paths);
                             }
                             self.notify(i18n::tf("Renamed in {count} place(s)", &[("count", &value["total"].to_string())]));
-                        }
-                        Err(error) => self.notify_error(error.to_string()),
-                    }
-                }
-            }
-            Confirmation::ReplaceInProject { query, replacement, regex, .. } => {
-                if choice == dialogs::ConfirmChoice::Continue {
-                    match self
-                        .session
-                        .execute("project.replace_apply", &serde_json::json!({ "query": query, "replacement": replacement, "regex": regex }))
-                    {
-                        Ok(value) => {
-                            if let Some(root) = self.session.project().map(|project| project.root().to_path_buf())
-                                && let Some(files) = value["files"].as_array()
-                            {
-                                let paths: Vec<PathBuf> = files.iter().filter_map(|file| Some(root.join(file["file"].as_str()?))).collect();
-                                for path in &paths {
-                                    self.reset_editor_after_disk_change(ctx, path.clone());
-                                }
-                                self.relocate_comment_anchors(&paths);
-                            }
-                            self.notify(i18n::tf("Replaced {count} occurrence(s)", &[("count", &value["total"].to_string())]));
                         }
                         Err(error) => self.notify_error(error.to_string()),
                     }
@@ -827,6 +803,28 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameCitation(from, to)) => self.preview_rename_citation(ctx, &from, &to),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReplaceProject(query, replacement, regex)) => {
                 self.preview_replace_in_project(ctx, &query, &replacement, regex)
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReplaceSelected { query, replacement, regex, token, selected }) => {
+                match self.session.execute(
+                    "project.replace_apply",
+                    &serde_json::json!({
+                        "query": query, "replacement": replacement, "regex": regex, "token": token, "selected": selected
+                    }),
+                ) {
+                    Ok(value) => {
+                        if let Some(root) = self.session.project().map(|project| project.root().to_path_buf())
+                            && let Some(files) = value["files"].as_array()
+                        {
+                            let paths: Vec<PathBuf> = files.iter().filter_map(|file| Some(root.join(file["file"].as_str()?))).collect();
+                            for path in &paths {
+                                self.reset_editor_after_disk_change(ctx, path.clone());
+                            }
+                            self.relocate_comment_anchors(&paths);
+                        }
+                        self.notify(i18n::tf("Replaced {count} occurrence(s)", &[("count", &value["total"].to_string())]));
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreviewTemplate(kind)) => {
                 self.confirm(ctx, Confirmation::PreviewTemplate(kind));

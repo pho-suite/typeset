@@ -240,17 +240,29 @@ fn heading_rename_from_the_dialog_changes_only_the_title() {
 }
 
 #[test]
-fn replace_in_open_files_previews_then_requires_confirmation() {
+fn replace_in_open_files_previews_matches_and_applies_only_selected() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "TODO one TODO two\n").unwrap();
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     let ctx = host_context();
     app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReplaceProject("TODO".into(), "DONE".into(), false)), None);
-    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::ReplaceInProject { .. })));
+    let preview = app.session.execute("project.replace_preview", &serde_json::json!({"query":"TODO","replacement":"DONE"})).unwrap();
+    assert_eq!(preview["matches"].as_array().unwrap().len(), 2);
+    let token = preview["token"].as_u64().unwrap();
     assert!(app.session.active_document().unwrap().text.contains("TODO one"));
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Confirmation(dialogs::ConfirmChoice::Continue)), None);
-    assert_eq!(app.session.active_document().unwrap().text, "DONE one DONE two\n");
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReplaceSelected {
+            query: "TODO".into(),
+            replacement: "DONE".into(),
+            regex: false,
+            token,
+            selected: vec![1],
+        }),
+        None,
+    );
+    assert_eq!(app.session.active_document().unwrap().text, "TODO one DONE two\n");
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "TODO one TODO two\n");
 }
 

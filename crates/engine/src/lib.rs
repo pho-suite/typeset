@@ -2781,28 +2781,115 @@ impl Session {
                             .map_err(|error| EngineError::BadParams { cmd: id.into(), message: format!("invalid regular expression: {error}") })
                     })
                     .transpose()?;
-                let mut planned: Vec<(usize, String, usize)> = Vec::new();
+                let selected: Option<std::collections::HashSet<u64>> = match params.get("selected") {
+                    Some(value) => {
+                        let ids = value
+                            .as_array()
+                            .ok_or(EngineError::BadParams { cmd: id.into(), message: "selected must be a list of match ids".into() })?;
+                        let mut set = std::collections::HashSet::new();
+                        for value in ids {
+                            let match_id =
+                                value.as_u64().ok_or(EngineError::BadParams { cmd: id.into(), message: "match ids must be numbers".into() })?;
+                            set.insert(match_id);
+                        }
+                        if set.is_empty() {
+                            return Err(EngineError::BadParams { cmd: id.into(), message: "select at least one match".into() });
+                        }
+                        Some(set)
+                    }
+                    None => None,
+                };
+                // Collect every match in open-document order so ids stay stable across preview/apply.
+                struct ReplaceMatch {
+                    start: usize,
+                    end: usize,
+                    text: String,
+                    replacement: String,
+                }
+                let mut per_document: Vec<(usize, Vec<ReplaceMatch>)> = Vec::new();
                 for (index, document) in self.documents.iter().enumerate() {
-                    let (count, text) = match &pattern {
-                        Some(pattern) => {
-                            let count = pattern.find_iter(&document.text).count();
-                            if count == 0 {
-                                continue;
-                            }
-                            let text = pattern.replace_all(&document.text, replacement).into_owned();
-                            search::result_size_check(text.len())?;
-                            (count, text)
-                        }
-                        None => {
-                            let count = document.text.matches(query.as_str()).count();
-                            if count == 0 {
-                                continue;
-                            }
-                            search::size_check(&document.text, query.as_str(), replacement, count)?;
-                            (count, document.text.replace(query.as_str(), replacement))
-                        }
+                    let matches: Vec<ReplaceMatch> = match &pattern {
+                        Some(pattern) => pattern
+                            .captures_iter(&document.text)
+                            .filter_map(|captures| {
+                                let matched = captures.get(0)?;
+                                let mut expanded = String::new();
+                                captures.expand(replacement, &mut expanded);
+                                Some(ReplaceMatch {
+                                    start: matched.start(),
+                                    end: matched.end(),
+                                    text: matched.as_str().to_owned(),
+                                    replacement: expanded,
+                                })
+                            })
+                            .collect(),
+                        None => document
+                            .text
+                            .match_indices(query.as_str())
+                            .map(|(start, text)| ReplaceMatch {
+                                start,
+                                end: start + text.len(),
+                                text: text.to_owned(),
+                                replacement: replacement.to_owned(),
+                            })
+                            .collect(),
                     };
-                    planned.push((index, text, count));
+                    if !matches.is_empty() {
+                        per_document.push((index, matches));
+                    }
+                }
+                if per_document.is_empty() {
+                    return Err(EngineError::Io(format!("{query} was not found in an open file")));
+                }
+                let total_matches: u64 = per_document.iter().map(|(_, matches)| matches.len() as u64).sum();
+                if let Some(selected) = &selected
+                    && selected.iter().any(|id| *id >= total_matches)
+                {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "unknown match id".into() });
+                }
+                let token = replace_token(&query, replacement, use_regex, &self.documents);
+                if id == "project.replace_apply"
+                    && let Some(expected) = params.get("token").and_then(Value::as_u64)
+                    && expected != token
+                {
+                    return Err(EngineError::Io("the query or open files changed since the replace preview".into()));
+                }
+                let mut planned: Vec<(usize, String, usize)> = Vec::new();
+                let mut preview_matches: Vec<Value> = Vec::new();
+                let mut next_id = 0u64;
+                for (index, matches) in &per_document {
+                    let document = &self.documents[*index];
+                    let mut text = String::with_capacity(document.text.len());
+                    let mut last = 0usize;
+                    let mut count = 0usize;
+                    let mut has_selected = false;
+                    for matched in matches {
+                        let match_id = next_id;
+                        next_id += 1;
+                        let (line, column) = line_column(&document.text, matched.start);
+                        if id == "project.replace_preview" {
+                            preview_matches.push(json!({
+                                "id": match_id, "file": document.relative, "line": line, "column": column,
+                                "text": bounded_match_text(&matched.text), "replacement": bounded_match_text(&matched.replacement),
+                            }));
+                        }
+                        if selected.as_ref().is_none_or(|selected| selected.contains(&match_id)) {
+                            has_selected = true;
+                            text.push_str(&document.text[last..matched.start]);
+                            text.push_str(&matched.replacement);
+                            last = matched.end;
+                            count += 1;
+                        }
+                    }
+                    if !has_selected {
+                        continue;
+                    }
+                    text.push_str(&document.text[last..]);
+                    if pattern.is_none() {
+                        search::size_check(&document.text, query.as_str(), replacement, count)?;
+                    }
+                    search::result_size_check(text.len())?;
+                    planned.push((*index, text, count));
                 }
                 if planned.is_empty() {
                     return Err(EngineError::Io(format!("{query} was not found in an open file")));
@@ -2821,7 +2908,7 @@ impl Session {
                         .collect();
                     self.apply_transaction(edits)?;
                 }
-                Ok(json!({ "files": files, "total": total }))
+                Ok(json!({ "files": files, "total": total, "matches": preview_matches, "token": token }))
             }
             "edit.undo_transaction" => Ok(json!({ "restored": self.undo_last_transaction()? })),
             "bib.rename.preview" | "bib.rename.apply" => {
@@ -3752,6 +3839,38 @@ fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &st
             *counts.entry(key).or_default() += 1;
         }
     }
+}
+
+/// Stable identity for a replace preview: query, options and every open buffer's text.
+fn replace_token(query: &str, replacement: &str, regex: bool, documents: &[Document]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    query.hash(&mut hasher);
+    replacement.hash(&mut hasher);
+    regex.hash(&mut hasher);
+    for document in documents {
+        document.relative.hash(&mut hasher);
+        document.text.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn line_column(text: &str, offset: usize) -> (u32, usize) {
+    let before = &text[..offset];
+    let line = before.matches('\n').count() as u32 + 1;
+    let column = before.rsplit('\n').next().map_or(1, |line| line.chars().count() + 1);
+    (line, column)
+}
+
+/// Keeps preview rows small even when a match spans a long line.
+fn bounded_match_text(text: &str) -> String {
+    const LIMIT: usize = 80;
+    if text.chars().count() <= LIMIT {
+        return text.to_owned();
+    }
+    let mut bounded: String = text.chars().take(LIMIT).collect();
+    bounded.push('…');
+    bounded
 }
 
 /// Identifies the three texts a merge preview was made from, so apply refuses stale input.
@@ -5041,6 +5160,25 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.path().join("section.tex")).unwrap(), "TODO three\n");
         session.execute("edit.undo_transaction", &json!({})).unwrap();
         assert_eq!(session.active_document().unwrap().text, "TODO three\n");
+    }
+
+    #[test]
+    fn project_replace_applies_only_selected_matches_and_rejects_a_stale_token() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "TODO one TODO two\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let preview = session.execute("project.replace_preview", &json!({"query":"TODO","replacement":"DONE"})).unwrap();
+        assert_eq!(preview["matches"].as_array().unwrap().len(), 2);
+        assert_eq!(preview["matches"][0]["line"], 1);
+        let token = preview["token"].as_u64().unwrap();
+        let applied = session.execute("project.replace_apply", &json!({"query":"TODO","replacement":"DONE","token":token,"selected":[1]})).unwrap();
+        assert_eq!(applied["total"], 1);
+        assert_eq!(session.active_document().unwrap().text, "TODO one DONE two\n");
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert!(session.execute("project.replace_apply", &json!({"query":"TODO","replacement":"DONE","selected":[]})).is_err());
+        session.execute("file.insert", &json!({"text":"x"})).unwrap();
+        assert!(session.execute("project.replace_apply", &json!({"query":"TODO","replacement":"DONE","token":token})).is_err());
     }
 
     #[test]
