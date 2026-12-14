@@ -428,8 +428,14 @@ trong preamble không có trong preview (chỉ macro một dòng), công thức 
 nguyên vào, chưa hiện số thứ tự/label trong hình. **Typst preview (2026-12-13):** `render_typst_math` compile
 một document tạm (`#set page(auto)`, `$ formula $`) bằng Typst ngoài; MathPreview dùng cùng
 debounce/cancel, designer nhận biết project Typst và chèn `$ formula $` + `<label>` (ẩn checkbox
-đánh số). Test compile thật chạy khi máy có Typst (đã pass trên máy này); chưa nạp `#let`/`#set`
-từ preamble Typst, chưa hiện số/label trong hình.
+đánh số). Test compile thật chạy khi máy có Typst (đã pass trên máy này). **Typst macros
+(2026-12-15):** `typst_macros` trích các định nghĩa `#let` một dòng (hoặc nhiều dòng cân ngoặc,
+trần 50/16 KiB) từ main Typst buffer/file, `render_typst_math` chèn trước `$ formula $`; test
+source document + extraction. **Number/label in preview (2026-12-15):** preview dùng
+`EquationDesigner::preview_body`: phương trình LaTeX có Numbered compile dạng `\begin{equation}`
+(hiện số `(1)`) kèm `\label`; Typst có label thêm `#set math.equation(numbering: "(1)")` và
+`<label>` trong document tạm; dialog hiện thêm dòng “Equation label: …” dưới preview khi có label.
+Có unit test preview body. Chưa nạp `#set` từ preamble Typst.
 
 **TC09 Figure designer (2026-12-11):** Insert → Figure designer… (LaTeX): chọn ảnh qua
     file picker và lưu path project-relative, caption/label, width full/half/natural;
@@ -1086,7 +1092,7 @@ toàn bộ acceptance hay native QA.
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
 | TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
 | TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn |
-| TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), chèn đúng cú pháp Typst; chưa nạp macro Typst, chưa số/label trong hình |
+| TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), nạp macro `#let` Typst từ main, preview hiện số `(1)`/label, chèn đúng cú pháp Typst; chưa nạp `#set` Typst |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache, cập nhật từng revision khi gõ |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |

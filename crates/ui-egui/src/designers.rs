@@ -213,6 +213,36 @@ impl EquationDesigner {
         self.source_for(false)
     }
 
+    /// Source for the live preview: numbered equations keep their visible number, Typst labels
+    /// enable numbering in the standalone preview so the rendered formula shows `(1)`.
+    pub fn preview_body(&self, typst: bool) -> Option<String> {
+        let formula = self.formula.trim();
+        if formula.is_empty() {
+            return None;
+        }
+        let label = self.label.trim();
+        if typst {
+            let mut out = String::new();
+            if !label.is_empty() {
+                out.push_str("#set math.equation(numbering: \"(1)\")\n");
+            }
+            out.push_str(&format!("$ {formula} $"));
+            if !label.is_empty() {
+                out.push_str(&format!(" <{label}>"));
+            }
+            return Some(out);
+        }
+        if !self.numbered {
+            return Some(format!("\\[\n{formula}\n\\]"));
+        }
+        let mut out = format!("\\begin{{equation}}\n{formula}\n");
+        if !label.is_empty() {
+            out.push_str(&format!("\\label{{{label}}}\n"));
+        }
+        out.push_str("\\end{equation}\n");
+        Some(out)
+    }
+
     /// LaTeX, or Typst's `$ … $` with an optional `<label>`.
     pub fn source_for(&self, typst: bool) -> String {
         let formula = self.formula.trim();
@@ -388,5 +418,11 @@ mod tests {
         assert_eq!(labelled.source_for(true), "$ x + y $ <eq:sum>\n");
         let numbered = EquationDesigner { formula: "  x + y  ".into(), label: "eq:sum_{1}".into(), numbered: true };
         assert_eq!(numbered.source(), "\\begin{equation}\n  x + y\n  \\label{eq:sum_{1}}\n\\end{equation}\n");
+        let preview = numbered.preview_body(false).unwrap();
+        assert!(preview.contains("\\begin{equation}") && preview.contains("\\label{eq:sum_{1}}"), "{preview}");
+        let typst_preview = labelled.preview_body(true).unwrap();
+        assert!(typst_preview.contains("#set math.equation(numbering: \"(1)\")"), "{typst_preview}");
+        assert!(typst_preview.contains("$ x + y $ <eq:sum>"), "{typst_preview}");
+        assert_eq!(EquationDesigner::default().preview_body(false), None);
     }
 }

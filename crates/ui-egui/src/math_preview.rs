@@ -183,6 +183,72 @@ pub(crate) fn macros(preamble_source: &str) -> String {
         .join("\n")
 }
 
+/// Single-line `#let` definitions from a Typst source, so previews know project macros.
+pub(crate) fn typst_macros(source: &str) -> String {
+    const MAX_DEFINITIONS: usize = 50;
+    const MAX_BYTES: usize = 16 * 1024;
+    let mut macros = Vec::new();
+    let mut current: Option<(String, i32)> = None;
+    for line in source.lines() {
+        if let Some((text, depth)) = current.as_mut() {
+            text.push('\n');
+            text.push_str(line);
+            *depth += bracket_depth(line);
+            if *depth <= 0 {
+                if text.len() <= MAX_BYTES {
+                    macros.push(text.clone());
+                }
+                current = None;
+            }
+            continue;
+        }
+        let trimmed = line.trim_start();
+        if !trimmed.starts_with("#let") || !trimmed[4..].starts_with(char::is_whitespace) {
+            continue;
+        }
+        let depth = bracket_depth(line);
+        if depth <= 0 {
+            if line.len() <= MAX_BYTES {
+                macros.push(line.to_owned());
+            }
+        } else {
+            current = Some((line.to_owned(), depth));
+        }
+        if macros.len() >= MAX_DEFINITIONS {
+            break;
+        }
+    }
+    let mut joined = macros.join("\n");
+    if joined.len() > MAX_BYTES {
+        let mut cut = MAX_BYTES;
+        while !joined.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        joined.truncate(cut);
+    }
+    joined
+}
+
+fn bracket_depth(line: &str) -> i32 {
+    let mut depth = 0i32;
+    let mut escaped = false;
+    let mut in_string = false;
+    for ch in line.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_string => escaped = true,
+            '"' => in_string = !in_string,
+            '(' | '[' | '{' if !in_string => depth += 1,
+            ')' | ']' | '}' if !in_string => depth -= 1,
+            _ => {}
+        }
+    }
+    depth
+}
+
 struct Job {
     key: String,
     cancel: Arc<AtomicBool>,
@@ -248,8 +314,8 @@ impl MathPreview {
         });
     }
 
-    /// The same follow/debounce/cancel behaviour for a Typst formula.
-    pub(crate) fn update_typst(&mut self, ctx: &egui::Context, formula: Option<String>, start: impl FnOnce() -> Option<Toolchain>) {
+    /// The same follow/debounce/cancel behaviour for a Typst formula, with project macro lines.
+    pub(crate) fn update_typst(&mut self, ctx: &egui::Context, formula: Option<String>, start: impl FnOnce() -> Option<(Toolchain, String)>) {
         let Some(key) = formula else {
             self.clear();
             return;
@@ -269,13 +335,13 @@ impl MathPreview {
             ctx.request_repaint_after(DEBOUNCE - since.elapsed());
             return;
         }
-        let Some(toolchain) = start() else {
+        let Some((toolchain, preamble)) = start() else {
             self.shown = Some((key, Err(crate::i18n::t("Typst is not installed.").to_owned())));
             return;
         };
         let body = key.clone();
         self.run_job(ctx, key, move |flag, pixels| {
-            photypeset_build::render_typst_math(&toolchain, &body, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
+            photypeset_build::render_typst_math(&toolchain, &body, &preamble, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
                 Some(bytes) => rasterize(&bytes, pixels).map(Some),
                 None => Ok(None),
             })
@@ -430,6 +496,12 @@ mod tests {
         assert_eq!(at("\\[ a \\] after |", "|"), None);
         assert_eq!(at("empty $ | $ here", "|"), None);
         assert_eq!(at("para $x\n\n|y$", "|"), None);
+    }
+
+    #[test]
+    fn keeps_single_line_typst_macros() {
+        let source = "#set text(size: 11pt)\n#let f(x) = x^2\n#let note = [hello]\n#let skipped(\n\nplain text\n";
+        assert_eq!(typst_macros(source), "#let f(x) = x^2\n#let note = [hello]");
     }
 
     #[test]

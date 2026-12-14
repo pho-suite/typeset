@@ -591,18 +591,13 @@ pub fn render_math(toolchain: &Toolchain, body: &str, macros: &str, cancel: &Ato
 
 /// Renders one Typst formula to a PDF in a temporary document, for the editor's preview.
 /// `formula` is the math body; `$…$` delimiters are added when missing.
-pub fn render_typst_math(toolchain: &Toolchain, formula: &str, cancel: &AtomicBool) -> Result<Option<Vec<u8>>, BuildError> {
+pub fn render_typst_math(toolchain: &Toolchain, formula: &str, preamble: &str, cancel: &AtomicBool) -> Result<Option<Vec<u8>>, BuildError> {
     if formula.chars().count() > MATH_PREVIEW_LIMIT {
         return Err(BuildError::MathPreview("the formula is too long to preview".into()));
     }
     let tool = toolchain.typst.as_ref().ok_or(BuildError::NoTypst)?;
     let dir = tempfile::Builder::new().prefix("photypeset-typst-math-").tempdir()?;
-    let formula = formula.trim();
-    let body = if formula.starts_with('$') { formula.to_owned() } else { format!("$ {formula} $") };
-    fs::write(
-        dir.path().join("main.typ"),
-        format!("#set page(width: auto, height: auto, margin: 4pt, fill: white)\n#set text(size: 12pt)\n{body}\n"),
-    )?;
+    fs::write(dir.path().join("main.typ"), typst_math_document(formula, preamble))?;
     let pdf = dir.path().join("main.pdf");
     let mut command = Command::new(&tool.path);
     command.args(["compile", "--root", ".", "--format=pdf", "--diagnostic-format=short"]).arg("main.typ").arg(&pdf).current_dir(dir.path());
@@ -622,6 +617,18 @@ pub fn render_typst_math(toolchain: &Toolchain, formula: &str, cancel: &AtomicBo
         return Err(BuildError::MathPreview(message));
     }
     Ok(Some(fs::read(pdf)?))
+}
+
+/// The standalone Typst source for a math preview: settings, single-line project macros, formula.
+fn typst_math_document(formula: &str, preamble: &str) -> String {
+    let formula = formula.trim();
+    let body = if formula.starts_with('$') { formula.to_owned() } else { format!("$ {formula} $") };
+    let preamble = preamble.trim();
+    if preamble.is_empty() {
+        format!("#set page(width: auto, height: auto, margin: 4pt, fill: white)\n#set text(size: 12pt)\n{body}\n")
+    } else {
+        format!("#set page(width: auto, height: auto, margin: 4pt, fill: white)\n#set text(size: 12pt)\n{preamble}\n{body}\n")
+    }
 }
 
 fn artifact_metadata(stage: &Path, path: &Path) -> Result<Option<fs::Metadata>, BuildError> {
@@ -1186,9 +1193,11 @@ mod tests {
     #[test]
     fn typst_math_preview_needs_typst_and_a_short_formula() {
         let cancel = AtomicBool::new(false);
-        assert!(matches!(render_typst_math(&Toolchain::default(), "x^2", &cancel), Err(BuildError::NoTypst)));
+        assert!(matches!(render_typst_math(&Toolchain::default(), "x^2", "", &cancel), Err(BuildError::NoTypst)));
         let long = "x".repeat(MATH_PREVIEW_LIMIT + 1);
-        assert!(matches!(render_typst_math(&Toolchain::default(), &long, &cancel), Err(BuildError::MathPreview(_))));
+        assert!(matches!(render_typst_math(&Toolchain::default(), &long, "", &cancel), Err(BuildError::MathPreview(_))));
+        let source = typst_math_document("f(x)", "#let f(x) = x^2");
+        assert!(source.find("#let f(x) = x^2").unwrap() < source.find("$ f(x) $").unwrap(), "{source}");
     }
 
     /// Runs the real compiler when installed; skipped otherwise.
@@ -1199,7 +1208,7 @@ mod tests {
             return;
         }
         let cancel = AtomicBool::new(false);
-        let pdf = render_typst_math(&toolchain, "x^2 + y^2 = z^2", &cancel)
+        let pdf = render_typst_math(&toolchain, "x^2 + y^2 = z^2", "", &cancel)
             .unwrap_or_else(|error| panic!("{error}"))
             .unwrap_or_else(|| panic!("cancelled"));
         assert!(pdf.starts_with(b"%PDF"));

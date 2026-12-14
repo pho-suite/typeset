@@ -1565,6 +1565,9 @@ impl AppDialog {
                         ui.label(egui::RichText::new(text).small().weak());
                     }
                 }
+                if (*typst || state.numbered) && !state.label.trim().is_empty() {
+                    ui.label(egui::RichText::new(tf("Equation label: {label}", &[("label", state.label.trim())])).small().weak());
+                }
                 if *typst {
                     ui.label(t("Label"));
                     crate::components::field(ui, t("Label"), &mut state.label, crate::components::FieldOptions { mono: true, ..Default::default() });

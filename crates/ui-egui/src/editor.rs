@@ -414,24 +414,15 @@ impl PhoTypesetApp {
         // Compiling is a build action: without the project's approval the dialog keeps its hint.
         let trusted = self.build_trusted;
         let typst = self.is_typst();
-        let formula = self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog).and_then(|dialog| match dialog {
-            dialogs::AppDialog::EquationDesigner { state, .. } => Some(state.formula.clone()),
+        let body = self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog).and_then(|dialog| match dialog {
+            dialogs::AppDialog::EquationDesigner { state, .. } => state.preview_body(typst),
             _ => None,
         });
-        let body = if trusted { formula } else { None }.filter(|formula| !formula.trim().is_empty()).map(|formula| {
-            let formula = formula.trim();
-            if typst {
-                formula.to_owned()
-            } else if formula.starts_with("\\begin{") {
-                format!("\n{formula}\n")
-            } else {
-                format!("\\[\n{formula}\n\\]\n")
-            }
-        });
+        let body = if trusted { body } else { None };
         let PhoTypesetApp { equation_designer_preview, session, .. } = self;
         if trusted {
             if typst {
-                equation_designer_preview.update_typst(ctx, body, || Some(session.toolchain().clone()));
+                equation_designer_preview.update_typst(ctx, body, || Some(typst_inputs(session)));
             } else {
                 equation_designer_preview.update(ctx, body, || math_inputs(session));
             }
@@ -1497,6 +1488,22 @@ fn show_semantic_hover(ctx: &egui::Context, pointer: egui::Pos2, text: &str) {
 }
 
 /// What a formula needs to compile: the toolchain, and the macros the main file's preamble defines.
+fn typst_inputs(session: &mut Session) -> (photypeset_build::Toolchain, String) {
+    let toolchain = session.toolchain().clone();
+    let main = session.project().map(|project| project.main().to_path_buf());
+    let source = main
+        .and_then(|main| {
+            session
+                .documents()
+                .iter()
+                .find(|document| document.path == main)
+                .map(|document| document.text.clone())
+                .or_else(|| std::fs::read_to_string(main).ok())
+        })
+        .unwrap_or_default();
+    (toolchain, math_preview::typst_macros(&source))
+}
+
 fn math_inputs(session: &mut Session) -> (photypeset_build::Toolchain, String) {
     let toolchain = session.toolchain().clone();
     let main = session.project().map(|project| project.main().to_path_buf());
