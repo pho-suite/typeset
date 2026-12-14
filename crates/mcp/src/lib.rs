@@ -3,7 +3,10 @@
 //! transport specifies. Nothing is written or built unless the user opted in on the command
 //! line and the call carries its confirmation; no shell or network tool is exposed.
 
-use std::io::{BufRead, Write};
+use std::{
+    io::{BufRead, Write},
+    path::{Path, PathBuf},
+};
 
 use serde_json::{Value, json};
 use photypeset_project::Project;
@@ -26,6 +29,11 @@ pub fn handle(project: &Project, request: &Value) -> Option<Value> {
 }
 
 pub fn handle_with(project: &Project, request: &Value, options: Options) -> Option<Value> {
+    handle_with_roots(project, request, options, None)
+}
+
+/// Handles one request, optionally restricting access to the client-provided roots.
+pub fn handle_with_roots(project: &Project, request: &Value, options: Options, roots: Option<&[PathBuf]>) -> Option<Value> {
     let id = request.get("id").cloned();
     let method = request.get("method").and_then(Value::as_str).unwrap_or_default();
     // Notifications carry no id and get no response.
@@ -38,7 +46,7 @@ pub fn handle_with(project: &Project, request: &Value, options: Options) -> Opti
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools(options) })),
-        "tools/call" => call(project, request.pointer("/params").unwrap_or(&Value::Null), options),
+        "tools/call" => call(project, request.pointer("/params").unwrap_or(&Value::Null), options, roots),
         other => Err((-32601, format!("unknown method {other}"))),
     };
     Some(match result {
@@ -112,10 +120,13 @@ fn tools(options: Options) -> Vec<Value> {
     tools
 }
 
-fn call(project: &Project, params: &Value, options: Options) -> Result<Value, (i32, String)> {
+fn call(project: &Project, params: &Value, options: Options, roots: Option<&[PathBuf]>) -> Result<Value, (i32, String)> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     // Audit on stderr: the tool and nothing else, so queries and source never enter the log.
     eprintln!("photypeset-mcp: tool={name}");
+    if !within_roots(project, roots) {
+        return Err((-32602, "the project is outside the client-provided roots".into()));
+    }
     let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
     let text = match name {
         "project_info" => Ok(json!({
@@ -280,22 +291,143 @@ pub fn serve(project: &Project, input: impl BufRead, out: impl Write) -> std::io
     serve_with(project, input, out, Options::default())
 }
 
-pub fn serve_with(project: &Project, input: impl BufRead, mut out: impl Write, options: Options) -> std::io::Result<()> {
+pub fn serve_with(project: &Project, input: impl BufRead, out: impl Write, options: Options) -> std::io::Result<()> {
+    serve_with_audit(project, input, out, options, None)
+}
+
+/// Serves over stdio and appends one line per tool call to `audit_log` when given. The log
+/// contains the tool name only (plus a timestamp), never queries or source.
+pub fn serve_with_audit(
+    project: &Project,
+    input: impl BufRead,
+    mut out: impl Write,
+    options: Options,
+    audit_log: Option<&Path>,
+) -> std::io::Result<()> {
+    let mut audit = match audit_log {
+        Some(path) => match open_audit(path) {
+            Ok(file) => Some(file),
+            Err(error) => {
+                eprintln!("photypeset-mcp: could not open audit log {}: {error}", path.display());
+                None
+            }
+        },
+        None => None,
+    };
+    // `None` means the client did not advertise roots; `Some` is the latest client list.
+    let mut roots: Option<Vec<PathBuf>> = None;
+    let mut roots_declared = false;
+    let mut pending_roots: Option<Value> = None;
+    let mut roots_requests = 0u64;
     for line in input.lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle_with(project, &request, options),
-            Err(_) => Some(json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32700, "message": "parse error" } })),
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(request) => request,
+            Err(_) => {
+                let response = json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32700, "message": "parse error" } });
+                writeln!(out, "{response}")?;
+                out.flush()?;
+                continue;
+            }
         };
+        let method = request.get("method").and_then(Value::as_str);
+        if method.is_none() {
+            // A response to our roots/list request; anything else is ignored.
+            if let Some(id) = request.get("id")
+                && pending_roots.as_ref() == Some(id)
+            {
+                pending_roots = None;
+                roots = Some(parse_roots(&request));
+            }
+            continue;
+        }
+        if method == Some("tools/call") {
+            let name = request.pointer("/params/name").and_then(Value::as_str).unwrap_or_default();
+            write_audit(&mut audit, name);
+        }
+        let response = handle_with_roots(project, &request, options, roots.as_deref());
         if let Some(response) = response {
             writeln!(out, "{response}")?;
             out.flush()?;
         }
+        if method == Some("initialize") && request.pointer("/params/capabilities/roots").is_some_and(|capability| !capability.is_null()) {
+            roots_declared = true;
+            // Fail closed until the client answers the roots request.
+            roots = Some(Vec::new());
+        }
+        // The spec asks servers not to send requests before the initialized notification.
+        let request_roots = method == Some("notifications/initialized") && roots_declared && roots_requests == 0;
+        let changed_roots = method == Some("notifications/roots/list_changed") && roots.is_some();
+        if (request_roots || changed_roots) && pending_roots.is_none() {
+            roots_requests += 1;
+            let id = Value::String(format!("photypeset-roots-{roots_requests}"));
+            pending_roots = Some(id.clone());
+            writeln!(out, "{}", json!({ "jsonrpc": "2.0", "id": id, "method": "roots/list" }))?;
+            out.flush()?;
+        }
     }
     Ok(())
+}
+
+fn within_roots(project: &Project, roots: Option<&[PathBuf]>) -> bool {
+    let Some(roots) = roots else { return true };
+    let Ok(project_root) = project.root().canonicalize() else { return false };
+    roots.iter().any(|root| root.canonicalize().is_ok_and(|root| project_root.starts_with(root)))
+}
+
+fn parse_roots(response: &Value) -> Vec<PathBuf> {
+    response
+        .pointer("/result/roots")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|root| root.get("uri").and_then(Value::as_str).and_then(file_uri_path))
+        .filter(|path| path.is_absolute())
+        .collect()
+}
+
+fn file_uri_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    if !rest.starts_with('/') {
+        return None;
+    }
+    Some(PathBuf::from(percent_decode(rest)?))
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
+            decoded.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+fn open_audit(path: &Path) -> std::io::Result<std::fs::File> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::OpenOptions::new().create(true).append(true).open(path)
+}
+
+fn write_audit(audit: &mut Option<std::fs::File>, name: &str) {
+    use std::io::Write as _;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let Some(file) = audit.as_mut() else { return };
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or(0);
+    let _ = writeln!(file, "{seconds} tool={name}");
+    let _ = file.flush();
 }
 
 #[cfg(test)]
@@ -419,6 +551,50 @@ mod tests {
         .unwrap();
         assert_eq!(unconfirmed["result"]["isError"], true, "{unconfirmed}");
         assert!(!root.path().join("main.pdf").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn client_roots_bound_tool_access_and_refresh_on_change() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let outside_uri = format!("file://{}", outside.path().display());
+        let project_uri = format!("file://{}", root.path().display());
+        let input = Cursor::new(format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{\"roots\":{{}}}}}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{project_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n"
+        ));
+        let mut output = Vec::new();
+        serve(&project, input, &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 5, "{text}");
+        assert_eq!(lines[1]["method"], "roots/list");
+        assert_eq!(lines[2]["error"]["code"], -32602, "{}", lines[2]);
+        assert_eq!(lines[3]["method"], "roots/list");
+        assert_eq!(lines[4]["result"]["isError"], false, "{}", lines[4]);
+        assert!(lines[4]["result"]["content"][0]["text"].as_str().unwrap().contains("main.tex"));
+    }
+
+    #[test]
+    fn audit_file_records_only_tool_names() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let log_dir = tempfile::tempdir().unwrap();
+        let audit = log_dir.path().join("state/mcp-audit.log");
+        let input = Cursor::new(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search\",\"arguments\":{\"query\":\"needle\"}}}\n             {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"preview_write\",\"arguments\":{\"path\":\"main.tex\",\"content\":\"secret content\"}}}\n",
+        );
+        let mut output = Vec::new();
+        serve_with_audit(&project, input, &mut output, Options::default(), Some(&audit)).unwrap();
+        let text = std::fs::read_to_string(&audit).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert!(lines[0].ends_with(" tool=search"), "{text}");
+        assert!(lines[1].ends_with(" tool=preview_write"), "{text}");
+        assert!(!text.contains("needle") && !text.contains("secret"), "{text}");
     }
 
     #[test]

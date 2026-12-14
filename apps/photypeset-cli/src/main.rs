@@ -162,8 +162,22 @@ fn mcp(args: Args) -> Result<Outcome, String> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let options = photypeset_mcp::Options { allow_write: args.allow_write, allow_build: args.allow_build, trusted: args.trusted };
-    photypeset_mcp::serve_with(&project, stdin.lock(), stdout.lock(), options).map_err(|error| format!("mcp: {error}"))?;
+    let audit = mcp_audit_path();
+    photypeset_mcp::serve_with_audit(&project, stdin.lock(), stdout.lock(), options, audit.as_deref()).map_err(|error| format!("mcp: {error}"))?;
     Ok(Outcome::Success)
+}
+
+/// Per-user MCP audit log (tool names only), beside the app's state directory.
+fn mcp_audit_path() -> Option<PathBuf> {
+    let absolute = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    let base = if cfg!(windows) {
+        absolute("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        absolute("HOME").map(|home| home.join("Library/Application Support"))
+    } else {
+        absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
+    };
+    base.map(|base| base.join("photypeset/mcp-audit.log"))
 }
 
 fn build(args: Args) -> Result<Outcome, String> {

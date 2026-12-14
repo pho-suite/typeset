@@ -909,6 +909,13 @@ và traversal. Chưa build tool, chưa GUI.
 mới thêm tool `build`; gọi phải có `confirm:true` (thiếu thì không build gì), rồi chạy qua
 `Session::execute("build.run", trusted)` tái dùng scheduler/trust gate của engine và chờ
 poll tới khi xong; mặc định tool không xuất hiện và không tự build. Có test opt-in/trust/confirm.
+**TC17 roots/audit file (2026-12-15):** khi client khai báo capability `roots`, server gửi
+`roots/list` sau `notifications/initialized`, chỉ chấp nhận tool call nếu project root nằm trong
+root `file://` client cung cấp (fail closed tới khi có trả lời), và hỏi lại khi có
+`notifications/roots/list_changed`; path percent-decode, URI không phải `file://` bị bỏ. CLI
+append audit `tool=<name>` (kèm timestamp, không query/source) vào
+`<state>/photypeset/mcp-audit.log`; stderr vẫn như cũ. Có test roots đổi từ ngoài vào trong
+và test file audit không chứa query/nội dung.
 **TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
 không nội dung file); search giới hạn 256 ký tự; thêm test symlink ngoài project không xuất hiện
 trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Chưa có write/
@@ -1060,7 +1067,7 @@ toàn bộ acceptance hay native QA.
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
-| TC17 | MCP stdio: read-only mặc định (project_info/list_files/search/diagnostics) + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; audit tên tool, query cap, symlink test; chưa roots client, audit bền vững, GUI |
+| TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state, query cap, symlink test; chưa GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
 
