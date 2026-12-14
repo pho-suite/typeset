@@ -5812,6 +5812,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "photypeset-build",
+ "photypeset-engine",
  "photypeset-log",
  "photypeset-project",
 ]

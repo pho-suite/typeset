@@ -1,6 +1,7 @@
-//! A small read-only MCP server over stdio: project information, file listing and literal
-//! search. Newline-delimited JSON-RPC, as the stdio transport specifies; nothing is written
-//! anywhere and no shell or network tool is exposed.
+//! A small MCP server over stdio: project information, file listing, literal search and
+//! diagnostics, plus opt-in write and build tools. Newline-delimited JSON-RPC, as the stdio
+//! transport specifies. Nothing is written or built unless the user opted in on the command
+//! line and the call carries its confirmation; no shell or network tool is exposed.
 
 use std::io::{BufRead, Write};
 
@@ -11,10 +12,13 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 /// Long queries are pointless for a literal search and make a client mistake expensive.
 const MAX_QUERY_CHARS: usize = 256;
 
-/// What the server may do: reading only unless the user passed `--allow-write`.
+/// What the server may do: reading only unless the user passed `--allow-write` or
+/// `--allow-build` (and `--trust-project` for builds).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     pub allow_write: bool,
+    pub allow_build: bool,
+    pub trusted: bool,
 }
 
 pub fn handle(project: &Project, request: &Value) -> Option<Value> {
@@ -91,6 +95,17 @@ fn tools(options: Options) -> Vec<Value> {
                     "token": { "type": "string" },
                 },
                 "required": ["path", "content", "token"],
+            },
+        }));
+    }
+    if options.allow_build {
+        tools.push(json!({
+            "name": "build",
+            "description": "Run the project's compiler once. Needs --allow-build, --trust-project and confirm=true; never starts a build on its own.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "confirm": { "type": "boolean" } },
+                "required": ["confirm"],
             },
         }));
     }
@@ -181,6 +196,34 @@ fn call(project: &Project, params: &Value, options: Options) -> Result<Value, (i
                 return Ok(content(&error, true));
             }
             return Ok(content(&json!({ "path": path, "written": true }).to_string(), false));
+        }
+        "build" => {
+            if !options.allow_build {
+                return Err((-32602, "build needs --allow-build".into()));
+            }
+            if !options.trusted {
+                return Err((-32602, "build needs --trust-project".into()));
+            }
+            if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
+                return Ok(content("build requires confirm=true; nothing was built", true));
+            }
+            let mut session = photypeset_engine::Session::new();
+            let main = project.main_relative();
+            session.open_project_with_main(project.root(), Some(std::path::Path::new(&main))).map_err(|error| (-32603, error.to_string()))?;
+            session.execute("build.run", &json!({ "trusted": true })).map_err(|error| (-32603, error.to_string()))?;
+            while session.status().is_running() {
+                session.poll_build();
+                if session.status().is_running() {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
+            Ok(json!({
+                "ok": session.status() == photypeset_engine::BuildStatus::Succeeded,
+                "status": session.status().label(),
+                "pdf": session.last_good_pdf().map(|path| path.display().to_string()),
+                "diagnostics": session.diagnostics(),
+                "error": session.last_error(),
+            }))
         }
         other => Err((-32602, format!("unknown tool {other}"))),
     }?;
@@ -296,7 +339,7 @@ mod tests {
         let read_only = handle(&project, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).unwrap();
         assert_eq!(read_only["result"]["tools"].as_array().unwrap().len(), 4);
 
-        let options = Options { allow_write: true };
+        let options = Options { allow_write: true, ..Default::default() };
         let listed = handle_with(&project, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }), options).unwrap();
         assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 6);
 
@@ -341,6 +384,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(outside["result"]["isError"], true, "{outside}");
+    }
+
+    #[test]
+    fn build_tool_needs_opt_in_trust_and_confirmation() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let call = |options| {
+            handle_with(
+                &project,
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "build", "arguments": { "confirm": true } } }),
+                options,
+            )
+            .unwrap()
+        };
+        let disabled = call(Options::default());
+        assert_eq!(disabled["error"]["code"], -32602, "{disabled}");
+        let listed = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+            Options { allow_build: true, trusted: true, ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 5);
+
+        let untrusted = call(Options { allow_build: true, ..Default::default() });
+        assert_eq!(untrusted["error"]["code"], -32602, "{untrusted}");
+        let unconfirmed = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "build", "arguments": {} } }),
+            Options { allow_build: true, trusted: true, ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!(unconfirmed["result"]["isError"], true, "{unconfirmed}");
+        assert!(!root.path().join("main.pdf").exists());
     }
 
     #[test]

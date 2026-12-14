@@ -27,6 +27,8 @@ struct Args {
     trusted: bool,
     /// `--allow-write`: the MCP server may replace project files after a preview token.
     allow_write: bool,
+    /// `--allow-build`: the MCP server exposes the opt-in `build` tool.
+    allow_build: bool,
     /// `--timeout`: stop the build after this long.
     timeout: Option<Duration>,
 }
@@ -100,6 +102,7 @@ fn parse_args() -> Result<Args, String> {
     let mut json = false;
     let mut trusted = false;
     let mut allow_write = false;
+    let mut allow_build = false;
     let mut timeout = None;
     let mut rest = values.into_iter();
     while let Some(value) = rest.next() {
@@ -107,6 +110,7 @@ fn parse_args() -> Result<Args, String> {
             "--json" => json = true,
             "--trust-project" => trusted = true,
             "--allow-write" => allow_write = true,
+            "--allow-build" => allow_build = true,
             "--main" => main = Some(PathBuf::from(rest.next().ok_or("--main needs a file")?)),
             "--timeout" => {
                 let seconds = rest.next().ok_or("--timeout needs a number of seconds")?;
@@ -135,7 +139,7 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     let path = path.ok_or_else(|| "missing project path".to_string())?;
-    Ok(Args { command, path, main, engine, json, trusted, allow_write, timeout })
+    Ok(Args { command, path, main, engine, json, trusted, allow_write, allow_build, timeout })
 }
 
 fn project_from(args: &Args) -> Result<Project, String> {
@@ -152,12 +156,12 @@ fn project_from(args: &Args) -> Result<Project, String> {
     .map_err(|error| error.to_string())
 }
 
-/// Read-only MCP server over stdio; no write, shell or network tool is exposed.
+/// MCP server over stdio; write and build tools stay behind explicit flags.
 fn mcp(args: Args) -> Result<Outcome, String> {
     let project = project_from(&args)?;
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    let options = photypeset_mcp::Options { allow_write: args.allow_write };
+    let options = photypeset_mcp::Options { allow_write: args.allow_write, allow_build: args.allow_build, trusted: args.trusted };
     photypeset_mcp::serve_with(&project, stdin.lock(), stdout.lock(), options).map_err(|error| format!("mcp: {error}"))?;
     Ok(Outcome::Success)
 }
@@ -556,7 +560,9 @@ fn print_help() {
     println!("  photypeset-cli retex <project-or-file> --trust-project [--main FILE] [--timeout SECONDS] [--json]   (experimental)");
     println!("  photypeset-cli diagnose <project-or-file> [--main FILE] [--json]");
     println!("  photypeset-cli bib <project-or-file> [--json]");
-    println!("  photypeset-cli mcp <project-or-file> [--allow-write]   (MCP server over stdio; read-only unless opted in)");
+    println!(
+        "  photypeset-cli mcp <project-or-file> [--allow-write] [--allow-build --trust-project]   (MCP server over stdio; read-only unless opted in)"
+    );
     println!("  photypeset-cli setup [typst|tinytex|biber] [--yes] [--json]");
     println!("  photypeset-cli version");
     println!();

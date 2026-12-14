@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 photypeset-project.workspace = true
 photypeset-build.workspace = true
+photypeset-engine.workspace = true
 photypeset-log.workspace = true
 serde_json.workspace = true
 diffy.workspace = true

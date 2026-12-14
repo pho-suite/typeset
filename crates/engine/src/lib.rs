@@ -1287,10 +1287,14 @@ impl Session {
     }
 
     pub fn open_project(&mut self, root: impl AsRef<Path>) -> Result<()> {
-        self.open_project_with_main(root.as_ref(), None, false)
+        self.open_project_inner(root.as_ref(), None, false)
     }
 
-    fn open_project_with_main(&mut self, root: &Path, main: Option<&Path>, discard: bool) -> Result<()> {
+    pub fn open_project_with_main(&mut self, root: &Path, main: Option<&Path>) -> Result<()> {
+        self.open_project_inner(root, main, false)
+    }
+
+    fn open_project_inner(&mut self, root: &Path, main: Option<&Path>, discard: bool) -> Result<()> {
         if !discard && self.documents.iter().any(|document| document.dirty) {
             return Err(EngineError::UnsavedChanges);
         }
@@ -2068,7 +2072,7 @@ impl Session {
                 let path = string_param(params, "path")?;
                 let main = params.get("main").map(|_| string_param(params, "main")).transpose()?;
                 let discard = params.get("discard").and_then(Value::as_bool) == Some(true);
-                self.open_project_with_main(Path::new(&path), main.as_deref().map(Path::new), discard)?;
+                self.open_project_inner(Path::new(&path), main.as_deref().map(Path::new), discard)?;
                 let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
                 Ok(json!({
                     "root": project.root(),
@@ -4280,7 +4284,7 @@ mod tests {
         fs::write(&tex, "Tiếng Việt \\begin{ite} % \\sec\n\\\\tex\n\\textbf").unwrap();
         fs::write(&typ, "Tiếng Việt #hea\n// #hea").unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(project.path(), Some(&tex), false).unwrap();
+        session.open_project_inner(project.path(), Some(&tex), false).unwrap();
         let cursor = "Tiếng Việt \\begin{ite".chars().count();
         assert_eq!(session.execute("editor.completions", &json!({ "cursor": cursor })).unwrap()["suggestions"], json!(["itemize"]));
         assert!(session.execute("editor.complete", &json!({ "cursor": cursor, "name": "item" })).is_err());
@@ -4314,7 +4318,7 @@ mod tests {
         fs::create_dir(project.path().join("chapters")).unwrap();
         fs::write(project.path().join("chapters/ch1.typ"), "= One\n").unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(project.path(), Some(&main), false).unwrap();
+        session.open_project_inner(project.path(), Some(&main), false).unwrap();
         let cursor = "\\input{sec".chars().count();
         assert!(session.completions(cursor).iter().any(|name| name == "sections/intro.tex"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "sections/intro.tex" })).unwrap();
@@ -4342,7 +4346,7 @@ mod tests {
         fs::write(project.path().join("main.typ"), "#no").unwrap();
         fs::write(project.path().join("macros.typ"), "#let note(body) = body\n").unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(project.path(), Some(&main), false).unwrap();
+        session.open_project_inner(project.path(), Some(&main), false).unwrap();
         let suggestions = session.completions(3);
         assert!(suggestions.iter().any(|name| name == "myvec"), "{suggestions:?}");
         session.execute("editor.complete", &json!({ "cursor": 3, "name": "myvec" })).unwrap();
@@ -5379,7 +5383,7 @@ mod tests {
         let config = "main = 'main.tex'\n";
         fs::write(root.path().join("photypeset.toml"), config).unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
+        session.open_project_inner(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
         assert_eq!(session.project().unwrap().main_relative(), "alternate.tex");
         let revision = session.revision();
         assert!(session.rename_file("main.tex", "paper.tex").unwrap_err().to_string().contains("photypeset.toml"));
@@ -5417,7 +5421,7 @@ mod tests {
         let config = root.path().join("photypeset.toml");
         fs::write(&config, "main = 'main.tex'\n").unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(root.path(), Some(Path::new("session.tex")), false).unwrap();
+        session.open_project_inner(root.path(), Some(Path::new("session.tex")), false).unwrap();
         fs::write(&config, "main = 'alternate.tex'\n").unwrap();
         assert!(session.rename_file("alternate.tex", "moved.tex").is_err());
         assert!(session.delete_file("alternate.tex").is_err());
@@ -5435,7 +5439,7 @@ mod tests {
         }
         fs::write(root.path().join("photypeset.toml"), "main = 'main.tex'\n").unwrap();
         let mut session = Session::new();
-        session.open_project_with_main(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
+        session.open_project_inner(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
         assert!(session.delete_file("main.tex").is_err());
         assert!(root.path().join("main.tex").exists());
         assert!(Project::open(root.path()).is_ok());
