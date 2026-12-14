@@ -808,8 +808,12 @@ citation và entry. Chưa rename citation trong file chưa mở, chưa DOI/dupli
 range chính xác của title (optional short title/nested braces/comment đều xử lý); rename chỉ
 thay range đó qua transaction, giữ nguyên mọi byte khác, chặn range stale/brace lệch/newline;
 có test engine + UI, disk chỉ đổi khi Save. Thêm regression 60 lượt rename giả lập kiểm mọi range sau mỗi edit, và fuzz 200 tài liệu ngẫu
-nhiên cho heading/table/preflight (range luôn trong biên và đúng UTF-8). Chưa table/math/
-graphic structured edit đầy đủ, chưa roundtrip Visual.
+nhiên cho heading/table/preflight (range luôn trong biên và đúng UTF-8). **Math/graphic structured
+edit (2026-12-15):** `structures` scan formula (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`, environment
+toán) và `\includegraphics` (bỏ comment/escape, optional args, `\detokenize{…}`) với byte range
+thân/path; engine `math.update`, `graphics.list`, `graphics.update` thay đúng range qua một
+transaction/undo, chặn stale/brace lệch/delimiter đóng sớm/path ra ngoài hoặc ảnh không tồn tại.
+Có unit test scanner + engine test undo/stale. Chưa roundtrip Visual.
 
 **TC12 snippets v1 (2026-12-11):** Insert → Snippets… quản lý snippet local trong
 `snippets.json` ở thư mục recovery (bounded 256 KiB/200 mục, ghi atomic), chèn tại cursor với
@@ -1090,7 +1094,7 @@ toàn bộ acceptance hay native QA.
 | TC03 | Transaction lite + ropey oracle/cost + đo frame release 5k/50k/100k (5k TextEdit sát 4 ms, line editor đạt; 50k/100k vượt). Chưa Rope production, marks, UTF-16, tối ưu layout |
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột cả Visual, adapter retex-lsp nối completion/hover/definition/references + menu/dialog references, test với record retex thật rút gọn |
 | TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
-| TC06 | Heading/table-cell structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual, math/graphic structured edit |
+| TC06 | Heading/table-cell/math/graphic structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual |
 | TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), nạp macro `#let` Typst từ main, preview hiện số `(1)`/label, chèn đúng cú pháp Typst; chưa nạp `#set` Typst |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |

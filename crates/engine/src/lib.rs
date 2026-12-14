@@ -43,6 +43,7 @@ mod search;
 mod setup;
 mod slides;
 mod spell;
+mod structures;
 mod tables;
 mod zipread;
 mod zotero;
@@ -2724,6 +2725,65 @@ impl Session {
                     .collect();
                 Ok(json!({ "headings": entries, "file": document.relative }))
             }
+            "math.update" => {
+                let start = params
+                    .get("start")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing formula offset".into() })?;
+                let original = string_param(params, "original")?;
+                let formula = string_param(params, "formula")?;
+                let (path, before) = {
+                    let document = self.active_document().ok_or(EngineError::NoProject)?;
+                    (document.path.clone(), document.text.clone())
+                };
+                let after = structures::update_math(&before, start, &original, &formula).map_err(|message| {
+                    if message.contains("changed") {
+                        EngineError::SourceChanged(path.clone())
+                    } else {
+                        EngineError::BadParams { cmd: id.into(), message: message.into() }
+                    }
+                })?;
+                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
+                Ok(json!({ "formula": formula.trim() }))
+            }
+            "graphics.list" => {
+                let document = self.active_document().ok_or(EngineError::NoProject)?;
+                let graphics: Vec<Value> = structures::graphics(&document.text)
+                    .into_iter()
+                    .map(|graphic| json!({ "start": graphic.start, "end": graphic.end, "path": graphic.path }))
+                    .collect();
+                Ok(json!({ "graphics": graphics, "file": document.relative }))
+            }
+            "graphics.update" => {
+                let start = params
+                    .get("start")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing graphic offset".into() })?;
+                let original = string_param(params, "original")?;
+                let path_text = string_param(params, "path")?;
+                let (path, before) = {
+                    let document = self.active_document().ok_or(EngineError::NoProject)?;
+                    (document.path.clone(), document.text.clone())
+                };
+                let after = structures::update_graphic(&before, start, &original, &path_text).map_err(|message| {
+                    if message.contains("changed") {
+                        EngineError::SourceChanged(path.clone())
+                    } else {
+                        EngineError::BadParams { cmd: id.into(), message: message.into() }
+                    }
+                })?;
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                let candidate = root.join(path_text.trim());
+                let canonical = candidate.canonicalize().map_err(|_| EngineError::Io("the image file does not exist in the project".into()))?;
+                let root = root.canonicalize().map_err(|error| EngineError::Io(error.to_string()))?;
+                if !canonical.starts_with(&root) || !canonical.is_file() {
+                    return Err(EngineError::Io("the image file does not exist in the project".into()));
+                }
+                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
+                Ok(json!({ "path": path_text.trim() }))
+            }
             "headings.rename" => {
                 let start = params
                     .get("start")
@@ -4121,6 +4181,9 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("semantic.references", "Find References"),
         ("headings.list", "List Section Headings"),
         ("headings.rename", "Rename Section Heading"),
+        ("math.update", "Update Equation"),
+        ("graphics.list", "List Graphics"),
+        ("graphics.update", "Update Figure Path"),
         ("project.replace_preview", "Preview Replace in Open Files"),
         ("project.replace_apply", "Replace in Open Files"),
         ("edit.undo_transaction", "Undo Last Transaction"),
@@ -5126,6 +5189,36 @@ mod tests {
         let cells = session.execute("tables.cells", &json!({})).unwrap()["tables"][0]["cells"].as_array().unwrap().clone();
         let a = cells[0]["start"].as_u64().unwrap();
         assert!(session.execute("tables.delete_column", &json!({ "start": a })).is_err());
+    }
+
+    #[test]
+    fn structured_math_and_graphic_updates_keep_delimiters_and_one_undo() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("figures")).unwrap();
+        std::fs::write(root.path().join("figures/new.png"), [0u8]).unwrap();
+        let source = "\\documentclass{article}\n\\begin{document}\nText $x + y$ and \\[ a = b \\]\n\\begin{equation}\n  E = mc^2\n\\end{equation}\n\\includegraphics[width=\\linewidth]{\\detokenize{figures/old.png}}\n\\end{document}\n";
+        std::fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let math_start = source.find("$x + y$").unwrap();
+        session.execute("math.update", &json!({ "start": math_start, "original": "x + y", "formula": "x - y" })).unwrap();
+        let text = session.active_document().unwrap().text.clone();
+        assert!(text.contains("$x - y$ and \\[ a = b \\]"), "{text}");
+        assert!(session.execute("math.update", &json!({ "start": math_start, "original": "x + y", "formula": "z" })).is_err());
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, source);
+
+        let graphics = session.execute("graphics.list", &json!({})).unwrap();
+        let first = &graphics["graphics"][0];
+        let start = first["start"].as_u64().unwrap();
+        assert_eq!(first["path"], "figures/old.png");
+        session.execute("graphics.update", &json!({ "start": start, "original": "figures/old.png", "path": "figures/new.png" })).unwrap();
+        let text = session.active_document().unwrap().text.clone();
+        assert!(text.contains("\\includegraphics[width=\\linewidth]{\\detokenize{figures/new.png}}"), "{text}");
+        assert!(session.execute("graphics.update", &json!({ "start": start, "original": "figures/new.png", "path": "../outside.png" })).is_err());
+        assert!(
+            session.execute("graphics.update", &json!({ "start": start, "original": "figures/new.png", "path": "figures/missing.png" })).is_err()
+        );
     }
 
     #[test]
