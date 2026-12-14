@@ -800,3 +800,8 @@
 	Stopping the Git operation…	Đang dừng thao tác Git…
 	Git operation finished.	Thao tác Git đã xong.
 	Git: {output}	Git: {output}
+	New branch	Nhánh mới
+	Create branch	Tạo nhánh
+	Delete branch	Xoá nhánh
+	Created branch {name}	Đã tạo nhánh {name}
+	Deleted branch {name}	Đã xoá nhánh {name}

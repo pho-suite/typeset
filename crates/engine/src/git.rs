@@ -221,6 +221,45 @@ pub fn switch_branch(root: &Path, name: &str) -> Result<String, String> {
     }
 }
 
+/// Creates a local branch at HEAD without checking it out; no network.
+pub fn create_branch(root: &Path, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.starts_with('-') {
+        return Err("enter a branch name".into());
+    }
+    let check = run(root, &["check-ref-format", "--branch", name])?;
+    if !check.status.success() {
+        return Err("the branch name is not valid".into());
+    }
+    let output = run(root, &["branch", name])?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
+/// Deletes a local branch that is not checked out, only when Git reports it merged (`-d`).
+pub fn delete_branch(root: &Path, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.starts_with('-') {
+        return Err("choose a local branch".into());
+    }
+    let (current, branches) = branches(root)?;
+    if !branches.iter().any(|branch| branch == name) {
+        return Err(format!("there is no local branch {name}"));
+    }
+    if current == name {
+        return Err("cannot delete the checked-out branch".into());
+    }
+    let output = run(root, &["branch", "-d", name])?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
+    }
+}
+
 /// Adds the common TeX build artifacts to `.gitignore`; returns the rules it added.
 pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
     const PATTERNS: [&str; 9] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm"];
@@ -316,6 +355,13 @@ mod tests {
         assert_eq!(branches(dir.path()).unwrap().0, "side");
         switch_branch(dir.path(), "master").or_else(|_| switch_branch(dir.path(), "main")).unwrap();
         assert!(switch_branch(dir.path(), "missing").is_err());
+        create_branch(dir.path(), "feature").unwrap();
+        assert!(branches(dir.path()).unwrap().1.contains(&"feature".to_owned()));
+        assert!(create_branch(dir.path(), "..bad").is_err());
+        let active = branches(dir.path()).unwrap().0;
+        assert!(delete_branch(dir.path(), &active).is_err());
+        delete_branch(dir.path(), "feature").unwrap();
+        assert!(!branches(dir.path()).unwrap().1.contains(&"feature".to_owned()));
         let bare = tempfile::tempdir().unwrap();
         let bare_repo = bare.path().join("remote.git");
         let init = Command::new("git").args(["init", "--bare"]).arg(&bare_repo).output().unwrap();

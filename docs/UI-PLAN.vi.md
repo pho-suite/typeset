@@ -892,6 +892,11 @@ operation”, app poll `git.network.poll` mỗi 100 ms, báo kết quả/lỗi g
 một thao tác mạng một lúc. Có test engine poll thành công cho fetch/push; chưa OAuth, chưa
 timeout cấu hình, tạo/xoá nhánh vẫn ngoài scope.
 
+**TC15 branch create/delete (2026-12-15):** dialog có ô “New branch” + “Create branch” (tạo nhánh
+local tại HEAD, không checkout) và nút “Delete branch” cho nhánh chọn không phải nhánh hiện tại;
+engine `git.create_branch` kiểm `git check-ref-format`, `git.delete_branch` chỉ dùng `git branch
+-d` (từ chối nhánh chưa merge, không force) và từ chối xoá nhánh đang checkout. Có test git +
+engine command; chưa xoá remote/OAuth.
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
 **TC17 write v1 (2026-12-14):** `photypeset-cli mcp --allow-write` mới bật hai tool
@@ -1053,7 +1058,7 @@ toàn bộ acceptance hay native QA.
 | TC12 | Line comment/folding/search, literal + regex replace, snippets, Vim Normal/Insert/Visual + count + `/` search `n`/`N`, multi-cursor v1; chưa register/macro, `?`/regex search, Alt+click/column, per-match chọn |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
-| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, tạo/xoá nhánh |
+| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
 | TC17 | MCP stdio: read-only mặc định (project_info/list_files/search/diagnostics) + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; audit tên tool, query cap, symlink test; chưa roots client, audit bền vững, GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |

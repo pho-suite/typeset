@@ -2869,6 +2869,24 @@ impl Session {
                 self.refresh_labels();
                 Ok(json!({ "branch": name, "revision": self.revision }))
             }
+            "git.create_branch" => {
+                let name = string_param(params, "name")?;
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                git::create_branch(&root, &name).map_err(EngineError::Io)?;
+                Ok(json!({ "name": name }))
+            }
+            "git.delete_branch" => {
+                let name = string_param(params, "name")?;
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                git::delete_branch(&root, &name).map_err(EngineError::Io)?;
+                Ok(json!({ "name": name }))
+            }
             "git.ignore_artifacts" => {
                 let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
                 if !git::is_repository(&root) {
@@ -3932,6 +3950,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("git.network.poll", "Read Git Network Result"),
         ("git.network.cancel", "Cancel Git Network Operation"),
         ("git.switch_branch", "Switch Git Branch"),
+        ("git.create_branch", "Create Git Branch"),
+        ("git.delete_branch", "Delete Git Branch"),
         ("git.init", "Initialise Git Repository"),
         ("git.commit", "Git Commit"),
         ("project.preflight", "Submission Preflight"),
@@ -4084,6 +4104,11 @@ mod tests {
         session.open_project(root.path()).unwrap();
         session.execute("file.insert", &json!({ "text": "dirty " })).unwrap();
         assert!(session.execute("git.switch_branch", &json!({ "name": "side" })).is_err());
+        session.execute("git.create_branch", &json!({ "name": "draft" })).unwrap();
+        let status = session.execute("git.status", &json!({})).unwrap();
+        assert!(status["branches"].as_array().unwrap().iter().any(|name| name == "draft"));
+        assert!(session.execute("git.delete_branch", &json!({ "name": status["branch"] })).is_err());
+        session.execute("git.delete_branch", &json!({ "name": "draft" })).unwrap();
         session.execute("file.save", &json!({})).unwrap();
         session.execute("git.switch_branch", &json!({ "name": "side" })).unwrap();
         assert_eq!(session.execute("git.status", &json!({})).unwrap()["branch"], "side");

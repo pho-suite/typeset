@@ -960,6 +960,24 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error.to_string()),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCreateBranch(name)) => {
+                match self.session.execute("git.create_branch", &serde_json::json!({ "name": name })) {
+                    Ok(_) => {
+                        self.notify(i18n::tf("Created branch {name}", &[("name", &name)]));
+                        self.open_git();
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitDeleteBranch(name)) => {
+                match self.session.execute("git.delete_branch", &serde_json::json!({ "name": name })) {
+                    Ok(_) => {
+                        self.notify(i18n::tf("Deleted branch {name}", &[("name", &name)]));
+                        self.open_git();
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitFetch) => self.confirm(ctx, Confirmation::GitFetch),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitPush) => self.confirm(ctx, Confirmation::GitPush),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCancelNetwork) => {

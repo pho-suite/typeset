@@ -98,6 +98,7 @@ pub(crate) enum AppDialog {
         network_running: bool,
         dirty: bool,
         message: String,
+        new_branch: String,
         focus: bool,
     },
     RenameCitation {
@@ -422,6 +423,8 @@ pub(crate) enum AppDialogResult {
     GitCommit(String),
     GitIgnoreArtifacts,
     GitSwitchBranch(String),
+    GitCreateBranch(String),
+    GitDeleteBranch(String),
     GitFetch,
     GitPush,
     GitCancelNetwork,
@@ -481,6 +484,8 @@ impl AppDialogResult {
             | AppDialogResult::GitCommit(_)
             | AppDialogResult::GitIgnoreArtifacts
             | AppDialogResult::GitSwitchBranch(_)
+            | AppDialogResult::GitCreateBranch(_)
+            | AppDialogResult::GitDeleteBranch(_)
             | AppDialogResult::GitFetch
             | AppDialogResult::GitPush
             | AppDialogResult::GitCancelNetwork => "git",
@@ -1662,6 +1667,7 @@ impl AppDialog {
                 network_running,
                 dirty,
                 message,
+                new_branch,
                 focus,
             } => {
                 if !*available {
@@ -1702,10 +1708,44 @@ impl AppDialog {
                             let selected = branches.get(chosen as usize).cloned().unwrap_or_default();
                             if crate::components::button(ui, t("Switch branch"), crate::components::Kind::Secondary).clicked() && selected != *branch
                             {
-                                result = Some(AppDialogResult::GitSwitchBranch(selected));
+                                result = Some(AppDialogResult::GitSwitchBranch(selected.clone()));
+                            }
+                            let deletable = selected != *branch && !*network_running;
+                            if crate::components::button_with(
+                                ui,
+                                t("Delete branch"),
+                                crate::components::Kind::Secondary,
+                                None,
+                                crate::components::Density::Regular,
+                                deletable,
+                            )
+                            .clicked()
+                            {
+                                result = Some(AppDialogResult::GitDeleteBranch(selected));
                             }
                         });
                     }
+                    ui.horizontal(|ui| {
+                        crate::components::field(
+                            ui,
+                            t("New branch"),
+                            new_branch,
+                            crate::components::FieldOptions { fill: true, ..Default::default() },
+                        );
+                        let ready = !new_branch.trim().is_empty() && !*network_running;
+                        if crate::components::button_with(
+                            ui,
+                            t("Create branch"),
+                            crate::components::Kind::Secondary,
+                            None,
+                            crate::components::Density::Regular,
+                            ready,
+                        )
+                        .clicked()
+                        {
+                            result = Some(AppDialogResult::GitCreateBranch(new_branch.trim().to_owned()));
+                        }
+                    });
                     if *dirty {
                         ui.label(egui::RichText::new(t("Save or discard unsaved changes before switching branches.")).small().weak());
                     }

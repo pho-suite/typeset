@@ -483,6 +483,7 @@ impl PhoTypesetApp {
             network_running: self.git_network_running,
             dirty: self.any_dirty(),
             message: String::new(),
+            new_branch: String::new(),
             focus: true,
         });
     }
