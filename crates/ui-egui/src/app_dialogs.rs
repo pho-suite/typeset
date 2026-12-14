@@ -809,6 +809,9 @@ impl PhoTypesetApp {
                 self.insert_figure_snippet(&path, &source);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightOpen(path, line)) => self.open_file_at(&path, line),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenLocation(path, line, column)) => {
+                self.open_definition_location(path, line, column);
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::IgnoreGrammarRule(rule)) => {
                 if !self.ignored_grammar_rules.contains(&rule) {
                     self.ignored_grammar_rules.push(rule);

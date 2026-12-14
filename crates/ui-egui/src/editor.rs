@@ -1353,20 +1353,45 @@ impl PhoTypesetApp {
             Ok(value) => match value["path"].as_str() {
                 Some(path) => {
                     let line = value["line"].as_u64().unwrap_or(1) as u32;
-                    let column = value["column"].as_u64().unwrap_or(1) as usize;
-                    let path = PathBuf::from(path);
-                    self.open_file_at(&path, line);
-                    if let Some(document) = self.session.active_document()
-                        && document.path == path
-                    {
-                        let offset = char_offset_for_line(&document.text, line);
-                        let offset = offset + column.saturating_sub(1);
-                        self.editor_cursor = Some((document.path.clone(), offset.min(document.text.chars().count())));
-                    }
+                    let column = value["column"].as_u64().unwrap_or(1) as u32;
+                    self.open_definition_location(PathBuf::from(path), line, column);
                 }
                 None => self.notify_error(i18n::t("No definition found for this key")),
             },
             Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    /// Opens the provider's references for the token under the caret.
+    pub(crate) fn find_references(&mut self) {
+        match self.session.execute("semantic.references", &serde_json::json!({ "offset": self.cursor_char })) {
+            Ok(value) => {
+                let locations: Vec<(PathBuf, u32, u32, String)> = value["locations"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|location| {
+                        let path = PathBuf::from(location["path"].as_str()?);
+                        let line = location["line"].as_u64()? as u32;
+                        let column = location["column"].as_u64()? as u32;
+                        let label = self.session.project().map(|project| project.relative(&path)).unwrap_or_else(|| path.display().to_string());
+                        Some((path, line, column, label))
+                    })
+                    .collect();
+                self.dialogs.open(dialogs::AppDialog::References { locations });
+            }
+            Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    pub(crate) fn open_definition_location(&mut self, path: PathBuf, line: u32, column: u32) {
+        self.open_file_at(&path, line);
+        if let Some(document) = self.session.active_document()
+            && document.path == path
+        {
+            let offset = char_offset_for_line(&document.text, line);
+            let offset = offset + column.saturating_sub(1) as usize;
+            self.editor_cursor = Some((document.path.clone(), offset.min(document.text.chars().count())));
         }
     }
 }

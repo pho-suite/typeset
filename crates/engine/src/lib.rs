@@ -649,6 +649,17 @@ impl Session {
     }
 
     pub fn definition(&mut self, cursor: usize) -> Result<Value> {
+        let local = self.local_definition(cursor)?;
+        if !local["path"].is_null() {
+            return Ok(local);
+        }
+        match self.provider_definition(cursor) {
+            Some(location) => Ok(location),
+            None => Ok(local),
+        }
+    }
+
+    fn local_definition(&mut self, cursor: usize) -> Result<Value> {
         let document = self.active_document().ok_or(EngineError::NoProject)?;
         let kind = FileKind::from_path(&document.path);
         let Some(target) = nav::target(&document.text, cursor, kind) else {
@@ -1148,6 +1159,48 @@ impl Session {
     fn provider_completions(&mut self, offset: usize) -> Vec<String> {
         let Some(text) = self.active_document().map(|document| document.text.clone()) else { return Vec::new() };
         self.ensure_retex_provider().map(|provider| provider.completions(&text, offset)).unwrap_or_default()
+    }
+
+    /// Definition or references from the retex provider, as `path`/`line`/`column` objects.
+    fn provider_definition(&mut self, offset: usize) -> Option<Value> {
+        let text = self.active_document()?.text.clone();
+        let locations = self.ensure_retex_provider()?.definition(&text, offset);
+        let location = locations.into_iter().next()?;
+        let column = self.location_column(&location);
+        Some(json!({ "path": location.path, "line": location.line + 1, "column": column, "kind": "provider" }))
+    }
+
+    fn provider_references(&mut self, offset: usize, include_declaration: bool) -> Vec<Value> {
+        let Some(text) = self.active_document().map(|document| document.text.clone()) else { return Vec::new() };
+        let locations = self.ensure_retex_provider().map(|provider| provider.references(&text, offset, include_declaration)).unwrap_or_default();
+        locations
+            .into_iter()
+            .map(|location| {
+                let column = self.location_column(&location);
+                json!({ "path": location.path, "line": location.line + 1, "column": column })
+            })
+            .collect()
+    }
+
+    /// Converts a provider location's UTF-16 column to a 1-based character column.
+    fn location_column(&self, location: &provider::Location) -> u32 {
+        let text = self
+            .documents
+            .iter()
+            .find(|document| document.path == location.path)
+            .map(|document| document.text.clone())
+            .or_else(|| self.project.as_ref().and_then(|project| project.read_text(&location.path).ok()));
+        let Some(line) = text.as_ref().and_then(|text| text.split('\n').nth(location.line as usize)) else { return location.character + 1 };
+        let mut units = 0u32;
+        let mut chars = 0u32;
+        for ch in line.chars() {
+            if units >= location.character {
+                break;
+            }
+            units += ch.len_utf16() as u32;
+            chars += 1;
+        }
+        chars + 1
     }
 
     pub fn completions(&self, cursor: usize) -> Vec<String> {
@@ -2653,6 +2706,16 @@ impl Session {
                 };
                 Ok(json!({ "revision": self.revision, "result": result }))
             }
+            "semantic.references" => {
+                let offset = params
+                    .get("offset")
+                    .and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing caret offset".into() })?;
+                let include_declaration = params.get("include_declaration").and_then(Value::as_bool).unwrap_or(true);
+                let locations = self.provider_references(offset, include_declaration);
+                Ok(json!({ "revision": self.revision, "locations": locations }))
+            }
             "headings.list" => {
                 let document = self.active_document().ok_or(EngineError::NoProject)?;
                 let entries: Vec<Value> = headings::scan(&document.text)
@@ -3936,6 +3999,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("slides.overlays", "Group Slide Overlays"),
         ("semantic.hover", "Semantic Hover"),
         ("semantic.definition", "Semantic Definition"),
+        ("semantic.references", "Find References"),
         ("headings.list", "List Section Headings"),
         ("headings.rename", "Rename Section Heading"),
         ("project.replace_preview", "Preview Replace in Open Files"),
@@ -5092,6 +5156,33 @@ mod tests {
         let hover = session.execute("semantic.hover", &json!({ "offset": 1 })).unwrap();
         assert_eq!(hover["result"]["kind"], "markdown");
         assert!(hover["result"]["markdown"].as_str().unwrap().contains("zzz"), "{hover}");
+    }
+
+    #[test]
+    fn retex_symbols_feed_definition_and_references_fallbacks() {
+        let root = tempfile::tempdir().unwrap();
+        let text = "\\zzz\n\\label{sec:one}\n\\ref{sec:one}\n";
+        fs::write(root.path().join("main.tex"), text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.retex_symbols = Some(json!({
+            "files": [{ "name": "defs.tex" }],
+            "commands": [{ "name": "zzz", "kind": "macro", "file": 0, "line": 3, "meaning": "a build-only macro" }],
+            "environments": [],
+            "labels": [{ "name": "sec:one", "number": "1", "page": "1", "title": "One" }],
+            "citations": [], "bibliography": [], "places": [],
+        }));
+        let definition = session.execute("editor.definition", &json!({ "cursor": 1 })).unwrap();
+        assert!(definition["path"].as_str().unwrap().ends_with("defs.tex"), "{definition}");
+        assert_eq!(definition["line"], 3);
+        let offset = text.find("\\ref{").unwrap() + "\\ref{".len();
+        let references = session.execute("semantic.references", &json!({ "offset": offset })).unwrap();
+        let locations = references["locations"].as_array().unwrap();
+        assert_eq!(locations.len(), 2, "{references}");
+        assert_eq!(locations[0]["line"], 2);
+        assert_eq!(locations[1]["line"], 3);
+        let refs_only = session.execute("semantic.references", &json!({ "offset": offset, "include_declaration": false })).unwrap();
+        assert_eq!(refs_only["locations"].as_array().unwrap().len(), 1);
     }
 
     #[test]

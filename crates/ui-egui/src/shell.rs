@@ -728,6 +728,10 @@ impl PhoTypesetApp {
                 self.go_to_definition();
                 ui.close();
             }
+            if components::menu_item(ui, i18n::t("Find references"), self.session.active_document().is_some()).clicked() {
+                self.find_references();
+                ui.close();
+            }
             if !self.is_typst() && components::menu_item(ui, i18n::t("Jump PDF to cursor"), self.pdf_freshness == PdfFreshness::UpToDate).clicked() {
                 self.sync_forward();
                 ui.close();

@@ -140,6 +140,9 @@ pub(crate) enum AppDialog {
     SemanticInfo {
         text: String,
     },
+    References {
+        locations: Vec<(std::path::PathBuf, u32, u32, String)>,
+    },
     Comments {
         list: Vec<crate::comments_store::Comment>,
         stale: Vec<bool>,
@@ -272,6 +275,7 @@ impl AppDialog {
             AppDialog::Comments { .. } => "comments",
             AppDialog::TemplatePreview { .. } => "template-preview",
             AppDialog::SemanticInfo { .. } => "semantic-info",
+            AppDialog::References { .. } => "references",
             AppDialog::Template { .. } => TEMPLATE,
             AppDialog::Symbol { .. } => SYMBOL,
             AppDialog::Confirmation { .. } => CONFIRMATION,
@@ -313,6 +317,7 @@ impl AppDialog {
             AppDialog::Comments { .. } => t("Comments").to_owned(),
             AppDialog::TemplatePreview { .. } => t("Template preview").to_owned(),
             AppDialog::SemanticInfo { .. } => t("Symbol info").to_owned(),
+            AppDialog::References { .. } => t("References").to_owned(),
             AppDialog::Template { .. } => t("New from template").to_owned(),
             AppDialog::Symbol { .. } => t("Insert symbol").to_owned(),
             AppDialog::Confirmation { title, .. } => title.clone(),
@@ -428,6 +433,7 @@ pub(crate) enum AppDialogResult {
     GitFetch,
     GitPush,
     GitCancelNetwork,
+    OpenLocation(std::path::PathBuf, u32, u32),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     RenameHeading { start: usize, end: usize, original: String, title: String },
@@ -489,6 +495,7 @@ impl AppDialogResult {
             | AppDialogResult::GitFetch
             | AppDialogResult::GitPush
             | AppDialogResult::GitCancelNetwork => "git",
+            AppDialogResult::OpenLocation(..) => "references",
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
@@ -1806,6 +1813,23 @@ impl AppDialog {
                         result = Some(AppDialogResult::GitCommit(message.clone()));
                     }
                     ui.label(egui::RichText::new(t("Commits stay local; PHO Typeset does not push or store credentials.")).small().weak());
+                }
+                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
+                    cancelled = true;
+                }
+            }
+            AppDialog::References { locations } => {
+                if locations.is_empty() {
+                    ui.label(t("No references found."));
+                } else {
+                    egui::ScrollArea::vertical().id_salt("references-list").max_height(320.0).show(ui, |ui| {
+                        for (path, line, column, label) in locations {
+                            let text = format!("{label}:{line}");
+                            if crate::widgets::row(ui, crate::widgets::Row::new(&text)).response.clicked() {
+                                result = Some(AppDialogResult::OpenLocation(path.clone(), *line, *column));
+                            }
+                        }
+                    });
                 }
                 if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
                     cancelled = true;

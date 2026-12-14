@@ -805,3 +805,6 @@
 	Delete branch	Xoá nhánh
 	Created branch {name}	Đã tạo nhánh {name}
 	Deleted branch {name}	Đã xoá nhánh {name}
+	References	Tham chiếu
+	Find references	Tìm tham chiếu
+	No references found.	Không tìm thấy tham chiếu nào.

@@ -8,7 +8,7 @@
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use ::retex_lsp::{
@@ -94,16 +94,38 @@ impl Provider {
         labels
     }
 
+    pub(crate) fn definition(&mut self, text: &str, offset: usize) -> Vec<Location> {
+        self.update_text(text);
+        let result = self.request("textDocument/definition", text, offset);
+        locations(&result)
+    }
+
+    pub(crate) fn references(&mut self, text: &str, offset: usize, include_declaration: bool) -> Vec<Location> {
+        self.update_text(text);
+        let result =
+            self.request_with("textDocument/references", text, offset, Some(json!({ "context": { "includeDeclaration": include_declaration } })));
+        locations(&result)
+    }
+
     fn request(&mut self, method: &str, text: &str, offset: usize) -> Value {
+        self.request_with(method, text, offset, None)
+    }
+
+    fn request_with(&mut self, method: &str, text: &str, offset: usize, extra: Option<Value>) -> Value {
         let (line, character) = position(text, offset);
         self.next_id += 1;
         let id = self.next_id;
+        let mut params = json!({
+            "textDocument": { "uri": self.uri },
+            "position": { "line": line, "character": character },
+        });
+        if let (Some(extra), Some(fields)) = (extra, params.as_object_mut()) {
+            for (key, value) in extra.as_object().into_iter().flatten() {
+                fields.insert(key.clone(), value.clone());
+            }
+        }
         let outputs = self.server.handle(Input::Message(json!({
-            "jsonrpc": "2.0", "id": id, "method": method,
-            "params": {
-                "textDocument": { "uri": self.uri },
-                "position": { "line": line, "character": character },
-            },
+            "jsonrpc": "2.0", "id": id, "method": method, "params": params,
         })));
         outputs
             .into_iter()
@@ -113,6 +135,34 @@ impl Provider {
             })
             .unwrap_or(Value::Null)
     }
+}
+
+/// A definition or reference location: a file and a zero-based line with a UTF-16 column.
+pub(crate) struct Location {
+    pub path: PathBuf,
+    pub line: u32,
+    pub character: u32,
+}
+
+fn locations(result: &Value) -> Vec<Location> {
+    let items: Vec<&Value> = match result {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(_) => vec![result],
+        _ => Vec::new(),
+    };
+    items
+        .into_iter()
+        .filter_map(|item| {
+            let uri = item.get("uri")?.as_str()?;
+            let path = uri::to_path(uri)?;
+            let start = item.pointer("/range/start")?;
+            Some(Location {
+                path: PathBuf::from(path),
+                line: start.get("line")?.as_u64()? as u32,
+                character: start.get("character")?.as_u64()? as u32,
+            })
+        })
+        .collect()
 }
 
 /// LSP positions count UTF-16 code units per line; the engine's offsets count characters.
