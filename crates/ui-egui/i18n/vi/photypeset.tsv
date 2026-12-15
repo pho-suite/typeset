@@ -835,3 +835,8 @@
 	Delete remote branch	Xoá nhánh remote
 	Delete remote branch?	Xoá nhánh remote?
 	Delete {branch} from {remote}? It uses the network and cannot be undone on the remote.	Xoá {branch} khỏi {remote}? Thao tác dùng mạng và không thể hoàn tác trên remote.
+	PDF details	Chi tiết PDF
+	PDF: {pages} page(s), {kb} KB	PDF: {pages} trang, {kb} KB
+	First page: {width} × {height} pt	Trang đầu: {width} × {height} pt
+	Fonts: {fonts}	Phông chữ: {fonts}
+	No fonts listed.	Không liệt kê phông chữ.

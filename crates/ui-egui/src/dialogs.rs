@@ -82,6 +82,7 @@ pub(crate) enum AppDialog {
     Preflight {
         issues: Vec<PreflightIssue>,
         ignored: Vec<String>,
+        pdf: Option<crate::editor::PdfReport>,
     },
     Git {
         available: bool,
@@ -1657,7 +1658,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::FigureSnippet(state.path.trim().to_owned(), state.source()));
                 }
             }
-            AppDialog::Preflight { issues, ignored } => {
+            AppDialog::Preflight { issues, ignored, pdf } => {
                 if issues.is_empty() {
                     ui.label(t("No unresolved citations, references or figures found."));
                 } else {
@@ -1696,6 +1697,34 @@ impl AppDialog {
                             }
                         });
                     }
+                }
+                if let Some(report) = pdf {
+                    crate::components::section_title(ui, t("PDF details"));
+                    ui.label(
+                        egui::RichText::new(tf(
+                            "PDF: {pages} page(s), {kb} KB",
+                            &[("pages", &report.pages.to_string()), ("kb", &(report.bytes / 1024).to_string())],
+                        ))
+                        .small(),
+                    );
+                    if let Some((width, height)) = report.page_size {
+                        ui.label(
+                            egui::RichText::new(tf(
+                                "First page: {width} × {height} pt",
+                                &[("width", &width.to_string()), ("height", &height.to_string())],
+                            ))
+                            .small(),
+                        );
+                    }
+                    for (label, value) in
+                        [("Title", &report.title), ("Author", &report.author), ("Creator", &report.creator), ("Producer", &report.producer)]
+                    {
+                        if let Some(value) = value {
+                            ui.label(egui::RichText::new(format!("{}: {value}", t(label))).small());
+                        }
+                    }
+                    let fonts = if report.fonts.is_empty() { t("No fonts listed.").to_owned() } else { report.fonts.join(", ") };
+                    ui.label(egui::RichText::new(tf("Fonts: {fonts}", &[("fonts", &fonts)])).small());
                 }
                 ui.label(egui::RichText::new(t("Conservative source scan; it does not prove the PDF is submission-ready.")).small().weak());
                 if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {

@@ -400,6 +400,19 @@ fn command_catalog_has_every_entry_and_runs_json_ids_with_enabled_gate() {
 }
 
 #[test]
+fn pdf_report_reads_pages_size_metadata_and_fonts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
+    if !path.is_file() {
+        return;
+    }
+    let report = crate::editor::pdf_report(&path).expect("PDF report");
+    assert!(report.pages > 0);
+    assert!(report.bytes > 0);
+    assert!(report.page_size.is_some());
+    assert!(!report.fonts.is_empty(), "expected embedded font names, got {:?}", report.fonts);
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

@@ -1124,7 +1124,11 @@ duy nhất về tràn lề khi chưa có validator. Scanner là heuristic, câu 
 PDF sẵn sàng nộp; chưa kiểm font/PDF-UA/X, kích thước hay validator thật, và không tự build lại.
 **PDF notes v1 (2026-12-13):** preflight đọc PDF đang nạp và thêm cảnh báo local nếu file > 50 MB
 hoặc các trang không cùng kích thước (dùng `craft_pdf::raster::dimensions`); không suy đoán
-font/metadata/PDF-UA/X. Có smoke test trên sample PDF nếu có. Chưa validator thật, chưa metadata.
+font/metadata/PDF-UA/X. Có smoke test trên sample PDF nếu có. **PDF details (2026-12-15):**
+`pdf_report` đọc read-only metadata (Title/Author/Creator/Producer, giải UTF-16BE BOM), số
+trang, kích thước trang đầu, file size và danh sách font `/BaseFont` trên các trang; preflight
+dialog hiện section “PDF details” (không khẳng định PDF/A-X/UA). Có test trên sample PDF (skip
+nếu thiếu). Chưa validator thật, chưa PDF/A-X/UA/metadata compliance.
 
 ### Trạng thái triển khai §1.3 (2026-12-11)
 
@@ -1151,7 +1155,7 @@ toàn bộ acceptance hay native QA.
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
-| TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
+| TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang + PDF details (metadata/font/size); chưa PDF-UA/X/validator thật |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không
 được đánh dấu hoàn tất và không chặn reliability gate hiện tại.

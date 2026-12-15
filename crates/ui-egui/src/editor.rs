@@ -543,12 +543,14 @@ impl PhoTypesetApp {
                 rule: None,
             });
         }
+        let mut pdf_report_value = None;
         if let Some(path) = &self.loaded_pdf {
             for message in pdf_preflight_notes(path) {
                 issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None });
             }
+            pdf_report_value = pdf_report(path);
         }
-        self.dialogs.open(dialogs::AppDialog::Preflight { issues, ignored: self.ignored_grammar_rules.clone() });
+        self.dialogs.open(dialogs::AppDialog::Preflight { issues, ignored: self.ignored_grammar_rules.clone(), pdf: pdf_report_value });
     }
 
     /// Reload the active file from disk when it is clean.
@@ -1462,6 +1464,71 @@ pub(crate) fn format_menu(ui: &mut Ui) -> Option<format::FormatAction> {
 
 /// Local PDF-only preflight notes: size and page-size consistency. Fonts, metadata and PDF/UA/X
 /// need a real validator, so they are not guessed here.
+/// Read-only facts from a PDF for the submission check: metadata, embedded font names, page
+/// count/size and file size. It never claims PDF/A, PDF/X or PDF/UA compliance.
+#[derive(Clone, Default)]
+pub(crate) struct PdfReport {
+    pub bytes: u64,
+    pub pages: usize,
+    pub page_size: Option<(u32, u32)>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    pub fonts: Vec<String>,
+}
+
+pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if metadata.len() > 256 * 1024 * 1024 {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let document = pho_pdf::open_slice(&bytes, None).ok()?;
+    let decode = |value: &Option<Vec<u8>>| -> Option<String> {
+        let value = value.as_ref()?;
+        let decoded = if value.starts_with(&[0xFE, 0xFF]) {
+            let (chunks, _) = value[2..].as_chunks::<2>();
+            let units: Vec<u16> = chunks.iter().map(|pair| u16::from_be_bytes(*pair)).collect();
+            String::from_utf16_lossy(&units)
+        } else {
+            String::from_utf8_lossy(value).trim_start_matches('\u{feff}').to_owned()
+        };
+        let trimmed = decoded.trim().trim_matches('\0').trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    };
+    let info = document.metadata();
+    let pages: Vec<_> = document.pages().iter().collect();
+    let unit = pho_pdf::raster::Options { scale: [1.0, 1.0], ..Default::default() };
+    let page_size = pages.first().and_then(|page| pho_pdf::raster::dimensions(page, &unit).ok()).map(|size| (size[0], size[1]));
+    let mut fonts = std::collections::BTreeSet::new();
+    for page in &pages {
+        let fonts_dict = &page.resources().fonts;
+        for key in fonts_dict.keys() {
+            if let Some(font) = fonts_dict.get::<pho_pdf::syntax::object::Dict<'_>>(key.as_ref()) {
+                let name = font
+                    .get::<pho_pdf::syntax::object::Name<'_>>("BaseFont")
+                    .map(|name| name.as_str().trim_start_matches('/').to_owned())
+                    .or_else(|| font.get::<pho_pdf::syntax::object::Name<'_>>("FontName").map(|name| name.as_str().to_owned()))
+                    .unwrap_or_else(|| String::from_utf8_lossy(key.as_ref()).into_owned());
+                if !name.is_empty() {
+                    fonts.insert(name);
+                }
+            }
+        }
+    }
+    Some(PdfReport {
+        bytes: metadata.len(),
+        pages: pages.len(),
+        page_size,
+        title: decode(&info.title),
+        author: decode(&info.author),
+        creator: decode(&info.creator),
+        producer: decode(&info.producer),
+        fonts: fonts.into_iter().collect(),
+    })
+}
+
 pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {
     const LARGE: u64 = 50 * 1024 * 1024;
     let mut notes = Vec::new();
