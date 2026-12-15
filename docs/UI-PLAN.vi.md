@@ -943,7 +943,11 @@ timeout cấu hình, tạo/xoá nhánh vẫn ngoài scope.
 local tại HEAD, không checkout) và nút “Delete branch” cho nhánh chọn không phải nhánh hiện tại;
 engine `git.create_branch` kiểm `git check-ref-format`, `git.delete_branch` chỉ dùng `git branch
 -d` (từ chối nhánh chưa merge, không force) và từ chối xoá nhánh đang checkout. Có test git +
-engine command; chưa xoá remote/OAuth.
+engine command. **Delete remote branch (2026-12-15):** `git.status` trả `remote_branches`
+(`git branch --remotes`, bỏ HEAD); dialog có chọn remote branch + nút Danger “Delete remote
+branch”, confirmation riêng nêu rõ remote/branch; engine `git.delete_remote_branch` đòi
+`confirmed:true`, chạy `git push <remote> --delete <branch>` trên job nền/timeout/cancel như
+fetch/push. Có test git/engine với bare remote. OAuth vẫn ngoài scope.
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
 **TC17 write v1 (2026-12-14):** `photypeset-cli mcp --allow-write` mới bật hai tool
@@ -1143,7 +1147,7 @@ toàn bộ acceptance hay native QA.
 | TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache + gallery thumbnail từ cache + render template nền có cancel/stale |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
-| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
+| TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push/delete remote branch async có timeout 60 s + huỷ/xác nhận; chưa OAuth |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |

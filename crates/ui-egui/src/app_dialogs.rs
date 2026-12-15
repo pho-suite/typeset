@@ -128,6 +128,15 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Fetch"),
             ),
+            Confirmation::GitDeleteRemoteBranch { remote, branch } => (
+                i18n::t("Delete remote branch?"),
+                i18n::tf(
+                    "Delete {branch} from {remote}? It uses the network and cannot be undone on the remote.",
+                    &[("branch", branch), ("remote", remote)],
+                ),
+                None,
+                i18n::t("Delete remote branch"),
+            ),
             Confirmation::GitPush => (
                 i18n::t("Push branch?"),
                 i18n::tf(
@@ -176,8 +185,11 @@ impl PhoTypesetApp {
 
     /// Inserts or deletes the row holding `start`, then reopens the cell list on the new text.
     /// Starts a confirmed network Git operation; [`Self::poll_git_network`] reports its end.
-    fn run_git_network(&mut self, _ctx: &egui::Context, command: &str) {
-        match self.session.execute(command, &serde_json::json!({ "confirmed": true })) {
+    fn run_git_network(&mut self, _ctx: &egui::Context, command: &str, mut params: serde_json::Value) {
+        if let Some(object) = params.as_object_mut() {
+            object.insert("confirmed".into(), serde_json::Value::Bool(true));
+        }
+        match self.session.execute(command, &params) {
             Ok(_) => {
                 self.git_network_running = true;
                 self.notify(i18n::t("Starting the Git operation…"));
@@ -404,8 +416,11 @@ impl PhoTypesetApp {
                     self.render_template_preview(ctx, kind);
                 }
             }
-            Confirmation::GitFetch => self.run_git_network(ctx, "git.fetch"),
-            Confirmation::GitPush => self.run_git_network(ctx, "git.push"),
+            Confirmation::GitFetch => self.run_git_network(ctx, "git.fetch", serde_json::json!({})),
+            Confirmation::GitPush => self.run_git_network(ctx, "git.push", serde_json::json!({})),
+            Confirmation::GitDeleteRemoteBranch { remote, branch } => {
+                self.run_git_network(ctx, "git.delete_remote_branch", serde_json::json!({ "remote": remote, "branch": branch }))
+            }
             Confirmation::ExportStalePdf => self.export_pdf_now(),
             Confirmation::BuildDirty => self.request_build(ctx, choice == dialogs::ConfirmChoice::Save),
             Confirmation::BuildTrust { save } => {
@@ -1019,6 +1034,9 @@ impl PhoTypesetApp {
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitFetch) => self.confirm(ctx, Confirmation::GitFetch),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitPush) => self.confirm(ctx, Confirmation::GitPush),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitDeleteRemoteBranch(remote, branch)) => {
+                self.confirm(ctx, Confirmation::GitDeleteRemoteBranch { remote, branch });
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCancelNetwork) => {
                 match self.session.execute("git.network.cancel", &serde_json::json!({})) {
                     Ok(value) if value["cancelling"] == true => self.notify(i18n::t("Stopping the Git operation…")),

@@ -484,6 +484,8 @@ impl PhoTypesetApp {
         let upstream = value["upstream"].as_object().and_then(|upstream| {
             Some((upstream["name"].as_str()?.to_owned(), upstream["ahead"].as_u64()? as u32, upstream["behind"].as_u64()? as u32))
         });
+        let remote_branches: Vec<String> =
+            value["remote_branches"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
         self.dialogs.open(dialogs::AppDialog::Git {
             available: value["available"] == true,
             repository: value["repository"] == true,
@@ -494,6 +496,8 @@ impl PhoTypesetApp {
             branch,
             branches,
             choice,
+            remote_branches,
+            remote_choice: 0,
             remotes,
             upstream,
             network_running: self.git_network_running,

@@ -580,6 +580,7 @@ enum Confirmation {
     RenameCitation { from: String, to: String, files: String, total: usize },
     GitFetch,
     GitPush,
+    GitDeleteRemoteBranch { remote: String, branch: String },
     PreviewTemplate(TemplateKind),
 }
 

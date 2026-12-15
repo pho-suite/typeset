@@ -89,6 +89,39 @@ pub fn push_job(root: &Path, cancel: &std::sync::atomic::AtomicBool, timeout: st
     network_job(root, &["push"], cancel, timeout)
 }
 
+/// Deletes a remote branch after confirmation; the caller already asked the user.
+pub fn delete_remote_branch_job(
+    root: &Path,
+    remote: &str,
+    branch: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+    timeout: std::time::Duration,
+) -> Result<String, String> {
+    for value in [remote, branch] {
+        if value.is_empty() || value.starts_with('-') || value.chars().any(char::is_whitespace) {
+            return Err("enter a remote and branch name".into());
+        }
+    }
+    network_job(root, &["push", remote, "--delete", branch], cancel, timeout)
+}
+
+/// Remote-tracking branch names (`origin/main`) without the symbolic `HEAD` entries.
+pub fn remote_branches(root: &Path) -> Result<Vec<String>, String> {
+    let output = run(root, &["branch", "--remotes", "--format=%(refname:short)"])?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let mut names: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && !name.ends_with("/HEAD") && !name.contains(" -> "))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
     use std::{
         io::{Read, Seek, SeekFrom},
@@ -373,6 +406,13 @@ mod tests {
         let cancel = std::sync::atomic::AtomicBool::new(false);
         assert!(fetch_job(dir.path(), &cancel, std::time::Duration::from_secs(10)).is_ok());
         assert!(push_job(dir.path(), &cancel, std::time::Duration::from_secs(10)).is_ok());
+        create_branch(dir.path(), "remote-delete").unwrap();
+        let push_branch = Command::new("git").args(["push", "origin", "remote-delete"]).current_dir(dir.path()).output().unwrap();
+        assert!(push_branch.status.success());
+        assert!(remote_branches(dir.path()).unwrap().iter().any(|name| name == "origin/remote-delete"));
+        delete_remote_branch_job(dir.path(), "origin", "remote-delete", &cancel, std::time::Duration::from_secs(10)).unwrap();
+        assert!(!remote_branches(dir.path()).unwrap().iter().any(|name| name == "origin/remote-delete"));
+        assert!(delete_remote_branch_job(dir.path(), "-bad", "x", &cancel, std::time::Duration::from_secs(10)).is_err());
         let added = ignore_build_artifacts(dir.path()).unwrap();
         assert!(added.contains(&"*.aux".to_owned()));
         assert!(ignore_build_artifacts(dir.path()).unwrap().is_empty());

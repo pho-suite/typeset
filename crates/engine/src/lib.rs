@@ -3145,10 +3145,11 @@ impl Session {
                 } else {
                     None
                 };
+                let remote_branches = if repository { git::remote_branches(&root).unwrap_or_default() } else { Vec::new() };
                 Ok(json!({
                     "available": available, "repository": repository, "status": status,
                     "history": history, "diff": diff, "staged": staged, "branch": branch, "branches": branches,
-                    "remotes": remotes, "upstream": upstream,
+                    "remotes": remotes, "upstream": upstream, "remote_branches": remote_branches,
                 }))
             }
             "git.switch_branch" => {
@@ -3197,7 +3198,7 @@ impl Session {
                 let added = git::ignore_build_artifacts(&root).map_err(EngineError::Io)?;
                 Ok(json!({ "added": added }))
             }
-            "git.fetch" | "git.push" => {
+            "git.fetch" | "git.push" | "git.delete_remote_branch" => {
                 if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "a network Git operation needs explicit confirmation".into() });
                 }
@@ -3208,13 +3209,20 @@ impl Session {
                 if self.git_job.is_some() {
                     return Err(EngineError::Io("a Git network operation is already running".into()));
                 }
+                let remote = if id == "git.delete_remote_branch" { Some(string_param(params, "remote")?) } else { None };
+                let branch = if id == "git.delete_remote_branch" { Some(string_param(params, "branch")?) } else { None };
+                let command = id.to_owned();
                 let (tx, rx) = mpsc::channel();
                 let cancel = Arc::new(AtomicBool::new(false));
                 let worker_cancel = cancel.clone();
-                let fetch = id == "git.fetch";
                 std::thread::spawn(move || {
                     let timeout = Duration::from_secs(60);
-                    let result = if fetch { git::fetch_job(&root, &worker_cancel, timeout) } else { git::push_job(&root, &worker_cancel, timeout) };
+                    let result = match (command.as_str(), remote, branch) {
+                        ("git.fetch", ..) => git::fetch_job(&root, &worker_cancel, timeout),
+                        ("git.push", ..) => git::push_job(&root, &worker_cancel, timeout),
+                        (_, Some(remote), Some(branch)) => git::delete_remote_branch_job(&root, &remote, &branch, &worker_cancel, timeout),
+                        _ => Err("missing remote branch".into()),
+                    };
                     let _ = tx.send(result);
                 });
                 self.git_job = Some(GitJob { rx, cancel });
@@ -4295,6 +4303,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("git.ignore_artifacts", "Ignore Build Artifacts"),
         ("git.fetch", "Fetch Git Remote"),
         ("git.push", "Push Git Branch"),
+        ("git.delete_remote_branch", "Delete Remote Branch"),
         ("git.network.poll", "Read Git Network Result"),
         ("git.network.cancel", "Cancel Git Network Operation"),
         ("git.switch_branch", "Switch Git Branch"),
@@ -4460,6 +4469,53 @@ mod tests {
         session.execute("file.save", &json!({})).unwrap();
         session.execute("git.switch_branch", &json!({ "name": "side" })).unwrap();
         assert_eq!(session.execute("git.status", &json!({})).unwrap()["branch"], "side");
+    }
+
+    #[test]
+    fn deleting_a_remote_branch_needs_confirmation_and_runs_in_the_background() {
+        if !git::available() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "one\n").unwrap();
+        git::init(root.path()).unwrap();
+        for (key, value) in [("user.name", "PHO Typeset test"), ("user.email", "test@example.invalid")] {
+            assert!(std::process::Command::new("git").args(["config", key, value]).current_dir(root.path()).output().unwrap().status.success());
+        }
+        assert!(std::process::Command::new("git").args(["add", "main.tex"]).current_dir(root.path()).output().unwrap().status.success());
+        assert!(std::process::Command::new("git").args(["commit", "-m", "first"]).current_dir(root.path()).output().unwrap().status.success());
+        let bare = tempfile::tempdir().unwrap();
+        let bare_repo = bare.path().join("remote.git");
+        assert!(std::process::Command::new("git").args(["init", "--bare"]).arg(&bare_repo).output().unwrap().status.success());
+        assert!(
+            std::process::Command::new("git")
+                .args(["remote", "add", "origin"])
+                .arg(&bare_repo)
+                .current_dir(root.path())
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(std::process::Command::new("git").args(["push", "origin", "HEAD"]).current_dir(root.path()).output().unwrap().status.success());
+        git::create_branch(root.path(), "gone").unwrap();
+        assert!(std::process::Command::new("git").args(["push", "origin", "gone"]).current_dir(root.path()).output().unwrap().status.success());
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let status = session.execute("git.status", &json!({})).unwrap();
+        assert!(status["remote_branches"].as_array().unwrap().iter().any(|name| name == "origin/gone"), "{status}");
+        assert!(session.execute("git.delete_remote_branch", &json!({ "remote": "origin", "branch": "gone" })).is_err());
+        session.execute("git.delete_remote_branch", &json!({ "remote": "origin", "branch": "gone", "confirmed": true })).unwrap();
+        let mut poll = json!({});
+        for _ in 0..500 {
+            poll = session.execute("git.network.poll", &json!({})).unwrap();
+            if poll["done"] == true {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(poll["ok"], true, "{poll}");
+        assert!(!git::remote_branches(root.path()).unwrap().iter().any(|name| name == "origin/gone"));
     }
 
     #[test]

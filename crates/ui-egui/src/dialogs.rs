@@ -93,6 +93,8 @@ pub(crate) enum AppDialog {
         branch: String,
         branches: Vec<String>,
         choice: usize,
+        remote_branches: Vec<String>,
+        remote_choice: usize,
         remotes: Vec<(String, String)>,
         upstream: Option<(String, u32, u32)>,
         network_running: bool,
@@ -457,6 +459,7 @@ pub(crate) enum AppDialogResult {
     GitSwitchBranch(String),
     GitCreateBranch(String),
     GitDeleteBranch(String),
+    GitDeleteRemoteBranch(String, String),
     GitFetch,
     GitPush,
     GitCancelNetwork,
@@ -522,6 +525,7 @@ impl AppDialogResult {
             | AppDialogResult::GitSwitchBranch(_)
             | AppDialogResult::GitCreateBranch(_)
             | AppDialogResult::GitDeleteBranch(_)
+            | AppDialogResult::GitDeleteRemoteBranch(..)
             | AppDialogResult::GitFetch
             | AppDialogResult::GitPush
             | AppDialogResult::GitCancelNetwork => "git",
@@ -787,7 +791,7 @@ impl AppDialog {
                 // Which choice throws work away: Discard (leaving unsaved files), Discard drafts, or a
                 // history restore that overwrites the project. That one is drawn as a danger action.
                 let (save_danger, continue_danger) = match confirmation {
-                    Confirmation::Release(_) | Confirmation::RestoreHistory(_) => (false, true),
+                    Confirmation::Release(_) | Confirmation::RestoreHistory(_) | Confirmation::GitDeleteRemoteBranch { .. } => (false, true),
                     Confirmation::RecoverDrafts => (true, false),
                     Confirmation::BuildDirty
                     | Confirmation::BuildTrust { .. }
@@ -1708,6 +1712,8 @@ impl AppDialog {
                 branch,
                 branches,
                 choice,
+                remote_branches,
+                remote_choice,
                 remotes,
                 upstream,
                 network_running,
@@ -1802,6 +1808,33 @@ impl AppDialog {
                         for (name, url) in remotes {
                             ui.label(egui::RichText::new(format!("{name} · {url}")).small().weak());
                         }
+                    }
+                    crate::components::section_title(ui, t("Remote branches"));
+                    if remote_branches.is_empty() {
+                        ui.label(egui::RichText::new(t("No remote branches.")).small().weak());
+                    } else {
+                        let entries: Vec<Entry<u32>> =
+                            remote_branches.iter().enumerate().map(|(index, name)| Entry::new(index as u32, name.clone())).collect();
+                        let mut chosen = (*remote_choice as u32).min(remote_branches.len() as u32 - 1);
+                        ui.horizontal(|ui| {
+                            crate::components::select(ui, t("Remote branch"), &mut chosen, &entries);
+                            *remote_choice = chosen as usize;
+                            let selected = remote_branches.get(chosen as usize).cloned().unwrap_or_default();
+                            let deletable = !selected.is_empty() && !*network_running;
+                            if crate::components::button_with(
+                                ui,
+                                t("Delete remote branch"),
+                                crate::components::Kind::Danger,
+                                None,
+                                crate::components::Density::Regular,
+                                deletable,
+                            )
+                            .clicked()
+                                && let Some((remote, branch)) = selected.split_once('/')
+                            {
+                                result = Some(AppDialogResult::GitDeleteRemoteBranch(remote.to_owned(), branch.to_owned()));
+                            }
+                        });
                     }
                     if let Some((name, ahead, behind)) = upstream {
                         ui.label(

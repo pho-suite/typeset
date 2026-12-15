@@ -829,3 +829,9 @@
 	Audit log	Nhật ký kiểm toán
 	No audit log path is available.	Không có đường dẫn nhật ký kiểm toán.
 	No audit entries yet.	Chưa có mục kiểm toán nào.
+	Remote branches	Nhánh remote
+	No remote branches.	Không có nhánh remote.
+	Remote branch	Nhánh remote
+	Delete remote branch	Xoá nhánh remote
+	Delete remote branch?	Xoá nhánh remote?
+	Delete {branch} from {remote}? It uses the network and cannot be undone on the remote.	Xoá {branch} khỏi {remote}? Thao tác dùng mạng và không thể hoàn tác trên remote.
