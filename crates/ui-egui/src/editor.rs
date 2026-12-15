@@ -518,6 +518,18 @@ impl PhoTypesetApp {
 
     /// Run the conservative submission scan and open its issue list.
     pub(crate) fn open_preflight(&mut self) {
+        self.open_preflight_inner(true);
+    }
+
+    pub(crate) fn open_preflight_inner(&mut self, auto_analyze: bool) {
+        if let Some(path) = self.loaded_pdf.clone()
+            && let Some(loaded_stamp) = self.loaded_pdf_stamp
+            && crate::pdf_pane::pdf_file_stamp(&path) != Some(loaded_stamp)
+        {
+            // The file was replaced outside the app since it was loaded: reload (which also
+            // invalidates every analysis/validation result) rather than reuse stale results.
+            self.load_pdf();
+        }
         self.refresh_pdf_freshness();
         let stale = self.loaded_pdf.is_some() && self.pdf_freshness != PdfFreshness::UpToDate;
         let value = match self.session.execute("project.preflight", &serde_json::json!({ "ignore_grammar": self.ignored_grammar_rules })) {
@@ -569,16 +581,33 @@ impl PhoTypesetApp {
         let mut has_pdf = false;
         let mut pdf_report_value = None;
         let mut pdf_validation_value = None;
-        if let Some(path) = &self.loaded_pdf {
+        let mut pdf_busy = false;
+        let mut pdf_progress = None;
+        if self.loaded_pdf.is_some() {
             has_pdf = true;
-            for message in pdf_preflight_notes(path) {
-                issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None, line_range: None });
-            }
-            pdf_report_value = pdf_report(path);
-            if let Some((validated_path, validation)) = &self.pdf_validation
-                && validated_path == path
-            {
-                pdf_validation_value = Some(validation.clone());
+            if let Some(key) = self.current_pdf_key() {
+                let cached_inspection = self.pdf_inspection.as_ref().filter(|(cached, _)| *cached == key).map(|(_, inspection)| inspection.clone());
+                let cached_validation = self.pdf_validation.as_ref().filter(|(cached, _)| *cached == key).map(|(_, validation)| validation.clone());
+                if let Some(inspection) = &cached_inspection {
+                    for message in &inspection.notes {
+                        issues.push(dialogs::PreflightIssue { message: message.clone(), file: None, line: 0, rule: None, line_range: None });
+                    }
+                    pdf_report_value = inspection.report.clone();
+                }
+                pdf_validation_value = cached_validation;
+                let worker = self.pdf_worker.as_ref().map(|worker| (worker.key == key, worker.profile.is_some()));
+                match worker {
+                    Some((true, _)) => {
+                        pdf_busy = true;
+                        pdf_progress = self.pdf_worker_progress_text();
+                    }
+                    _ if auto_analyze && cached_inspection.is_none() => {
+                        self.start_pdf_worker(key, None);
+                        pdf_busy = self.pdf_worker.is_some();
+                        pdf_progress = self.pdf_worker_progress_text();
+                    }
+                    _ => {}
+                }
             }
         }
         self.dialogs.open(dialogs::AppDialog::Preflight {
@@ -587,6 +616,8 @@ impl PhoTypesetApp {
             pdf: pdf_report_value,
             has_pdf,
             pdf_validation: pdf_validation_value,
+            pdf_busy,
+            pdf_progress,
         });
     }
 
@@ -1515,13 +1546,128 @@ pub(crate) struct PdfReport {
     pub fonts: Vec<String>,
 }
 
+#[cfg(test)]
 pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
-    let metadata = std::fs::metadata(path).ok()?;
-    if metadata.len() > 256 * 1024 * 1024 {
+    let bytes = std::fs::read(path).ok()?;
+    inspect_pdf_bytes(&bytes).0
+}
+
+/// Content fingerprint for a PDF's bytes; ties validation/inspection caches to what was loaded,
+/// not just the path. FNV-1a is cheap and stable in-process.
+pub(crate) fn pdf_content_fingerprint(bytes: &[u8]) -> String {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in bytes {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+    }
+    format!("{}:{hash:016x}", bytes.len())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PdfCacheKey {
+    pub path: PathBuf,
+    pub fingerprint: String,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct PdfInspection {
+    pub notes: Vec<String>,
+    pub report: Option<PdfReport>,
+}
+
+pub(crate) struct PdfWorkerResult {
+    pub inspection: PdfInspection,
+    pub validation: Option<PdfValidation>,
+}
+
+fn read_pdf_for_analysis(
+    path: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    stage: &std::sync::atomic::AtomicU8,
+) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read as _;
+    use std::sync::atomic::Ordering;
+    const LIMIT: u64 = 256 * 1024 * 1024;
+    stage.store(0, Ordering::Relaxed);
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
+    }
+    let file = std::fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
+    }
+    if metadata.len() > LIMIT {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "file is larger than the analysis limit"));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
+    let mut file = file.take(LIMIT + 1);
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let mut chunk = [0u8; 64 * 1024];
+        let read = file.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+        if bytes.len() as u64 > LIMIT {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "file is larger than the analysis limit"));
+        }
+    }
+    if bytes.len() as u64 != metadata.len() {
+        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "file changed while reading"));
+    }
+    Ok(Some(bytes))
+}
+
+/// Reads and inspects a PDF once on a worker: notes, metadata/font report and optional profile
+/// validation all share the same bytes. Returns `None` when cancelled, unreadable or if the file
+/// no longer matches `key` (a stale result is never cached).
+pub(crate) fn analyze_pdf(
+    key: &PdfCacheKey,
+    profile: Option<&str>,
+    cancel: &std::sync::atomic::AtomicBool,
+    stage: &std::sync::atomic::AtomicU8,
+) -> Option<PdfWorkerResult> {
+    use std::sync::atomic::Ordering;
+    if cancel.load(Ordering::Relaxed) {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
-    let document = pho_pdf::open_slice(&bytes, None).ok()?;
+    let bytes = read_pdf_for_analysis(&key.path, cancel, stage).ok()??;
+    if pdf_content_fingerprint(&bytes) != key.fingerprint || cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    stage.store(1, Ordering::Relaxed);
+    let (report, notes) = inspect_pdf_bytes(&bytes);
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    let validation = profile.map(|profile| {
+        stage.store(2, Ordering::Relaxed);
+        validate_pdf_bytes_profile(&bytes, profile)
+    });
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    Some(PdfWorkerResult { inspection: PdfInspection { notes, report }, validation })
+}
+
+/// Parses the PDF once for both the submission notes and the details report.
+pub(crate) fn inspect_pdf_bytes(bytes: &[u8]) -> (Option<PdfReport>, Vec<String>) {
+    const LARGE: u64 = 50 * 1024 * 1024;
+    let length = bytes.len() as u64;
+    let mut notes = Vec::new();
+    if length > LARGE {
+        notes.push(i18n::t("The PDF is larger than 50 MB; check image resolution and embedded fonts.").to_owned());
+    }
+    if length > 256 * 1024 * 1024 {
+        return (None, notes);
+    }
+    let Ok(document) = pho_pdf::open_slice(bytes, None) else { return (None, notes) };
     let decode = |value: &Option<Vec<u8>>| -> Option<String> {
         let value = value.as_ref()?;
         let decoded = if value.starts_with(&[0xFE, 0xFF]) {
@@ -1535,9 +1681,20 @@ pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     };
     let info = document.metadata();
+    let title = decode(&info.title);
+    let author = decode(&info.author);
+    let creator = decode(&info.creator);
+    let producer = decode(&info.producer);
     let pages: Vec<_> = document.pages().iter().collect();
     let unit = pho_pdf::raster::Options { scale: [1.0, 1.0], ..Default::default() };
-    let page_size = pages.first().and_then(|page| pho_pdf::raster::dimensions(page, &unit).ok()).map(|size| (size[0], size[1]));
+    let sizes: Vec<Option<(u32, u32)>> =
+        pages.iter().map(|page| pho_pdf::raster::dimensions(page, &unit).ok().map(|size| (size[0], size[1]))).collect();
+    let page_size = sizes.first().copied().flatten();
+    if let Some(first) = page_size
+        && sizes.iter().flatten().any(|size| *size != first)
+    {
+        notes.push(i18n::t("The PDF pages do not all have the same size.").to_owned());
+    }
     let mut fonts = std::collections::BTreeSet::new();
     for page in &pages {
         let fonts_dict = &page.resources().fonts;
@@ -1554,16 +1711,7 @@ pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
             }
         }
     }
-    Some(PdfReport {
-        bytes: metadata.len(),
-        pages: pages.len(),
-        page_size,
-        title: decode(&info.title),
-        author: decode(&info.author),
-        creator: decode(&info.creator),
-        producer: decode(&info.producer),
-        fonts: fonts.into_iter().collect(),
-    })
+    (Some(PdfReport { bytes: length, pages: pages.len(), page_size, title, author, creator, producer, fonts: fonts.into_iter().collect() }), notes)
 }
 
 /// Char offsets of one 1-based line (without its newline) for AI rewrite previews.
@@ -1599,7 +1747,29 @@ pub(crate) struct PdfValidation {
 pub(crate) const PDF_VALIDATION_PROFILES: [(&str, &str); 5] =
     [("2b", "PDF/A-2b"), ("2u", "PDF/A-2u"), ("3b", "PDF/A-3b"), ("1b", "PDF/A-1b"), ("ua1", "PDF/UA-1")];
 
-/// Validates `path` against one implemented profile with page_validation's bounded parser.
+/// Validates PDF bytes against one implemented profile with page_validation's bounded parser.
+pub(crate) fn validate_pdf_bytes_profile(bytes: &[u8], profile: &str) -> PdfValidation {
+    let parsed: page_validation::ValidationProfile = match profile.parse() {
+        Ok(profile) => profile,
+        Err(error) => return PdfValidation { error: Some(error.to_string()), ..Default::default() },
+    };
+    let options = page_validation::ValidationOptions::default().profile(parsed);
+    match page_validation::validate_pdf_bytes(bytes, &options) {
+        Ok(report) => PdfValidation {
+            profile: parsed.to_string(),
+            compliant: report.is_compliant,
+            passed: report.rules.passed,
+            failed: report.rules.failed,
+            total: report.rules.total,
+            failures: report.failures.iter().take(12).map(|failure| format!("[{0}] {1}", failure.rule_id, failure.message)).collect(),
+            error: None,
+        },
+        Err(error) => PdfValidation { profile: parsed.to_string(), error: Some(error.to_string()), ..Default::default() },
+    }
+}
+
+/// Validates `path` against one implemented profile; used by tests and standalone checks.
+#[cfg(test)]
 pub(crate) fn validate_pdf_profile(path: &Path, profile: &str) -> PdfValidation {
     let parsed: page_validation::ValidationProfile = match profile.parse() {
         Ok(profile) => profile,
@@ -1620,26 +1790,10 @@ pub(crate) fn validate_pdf_profile(path: &Path, profile: &str) -> PdfValidation 
     }
 }
 
+#[cfg(test)]
 pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {
-    const LARGE: u64 = 50 * 1024 * 1024;
-    let mut notes = Vec::new();
-    let Ok(metadata) = std::fs::metadata(path) else { return notes };
-    if metadata.len() > LARGE {
-        notes.push(i18n::t("The PDF is larger than 50 MB; check image resolution and embedded fonts.").to_owned());
-    }
-    if metadata.len() > 256 * 1024 * 1024 {
-        return notes;
-    }
-    let Ok(bytes) = std::fs::read(path) else { return notes };
-    let Ok(document) = pho_pdf::open_slice(&bytes, None) else { return notes };
-    let unit = pho_pdf::raster::Options { scale: [1.0, 1.0], ..Default::default() };
-    let mut sizes = document.pages().iter().filter_map(|page| pho_pdf::raster::dimensions(page, &unit).ok());
-    if let Some(first) = sizes.next()
-        && sizes.any(|size| size != first)
-    {
-        notes.push(i18n::t("The PDF pages do not all have the same size.").to_owned());
-    }
-    notes
+    let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
+    inspect_pdf_bytes(&bytes).1
 }
 
 /// The command line that starts the MCP server for `root`, quoting a path with spaces.

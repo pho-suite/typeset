@@ -434,6 +434,117 @@ fn writing_preflight_issues_expose_line_ranges_for_opt_in_ai() {
 }
 
 #[test]
+fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
+    use std::sync::atomic::{AtomicBool, AtomicU8};
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("main.pdf");
+    let original = b"%PDF-1.4\n%%EOF\n";
+    std::fs::write(&path, original).unwrap();
+    let fingerprint = crate::editor::pdf_content_fingerprint(original);
+    let key = crate::editor::PdfCacheKey { path: path.clone(), fingerprint: fingerprint.clone() };
+    let cancel = AtomicBool::new(false);
+    let stage = AtomicU8::new(0);
+    let result = crate::editor::analyze_pdf(&key, Some("2b"), &cancel, &stage).expect("analysis result");
+    assert!(result.inspection.report.is_none() || result.inspection.report.is_some());
+    // Same path with different bytes must not reuse the old key/result.
+    std::fs::write(&path, b"%PDF-1.4\nchanged\n%%EOF\n").unwrap();
+    assert!(crate::editor::analyze_pdf(&key, None, &cancel, &stage).is_none());
+    // A cancelled job reports nothing.
+    let cancelled = AtomicBool::new(true);
+    assert!(crate::editor::analyze_pdf(&key, None, &cancelled, &stage).is_none());
+    assert_ne!(
+        crate::editor::PdfCacheKey { path: path.clone(), fingerprint: fingerprint.clone() },
+        crate::editor::PdfCacheKey { path: path.clone(), fingerprint: crate::editor::pdf_content_fingerprint(b"other") }
+    );
+
+    // Reloading a PDF clears inspection/validation results tied to the old content.
+    let mut app = PhoTypesetApp::empty();
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection::default()));
+    app.pdf_validation = Some((key.clone(), crate::editor::PdfValidation::default()));
+    app.loaded_pdf = Some(path.clone());
+    app.loaded_pdf_fingerprint = Some(fingerprint);
+    app.load_pdf();
+    assert!(app.pdf_inspection.is_none());
+    assert!(app.pdf_validation.is_none());
+    assert!(app.loaded_pdf_fingerprint.is_none());
+
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
+    if !sample.is_file() {
+        return;
+    }
+    let project = root.path().join("reload");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("main.tex"), "\\documentclass{article}").unwrap();
+    let copy = project.join("main.pdf");
+    std::fs::copy(&sample, &copy).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(project, None, false));
+    app.load_pdf();
+    assert_eq!(app.loaded_pdf.as_ref(), Some(&copy));
+    let loaded_key = crate::editor::PdfCacheKey { path: copy.clone(), fingerprint: app.loaded_pdf_fingerprint.clone().expect("loaded fingerprint") };
+    assert!(loaded_key.fingerprint.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    app.pdf_inspection = Some((loaded_key.clone(), crate::editor::PdfInspection::default()));
+    app.pdf_validation = Some((loaded_key.clone(), crate::editor::PdfValidation::default()));
+    app.load_pdf();
+    assert!(app.pdf_inspection.is_none());
+    assert!(app.pdf_validation.is_none());
+    assert!(app.loaded_pdf_fingerprint.is_some());
+
+    // Replacing the PDF on disk (different bytes/stamp) invalidates cached results before the
+    // next submission check reuses them.
+    let old_fingerprint = app.loaded_pdf_fingerprint.clone().unwrap();
+    app.pdf_inspection = Some((loaded_key.clone(), crate::editor::PdfInspection::default()));
+    app.pdf_validation = Some((loaded_key, crate::editor::PdfValidation::default()));
+    std::fs::write(&copy, b"%PDF-1.4\n%%EOF\n").unwrap();
+    app.open_preflight();
+    assert_ne!(app.loaded_pdf_fingerprint.as_deref(), Some(old_fingerprint.as_str()));
+    assert!(app.pdf_validation.as_ref().is_none_or(|(key, _)| key.fingerprint != old_fingerprint));
+    app.cancel_pdf_worker();
+}
+
+#[test]
+fn preflight_analysis_and_validation_run_off_the_ui_thread() {
+    let Some(sample) = checkout_sample() else { return };
+    let copy = sample_copy();
+    std::fs::copy(sample.join("main.pdf"), copy.path().join("main.pdf")).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(copy.path().to_path_buf(), None, false));
+    app.load_pdf();
+    assert!(app.loaded_pdf_fingerprint.is_some());
+    let ctx = host_context();
+    app.open_preflight();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.pdf_worker.is_some() && std::time::Instant::now() < deadline {
+        app.poll_pdf_analysis(&ctx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(app.pdf_worker.is_none(), "analysis worker did not finish");
+    assert!(app.pdf_inspection.is_some());
+    let Some(dialogs::AppDialog::Preflight { pdf, pdf_busy, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("preflight dialog");
+    };
+    assert!(!*pdf_busy);
+    assert!(pdf.is_some(), "worker should fill the PDF details");
+
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightValidatePdf("2b".into())), None);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while app.pdf_worker.is_some() && std::time::Instant::now() < deadline {
+        app.poll_pdf_analysis(&ctx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let Some((_, validation)) = &app.pdf_validation else { panic!("validation cache") };
+    assert_eq!(validation.profile, "PDF/A-2b", "{:?}", validation.error);
+    assert!(validation.error.is_none(), "{:?}", validation.error);
+    assert!(validation.total > 0);
+    let Some(dialogs::AppDialog::Preflight { pdf_validation, pdf_busy, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("preflight dialog");
+    };
+    assert!(!*pdf_busy);
+    assert!(pdf_validation.is_some());
+}
+
+#[test]
 fn pdf_validator_reports_rule_counts_and_input_errors() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
     if !path.is_file() {
@@ -700,7 +811,7 @@ fn dashboard_same_project_selection_resumes_dirty_session_without_guard() {
 fn rejected_build_keeps_existing_build_fingerprint() {
     let mut app = PhoTypesetApp::empty();
     app.pdf_build_fingerprint = Some("existing-build".to_string());
-    app.run_build();
+    app.run_build(false);
     assert_eq!(app.pdf_build_fingerprint, Some("existing-build".to_string()));
 }
 

@@ -105,6 +105,17 @@ impl PhoTypesetApp {
                     if *save { i18n::t("Trust, save and compile") } else { i18n::t("Trust and compile") },
                 )
             }
+            Confirmation::RetexConfinement { confinement, .. } => (
+                i18n::t("Compile with reduced sandbox?"),
+                if confinement == "none" {
+                    i18n::t("The retex worker has no OS sandbox on this machine (confinement: none). A malicious project could read or change files outside its folder. Build anyway only if you trust this project.")
+                } else {
+                    i18n::t("The retex worker has a reduced sandbox on this machine (confinement: files-only; network isolation is not fully enforced). Build anyway?")
+                }
+                .to_string(),
+                None,
+                i18n::t("Build anyway"),
+            ),
             Confirmation::RenameCitation { from, to, files, total } => (
                 i18n::t("Rename citation key"),
                 i18n::tf(
@@ -426,6 +437,11 @@ impl PhoTypesetApp {
             Confirmation::BuildTrust { save } => {
                 self.build_trusted = true;
                 self.request_build(ctx, save);
+            }
+            Confirmation::RetexConfinement { save, .. } => {
+                if choice == dialogs::ConfirmChoice::Continue && (!save || self.write_files(true)) {
+                    self.run_build(true);
+                }
             }
         }
     }
@@ -805,11 +821,14 @@ impl PhoTypesetApp {
                 self.begin_rewrite("grammar".to_owned(), path, start, end);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightValidatePdf(profile)) => {
-                if let Some(path) = self.loaded_pdf.clone() {
-                    let validation = crate::editor::validate_pdf_profile(&path, &profile);
-                    self.pdf_validation = Some((path, validation));
+                if let Some(key) = self.current_pdf_key() {
+                    self.start_pdf_worker(key, Some(profile));
                     self.open_preflight();
                 }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightCancelPdf) => {
+                self.cancel_pdf_worker();
+                self.open_preflight_inner(false);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenLocation(path, line, column)) => {
                 self.open_definition_location(path, line, column);

@@ -851,3 +851,12 @@
 	{count} rule(s) failed	{count} luật không đạt
 	Presenter	Trình chiếu
 	Could not load comments: {error}	Không tải được bình luận: {error}
+	retex sandbox: {confinement}	Sandbox retex: {confinement}
+	Compile with reduced sandbox?	Biên dịch với sandbox giảm?
+	The retex worker has no OS sandbox on this machine (confinement: none). A malicious project could read or change files outside its folder. Build anyway only if you trust this project.	Worker retex không có sandbox hệ điều hành trên máy này (confinement: none). Dự án xấu có thể đọc hoặc sửa tệp ngoài thư mục. Chỉ biên dịch nếu bạn tin dự án này.
+	The retex worker has a reduced sandbox on this machine (confinement: files-only; network isolation is not fully enforced). Build anyway?	Worker retex có sandbox giảm trên máy này (confinement: files-only; cách ly mạng chưa hoàn toàn). Vẫn biên dịch?
+	Build anyway	Vẫn biên dịch
+	Could not start PDF analysis: {error}	Không thể bắt đầu phân tích PDF: {error}
+	Reading PDF…	Đang đọc PDF…
+	Inspecting PDF…	Đang kiểm tra PDF…
+	Validating PDF…	Đang xác thực PDF…

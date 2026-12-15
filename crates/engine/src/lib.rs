@@ -1919,6 +1919,23 @@ impl Session {
         self.retex.as_ref()?.lock().ok().map(|worker| worker.confinement())
     }
 
+    /// Starts the retex worker if needed and returns its actual sandbox confinement
+    /// (`full`, `files-only` or `none`) so the UI can gate and explain the build.
+    pub fn retex_confinement_status(&mut self) -> Result<String> {
+        let root = {
+            let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+            if project.is_typst() {
+                return Err(EngineError::Io("the retex backend compiles LaTeX only".into()));
+            }
+            project.root().to_path_buf()
+        };
+        if self.retex.is_none() {
+            let compiler = photypeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
+            self.retex = Some(Arc::new(Mutex::new(compiler)));
+        }
+        Ok(self.retex_confinement().unwrap_or("unknown").to_owned())
+    }
+
     pub fn status(&self) -> BuildStatus {
         self.status
     }
@@ -1974,6 +1991,12 @@ impl Session {
     /// `timeout` is the retex backend's own time limit; the external toolchain keeps the CLI's
     /// process-level timeout.
     pub fn start_build_with_timeout(&mut self, trusted: bool, backend: Backend, timeout: Option<Duration>) -> Result<u64> {
+        self.start_build_with_policy(trusted, backend, timeout, false)
+    }
+
+    /// Like [`Session::start_build_with_timeout`], plus `allow_unconfined` for an explicit,
+    /// confirmed build on a machine where the retex worker has no OS sandbox (`none`).
+    pub fn start_build_with_policy(&mut self, trusted: bool, backend: Backend, timeout: Option<Duration>, allow_unconfined: bool) -> Result<u64> {
         if !self.setup_stopped() {
             return Err(EngineError::Io("wait until the cancelled compiler install finishes stopping".into()));
         }
@@ -2008,6 +2031,8 @@ impl Session {
                     let compiler = photypeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
                     self.retex = Some(Arc::new(Mutex::new(compiler)));
                 }
+                let confinement = self.retex_confinement().unwrap_or("unknown");
+                retex_confinement_gate(confinement, allow_unconfined)?;
                 self.start_build_run(BuildRun::Retex(RetexPlan {
                     root,
                     main,
@@ -3286,7 +3311,8 @@ impl Session {
                     Some("retex") => Backend::Retex,
                     _ => Backend::External,
                 };
-                let id = self.start_build_with(trusted, backend)?;
+                let allow_unconfined = params.get("allow_unconfined").and_then(Value::as_bool) == Some(true);
+                let id = self.start_build_with_policy(trusted, backend, None, allow_unconfined)?;
                 Ok(json!({ "build": id }))
             }
             "build.cancel" => Ok(json!({ "cancelling": self.cancel_build() })),
@@ -4031,6 +4057,17 @@ fn bounded_match_text(text: &str) -> String {
     let mut bounded: String = text.chars().take(LIMIT).collect();
     bounded.push('…');
     bounded
+}
+
+/// Refuses a retex build when the worker has no OS sandbox unless the caller explicitly
+/// confirmed that reduced confinement; full and files-only remain gated by project trust.
+pub fn retex_confinement_gate(confinement: &str, allow_unconfined: bool) -> std::result::Result<(), EngineError> {
+    if confinement == "none" && !allow_unconfined {
+        return Err(EngineError::Io(
+            "the retex worker has no OS sandbox on this machine (confinement: none); confirm explicitly to build anyway".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Character prefix/suffix lengths between two versions, for moving comment anchors.
@@ -5662,6 +5699,14 @@ mod tests {
         let reference_offset = source.find("\\ref{").unwrap() + "\\ref{".len();
         let references = session.execute("semantic.references", &json!({ "offset": reference_offset })).unwrap();
         assert_eq!(references["locations"].as_array().unwrap().len(), 2, "{references}");
+    }
+
+    #[test]
+    fn retex_confinement_gate_requires_confirmation_only_when_none() {
+        assert!(retex_confinement_gate("full", false).is_ok());
+        assert!(retex_confinement_gate("files-only", false).is_ok());
+        assert!(matches!(retex_confinement_gate("none", false), Err(EngineError::Io(message)) if message.contains("confinement: none")));
+        assert!(retex_confinement_gate("none", true).is_ok());
     }
 
     #[test]

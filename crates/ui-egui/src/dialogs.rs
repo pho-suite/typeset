@@ -85,6 +85,8 @@ pub(crate) enum AppDialog {
         pdf: Option<crate::editor::PdfReport>,
         has_pdf: bool,
         pdf_validation: Option<crate::editor::PdfValidation>,
+        pdf_busy: bool,
+        pdf_progress: Option<String>,
     },
     Git {
         available: bool,
@@ -458,6 +460,7 @@ pub(crate) enum AppDialogResult {
     PreflightOpen(std::path::PathBuf, u32),
     PreflightRewrite(std::path::PathBuf, usize, usize),
     PreflightValidatePdf(String),
+    PreflightCancelPdf,
     IgnoreGrammarRule(String),
     RestoreGrammarRule(String),
     GitInit,
@@ -528,6 +531,7 @@ impl AppDialogResult {
             AppDialogResult::PreflightOpen(..)
             | AppDialogResult::PreflightRewrite(..)
             | AppDialogResult::PreflightValidatePdf(_)
+            | AppDialogResult::PreflightCancelPdf
             | AppDialogResult::IgnoreGrammarRule(_)
             | AppDialogResult::RestoreGrammarRule(_) => "preflight",
             AppDialogResult::GitInit
@@ -810,7 +814,8 @@ impl AppDialog {
                     | Confirmation::RenameCitation { .. }
                     | Confirmation::GitFetch
                     | Confirmation::GitPush
-                    | Confirmation::PreviewTemplate(_) => (false, false),
+                    | Confirmation::PreviewTemplate(_)
+                    | Confirmation::RetexConfinement { .. } => (false, false),
                 };
                 ui.horizontal(|ui| {
                     let cancel = crate::components::secondary_button(
@@ -1668,7 +1673,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::FigureSnippet(state.path.trim().to_owned(), state.source()));
                 }
             }
-            AppDialog::Preflight { issues, ignored, pdf, has_pdf, pdf_validation } => {
+            AppDialog::Preflight { issues, ignored, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress } => {
                 if issues.is_empty() {
                     ui.label(t("No unresolved citations, references or figures found."));
                 } else {
@@ -1761,12 +1766,26 @@ impl AppDialog {
                             0
                         };
                         crate::components::select(ui, t("Validation profile"), &mut chosen, &entries);
-                        if crate::components::button(ui, t("Validate PDF"), crate::components::Kind::Secondary).clicked()
+                        if crate::components::button_with(
+                            ui,
+                            t("Validate PDF"),
+                            crate::components::Kind::Secondary,
+                            None,
+                            crate::components::Density::Regular,
+                            !*pdf_busy,
+                        )
+                        .clicked()
                             && let Some((id, _)) = crate::editor::PDF_VALIDATION_PROFILES.get(chosen)
                         {
                             result = Some(AppDialogResult::PreflightValidatePdf((*id).to_owned()));
                         }
+                        if *pdf_busy && crate::components::button(ui, t("Cancel"), crate::components::Kind::Ghost).clicked() {
+                            result = Some(AppDialogResult::PreflightCancelPdf);
+                        }
                     });
+                    if *pdf_busy && let Some(progress) = pdf_progress {
+                        ui.label(egui::RichText::new(progress.as_str()).small().weak());
+                    }
                     if let Some(validation) = pdf_validation {
                         if let Some(error) = &validation.error {
                             let response = ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));

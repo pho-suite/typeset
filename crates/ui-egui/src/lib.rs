@@ -576,12 +576,22 @@ enum Confirmation {
     RestoreHistory(String),
     BuildDirty,
     BuildTrust { save: bool },
+    RetexConfinement { confinement: String, save: bool },
     ExportStalePdf,
     RenameCitation { from: String, to: String, files: String, total: usize },
     GitFetch,
     GitPush,
     GitDeleteRemoteBranch { remote: String, branch: String },
     PreviewTemplate(TemplateKind),
+}
+
+struct PdfWorker {
+    id: u64,
+    key: editor::PdfCacheKey,
+    profile: Option<String>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    stage: Arc<std::sync::atomic::AtomicU8>,
+    rx: std::sync::mpsc::Receiver<Option<editor::PdfWorkerResult>>,
 }
 
 struct Pending {
@@ -676,8 +686,15 @@ pub struct PhoTypesetApp {
     setup: Option<setup_view::SetupState>,
     dialogs: pho_ui::dialog::DialogHost,
     loaded_pdf: Option<PathBuf>,
-    /// Last explicit PDF/A or PDF/UA validation, tied to the PDF path it checked.
-    pdf_validation: Option<(PathBuf, editor::PdfValidation)>,
+    /// Content fingerprint and file stamp of the bytes loaded for the current PDF.
+    loaded_pdf_fingerprint: Option<String>,
+    loaded_pdf_stamp: Option<(u64, u128)>,
+    /// Inspected notes/report and last explicit PDF/A or PDF/UA validation, tied to the
+    /// content fingerprint they were computed from, not just the path.
+    pdf_inspection: Option<(editor::PdfCacheKey, editor::PdfInspection)>,
+    pdf_validation: Option<(editor::PdfCacheKey, editor::PdfValidation)>,
+    pdf_worker: Option<PdfWorker>,
+    pdf_worker_seq: u64,
     pdf_freshness: PdfFreshness,
     pdf_session_built: bool,
     pdf_fingerprint: Option<String>,
@@ -905,7 +922,12 @@ impl PhoTypesetApp {
             setup: None,
             dialogs: pho_ui::dialog::DialogHost::new(),
             loaded_pdf: None,
+            loaded_pdf_fingerprint: None,
+            loaded_pdf_stamp: None,
+            pdf_inspection: None,
             pdf_validation: None,
+            pdf_worker: None,
+            pdf_worker_seq: 0,
             pdf_freshness: PdfFreshness::Unknown,
             pdf_session_built: false,
             pdf_fingerprint: None,
@@ -1810,16 +1832,33 @@ impl PhoTypesetApp {
     fn request_build(&mut self, ctx: &egui::Context, save: bool) {
         if !self.build_trusted {
             self.confirm(ctx, Confirmation::BuildTrust { save });
+        } else if self.build_retex {
+            match self.session.retex_confinement_status() {
+                Ok(confinement) => {
+                    self.notify(i18n::tf("retex sandbox: {confinement}", &[("confinement", &confinement)]));
+                    if confinement != "full" {
+                        self.confirm(ctx, Confirmation::RetexConfinement { confinement, save });
+                        return;
+                    }
+                    if !save || self.write_files(true) {
+                        self.run_build(false);
+                    }
+                }
+                Err(error) => self.notify_error(error.to_string()),
+            }
         } else if !save || self.write_files(true) {
-            self.run_build();
+            self.run_build(false);
         }
     }
 
-    fn run_build(&mut self) {
+    fn run_build(&mut self, allow_unconfined: bool) {
         // Capture before the compiler starts: a save during the build must leave the PDF Outdated.
         let fingerprint = self.session.project().map(pdf_pane::pdf_fingerprint);
         let backend = if self.build_retex { "retex" } else { "external" };
-        match self.session.execute("build.run", &serde_json::json!({ "trusted": self.build_trusted, "backend": backend })) {
+        match self
+            .session
+            .execute("build.run", &serde_json::json!({ "trusted": self.build_trusted, "backend": backend, "allow_unconfined": allow_unconfined }))
+        {
             Ok(_) => {
                 self.pdf_build_fingerprint = fingerprint;
                 self.notify(self.session.status().label());
@@ -2107,6 +2146,7 @@ impl eframe::App for PhoTypesetApp {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_build(ctx);
+        self.poll_pdf_analysis(ctx);
         self.poll_external_changes(ctx);
         self.checkpoint_recovery(ctx);
         if ctx.input(|input| input.viewport().close_requested()) {

@@ -69,6 +69,12 @@ fn read_regular_pdf(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub(crate) fn pdf_file_stamp(path: &Path) -> Option<(u64, u128)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    let modified = metadata.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |age| age.as_nanos());
+    Some((metadata.len(), modified))
+}
+
 /// Files a PDF preview may load; larger PDFs stay on disk until a bounded/worker load exists.
 // ponytail: 256 MiB ceiling; raise only with measured memory/RAM budgets, or move to a worker.
 pub(crate) const PDF_PREVIEW_LIMIT: u64 = 256 * 1024 * 1024;
@@ -392,6 +398,12 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn load_pdf(&mut self) {
+        // Reloading/replacing the PDF invalidates every result tied to the previous file bytes.
+        self.cancel_pdf_worker();
+        self.pdf_inspection = None;
+        self.pdf_validation = None;
+        self.loaded_pdf_fingerprint = None;
+        self.loaded_pdf_stamp = None;
         let built = self.session.last_good_pdf().map(Path::to_path_buf);
         let existing = self.session.project().map(published_pdf).filter(|path| path.is_file());
         let Some(path) = built.or(existing) else {
@@ -408,8 +420,11 @@ impl PhoTypesetApp {
         let fingerprint = if session_built { self.pdf_build_fingerprint.take() } else { None };
         match read_regular_pdf(&path, PDF_PREVIEW_LIMIT) {
             Ok(bytes) => {
+                let content_fingerprint = crate::editor::pdf_content_fingerprint(&bytes);
                 self.pdf.load(bytes);
-                self.loaded_pdf = Some(path);
+                self.loaded_pdf = Some(path.clone());
+                self.loaded_pdf_fingerprint = Some(content_fingerprint);
+                self.loaded_pdf_stamp = pdf_file_stamp(&path);
                 self.pdf_session_built = session_built;
                 self.pdf_fingerprint = fingerprint.clone();
                 // A PDF adopted from disk has no provenance: never claim it is current.
@@ -429,6 +444,127 @@ impl PhoTypesetApp {
                 self.pdf_session_built = false;
                 self.pdf_fingerprint = None;
                 self.notify_error(i18n::tf("Could not read {path}: {error}", &[("path", &path.display().to_string()), ("error", &error.to_string())]))
+            }
+        }
+    }
+
+    pub(crate) fn cancel_pdf_worker(&mut self) {
+        if let Some(worker) = self.pdf_worker.take() {
+            worker.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn current_pdf_key(&mut self) -> Option<crate::editor::PdfCacheKey> {
+        let path = self.loaded_pdf.clone()?;
+        let fingerprint = match &self.loaded_pdf_fingerprint {
+            Some(fingerprint) => fingerprint.clone(),
+            None => {
+                let bytes = std::fs::read(&path).ok()?;
+                let fingerprint = crate::editor::pdf_content_fingerprint(&bytes);
+                self.loaded_pdf_fingerprint = Some(fingerprint.clone());
+                fingerprint
+            }
+        };
+        Some(crate::editor::PdfCacheKey { path, fingerprint })
+    }
+
+    pub(crate) fn start_pdf_worker(&mut self, key: crate::editor::PdfCacheKey, profile: Option<String>) {
+        self.cancel_pdf_worker();
+        self.pdf_worker_seq = self.pdf_worker_seq.wrapping_add(1);
+        let id = self.pdf_worker_seq;
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stage = Arc::new(std::sync::atomic::AtomicU8::new(0));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker_key = key.clone();
+        let worker_cancel = cancel.clone();
+        let worker_stage = stage.clone();
+        let worker_profile = profile.clone();
+        let spawned = std::thread::Builder::new().name("pdf-analysis".into()).spawn(move || {
+            let result = crate::editor::analyze_pdf(&worker_key, worker_profile.as_deref(), &worker_cancel, &worker_stage);
+            let _ = tx.send(result);
+        });
+        if let Err(error) = spawned {
+            self.notify_error(i18n::tf("Could not start PDF analysis: {error}", &[("error", &error.to_string())]));
+            return;
+        }
+        self.pdf_worker = Some(PdfWorker { id, key, profile, cancel, stage, rx });
+    }
+
+    pub(crate) fn pdf_worker_progress_text(&self) -> Option<String> {
+        let worker = self.pdf_worker.as_ref()?;
+        let stage = worker.stage.load(std::sync::atomic::Ordering::Relaxed);
+        Some(
+            match stage {
+                0 => i18n::t("Reading PDF…"),
+                1 => i18n::t("Inspecting PDF…"),
+                _ => i18n::t("Validating PDF…"),
+            }
+            .to_owned(),
+        )
+    }
+
+    fn update_preflight_pdf(&mut self, inspection: &crate::editor::PdfInspection, validation: Option<&crate::editor::PdfValidation>) {
+        if let Some(dialogs::AppDialog::Preflight { issues, pdf, pdf_validation, pdf_busy, pdf_progress, .. }) =
+            self.dialogs.get_mut::<dialogs::AppDialog>()
+        {
+            *pdf = inspection.report.clone();
+            for note in &inspection.notes {
+                if !issues.iter().any(|issue| issue.file.is_none() && &issue.message == note) {
+                    issues.push(dialogs::PreflightIssue { message: note.clone(), file: None, line: 0, rule: None, line_range: None });
+                }
+            }
+            if let Some(validation) = validation {
+                *pdf_validation = Some(validation.clone());
+            }
+            *pdf_busy = false;
+            *pdf_progress = None;
+        }
+    }
+
+    fn clear_preflight_pdf_busy(&mut self) {
+        if let Some(dialogs::AppDialog::Preflight { pdf_busy, pdf_progress, .. }) = self.dialogs.get_mut::<dialogs::AppDialog>() {
+            *pdf_busy = false;
+            *pdf_progress = None;
+        }
+    }
+
+    pub(crate) fn poll_pdf_analysis(&mut self, ctx: &egui::Context) {
+        let Some(worker) = self.pdf_worker.as_ref() else { return };
+        match worker.rx.try_recv() {
+            Ok(result) => {
+                let id = worker.id;
+                let key = worker.key.clone();
+                let profile = worker.profile.clone();
+                self.pdf_worker = None;
+                if id != self.pdf_worker_seq
+                    || self.loaded_pdf.as_ref() != Some(&key.path)
+                    || self.loaded_pdf_fingerprint.as_ref() != Some(&key.fingerprint)
+                {
+                    return;
+                }
+                match result {
+                    Some(crate::editor::PdfWorkerResult { inspection, validation, .. }) => {
+                        self.pdf_inspection = Some((key.clone(), inspection.clone()));
+                        if profile.is_some()
+                            && let Some(validation) = validation.as_ref()
+                        {
+                            self.pdf_validation = Some((key, validation.clone()));
+                        }
+                        self.update_preflight_pdf(&inspection, validation.as_ref());
+                    }
+                    None => self.clear_preflight_pdf_busy(),
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                let progress = self.pdf_worker_progress_text();
+                if let Some(dialogs::AppDialog::Preflight { pdf_busy: true, pdf_progress, .. }) = self.dialogs.get_mut::<dialogs::AppDialog>() {
+                    *pdf_progress = progress;
+                }
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.pdf_worker = None;
+                self.clear_preflight_pdf_busy();
             }
         }
     }
