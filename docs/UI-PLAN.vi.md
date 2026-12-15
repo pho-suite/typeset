@@ -899,6 +899,12 @@ kết quả, cache PNG lưu trong worker); UI hiện “Rendering template…”
 preview khi xong; thay job hoặc đóng app tự cancel job cũ (stale result bị bỏ). Có test poll
 channel và Drop cancel job.
 
+**TC14 separate presenter window (2026-12-15):** Present mở viewport riêng fullscreen
+(`ViewportId` cố định “photypeset-presenter”, title “Presenter”); cửa sổ chính giữ nguyên editor,
+`PdfPane::present` vẽ đúng trang hiện tại fit màn hình, xếp texture theo scale riêng, hiện overlay
+`index/count` góc phải và notes strip dưới; phím mũi tên/Page/Space/Home/End/Esc và nút đóng cửa sổ
+presenter đều điều khiển/đóng trình chiếu; Escape ở cửa sổ chính vẫn dừng. Có test viewport id +
+present rỗng. Chưa gom thumbnail theo frame; thumbnail drawer vẫn theo trang.
 **TC14 overlay grouping v1 (2026-12-13):** `slides.frame_range` lấy frame chứa dòng nguồn;
 command `slides.overlays` map page hiện tại + các page lân cận qua SyncTeX về cùng frame/file và
 trả `start/end/index/count`, nên presenter biết page này là overlay thứ mấy và hiện
@@ -1163,7 +1169,7 @@ toàn bộ acceptance hay native QA.
 | TC11 | Rename key preview/confirm/apply trong buffer mở + file `.tex` chưa mở + entry `.bib`, một transaction/undo; cảnh báo duplicate DOI/key và DOI preview trùng |
 | TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache + gallery thumbnail từ cache + render template nền có cancel/stale |
-| TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
+| TC14 | Presenter cửa sổ riêng fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail theo frame |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push/delete remote branch async có timeout 60 s + huỷ/xác nhận; chưa OAuth |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |

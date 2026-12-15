@@ -451,6 +451,15 @@ fn pdf_validator_reports_rule_counts_and_input_errors() {
 }
 
 #[test]
+fn presenter_uses_a_separate_viewport_and_renders_without_a_pdf() {
+    assert_ne!(crate::pdf_pane::presenter_viewport_id(), egui::ViewportId::ROOT);
+    let ctx = crate::fonts::test_context();
+    let mut pane = crate::pdf::PdfPane::new();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| pane.present(ui, Some("Notes"), Some((1, 2))));
+    output.textures_delta.clear();
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

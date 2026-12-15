@@ -73,6 +73,10 @@ fn read_regular_pdf(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
 // ponytail: 256 MiB ceiling; raise only with measured memory/RAM budgets, or move to a worker.
 pub(crate) const PDF_PREVIEW_LIMIT: u64 = 256 * 1024 * 1024;
 
+pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("photypeset-presenter")
+}
+
 impl PhoTypesetApp {
     pub(crate) fn show_right_panel(&mut self, ui: &mut Ui) -> egui::Rect {
         let tokens = theme::tokens(ui);
@@ -483,8 +487,9 @@ impl PhoTypesetApp {
         false
     }
 
-    /// Full-window presentation of the current PDF; Escape restores the previous layout.
-    pub(crate) fn start_presenting(&mut self, ctx: &egui::Context) {
+    /// Opens a separate fullscreen presenter window for the current PDF; the editor stays in
+    /// the main window. Escape or closing the presenter window stops presenting.
+    pub(crate) fn start_presenting(&mut self, _ctx: &egui::Context) {
         if self.loaded_pdf.is_none() || self.pdf.page_count() == 0 {
             self.notify_error(i18n::t("Compile the project before presenting"));
             return;
@@ -492,11 +497,7 @@ impl PhoTypesetApp {
         if self.presenting {
             return;
         }
-        self.presenting_return = Some((self.pane_layout, self.right_tab));
-        self.pane_layout = PaneLayout::PdfOnly;
-        self.right_tab = RightTab::Preview;
         self.presenting = true;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         self.refresh_slide_notes();
     }
 
@@ -505,13 +506,27 @@ impl PhoTypesetApp {
             return;
         }
         self.presenting = false;
-        if let Some((layout, tab)) = self.presenting_return.take() {
-            self.pane_layout = layout;
-            self.right_tab = tab;
-        }
         self.slide_notes = None;
         self.slide_overlay = None;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        ctx.send_viewport_cmd_to(presenter_viewport_id(), egui::ViewportCommand::Close);
+    }
+
+    /// The separate presenter window: fullscreen slide, optional notes strip and overlay count.
+    pub(crate) fn show_presenter_window(&mut self, ctx: &egui::Context) {
+        if !self.presenting {
+            return;
+        }
+        let notes = self.slide_notes.clone();
+        let overlay = self.slide_overlay;
+        let builder = egui::ViewportBuilder::default().with_title(i18n::t("Presenter")).with_fullscreen(true);
+        ctx.show_viewport_immediate(presenter_viewport_id(), builder, |ui, _class| {
+            if ui.input(|input| input.viewport().close_requested()) {
+                self.stop_presenting(ui.ctx());
+                return;
+            }
+            self.presenter_keys(ui.ctx());
+            self.pdf.present(ui, notes.as_deref(), overlay);
+        });
     }
 
     /// Slide keys while presenting: arrows/Page keys/Space move, Home/End jump, Escape exits.

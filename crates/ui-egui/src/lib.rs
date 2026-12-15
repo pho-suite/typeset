@@ -655,13 +655,12 @@ pub struct PhoTypesetApp {
     hover_since: Option<Instant>,
     hover_semantic: Option<String>,
     pane_layout: PaneLayout,
-    /// Full-window PDF presentation; Escape returns to the previous layout.
+    /// A separate fullscreen presenter window is open; Escape or closing it stops presenting.
     presenting: bool,
     /// Presenter notes for the frame mapped to the visible PDF page, when available.
     slide_notes: Option<String>,
     /// `(index, count)` of the current page among the overlays of its frame.
     slide_overlay: Option<(u32, u32)>,
-    presenting_return: Option<(PaneLayout, RightTab)>,
     editor_font_size: f32,
     halt_on_error: bool,
     draft_mode: bool,
@@ -892,7 +891,6 @@ impl PhoTypesetApp {
             presenting: false,
             slide_notes: None,
             slide_overlay: None,
-            presenting_return: None,
             editor_font_size: 13.0,
             halt_on_error: false,
             draft_mode: false,
@@ -2126,6 +2124,7 @@ impl eframe::App for PhoTypesetApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let start = Instant::now();
         self.frame(ui, frame);
+        self.show_presenter_window(ui.ctx());
         self.perf.show(ui.ctx());
         self.perf.record(start);
     }

@@ -779,6 +779,71 @@ impl PdfPane {
         }
     }
 
+    /// Draws only the current page fitted into the presenter viewport, with optional notes and
+    /// overlay counter; used by the separate presenter window instead of the scrollable pane.
+    pub fn present(&mut self, ui: &mut Ui, notes: Option<&str>, overlay: Option<(u32, u32)>) {
+        self.drain(ui.ctx());
+        let tokens = crate::theme::tokens(ui);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, tokens.canvas);
+        if let Some(error) = &self.error {
+            ui.colored_label(crate::theme::error(ui), error);
+            return;
+        }
+        if self.pages.is_empty() {
+            ui.centered_and_justified(|ui| {
+                ui.label(if self.loading {
+                    crate::i18n::t("Rendering preview…")
+                } else {
+                    crate::i18n::t("No PDF yet. Compile the project to see the preview.")
+                });
+            });
+            return;
+        }
+        let page_index = self.current_page.saturating_sub(1).min(self.pages.len() - 1);
+        let page_size = self.pages[page_index];
+        let ppp = ui.ctx().pixels_per_point();
+        let full = ui.available_rect_before_wrap();
+        let notes_height = if notes.is_some() { 96.0_f32.min(full.height() * 0.3) } else { 0.0 };
+        let area = Rect::from_min_size(full.min, vec2(full.width(), (full.height() - notes_height).max(80.0)));
+        let scale = (area.width() / page_size.x).min(area.height() / page_size.y).clamp(0.05, 8.0);
+        let display = page_size * scale;
+        let page_rect = Rect::from_center_size(area.center(), display);
+        let largest = page_size.x.max(page_size.y);
+        let cap = ui.ctx().input(|input| input.max_texture_side) as f32 / largest;
+        let scale_milli = ((scale * ppp).clamp(0.25, 3.0).min(cap) * 1000.0) as u32;
+        if !self.textures.contains_key(&(page_index, scale_milli)) && self.pending.insert((page_index, scale_milli)) {
+            let _ = self.tx.send(Command::Render { generation: self.generation, page: page_index, scale_milli, thumbnail: false });
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        ui.painter().rect_filled(page_rect.translate(vec2(0.0, 3.0)).expand(4.0), 3.0, crate::theme::shadow(90));
+        if let Some(texture) = self.textures.get(&(page_index, scale_milli)) {
+            ui.painter().image(texture.id(), page_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        } else {
+            ui.painter().rect_filled(page_rect, 1.0, crate::theme::pdf_page(ui));
+        }
+        ui.painter().rect_stroke(page_rect, 1.0, Stroke::new(1.0, crate::theme::pdf_page_border(ui)), StrokeKind::Inside);
+        if let Some((index, count)) = overlay {
+            ui.painter().text(
+                pos2(full.right() - 16.0, full.top() + 16.0),
+                Align2::RIGHT_TOP,
+                crate::i18n::tf("Overlay {index}/{count}", &[("index", &index.to_string()), ("count", &count.to_string())]),
+                FontId::proportional(crate::theme::text::BODY),
+                tokens.text_secondary,
+            );
+        }
+        if let Some(notes) = notes {
+            let notes_rect = Rect::from_min_size(pos2(full.left(), area.bottom()), vec2(full.width(), notes_height));
+            ui.painter().rect_filled(notes_rect, 0.0, tokens.raised);
+            ui.painter().text(
+                pos2(notes_rect.left() + 16.0, notes_rect.top() + 12.0),
+                Align2::LEFT_TOP,
+                notes,
+                FontId::proportional(crate::theme::text::BODY),
+                tokens.text_secondary,
+            );
+        }
+    }
+
     pub fn body(&mut self, ui: &mut Ui, sync_enabled: bool) {
         // The pane draws the rule under its toolbar; a second one here doubled it.
 

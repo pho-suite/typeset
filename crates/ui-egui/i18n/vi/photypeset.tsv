@@ -849,3 +849,4 @@
 	Validation reported failures	Kiểm tra báo có lỗi
 	{profile}: {verdict} ({passed}/{total} rules passed)	{profile}: {verdict} ({passed}/{total} luật đạt)
 	{count} rule(s) failed	{count} luật không đạt
+	Presenter	Trình chiếu
