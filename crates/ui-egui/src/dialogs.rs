@@ -2589,7 +2589,7 @@ impl AppDialog {
                 ui.label(t("Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled."));
                 ui.label(t("PDF preview uses the shared craft-pdf / hayro stack."));
                 ui.add_space(crate::theme::spacing::SM);
-                ui.label(t("Not yet: collaboration, shared history, MCP and WASM."));
+                ui.label(t("Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server."));
                 ui.add_space(crate::theme::spacing::SM);
                 ui.label(t("License: MIT OR Apache-2.0 (application code)."));
             }

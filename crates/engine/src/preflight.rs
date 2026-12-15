@@ -92,7 +92,12 @@ fn prose(line: &str) -> String {
                 index += 2;
                 out.push(' ');
             }
-            '{' | '}' | '~' => {
+            '{' | '}' => {
+                // Grouping braces are not prose; replacing them with spaces invented a space
+                // before punctuation after commands such as `\ref{x}.`.
+                index += 1;
+            }
+            '~' => {
                 out.push(' ');
                 index += 1;
             }
@@ -416,6 +421,14 @@ mod tests {
         assert!(found.contains(&(1, "the".to_string())), "{found:?}");
         assert!(found.iter().any(|(line, word)| *line == 3 && word == "word"));
         assert!(found.iter().all(|(line, _)| *line != 2));
+    }
+
+    #[test]
+    fn command_arguments_before_punctuation_do_not_invent_a_space() {
+        let text = "See Section~\\ref{sec:method}.\\nValue \\eqref{eq:energy}, and \\cite{key}!\\n\\emph{word}.\\n";
+        let issues = grammar(text);
+        assert!(issues.is_empty(), "{issues:?}");
+        assert!(grammar("word , next").iter().any(|(_, rule, _)| *rule == "space-punctuation"));
     }
 
     #[test]

@@ -578,12 +578,12 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_dialogs(&mut self, ui: &mut Ui) {
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) {
-            let confirmation = self.host_has_dialog(dialogs::CONFIRMATION);
+        let any_open = !self.dialogs.open_dialogs().is_empty();
+        if any_open && crate::widgets::escape_pressed(ui) {
             self.preserve_new_project_state();
             self.dialogs.cancel::<dialogs::AppDialog>(ui.ctx());
-            if confirmation {
-                self.apply_confirmation(ui.ctx(), dialogs::ConfirmChoice::Cancel);
+            while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
+                self.apply_dialog(ui.ctx(), result, key.as_deref());
             }
             ui.ctx().request_repaint();
         }

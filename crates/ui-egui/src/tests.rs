@@ -1573,6 +1573,22 @@ fn word_count_dialog_lists_overleaf_figures() {
     }
 }
 
+#[test]
+fn escape_dismisses_host_dialogs() {
+    let ctx = host_context();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.open_word_count();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![]);
+    assert!(!app.dialogs.open_dialogs().is_empty());
+    let escape =
+        vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    frames.step(&mut app, escape);
+    assert!(app.dialogs.open_dialogs().is_empty());
+}
+
 /// Runs app frames on a 1200x800 screen and returns each frame's AccessKit tree.
 struct Frames {
     ctx: egui::Context,

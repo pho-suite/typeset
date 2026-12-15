@@ -192,7 +192,7 @@
 	No project is open.	Chưa mở dự án nào.
 	No safe automatic fix. Edit the source line, then compile again.	Không có cách sửa tự động an toàn. Hãy sửa dòng nguồn rồi biên dịch lại.
 	Not applied: the rewrite changed protected content.	Chưa áp dụng: bản viết lại đã thay đổi nội dung được bảo vệ.
-	Not yet: collaboration, shared history, MCP and WASM.	Chưa có: cộng tác, lịch sử dùng chung, MCP và WASM.
+	Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.	Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.
 	Open	Mở
 	Open file…	Mở tệp…
 	Open folder…	Mở thư mục…

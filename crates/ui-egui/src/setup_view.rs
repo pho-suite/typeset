@@ -108,21 +108,6 @@ fn list(ui: &mut Ui, state: &SetupState, focus: bool, result: &mut Option<SetupA
     }
     for (index, row) in state.rows.iter().enumerate() {
         crate::theme::divider(ui);
-        ui.horizontal(|ui| {
-            ui.label(crate::fonts::semibold(if row.role.is_empty() { &row.name } else { &row.role }).strong());
-            if row.installed.is_some() {
-                crate::components::badge(ui, t("Installed"), crate::components::Tone::Good);
-            } else {
-                crate::components::badge(ui, t("Missing"), crate::components::Tone::Warn);
-            }
-            if row.plan.is_some() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::components::secondary_button(ui, &tf("Install {name}…", &[("name", &row.name)])).clicked() {
-                        *result = Some(SetupAction::Review(index));
-                    }
-                });
-            }
-        });
         let detail = match (&row.installed, &row.plan, &row.unavailable) {
             (Some(path), _, _) => path.clone(),
             (None, Some(plan), _) => match plan.download_bytes {
@@ -132,7 +117,24 @@ fn list(ui: &mut Ui, state: &SetupState, focus: bool, result: &mut Option<SetupA
             (None, None, Some(reason)) => reason.clone(),
             (None, None, None) => String::new(),
         };
-        ui.add(egui::Label::new(RichText::new(detail).small().weak()).wrap());
+        ui.horizontal(|ui| {
+            ui.label(crate::fonts::semibold(if row.role.is_empty() { &row.name } else { &row.role }).strong());
+            if row.installed.is_some() {
+                crate::components::badge(ui, t("Installed"), crate::components::Tone::Good);
+            } else {
+                crate::components::badge(ui, t("Missing"), crate::components::Tone::Warn);
+            }
+            if !detail.is_empty() {
+                ui.add(egui::Label::new(RichText::new(detail).small().weak()).truncate());
+            }
+            if row.plan.is_some() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::components::secondary_button(ui, &tf("Install {name}…", &[("name", &row.name)])).clicked() {
+                        *result = Some(SetupAction::Review(index));
+                    }
+                });
+            }
+        });
     }
     crate::theme::divider(ui);
     ui.add_space(crate::theme::spacing::SM);
