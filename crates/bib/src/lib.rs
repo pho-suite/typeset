@@ -227,6 +227,18 @@ impl BibFile {
     }
 }
 
+/// DOI for duplicate comparison: common URL/prefix stripped and case folded.
+pub fn normalize_doi(value: &str) -> Option<String> {
+    let mut doi = value.trim();
+    for prefix in ["https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:"] {
+        if let Some(rest) = doi.strip_prefix(prefix) {
+            doi = rest.trim();
+            break;
+        }
+    }
+    (!doi.is_empty()).then(|| doi.to_ascii_lowercase())
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Bibliography {
     pub files: Vec<BibFile>,
@@ -252,7 +264,27 @@ impl Bibliography {
             remaining -= read;
             bibliography.absorb(file, &mut seen_keys);
         }
+        bibliography.check_duplicate_dois();
         bibliography
+    }
+
+    fn check_duplicate_dois(&mut self) {
+        let mut seen: HashMap<String, (PathBuf, u32)> = HashMap::new();
+        for file in &self.files {
+            for entry in &file.entries {
+                let Some(doi) = entry.field("doi").and_then(normalize_doi) else { continue };
+                if let Some((previous_file, previous_line)) = seen.get(&doi) {
+                    self.issues.push(BibIssue {
+                        severity: IssueSeverity::Warning,
+                        file: file.path.clone(),
+                        line: entry.start_line,
+                        message: format!("duplicate DOI `{doi}` (also in {}:{previous_line})", previous_file.display()),
+                    });
+                } else {
+                    seen.insert(doi, (file.path.clone(), entry.start_line));
+                }
+            }
+        }
     }
 
     fn absorb(&mut self, file: BibFile, seen_keys: &mut HashMap<String, PathBuf>) {
@@ -829,6 +861,21 @@ mod tests {
         let bibliography = Bibliography::load([path]);
         assert_eq!(bibliography.entry_count(), 1);
         assert!(bibliography.issues.iter().any(|issue| issue.message.contains("author")));
+    }
+
+    #[test]
+    fn detects_duplicate_dois_across_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("refs.bib");
+        std::fs::write(
+            &path,
+            "@article{a,\n  title = {A},\n  doi = {10.1000/ABC}\n}\n@article{b,\n  title = {B},\n  doi = {https://doi.org/10.1000/abc}\n}\n@article{c,\n  title = {C},\n  doi = {10.1000/unique}\n}\n",
+        )
+        .unwrap();
+        let bibliography = Bibliography::load([path]);
+        let duplicate_issues: Vec<_> = bibliography.issues.iter().filter(|issue| issue.message.contains("duplicate DOI")).collect();
+        assert_eq!(duplicate_issues.len(), 1, "{:?}", bibliography.issues);
+        assert_eq!(duplicate_issues[0].line, 5);
     }
 
     #[test]

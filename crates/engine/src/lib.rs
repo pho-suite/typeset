@@ -1061,10 +1061,21 @@ impl Session {
     pub fn doi_fetch_job(&self, doi: &str) -> impl FnOnce() -> Result<Value> + Send + 'static {
         let doi = doi.to_string();
         let existing: Vec<String> = self.bibliography.citation_keys().into_iter().map(str::to_string).collect();
+        let duplicate_dois: Vec<(String, String)> = self
+            .live_bibliography()
+            .entries()
+            .filter_map(|(_, entry)| Some((photypeset_bib::normalize_doi(entry.field("doi")?)?, entry.key.clone())))
+            .collect();
         move || {
             let entry = doi::fetch(&doi).map_err(EngineError::Io)?;
+            let duplicate_of = photypeset_bib::normalize_doi(&entry.doi)
+                .and_then(|normalized| duplicate_dois.iter().find(|(known, _)| *known == normalized).map(|(_, key)| key.clone()));
             let entry = doi::entry_with_unique_key(entry, &existing);
-            serde_json::to_value(entry).map_err(|error| EngineError::Io(error.to_string()))
+            let mut value = serde_json::to_value(entry).map_err(|error| EngineError::Io(error.to_string()))?;
+            if let Some(duplicate) = duplicate_of {
+                value["duplicate_of"] = Value::String(duplicate);
+            }
+            Ok(value)
         }
     }
 
@@ -5419,6 +5430,21 @@ mod tests {
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_ok());
         session.execute("file.insert", &json!({"text":"later "})).unwrap();
         assert!(session.execute("edit.undo_transaction", &json!({})).is_err());
+    }
+
+    #[test]
+    fn duplicate_doi_entries_are_reported_as_bibliography_issues() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "\\cite{a}\\cite{b}\n").unwrap();
+        std::fs::write(
+            root.path().join("refs.bib"),
+            "@article{a,\n title = {A},\n doi = {10.1000/ABC}\n}\n@article{b,\n title = {B},\n doi = {https://doi.org/10.1000/abc}\n}\n",
+        )
+        .unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let bibliography = session.live_bibliography();
+        assert!(bibliography.issues.iter().any(|issue| issue.message.contains("duplicate DOI `10.1000/abc`")), "{:?}", bibliography.issues);
     }
 
     #[test]

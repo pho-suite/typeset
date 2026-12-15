@@ -486,6 +486,8 @@ struct DoiPreview {
     key: String,
     title: String,
     entry: String,
+    #[serde(default)]
+    duplicate_of: Option<String>,
 }
 
 #[derive(Clone)]

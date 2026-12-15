@@ -2817,6 +2817,7 @@ fn bibliography_import_window_lists_parsed_items() {
         key: "lovelace2024".into(),
         title: "A Study".into(),
         entry: "@article{lovelace2024, title={A Study}}\n".into(),
+        duplicate_of: None,
     }];
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
@@ -2843,6 +2844,7 @@ fn zotero_window_lists_local_items_without_connecting() {
         key: "lovelace2024".into(),
         title: "A Study".into(),
         entry: "@article{lovelace2024, title={A Study}}\n".into(),
+        duplicate_of: None,
     }];
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
@@ -2872,6 +2874,7 @@ fn doi_window_shows_the_request_and_preview_before_adding() {
         key: "lovelace2024".into(),
         title: "A Study".into(),
         entry: "@article{lovelace2024,\\n  title = {A Study},\\n}\\n".into(),
+        duplicate_of: None,
     });
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);

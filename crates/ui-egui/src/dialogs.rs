@@ -972,6 +972,13 @@ impl AppDialog {
                     crate::theme::divider(ui);
                     ui.label(crate::fonts::semibold(&preview.title).strong());
                     ui.label(egui::RichText::new(format!("{} · {}", preview.key, preview.doi)).small().weak());
+                    if let Some(existing) = &preview.duplicate_of {
+                        ui.label(
+                            egui::RichText::new(tf("This DOI is already in the bibliography as {key}.", &[("key", existing)]))
+                                .small()
+                                .color(crate::theme::warning(ui)),
+                        );
+                    }
                     egui::ScrollArea::vertical().id_salt("doi-preview").max_height(220.0).show(ui, |ui| {
                         ui.add(egui::Label::new(egui::RichText::new(&preview.entry).text_style(crate::fonts::code_small())).selectable(true).wrap());
                     });
