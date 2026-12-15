@@ -244,7 +244,9 @@ impl PhoTypesetApp {
             return;
         };
         let file = crate::comments_store::path(&directory, &root);
-        let mut comments = crate::comments_store::load(&file);
+        let Ok(mut comments) = crate::comments_store::load(&file) else {
+            return;
+        };
         if comments.is_empty() {
             return;
         }
@@ -307,7 +309,13 @@ impl PhoTypesetApp {
             return;
         };
         let path = crate::comments_store::path(&directory, &root);
-        let list = crate::comments_store::load(&path);
+        let list = match crate::comments_store::load(&path) {
+            Ok(list) => list,
+            Err(error) => {
+                self.notify_error(i18n::tf("Could not load comments: {error}", &[("error", &error.to_string())]));
+                return;
+            }
+        };
         let anchor = self.selection.as_ref().and_then(|(path, start, end)| {
             let document = self.session.active_document()?;
             if document.path != *path || end <= start {

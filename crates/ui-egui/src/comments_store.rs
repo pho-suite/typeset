@@ -9,6 +9,26 @@ use serde::{Deserialize, Serialize};
 const MAX_BYTES: u64 = 512 * 1024;
 const MAX_COMMENTS: usize = 500;
 
+/// Why an existing comments store could not be loaded; a missing file is an empty store.
+#[derive(Debug)]
+pub(crate) enum LoadError {
+    TooLarge(u64),
+    TooMany(usize),
+    Invalid(String),
+    Io(String),
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge(size) => write!(formatter, "the comments file is too large ({size} bytes; limit {MAX_BYTES})"),
+            Self::TooMany(count) => write!(formatter, "the comments file has too many comments ({count}; limit {MAX_COMMENTS})"),
+            Self::Invalid(message) => write!(formatter, "the comments file is not valid JSON: {message}"),
+            Self::Io(message) => write!(formatter, "the comments file could not be read: {message}"),
+        }
+    }
+}
+
 /// One reply in a comment thread; `parent` is the index of the reply it answers.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reply {
@@ -73,7 +93,10 @@ struct ExportFile {
 
 /// Writes review comments as a versioned JSON file; returns the number written.
 pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
-    let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).take(MAX_COMMENTS).cloned().collect();
+    let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).cloned().collect();
+    if comments.len() > MAX_COMMENTS {
+        return Err(io::Error::other(format!("too many comments to export ({}; limit {MAX_COMMENTS})", comments.len())));
+    }
     let staged = serde_json::to_vec(&ExportFile { version: EXPORT_VERSION, comments: comments.clone() }).map_err(io::Error::other)?;
     if staged.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("the comments file is larger than the export limit"));
@@ -107,7 +130,11 @@ pub(crate) fn import(path: &Path) -> io::Result<Vec<Comment>> {
         }
         _ => return Err(io::Error::other("the file is not a comments export")),
     };
-    Ok(comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).take(MAX_COMMENTS).collect())
+    let comments: Vec<Comment> = comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).collect();
+    if comments.len() > MAX_COMMENTS {
+        return Err(io::Error::other(format!("too many comments to import ({}; limit {MAX_COMMENTS})", comments.len())));
+    }
+    Ok(comments)
 }
 
 /// Appends comments that are not already present (same file, range and text), never replacing existing ones.
@@ -153,26 +180,70 @@ pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
     dir.join(format!("comments-{hash:016x}.json"))
 }
 
-pub(crate) fn load(path: &Path) -> Vec<Comment> {
-    let Ok(file) = fs::File::open(path) else { return Vec::new() };
-    let mut bytes = Vec::new();
-    if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX_BYTES {
-        return Vec::new();
+pub(crate) fn load(path: &Path) -> Result<Vec<Comment>, LoadError> {
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(LoadError::Io(error.to_string())),
+    };
+    if let Ok(metadata) = file.metadata()
+        && !metadata.is_file()
+    {
+        return Err(LoadError::Io("the comments path is not a regular file".into()));
     }
-    serde_json::from_slice::<Vec<Comment>>(&bytes)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|comment| !comment.text.trim().is_empty())
-        .take(MAX_COMMENTS)
-        .collect()
+    let mut bytes = Vec::new();
+    if let Err(error) = file.take(MAX_BYTES + 1).read_to_end(&mut bytes) {
+        return Err(LoadError::Io(error.to_string()));
+    }
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(LoadError::TooLarge(bytes.len() as u64));
+    }
+    let comments = serde_json::from_slice::<Vec<Comment>>(&bytes).map_err(|error| LoadError::Invalid(error.to_string()))?;
+    let comments: Vec<Comment> = comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).collect();
+    if comments.len() > MAX_COMMENTS {
+        return Err(LoadError::TooMany(comments.len()));
+    }
+    Ok(comments)
+}
+
+fn ensure_replaceable(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err(io::Error::other("refusing to save comments over a symlink"));
+            }
+            if !metadata.is_file() {
+                return Err(io::Error::other("the comments path is not a regular file"));
+            }
+            if metadata.len() > MAX_BYTES {
+                return Err(io::Error::other(format!("the existing comments file is too large ({} bytes; limit {MAX_BYTES})", metadata.len())));
+            }
+            let bytes = fs::read(path)?;
+            let existing = serde_json::from_slice::<Vec<Comment>>(&bytes)
+                .map_err(|error| io::Error::other(format!("refusing to overwrite unreadable comments: {error}")))?;
+            if existing.len() > MAX_COMMENTS {
+                return Err(io::Error::other(format!("refusing to overwrite {} comments (limit {MAX_COMMENTS})", existing.len())));
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 pub(crate) fn save(path: &Path, comments: &[Comment]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let comments: Vec<&Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).take(MAX_COMMENTS).collect();
+    let comments: Vec<&Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).collect();
+    if comments.len() > MAX_COMMENTS {
+        return Err(io::Error::other(format!("too many comments to save ({}; limit {MAX_COMMENTS})", comments.len())));
+    }
     let staged = serde_json::to_vec(&comments).map_err(io::Error::other)?;
+    if staged.len() as u64 > MAX_BYTES {
+        return Err(io::Error::other(format!("the comments file would be too large ({} bytes; limit {MAX_BYTES})", staged.len())));
+    }
+    ensure_replaceable(path)?;
     let mut file = tempfile::Builder::new().prefix(".comments-").tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
     io::Write::write_all(&mut file, &staged)?;
     file.as_file().sync_all()?;
@@ -257,7 +328,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("comments.json");
         fs::write(&file, r#"[{"file":"main.tex","start":1,"end":4,"quote":"his","text":"Check this","resolved":false}]"#).unwrap();
-        let loaded = load(&file);
+        let loaded = load(&file).unwrap();
         assert_eq!(loaded.len(), 1);
         assert!(loaded[0].replies.is_empty());
         assert!(loaded[0].suggestion.is_none());
@@ -292,16 +363,39 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_or_oversized_comments_are_preserved_on_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("comments.json");
+        assert!(load(&file).unwrap().is_empty());
+        fs::write(&file, "{not json").unwrap();
+        assert!(matches!(load(&file), Err(LoadError::Invalid(_))));
+        assert!(save(&file, &[comment()]).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{not json");
+
+        let big = format!("\"{}\"", "x".repeat(512 * 1024));
+        fs::write(&file, &big).unwrap();
+        assert!(matches!(load(&file), Err(LoadError::TooLarge(_))));
+        assert!(save(&file, &[]).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), big);
+
+        fs::write(&file, "[]").unwrap();
+        let mut huge = comment();
+        huge.text = "y".repeat(600 * 1024);
+        assert!(save(&file, &[huge]).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[]");
+    }
+
+    #[test]
     fn threaded_replies_roundtrip_and_old_string_replies_still_load() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("comments.json");
         fs::write(&file, r#"[{"file":"main.tex","start":1,"end":4,"quote":"his","text":"Check this","resolved":false,"replies":["old reply"]}]"#)
             .unwrap();
-        let mut loaded = load(&file);
+        let mut loaded = load(&file).unwrap();
         assert_eq!(loaded[0].replies, vec![Reply { text: "old reply".into(), parent: None }]);
         loaded[0].replies.push(Reply { text: "nested".into(), parent: Some(0) });
         save(&file, &loaded).unwrap();
-        let again = load(&file);
+        let again = load(&file).unwrap();
         assert_eq!(again, loaded);
         let text = fs::read_to_string(&file).unwrap();
         assert!(text.contains("\"parent\":0"), "{text}");
@@ -336,7 +430,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = path(dir.path(), Path::new("/projects/paper"));
         save(&file, &[comment()]).unwrap();
-        assert_eq!(load(&file), vec![comment()]);
+        assert_eq!(load(&file).unwrap(), vec![comment()]);
         assert!(anchored(&comment(), "This line"));
         assert!(!anchored(&comment(), "That line"));
         assert!(!anchored(&comment(), ""));

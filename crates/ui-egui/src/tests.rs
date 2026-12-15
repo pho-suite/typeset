@@ -169,7 +169,7 @@ fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
     crate::comments_store::save(&file, std::slice::from_ref(&comment)).unwrap();
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0)), None);
     assert_eq!(app.session.active_document().unwrap().text, "Check that line\n");
-    let saved = crate::comments_store::load(&file);
+    let saved = crate::comments_store::load(&file).unwrap();
     assert_eq!(saved[0].quote, "that");
     assert_eq!((saved[0].start, saved[0].end), (6, 10));
     assert!(saved[0].resolved);
@@ -203,11 +203,11 @@ fn comment_anchors_follow_transaction_deltas_and_undo() {
         .unwrap();
     let path = root.path().join("main.tex");
     app.relocate_comment_anchors(std::slice::from_ref(&path));
-    let moved = &crate::comments_store::load(&file)[0];
+    let moved = &crate::comments_store::load(&file).unwrap()[0];
     assert_eq!((moved.start, moved.end), (start + 2, start + 6));
     app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
     app.relocate_comment_anchors(&[path]);
-    let restored = &crate::comments_store::load(&file)[0];
+    let restored = &crate::comments_store::load(&file).unwrap()[0];
     assert_eq!((restored.start, restored.end), (start, start + 4));
 }
 

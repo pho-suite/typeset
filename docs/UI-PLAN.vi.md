@@ -1096,6 +1096,12 @@ scanner + preflight. **Per-rule ignore (2026-12-14):** mỗi grammar issue có r
 (`ignored_grammar_rules`), preflight lọc theo danh sách; dialog liệt kê rule đã bỏ qua với
 “Restore”. Có test engine filter và UI ignore/restore. Chưa spell/grammar đầy đủ, chưa provider ngoài.
 
+**Comments data safety (2026-12-15):** `comments_store::load` trả `Result<Vec<Comment>, LoadError>`
+(NotFound = rỗng; TooLarge >512 KiB / TooMany >500 / Invalid JSON / Io lỗi khác đều báo riêng);
+`save` kiểm cùng giới hạn byte/comment, từ chối ghi đè nếu file hiện có là symlink/không đọc
+được/JSON hỏng/quá giới hạn, rồi ghi atomic temp+persist; export/import từ chối vượt 500 thay vì
+cắt bớt. `open_comments` báo lỗi thay vì coi như chưa có comment. Có test corrupt/oversize/save quá
+lớn giữ nguyên file cũ. Chưa có backup `.bak`.
 **TC16 comments v1 (2026-12-11):** View → Comments… lưu bình luận local theo project
 (`comments-<hash>.json` trong thư mục recovery, bounded, ghi atomic), anchor theo char range +
 quote; khi quote không còn khớp thì hiện “moved” thay vì áp nhầm; thêm từ selection, resolve/
