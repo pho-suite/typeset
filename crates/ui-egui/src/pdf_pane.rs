@@ -132,10 +132,9 @@ impl PhoTypesetApp {
             let (label, icon) = if busy { (i18n::t("Stop compiling"), icons::CLOSE) } else { (i18n::t("Compile"), icons::BUILD) };
             let split = widgets::split_action(ui, "compile", icon, label, i18n::t("Compile options"), &entries, true);
             if split.activated {
-                if busy {
-                    self.cancel_build();
-                } else {
-                    self.build(ui.ctx());
+                let command = if busy { palette::Command::CancelBuild } else { palette::Command::Compile };
+                if self.command_enabled(command) {
+                    self.run_command(ui.ctx(), command);
                 }
             }
             if let Some(pick) = split.chosen {

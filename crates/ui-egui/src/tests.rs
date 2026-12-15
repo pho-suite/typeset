@@ -383,6 +383,23 @@ fn mcp_dialog_helpers_build_command_and_read_audit_tail() {
 }
 
 #[test]
+fn command_catalog_has_every_entry_and_runs_json_ids_with_enabled_gate() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "one two three\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = host_context();
+    let entries = app.palette_entries();
+    for command in palette::Command::ALL {
+        assert!(entries.iter().any(|entry| entry.command == *command), "missing {}", command.id());
+    }
+    app.run_command_json(&ctx, r#"{"id":"project.new_from_template"}"#).unwrap();
+    assert!(app.template_open);
+    assert!(app.run_command_json(&ctx, r#"{"id":"pdf.zoom_in"}"#).is_err());
+    assert!(app.run_command_json(&ctx, "no.such.command").is_err());
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

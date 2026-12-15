@@ -777,13 +777,15 @@ impl PhoTypesetApp {
                     });
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icons::icon_button(ui, icons::SEARCH, i18n::t("Find in file")).clicked() {
-                        self.search.open(false);
+                    if self.command_enabled(palette::Command::Find) && icons::icon_button(ui, icons::SEARCH, i18n::t("Find in file")).clicked() {
+                        self.run_command(ui.ctx(), palette::Command::Find);
                     }
                     // Editor options live in Settings; the old "Editing" menu duplicated them and read
                     // like Overleaf's track-changes mode.
-                    if icons::icon_button(ui, icons::SETTINGS, i18n::t("Editor settings")).clicked() {
-                        self.open_settings(ui.ctx(), dialogs::SettingsTab::Editor);
+                    if self.command_enabled(palette::Command::Settings)
+                        && icons::icon_button(ui, icons::SETTINGS, i18n::t("Editor settings")).clicked()
+                    {
+                        self.run_command(ui.ctx(), palette::Command::Settings);
                     }
                     theme::vrule(ui);
                     // Code edits; Reading is the read-only formatted view. Laid out right to left, so

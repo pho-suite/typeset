@@ -34,6 +34,83 @@ pub(crate) enum Command {
     Dashboard,
 }
 
+#[allow(dead_code)]
+impl Command {
+    pub(crate) const ALL: &'static [Command] = &[
+        Command::Compile,
+        Command::CancelBuild,
+        Command::Save,
+        Command::SaveAll,
+        Command::Find,
+        Command::FindReplace,
+        Command::FindInProject,
+        Command::ShowPdf,
+        Command::ShowLog,
+        Command::OpenProject,
+        Command::NewFromTemplate,
+        Command::Settings,
+        Command::History,
+        Command::WordCount,
+        Command::CheckSpelling,
+        Command::DownloadSource,
+        Command::ExportPdf,
+        Command::ZoomIn,
+        Command::ZoomOut,
+        Command::FitWidth,
+        Command::Dashboard,
+    ];
+
+    /// Stable dotted id for shortcuts, menus and JSON callers.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Command::Compile => "build.run",
+            Command::CancelBuild => "build.cancel",
+            Command::Save => "file.save",
+            Command::SaveAll => "file.save_all",
+            Command::Find => "edit.find",
+            Command::FindReplace => "edit.replace",
+            Command::FindInProject => "project.search",
+            Command::ShowPdf => "view.pdf",
+            Command::ShowLog => "view.log",
+            Command::OpenProject => "project.open",
+            Command::NewFromTemplate => "project.new_from_template",
+            Command::Settings => "app.settings",
+            Command::History => "history.open",
+            Command::WordCount => "document.word_count",
+            Command::CheckSpelling => "spell.check",
+            Command::DownloadSource => "project.download_source",
+            Command::ExportPdf => "file.export_pdf",
+            Command::ZoomIn => "pdf.zoom_in",
+            Command::ZoomOut => "pdf.zoom_out",
+            Command::FitWidth => "pdf.fit_width",
+            Command::Dashboard => "app.dashboard",
+        }
+    }
+
+    pub(crate) fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|command| command.id() == id)
+    }
+
+    /// Accepts a bare id or `{"id":"..."}` JSON.
+    pub(crate) fn from_json(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if let Some(command) = Self::from_id(text) {
+            return Some(command);
+        }
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let id = match &value {
+            serde_json::Value::String(id) => Some(id.as_str()),
+            serde_json::Value::Object(map) => map.get("id").and_then(serde_json::Value::as_str),
+            _ => None,
+        }?;
+        Self::from_id(id)
+    }
+
+    pub(crate) fn as_json(self) -> String {
+        serde_json::json!({ "id": self.id() }).to_string()
+    }
+}
+
 /// One command row: what it runs, its label, its shortcut and whether it can run now.
 pub(crate) struct Entry {
     pub command: Command,
@@ -89,7 +166,7 @@ impl Palette {
         let mut found: Vec<(u8, usize, Pick, String, Option<String>)> = Vec::new();
         for entry in commands.iter().filter(|entry| entry.enabled) {
             let label = i18n::t(entry.label);
-            if let Some(rank) = rank(&self.query, label) {
+            if let Some(rank) = rank(&self.query, label).or_else(|| rank(&self.query, entry.command.id())) {
                 found.push((rank, 0, Pick::Command(entry.command), label.to_owned(), entry.shortcut.clone()));
             }
         }
@@ -276,5 +353,22 @@ mod tests {
         frame(&mut palette, vec![]);
         frame(&mut palette, vec![egui::Event::Text("word".into())]);
         assert_eq!(palette.query, "word");
+    }
+
+    #[test]
+    fn command_ids_are_unique_and_json_roundtrips() {
+        let mut ids: Vec<&str> = Command::ALL.iter().map(|command| command.id()).collect();
+        ids.sort_unstable();
+        let count = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), count);
+        for command in Command::ALL {
+            assert_eq!(Command::from_id(command.id()), Some(*command));
+            assert_eq!(Command::from_json(&command.as_json()), Some(*command));
+        }
+        assert_eq!(Command::from_json("  file.save  "), Some(Command::Save));
+        assert_eq!(Command::from_json("{\"id\":\"pdf.zoom_in\"}"), Some(Command::ZoomIn));
+        assert_eq!(Command::from_json("unknown"), None);
+        assert_eq!(Command::from_json("{not json"), None);
     }
 }

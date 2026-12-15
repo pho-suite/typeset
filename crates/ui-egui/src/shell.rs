@@ -30,10 +30,7 @@ impl PhoTypesetApp {
                         self.open_history();
                         ui.close();
                     }
-                    if components::menu_item_key(ui, i18n::t("Open project…"), &components::chord("O"), true).clicked() {
-                        self.show_project_dialog(ui.ctx());
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::OpenProject);
                     if components::menu_item(ui, i18n::t("Open file…"), true).clicked() {
                         self.show_file_dialog(ui.ctx());
                         ui.close();
@@ -46,14 +43,8 @@ impl PhoTypesetApp {
                         self.show_import_dialog(ui.ctx());
                         ui.close();
                     }
-                    if components::menu_item(ui, i18n::t("Export PDF…"), self.loaded_pdf.is_some()).clicked() {
-                        self.export_pdf(ui.ctx());
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Download source (.zip)…"), self.session.project().is_some()).clicked() {
-                        self.download_source();
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::ExportPdf);
+                    self.command_menu_item(ui, palette::Command::DownloadSource);
                     if components::menu_item(ui, i18n::t("Version control…"), self.session.project().is_some()).clicked() {
                         self.open_git();
                         ui.close();
@@ -64,10 +55,7 @@ impl PhoTypesetApp {
                     }
                     // Opt-in per build; the external toolchain stays the default and there is no fallback.
                     components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex);
-                    if components::menu_item(ui, i18n::t("Word count"), self.session.active_document().is_some()).clicked() {
-                        self.open_word_count();
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::WordCount);
                     if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {
                         self.show_new_project_dialog(ui.ctx(), TemplateKind::Article);
                         ui.close();
@@ -76,11 +64,7 @@ impl PhoTypesetApp {
                         self.show_new_project_dialog(ui.ctx(), TemplateKind::TypstNote);
                         ui.close();
                     }
-                    if components::menu_item(ui, i18n::t("New from template…"), true).clicked() {
-                        self.template_open = true;
-                        self.template_focus = true;
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::NewFromTemplate);
                     if components::menu_item(ui, i18n::t("Open sample"), true).clicked() {
                         self.show_sample(ui.ctx());
                         ui.close();
@@ -90,16 +74,8 @@ impl PhoTypesetApp {
                         ui.close();
                     }
                     components::menu_separator(ui);
-                    let can_save = self.session.active_document().is_some_and(|document| document.dirty);
-                    let any_dirty = self.session.documents().iter().any(|document| document.dirty);
-                    if components::menu_item_key(ui, i18n::t("Save"), &components::chord("S"), can_save).clicked() {
-                        self.save(ui.ctx(), false);
-                        ui.close();
-                    }
-                    if components::menu_item_key(ui, i18n::t("Save all"), &components::chord("Shift+S"), any_dirty).clicked() {
-                        self.save(ui.ctx(), true);
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::Save);
+                    self.command_menu_item(ui, palette::Command::SaveAll);
                     if components::menu_item(ui, i18n::t("Compare file with disk"), self.session.active_document().is_some()).clicked() {
                         match self.session.execute("file.compare_disk", &serde_json::json!({})) {
                             Ok(snapshot) => {
@@ -145,14 +121,8 @@ impl PhoTypesetApp {
                         ui.close();
                     }
                     components::menu_separator(ui);
-                    if components::menu_item_key(ui, i18n::t("Find…"), &components::chord("F"), enabled).clicked() {
-                        self.search.open(false);
-                        ui.close();
-                    }
-                    if components::menu_item_key(ui, i18n::t("Find and replace…"), &components::chord("Shift+F"), enabled).clicked() {
-                        self.search.open(true);
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::Find);
+                    self.command_menu_item(ui, palette::Command::FindReplace);
                     if components::menu_item(ui, i18n::t("Replace in open files…"), enabled).clicked() {
                         self.dialogs.open(dialogs::AppDialog::ReplaceInProject {
                             query: String::new(),
@@ -162,12 +132,7 @@ impl PhoTypesetApp {
                         });
                         ui.close();
                     }
-                    if components::menu_item_key(ui, i18n::t("Find in project…"), &components::chord("Shift+G"), self.session.project().is_some())
-                        .clicked()
-                    {
-                        self.open_project_search();
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::FindInProject);
                     if components::menu_item(ui, i18n::t("Find in PDF…"), self.loaded_pdf.is_some()).clicked() {
                         self.right_tab = RightTab::Preview;
                         self.pdf.open_search();
@@ -179,10 +144,7 @@ impl PhoTypesetApp {
                     }
                     components::menu_separator(ui);
                     components::menu_check(ui, &mut self.autosave, i18n::t("Autosave"));
-                    if components::menu_item(ui, i18n::t("Settings…"), true).clicked() {
-                        self.open_settings(ui.ctx(), dialogs::SettingsTab::Editor);
-                        ui.close();
-                    }
+                    self.command_menu_item(ui, palette::Command::Settings);
                     if components::menu_item(ui, i18n::t("AI settings…"), true).clicked() {
                         self.open_settings(ui.ctx(), dialogs::SettingsTab::Ai);
                         ui.close();
@@ -710,22 +672,13 @@ impl PhoTypesetApp {
         components::menu_separator(ui);
         // Same predicate as the palette and shortcuts.
         let pdf = self.loaded_pdf.is_some();
-        if components::menu_item(ui, i18n::t("Zoom in"), pdf).clicked() {
-            self.pdf.zoom_in();
-            ui.close();
-        }
-        if components::menu_item(ui, i18n::t("Zoom out"), pdf).clicked() {
-            self.pdf.zoom_out();
-            ui.close();
-        }
+        self.command_menu_item(ui, palette::Command::ZoomIn);
+        self.command_menu_item(ui, palette::Command::ZoomOut);
         if components::menu_item(ui, i18n::t("Present"), pdf && self.pdf.page_count() > 0).clicked() {
             self.start_presenting(ui.ctx());
             ui.close();
         }
-        if components::menu_item(ui, i18n::t("Fit width"), pdf).clicked() {
-            self.pdf.fit_width();
-            ui.close();
-        }
+        self.command_menu_item(ui, palette::Command::FitWidth);
         if self.session.project().is_some() {
             components::menu_separator(ui);
             if components::menu_item(ui, i18n::t("Go to definition"), self.session.active_document().is_some()).clicked() {
@@ -847,6 +800,33 @@ impl PhoTypesetApp {
     /// Whether the shared catalog lets `command` run now.
     pub(crate) fn command_enabled(&self, command: palette::Command) -> bool {
         self.palette_entries().iter().any(|entry| entry.command == command && entry.enabled)
+    }
+
+    /// Runs a command by its stable id or `{"id":"..."}` JSON, through the same enabled gate.
+    #[allow(dead_code)]
+    pub(crate) fn run_command_json(&mut self, ctx: &egui::Context, text: &str) -> Result<(), String> {
+        let command = palette::Command::from_json(text).ok_or_else(|| format!("unknown command `{text}`"))?;
+        if !self.command_enabled(command) {
+            return Err(format!("command `{}` is not available now", command.id()));
+        }
+        self.run_command(ctx, command);
+        Ok(())
+    }
+
+    /// A menu entry drawn from the shared command catalog (label, shortcut and enabled gate).
+    pub(crate) fn command_menu_item(&mut self, ui: &mut Ui, command: palette::Command) -> bool {
+        let Some(entry) = self.palette_entries().into_iter().find(|entry| entry.command == command) else { return false };
+        let label = i18n::t(entry.label);
+        let response = match &entry.shortcut {
+            Some(shortcut) => components::menu_item_key(ui, label, shortcut, entry.enabled),
+            None => components::menu_item(ui, label, entry.enabled),
+        };
+        let clicked = response.clicked();
+        if clicked {
+            self.run_command(ui.ctx(), command);
+            ui.close();
+        }
+        clicked
     }
 
     /// The command palette's rows: every command with the shortcut its menu item shows and

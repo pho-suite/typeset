@@ -323,6 +323,11 @@ trước polish:
    path shortcut bỏ qua predicate (ví dụ zoom khi chưa có PDF). Chưa thống nhất toolbar/menu
    entries với catalog, chưa typed ID/JSON adapter, chưa có test bàn phím end-to-end cho mọi
    mục; dialog vẫn chặn shortcut qua `open_dialogs().is_empty()`.
+   **Typed ID/JSON + menu/toolbar (2026-12-15):** mỗi `palette::Command` có id ổn định (`file.save`,
+   `build.run`, …), `from_id`, `from_json` (bare id hoặc `{"id":"…"}`), `as_json`; `run_command_json`
+   áp dụng predicate `command_enabled`; palette tìm cả theo id; menu File/Edit/View và toolbar
+   (Find/Settings/Compile/Stop) dùng helper catalog `command_menu_item`/`run_command` thay cho
+   predicate trùng lặp. Có test id duy nhất/JSON roundtrip và JSON id + enabled gate.
 8. **P2 — F07 bounded PDF load.** Regular-file/identity check, bounded hoặc worker load, hủy và
    stale-result guard; đo CPU/RAM trước khi đặt budget.
    **Increment local (2026-12-10):** `read_regular_pdf` từ chối non-regular (FIFO/device), giới
@@ -1124,7 +1129,7 @@ toàn bộ acceptance hay native QA.
 
 | ID | Trạng thái |
 |---|---|
-| TC01 | Increment: shortcut dùng chung `run_command`/predicate với palette (F06). Chưa typed ID/JSON adapter, toolbar/menu chưa chung catalog |
+| TC01 | Shortcut + menu File/Edit/View + toolbar Find/Settings/Compile dùng chung catalog `run_command`/predicate; command có typed id + JSON adapter `from_json`/`run_command_json` |
 | TC02 | Engine Save chặn overwrite + exchange-check chống race; UI ED-01 detect/compare/conflict/clean reload; three-way merge v2 (`diffy`) preview/apply, conflict/stale chặn, re-read sau apply + rollback |
 | TC03 | Transaction lite + ropey oracle/cost + đo frame release 5k/50k/100k (5k TextEdit sát 4 ms, line editor đạt; 50k/100k vượt). Chưa Rope production, marks, UTF-16, tối ưu layout |
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột cả Visual, adapter retex-lsp nối completion/hover/definition/references + menu/dialog references, test với record retex thật rút gọn |
