@@ -336,6 +336,19 @@ fn template_preview_cache_paths_are_stable_per_template() {
 }
 
 #[test]
+fn gallery_loads_cached_template_thumbnails() {
+    let ctx = crate::fonts::test_context();
+    let mut app = PhoTypesetApp::empty();
+    let path = crate::editor::template_cache_path(TemplateKind::Article).expect("test state directory");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let pixels = [255_u8; 2 * 2 * 4];
+    image::save_buffer(&path, &pixels, 2, 2, image::ExtendedColorType::Rgba8).unwrap();
+    app.load_cached_template_previews(&ctx);
+    assert!(app.template_previews.contains_key(&TemplateKind::Article));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

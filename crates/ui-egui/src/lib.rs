@@ -1639,9 +1639,26 @@ impl PhoTypesetApp {
         self.dashboard.enter();
     }
 
+    /// Loads cached template preview PNGs for the dashboard cards once per session.
+    pub(crate) fn load_cached_template_previews(&mut self, ctx: &egui::Context) {
+        for kind in dialogs::TEMPLATES {
+            if self.template_previews.contains_key(&kind) {
+                continue;
+            }
+            let Some(path) = crate::editor::template_cache_path(kind) else { continue };
+            let Ok(image) = image::open(&path) else { continue };
+            let image = image.to_rgba8();
+            let size = [image.width() as usize, image.height() as usize];
+            let color = egui::ColorImage::from_rgba_premultiplied(size, image.as_raw());
+            let name = format!("template-gallery-{}", kind.label());
+            self.template_previews.insert(kind, ctx.load_texture(name, color, egui::TextureOptions::LINEAR));
+        }
+    }
+
     fn show_dashboard_screen(&mut self, ui: &mut Ui) {
         // As in the editor: a confirmation disables the screen behind it, not its own buttons.
         let blocked = self.lifecycle_blocked();
+        self.load_cached_template_previews(ui.ctx());
         let active_root = self.session.project().map(|project| project.root().to_path_buf());
         let (dashboard, store, store_error) = (&mut self.dashboard, &mut self.store, self.store_error.as_deref());
         let action = ui
@@ -1649,7 +1666,7 @@ impl PhoTypesetApp {
                 if blocked {
                     ui.disable();
                 }
-                dashboard.show(ui, store, store_error, active_root.as_deref())
+                dashboard.show(ui, store, store_error, active_root.as_deref(), &self.template_previews)
             })
             .inner;
         if let Some(action) = action {

@@ -4,7 +4,7 @@
 //! change registry flags or entries; project files on disk are never touched.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     io,
     path::{Path, PathBuf},
 };
@@ -134,6 +134,7 @@ impl DashboardState {
         store: &mut Option<ProjectStore>,
         store_error: Option<&str>,
         active_root: Option<&Path>,
+        previews: &HashMap<TemplateKind, egui::TextureHandle>,
     ) -> Option<DashboardAction> {
         self.refresh_if_needed(store);
         if self.thumbnails.cache.is_none() {
@@ -164,7 +165,7 @@ impl DashboardState {
                     ui.add_space(margin);
                     ui.vertical(|ui| {
                         ui.set_width(width);
-                        self.main(ui, store, store_error, active_root, &mut action);
+                        self.main(ui, store, store_error, active_root, &mut action, previews);
                     });
                 });
             });
@@ -344,6 +345,7 @@ impl DashboardState {
         store_error: Option<&str>,
         active_root: Option<&Path>,
         action: &mut Option<DashboardAction>,
+        previews: &HashMap<TemplateKind, egui::TextureHandle>,
     ) {
         if ui.input(|input| input.key_pressed(Key::Slash)) || ui.input(|input| input.modifiers.command && input.key_pressed(Key::F)) {
             self.focus_search = true;
@@ -366,7 +368,7 @@ impl DashboardState {
             let columns = (((ui.available_width() + gap) / (card + gap)).floor() as usize).clamp(1, 6);
             Grid::new("dashboard-templates").num_columns(columns).spacing([gap, gap]).show(ui, |ui| {
                 for (index, kind) in templates.into_iter().enumerate() {
-                    if template_card(ui, kind) {
+                    if template_card(ui, kind, previews.get(&kind)) {
                         *action = Some(DashboardAction::NewFromTemplateKind(kind));
                     }
                     if (index + 1) % columns == 0 {
@@ -985,7 +987,7 @@ fn template_matches(kind: TemplateKind, search: &str) -> bool {
         || engine == query
 }
 
-fn template_card(ui: &mut Ui, kind: TemplateKind) -> bool {
+fn template_card(ui: &mut Ui, kind: TemplateKind, preview: Option<&egui::TextureHandle>) -> bool {
     let tokens = theme::tokens(ui);
     let frame = egui::Frame::new()
         .fill(tokens.surface)
@@ -995,7 +997,7 @@ fn template_card(ui: &mut Ui, kind: TemplateKind) -> bool {
     let response = frame.show(ui, |ui| {
         ui.vertical(|ui| {
             ui.set_width(136.0);
-            template_thumbnail(ui, kind);
+            template_thumbnail(ui, kind, preview);
             ui.add_space(crate::theme::spacing::SM);
             ui.label(crate::fonts::semibold(kind.label()).strong().color(tokens.text_primary));
             let tag = if kind.label().starts_with("Typst") { "Typst" } else { "LaTeX" };
@@ -1010,13 +1012,23 @@ fn template_card(ui: &mut Ui, kind: TemplateKind) -> bool {
     response.clicked()
 }
 
-fn template_thumbnail(ui: &mut Ui, kind: TemplateKind) {
+fn template_thumbnail(ui: &mut Ui, kind: TemplateKind, preview: Option<&egui::TextureHandle>) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(136.0, 86.0), egui::Sense::hover());
     let painter = ui.painter();
     let tokens = theme::tokens(ui);
     let paper = theme::pdf_page(ui);
     painter.rect_filled(rect, 3.0, paper);
+    if let Some(texture) = preview {
+        let size = texture.size_vec2();
+        let scale = (rect.width() / size.x.max(1.0)).min(rect.height() / size.y.max(1.0));
+        let drawn = egui::vec2(size.x * scale, size.y * scale);
+        let target = egui::Rect::from_center_size(rect.center(), drawn);
+        painter.image(texture.id(), target, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+    }
     painter.rect_stroke(rect, 3.0, egui::Stroke::new(1.0, theme::pdf_page_border(ui)), egui::StrokeKind::Inside);
+    if preview.is_some() {
+        return;
+    }
     let ink = theme::pdf_page_text(ui);
     let accent = tokens.accent;
     let left = rect.left() + 12.0;
@@ -1157,7 +1169,7 @@ mod tests {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
         let run = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-                state.show(ui, store, None, Some(&active_record.root));
+                state.show(ui, store, None, Some(&active_record.root), &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update.expect("accesskit tree")
@@ -1217,7 +1229,7 @@ mod tests {
         let mut output = ctx.run_ui(
             egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() },
             |ui| {
-                state.show(ui, &mut store, None, None);
+                state.show(ui, &mut store, None, None, &HashMap::new());
             },
         );
         output.textures_delta.clear();
@@ -1279,7 +1291,7 @@ mod tests {
         let mut store: Option<ProjectStore> = None;
         let mut run = || {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None);
+                state.show(ui, &mut store, None, None, &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update
@@ -1305,7 +1317,7 @@ mod tests {
         let mut state = DashboardState::default();
         let mut run = |state: &mut DashboardState, events: Vec<egui::Event>| {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None);
+                state.show(ui, &mut store, None, None, &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update.expect("accesskit tree")
@@ -1337,7 +1349,7 @@ mod tests {
         let mut store: Option<ProjectStore> = None;
         let mut run = || {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None);
+                state.show(ui, &mut store, None, None, &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update
