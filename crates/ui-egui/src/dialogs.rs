@@ -150,6 +150,11 @@ pub(crate) enum AppDialog {
     References {
         locations: Vec<(std::path::PathBuf, u32, u32, String)>,
     },
+    McpServer {
+        command: String,
+        audit_path: Option<String>,
+        audit_lines: Vec<String>,
+    },
     Comments {
         list: Vec<crate::comments_store::Comment>,
         stale: Vec<bool>,
@@ -284,6 +289,7 @@ impl AppDialog {
             AppDialog::TemplatePreview { .. } => "template-preview",
             AppDialog::SemanticInfo { .. } => "semantic-info",
             AppDialog::References { .. } => "references",
+            AppDialog::McpServer { .. } => "mcp-server",
             AppDialog::Template { .. } => TEMPLATE,
             AppDialog::Symbol { .. } => SYMBOL,
             AppDialog::Confirmation { .. } => CONFIRMATION,
@@ -326,6 +332,7 @@ impl AppDialog {
             AppDialog::TemplatePreview { .. } => t("Template preview").to_owned(),
             AppDialog::SemanticInfo { .. } => t("Symbol info").to_owned(),
             AppDialog::References { .. } => t("References").to_owned(),
+            AppDialog::McpServer { .. } => t("MCP server").to_owned(),
             AppDialog::Template { .. } => t("New from template").to_owned(),
             AppDialog::Symbol { .. } => t("Insert symbol").to_owned(),
             AppDialog::Confirmation { title, .. } => title.clone(),
@@ -1860,6 +1867,33 @@ impl AppDialog {
                             if crate::widgets::row(ui, crate::widgets::Row::new(&text)).response.clicked() {
                                 result = Some(AppDialogResult::OpenLocation(path.clone(), *line, *column));
                             }
+                        }
+                    });
+                }
+                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
+                    cancelled = true;
+                }
+            }
+            AppDialog::McpServer { command, audit_path, audit_lines } => {
+                ui.label(t("The MCP server is read-only by default. Add --allow-write for preview/apply writes, or --allow-build --trust-project for the confirmed build tool."));
+                crate::components::section_title(ui, t("Server command"));
+                egui::ScrollArea::horizontal().id_salt("mcp-command").show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(command.as_str()).monospace().small()).selectable(true).wrap());
+                });
+                if crate::components::button(ui, t("Copy command"), crate::components::Kind::Secondary).clicked() {
+                    ui.ctx().copy_text(command.clone());
+                }
+                crate::components::section_title(ui, t("Audit log"));
+                match audit_path {
+                    Some(path) => ui.label(egui::RichText::new(path.as_str()).small().weak()),
+                    None => ui.label(egui::RichText::new(t("No audit log path is available.")).small().weak()),
+                };
+                if audit_lines.is_empty() {
+                    ui.label(egui::RichText::new(t("No audit entries yet.")).small().weak());
+                } else {
+                    egui::ScrollArea::vertical().id_salt("mcp-audit").max_height(220.0).show(ui, |ui| {
+                        for line in audit_lines {
+                            ui.add(egui::Label::new(egui::RichText::new(line.as_str()).monospace().small()).selectable(true));
                         }
                     });
                 }

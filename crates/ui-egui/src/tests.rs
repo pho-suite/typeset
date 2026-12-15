@@ -367,6 +367,22 @@ fn background_template_render_polls_results_and_cancels_when_dropped() {
 }
 
 #[test]
+fn mcp_dialog_helpers_build_command_and_read_audit_tail() {
+    assert_eq!(crate::editor::mcp_command(Some("/tmp/proj")), "photypeset-cli mcp /tmp/proj");
+    assert_eq!(crate::editor::mcp_command(Some("/tmp/a b")), "photypeset-cli mcp \"/tmp/a b\"");
+    assert_eq!(crate::editor::mcp_command(None), "photypeset-cli mcp <project-folder>");
+    let dir = tempfile::tempdir().unwrap();
+    let audit = dir.path().join("mcp-audit.log");
+    let body: String = (0..60).map(|index| format!("{index} tool=search\n")).collect();
+    std::fs::write(&audit, body).unwrap();
+    let tail = crate::editor::mcp_audit_tail(&audit);
+    assert_eq!(tail.len(), 50);
+    assert_eq!(tail.first().unwrap(), "10 tool=search");
+    assert_eq!(tail.last().unwrap(), "59 tool=search");
+    assert!(crate::editor::mcp_audit_tail(&dir.path().join("missing.log")).is_empty());
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

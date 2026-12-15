@@ -821,3 +821,11 @@
 	Replying to: {text}	Đang trả lời: {text}
 	Cancel reply	Huỷ trả lời
 	Rendering template…	Đang kết xuất mẫu…
+	MCP server…	Máy chủ MCP…
+	MCP server	Máy chủ MCP
+	Server command	Lệnh máy chủ
+	Copy command	Sao chép lệnh
+	The MCP server is read-only by default. Add --allow-write for preview/apply writes, or --allow-build --trust-project for the confirmed build tool.	Máy chủ MCP mặc định chỉ đọc. Thêm --allow-write để xem trước/ghi tệp, hoặc --allow-build --trust-project cho công cụ build cần xác nhận.
+	Audit log	Nhật ký kiểm toán
+	No audit log path is available.	Không có đường dẫn nhật ký kiểm toán.
+	No audit entries yet.	Chưa có mục kiểm toán nào.

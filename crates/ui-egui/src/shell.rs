@@ -303,6 +303,10 @@ impl PhoTypesetApp {
                         self.open_setup(None);
                         ui.close();
                     }
+                    if components::menu_item(ui, i18n::t("MCP server…"), true).clicked() {
+                        self.open_mcp_server();
+                        ui.close();
+                    }
                     if components::menu_item(ui, i18n::t("Keyboard shortcuts"), true).clicked() {
                         self.shortcuts_open = true;
                         ui.close();

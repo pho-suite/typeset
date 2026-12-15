@@ -961,6 +961,10 @@ và test file audit không chứa query/nội dung.
 **TC17 audit rotation (2026-12-15):** trước khi mở, nếu `mcp-audit.log` ≥ 1 MiB thì đổi tên thành
 `mcp-audit.log.1` (xoá bản `.1` cũ, giữ một backup) rồi mở file mới; nếu rename lỗi thì vẫn append
 để không mất audit. Có test file vượt ngưỡng tạo backup và log mới chỉ chứa call mới.
+**TC17 GUI (2026-12-15):** Help → “MCP server…” mở dialog hiện lệnh
+`photypeset-cli mcp <project-folder>` (quote path có space), nút Copy command, giải thích mặc
+định read-only và flags `--allow-write`/`--allow-build --trust-project`; hiện đường dẫn
+`mcp-audit.log` và 50 dòng audit gần nhất (đọc tối đa 64 KiB tail). Có test helper command/tail.
 **TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
 không nội dung file); search giới hạn 256 ký tự; thêm test symlink ngoài project không xuất hiện
 trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Chưa có write/
@@ -1136,7 +1140,7 @@ toàn bộ acceptance hay native QA.
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
-| TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; chưa GUI |
+| TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |
 

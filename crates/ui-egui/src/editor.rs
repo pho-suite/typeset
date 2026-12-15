@@ -291,6 +291,15 @@ impl PhoTypesetApp {
         }
     }
 
+    /// Shows the local MCP server command and recent tool-name audit entries.
+    pub(crate) fn open_mcp_server(&mut self) {
+        let root = self.session.project().map(|project| project.root().display().to_string());
+        let command = mcp_command(root.as_deref());
+        let audit_path = crate::recovery_directory().and_then(|directory| directory.parent().map(|parent| parent.join("mcp-audit.log")));
+        let audit_lines = audit_path.as_deref().map(mcp_audit_tail).unwrap_or_default();
+        self.dialogs.open(dialogs::AppDialog::McpServer { command, audit_path: audit_path.map(|path| path.display().to_string()), audit_lines });
+    }
+
     /// Local review comments with quote anchors and visible stale state.
     pub(crate) fn open_comments(&mut self) {
         let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
@@ -1467,6 +1476,37 @@ pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {
         notes.push(i18n::t("The PDF pages do not all have the same size.").to_owned());
     }
     notes
+}
+
+/// The command line that starts the MCP server for `root`, quoting a path with spaces.
+pub(crate) fn mcp_command(root: Option<&str>) -> String {
+    let project = match root {
+        Some(root) if root.contains(char::is_whitespace) => format!("\"{}\"", root.replace('"', "\\\"")),
+        Some(root) => root.to_owned(),
+        None => "<project-folder>".into(),
+    };
+    format!("photypeset-cli mcp {project}")
+}
+
+/// The last few audit lines, bounded so a huge log cannot stall the dialog.
+pub(crate) fn mcp_audit_tail(path: &std::path::Path) -> Vec<String> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else { return Vec::new() };
+    const TAIL_BYTES: u64 = 64 * 1024;
+    let len = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+    if len > TAIL_BYTES {
+        let _ = file.seek(SeekFrom::Start(len - TAIL_BYTES));
+    }
+    let mut bytes = Vec::new();
+    if file.take(TAIL_BYTES).read_to_end(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut lines: Vec<String> = text.lines().filter(|line| !line.trim().is_empty()).map(str::to_owned).collect();
+    if lines.len() > 50 {
+        lines.drain(..lines.len() - 50);
+    }
+    lines
 }
 
 /// Where the rendered first page of `kind` is cached: per-user state, keyed by the template text.
