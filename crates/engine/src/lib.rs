@@ -5636,6 +5636,7 @@ mod tests {
         assert!(session.execute("semantic.hover", &json!({"offset": text.len()})).unwrap()["result"].is_null());
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn retex_symbols_feed_completion_and_hover_fallbacks() {
         let root = tempfile::tempdir().unwrap();
@@ -5654,6 +5655,7 @@ mod tests {
         assert!(hover["result"]["markdown"].as_str().unwrap().contains("zzz"), "{hover}");
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn retex_symbols_feed_definition_and_references_fallbacks() {
         let root = tempfile::tempdir().unwrap();
@@ -5681,6 +5683,7 @@ mod tests {
         assert_eq!(refs_only["locations"].as_array().unwrap().len(), 1);
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn a_real_retex_symbols_record_drives_hover_definition_and_references() {
         let root = tempfile::tempdir().unwrap();

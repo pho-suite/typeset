@@ -83,6 +83,7 @@ jobs:
           - macOS: native runner architecture ZIP containing an ad-hoc signed .app and CLI, not Developer ID signed or notarized. Gatekeeper may block launch; approve only if you trust this download. Not a universal binary.
           - Windows x64: extract the ZIP and run photypeset.exe. May require the Microsoft Visual C++ 2015–2022 x64 runtime. Unsigned build; SmartScreen may warn.
           - Includes the compiler setup UI and CLI. TeX/Typst are not bundled; supported downloads require confirmation. Automatic Typst/TinyTeX downloads are not implemented on Windows yet: install compilers separately and add them to PATH.
+          - The experimental retex backend is Unix-only; Windows builds use the external toolchain.
           - Windows cancellation currently stops only the direct child. The Sample shortcut requires the source checkout.
           - Release binaries are built on native runners and the Windows CLI is smoke-tested; desktop GUI installation has not been manually verified on a clean machine.
 

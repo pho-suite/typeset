@@ -619,6 +619,7 @@ mod tests {
         assert!(!reopened.get(&id).unwrap().archived && !reopened.get(&id).unwrap().trashed);
     }
 
+    #[cfg(unix)]
     #[test]
     fn library_permissions_are_private() {
         let base = tempfile::tempdir().unwrap();

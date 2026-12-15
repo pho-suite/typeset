@@ -11,12 +11,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(not(windows))]
 use ::retex_lsp::{
     server::{Input, Output, Server},
     uri,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(not(windows))]
+use serde_json::json;
 
+#[cfg(not(windows))]
 pub(crate) struct Provider {
     server: Server,
     uri: String,
@@ -25,6 +29,7 @@ pub(crate) struct Provider {
     next_id: u64,
 }
 
+#[cfg(not(windows))]
 impl Provider {
     pub(crate) fn new(main: &Path, text: &str, symbols: &Value) -> Self {
         let uri = uri::from_path(&main.to_string_lossy());
@@ -137,6 +142,36 @@ impl Provider {
     }
 }
 
+/// On Windows the experimental retex backend is disabled; the provider returns no extra
+/// results so the engine's own local index answers semantic queries.
+#[cfg(windows)]
+pub(crate) struct Provider;
+
+#[cfg(windows)]
+impl Provider {
+    pub(crate) fn new(_main: &Path, _text: &str, _symbols: &Value) -> Self {
+        Self
+    }
+
+    pub(crate) fn update_text(&mut self, _text: &str) {}
+
+    pub(crate) fn hover(&mut self, _text: &str, _offset: usize) -> Option<String> {
+        None
+    }
+
+    pub(crate) fn completions(&mut self, _text: &str, _offset: usize) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub(crate) fn definition(&mut self, _text: &str, _offset: usize) -> Vec<Location> {
+        Vec::new()
+    }
+
+    pub(crate) fn references(&mut self, _text: &str, _offset: usize, _include_declaration: bool) -> Vec<Location> {
+        Vec::new()
+    }
+}
+
 /// A definition or reference location: a file and a zero-based line with a UTF-16 column.
 pub(crate) struct Location {
     pub path: PathBuf,
@@ -144,6 +179,7 @@ pub(crate) struct Location {
     pub character: u32,
 }
 
+#[cfg(not(windows))]
 fn locations(result: &Value) -> Vec<Location> {
     let items: Vec<&Value> = match result {
         Value::Array(items) => items.iter().collect(),
@@ -166,6 +202,7 @@ fn locations(result: &Value) -> Vec<Location> {
 }
 
 /// LSP positions count UTF-16 code units per line; the engine's offsets count characters.
+#[cfg(not(windows))]
 fn position(text: &str, offset: usize) -> (u32, u32) {
     let mut line = 0u32;
     let mut character = 0u32;

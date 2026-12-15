@@ -13,13 +13,22 @@ use std::{
     time::Duration,
 };
 
+#[cfg(not(windows))]
 pub use retex::worker_entry;
 
+/// The retex worker is not available in Windows builds (the backend is Unix-first).
+#[cfg(windows)]
+pub fn worker_entry() -> Option<std::process::ExitCode> {
+    None
+}
+
 /// A compiler process with the project directories it may touch.
+#[cfg(not(windows))]
 pub struct Compiler {
     worker: retex::Worker,
 }
 
+#[cfg(not(windows))]
 impl Compiler {
     /// Starts a worker from the current program, which must call [`worker_entry`] first.
     pub fn spawn(project: &Path) -> Result<Self, String> {
@@ -80,10 +89,12 @@ impl Request {
 }
 
 /// A build that has started; wait for it, or cancel it from another thread.
+#[cfg(not(windows))]
 pub struct Pending {
     handle: retex::BuildHandle,
 }
 
+#[cfg(not(windows))]
 impl Pending {
     pub fn cancel(&self) {
         self.handle.cancel();
@@ -108,6 +119,72 @@ impl Pending {
     }
 }
 
+#[cfg(windows)]
+pub struct Compiler;
+
+#[cfg(windows)]
+impl Compiler {
+    pub fn spawn(_project: &Path) -> Result<Self, String> {
+        Err("the retex backend is unavailable on Windows; use the external toolchain".into())
+    }
+
+    pub fn spawn_program(_program: PathBuf, _project: &Path) -> Result<Self, String> {
+        Err("the retex backend is unavailable on Windows; use the external toolchain".into())
+    }
+
+    pub fn confinement(&self) -> &'static str {
+        "none"
+    }
+
+    pub fn start(&self, _request: Request) -> Result<Pending, String> {
+        Err("the retex backend is unavailable on Windows; use the external toolchain".into())
+    }
+}
+
+#[cfg(windows)]
+pub struct Pending;
+
+#[cfg(windows)]
+pub struct PendingCanceller;
+
+#[cfg(windows)]
+impl PendingCanceller {
+    pub fn cancel(&self) {}
+}
+
+#[cfg(windows)]
+impl Pending {
+    pub fn cancel(&self) {}
+
+    pub fn canceller(&self) -> PendingCanceller {
+        PendingCanceller
+    }
+
+    pub fn wait(self) -> BuildOutcome {
+        unavailable_outcome()
+    }
+
+    pub fn wait_with_progress(self, _progress: impl FnMut(String)) -> BuildOutcome {
+        unavailable_outcome()
+    }
+}
+
+#[cfg(windows)]
+fn unavailable_outcome() -> BuildOutcome {
+    BuildOutcome {
+        pdf: None,
+        synctex: None,
+        symbols: None,
+        diagnostics: vec![photypeset_log::Diagnostic::error("the retex backend is unavailable on Windows")],
+        log: String::new(),
+        pages: 0,
+        seconds: 0.0,
+        cancelled: false,
+        timed_out: false,
+    }
+}
+
+#[cfg(not(windows))]
 fn describe(event: &retex::Progress) -> Option<String> {
     match event {
         retex::Progress::Pass { n, .. } => Some(format!("pass {n}")),
@@ -142,6 +219,7 @@ impl BuildOutcome {
     }
 }
 
+#[cfg(not(windows))]
 fn outcome(outcome: retex::Outcome) -> BuildOutcome {
     let mut result = BuildOutcome {
         pdf: None,
@@ -174,6 +252,7 @@ fn outcome(outcome: retex::Outcome) -> BuildOutcome {
 }
 
 /// retex diagnostics in the log crate's shape, so the CLI and engine show them like TeX's.
+#[cfg(not(windows))]
 pub fn diagnostics(list: &[retex::Diagnostic]) -> Vec<photypeset_log::Diagnostic> {
     list.iter()
         .map(|diagnostic| {
@@ -205,6 +284,7 @@ pub fn gzip(data: &[u8]) -> Result<Vec<u8>, String> {
     encoder.finish().map_err(|error| format!("could not compress SyncTeX: {error}"))
 }
 
+#[cfg(not(windows))]
 fn origin(origin: Option<&str>) -> photypeset_log::Source {
     match origin {
         Some(origin) if origin.to_ascii_lowercase().contains("bibtex") => photypeset_log::Source::Bibtex,
@@ -218,6 +298,7 @@ fn origin(origin: Option<&str>) -> photypeset_log::Source {
 mod tests {
     use super::*;
 
+    #[cfg(not(windows))]
     fn retex_diagnostic(severity: retex::Severity, origin: Option<&str>) -> retex::Diagnostic {
         retex::Diagnostic {
             severity,
@@ -234,6 +315,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn retex_diagnostics_keep_place_and_origin() {
         let mapped = diagnostics(&[

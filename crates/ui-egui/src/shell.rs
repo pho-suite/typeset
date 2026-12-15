@@ -54,6 +54,7 @@ impl PhoTypesetApp {
                         ui.close();
                     }
                     // Opt-in per build; the external toolchain stays the default and there is no fallback.
+                    #[cfg(not(windows))]
                     components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex);
                     self.command_menu_item(ui, palette::Command::WordCount);
                     if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {

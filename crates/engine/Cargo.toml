@@ -14,8 +14,6 @@ photypeset-build.workspace = true
 photypeset-setup.workspace = true
 photypeset-bib.workspace = true
 photypeset-tex.workspace = true
-# The language provider behind the retex build's records (CC0-1.0); pinned with retex.
-retex-lsp = "=2.10.5"
 serde.workspace = true
 serde_json.workspace = true
 diffy.workspace = true
@@ -29,6 +27,10 @@ ropey.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# The language provider behind the retex build's records (CC0-1.0); pinned with retex.
+retex-lsp = "=2.10.5"
 
 [target.'cfg(windows)'.dependencies]
 same-file = "=1.0.6"

@@ -8,9 +8,13 @@ rust-version.workspace = true
 
 [dependencies]
 photypeset-log.workspace = true
-retex.workspace = true
 flate2.workspace = true
 serde_json.workspace = true
+
+# The experimental retex backend is Linux/Unix-first; its crates.io package contains a
+# Windows-reserved `aux.rs` path, so Windows builds use only the external toolchain.
+[target.'cfg(not(windows))'.dependencies]
+retex.workspace = true
 
 [lints]
 workspace = true

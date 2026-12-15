@@ -1,3 +1,4 @@
+#![cfg(not(windows))]
 //! TC04 spike: retex-lsp answers hover and completion from build records, without I/O.
 //!
 //! The records here are synthetic (the shape a retex build emits), so the test needs no TeX
