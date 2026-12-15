@@ -17,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true
 pho-pdf.workspace = true
+page_validation.workspace = true
 pho-ui.workspace = true
 pho-theme.workspace = true
 pho-i18n.workspace = true

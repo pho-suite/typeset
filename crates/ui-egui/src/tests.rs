@@ -434,6 +434,23 @@ fn writing_preflight_issues_expose_line_ranges_for_opt_in_ai() {
 }
 
 #[test]
+fn pdf_validator_reports_rule_counts_and_input_errors() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello/main.pdf");
+    if !path.is_file() {
+        return;
+    }
+    let result = crate::editor::validate_pdf_profile(&path, "2b");
+    assert!(result.error.is_none(), "{:?}", result.error);
+    assert_eq!(result.profile, "PDF/A-2b");
+    assert!(result.total > 0);
+    assert_eq!(result.passed + result.failed, result.total);
+    let bad = crate::editor::validate_pdf_profile(&path, "nope");
+    assert!(bad.error.is_some());
+    let missing = crate::editor::validate_pdf_profile(std::path::Path::new("/nonexistent.pdf"), "2b");
+    assert!(missing.error.is_some());
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();

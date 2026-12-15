@@ -43,6 +43,10 @@ ropey = "1.6"
 # Three-way text merge for ED-01 v2 (MIT).
 diffy = "0.4"
 
+# Rule-based PDF/A and PDF/UA checks for the opt-in submission check
+# (MIT AND BSD-3-Clause AND Apache-2.0), pinned; it reports implemented rules only, not certification.
+page_validation = "=0.14.1"
+
 # UI
 egui = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564" }
 egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "b9770908e0f304896f9658d239a7b29cf8af1564", default-features = false, features = ["wgpu"] }

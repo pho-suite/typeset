@@ -841,3 +841,11 @@
 	Fonts: {fonts}	Phông chữ: {fonts}
 	No fonts listed.	Không liệt kê phông chữ.
 	Check with AI	Kiểm tra bằng AI
+	PDF conformance check	Kiểm tra tuân thủ PDF
+	Rule-based validator: it checks only the implemented profile rules and is not a certification.	Trình kiểm tra theo luật: chỉ kiểm các luật đã cài cho profile, không phải chứng nhận.
+	Validation profile	Profile kiểm tra
+	Validate PDF	Kiểm tra PDF
+	No failures in implemented rules	Không có lỗi trong các luật đã cài
+	Validation reported failures	Kiểm tra báo có lỗi
+	{profile}: {verdict} ({passed}/{total} rules passed)	{profile}: {verdict} ({passed}/{total} luật đạt)
+	{count} rule(s) failed	{count} luật không đạt

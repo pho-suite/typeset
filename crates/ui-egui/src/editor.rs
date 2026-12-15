@@ -558,14 +558,28 @@ impl PhoTypesetApp {
                 line_range: None,
             });
         }
+        let mut has_pdf = false;
         let mut pdf_report_value = None;
+        let mut pdf_validation_value = None;
         if let Some(path) = &self.loaded_pdf {
+            has_pdf = true;
             for message in pdf_preflight_notes(path) {
                 issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None, line_range: None });
             }
             pdf_report_value = pdf_report(path);
+            if let Some((validated_path, validation)) = &self.pdf_validation
+                && validated_path == path
+            {
+                pdf_validation_value = Some(validation.clone());
+            }
         }
-        self.dialogs.open(dialogs::AppDialog::Preflight { issues, ignored: self.ignored_grammar_rules.clone(), pdf: pdf_report_value });
+        self.dialogs.open(dialogs::AppDialog::Preflight {
+            issues,
+            ignored: self.ignored_grammar_rules.clone(),
+            pdf: pdf_report_value,
+            has_pdf,
+            pdf_validation: pdf_validation_value,
+        });
     }
 
     /// Reload the active file from disk when it is clean.
@@ -1560,6 +1574,42 @@ pub(crate) fn line_char_range(text: &str, line: u32) -> Option<(usize, usize)> {
         start_chars += raw.chars().count();
     }
     None
+}
+
+/// Result of an explicit, rule-based PDF/A or PDF/UA check; not a certification.
+#[derive(Clone, Default)]
+pub(crate) struct PdfValidation {
+    pub profile: String,
+    pub compliant: bool,
+    pub passed: usize,
+    pub failed: usize,
+    pub total: usize,
+    pub failures: Vec<String>,
+    pub error: Option<String>,
+}
+
+pub(crate) const PDF_VALIDATION_PROFILES: [(&str, &str); 5] =
+    [("2b", "PDF/A-2b"), ("2u", "PDF/A-2u"), ("3b", "PDF/A-3b"), ("1b", "PDF/A-1b"), ("ua1", "PDF/UA-1")];
+
+/// Validates `path` against one implemented profile with page_validation's bounded parser.
+pub(crate) fn validate_pdf_profile(path: &Path, profile: &str) -> PdfValidation {
+    let parsed: page_validation::ValidationProfile = match profile.parse() {
+        Ok(profile) => profile,
+        Err(error) => return PdfValidation { error: Some(error.to_string()), ..Default::default() },
+    };
+    let options = page_validation::ValidationOptions::default().profile(parsed);
+    match page_validation::validate_pdf(path, &options) {
+        Ok(report) => PdfValidation {
+            profile: parsed.to_string(),
+            compliant: report.is_compliant,
+            passed: report.rules.passed,
+            failed: report.rules.failed,
+            total: report.rules.total,
+            failures: report.failures.iter().take(12).map(|failure| format!("[{0}] {1}", failure.rule_id, failure.message)).collect(),
+            error: None,
+        },
+        Err(error) => PdfValidation { profile: parsed.to_string(), error: Some(error.to_string()), ..Default::default() },
+    }
 }
 
 pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {

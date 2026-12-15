@@ -1119,6 +1119,12 @@ submission có nút “Check with AI”; engine vẫn là `editor.rewrite.previe
 Send thủ công, key từ env, protected-token check) trên đúng char range của dòng lỗi; local check vẫn
 chạy mặc định, không tự gửi/không tự apply, không có provider mới. Có test line range/preflight
 issue. Cần AI Settings + key mới gửi được (offline vẫn dùng local).
+**TC19 PDF/A-UV rule validator (2026-12-15):** thêm crate `page_validation = "=0.14.1"`
+(MIT AND BSD-3-Clause AND Apache-2.0, MSRV 1.88) làm check opt-in theo yêu cầu trong dialog Check
+for submission (chọn PDF/A-1b/2b/2u/3b hoặc PDF/UA-1 → “Validate PDF”): báo compliant/fail, số rule
+pass/total, tối đa 12 failure; UI ghi rõ chỉ kiểm các rule đã cài của crate, không phải chứng nhận
+PDF/A-X/UA. Input bounded bởi `SafetyLimits` mặc định của crate; lỗi input/profile thành message.
+Có test sample PDF (skip nếu thiếu) + profile lạ/file thiếu.
 **TC19 preflight v1 (2026-12-11):** File → Check for submission… chạy
 `project.preflight` trong engine: quét buffer mở/nguồn dự án, bỏ dòng comment, tìm `\cite*`
 thiếu key trong bibliography live, `\ref/\eqref/\autoref/\pageref/\cref` thiếu label, và
@@ -1160,7 +1166,7 @@ toàn bộ acceptance hay native QA.
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; option “Check with AI” qua A2 preview/Send + protected-token check (không tự gửi/apply) |
-| TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang + PDF details (metadata/font/size); chưa PDF-UA/X/validator thật |
+| TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang + PDF details (metadata/font/size) + validator rule-based PDF/A-1/2/3 + PDF/UA-1 qua page_validation (opt-in, báo số rule, không phải certifier đầy đủ) |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không
 được đánh dấu hoàn tất và không chặn reliability gate hiện tại.

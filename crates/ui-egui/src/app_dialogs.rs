@@ -804,6 +804,13 @@ impl PhoTypesetApp {
                 self.open_file_at(&path, 1);
                 self.begin_rewrite("grammar".to_owned(), path, start, end);
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightValidatePdf(profile)) => {
+                if let Some(path) = self.loaded_pdf.clone() {
+                    let validation = crate::editor::validate_pdf_profile(&path, &profile);
+                    self.pdf_validation = Some((path, validation));
+                    self.open_preflight();
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenLocation(path, line, column)) => {
                 self.open_definition_location(path, line, column);
             }

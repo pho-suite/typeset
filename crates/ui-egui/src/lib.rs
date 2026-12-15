@@ -677,6 +677,8 @@ pub struct PhoTypesetApp {
     setup: Option<setup_view::SetupState>,
     dialogs: pho_ui::dialog::DialogHost,
     loaded_pdf: Option<PathBuf>,
+    /// Last explicit PDF/A or PDF/UA validation, tied to the PDF path it checked.
+    pdf_validation: Option<(PathBuf, editor::PdfValidation)>,
     pdf_freshness: PdfFreshness,
     pdf_session_built: bool,
     pdf_fingerprint: Option<String>,
@@ -905,6 +907,7 @@ impl PhoTypesetApp {
             setup: None,
             dialogs: pho_ui::dialog::DialogHost::new(),
             loaded_pdf: None,
+            pdf_validation: None,
             pdf_freshness: PdfFreshness::Unknown,
             pdf_session_built: false,
             pdf_fingerprint: None,

@@ -83,6 +83,8 @@ pub(crate) enum AppDialog {
         issues: Vec<PreflightIssue>,
         ignored: Vec<String>,
         pdf: Option<crate::editor::PdfReport>,
+        has_pdf: bool,
+        pdf_validation: Option<crate::editor::PdfValidation>,
     },
     Git {
         available: bool,
@@ -455,6 +457,7 @@ pub(crate) enum AppDialogResult {
     FigureSnippet(String, String),
     PreflightOpen(std::path::PathBuf, u32),
     PreflightRewrite(std::path::PathBuf, usize, usize),
+    PreflightValidatePdf(String),
     IgnoreGrammarRule(String),
     RestoreGrammarRule(String),
     GitInit,
@@ -524,6 +527,7 @@ impl AppDialogResult {
             AppDialogResult::FigureSnippet(..) => "figure-designer",
             AppDialogResult::PreflightOpen(..)
             | AppDialogResult::PreflightRewrite(..)
+            | AppDialogResult::PreflightValidatePdf(_)
             | AppDialogResult::IgnoreGrammarRule(_)
             | AppDialogResult::RestoreGrammarRule(_) => "preflight",
             AppDialogResult::GitInit
@@ -1664,7 +1668,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::FigureSnippet(state.path.trim().to_owned(), state.source()));
                 }
             }
-            AppDialog::Preflight { issues, ignored, pdf } => {
+            AppDialog::Preflight { issues, ignored, pdf, has_pdf, pdf_validation } => {
                 if issues.is_empty() {
                     ui.label(t("No unresolved citations, references or figures found."));
                 } else {
@@ -1737,6 +1741,61 @@ impl AppDialog {
                     }
                     let fonts = if report.fonts.is_empty() { t("No fonts listed.").to_owned() } else { report.fonts.join(", ") };
                     ui.label(egui::RichText::new(tf("Fonts: {fonts}", &[("fonts", &fonts)])).small());
+                }
+                if *has_pdf {
+                    crate::components::section_title(ui, t("PDF conformance check"));
+                    ui.label(
+                        egui::RichText::new(t("Rule-based validator: it checks only the implemented profile rules and is not a certification."))
+                            .small()
+                            .weak(),
+                    );
+                    ui.horizontal(|ui| {
+                        let entries: Vec<Entry<usize>> = crate::editor::PDF_VALIDATION_PROFILES
+                            .iter()
+                            .enumerate()
+                            .map(|(index, (_, label))| Entry::new(index, (*label).to_owned()))
+                            .collect();
+                        let mut chosen = if let Some(validation) = pdf_validation {
+                            crate::editor::PDF_VALIDATION_PROFILES.iter().position(|(_, label)| *label == validation.profile).unwrap_or(0)
+                        } else {
+                            0
+                        };
+                        crate::components::select(ui, t("Validation profile"), &mut chosen, &entries);
+                        if crate::components::button(ui, t("Validate PDF"), crate::components::Kind::Secondary).clicked()
+                            && let Some((id, _)) = crate::editor::PDF_VALIDATION_PROFILES.get(chosen)
+                        {
+                            result = Some(AppDialogResult::PreflightValidatePdf((*id).to_owned()));
+                        }
+                    });
+                    if let Some(validation) = pdf_validation {
+                        if let Some(error) = &validation.error {
+                            let response = ui.label(egui::RichText::new(error.as_str()).small().color(crate::theme::error(ui)));
+                            ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                        } else {
+                            let verdict =
+                                if validation.compliant { t("No failures in implemented rules") } else { t("Validation reported failures") };
+                            ui.label(
+                                egui::RichText::new(tf(
+                                    "{profile}: {verdict} ({passed}/{total} rules passed)",
+                                    &[
+                                        ("profile", &validation.profile),
+                                        ("verdict", verdict),
+                                        ("passed", &validation.passed.to_string()),
+                                        ("total", &validation.total.to_string()),
+                                    ],
+                                ))
+                                .small(),
+                            );
+                            if validation.failed > 0 {
+                                ui.label(
+                                    egui::RichText::new(tf("{count} rule(s) failed", &[("count", &validation.failed.to_string())])).small().weak(),
+                                );
+                            }
+                            for failure in &validation.failures {
+                                ui.add(egui::Label::new(egui::RichText::new(failure.as_str()).monospace().small()).wrap());
+                            }
+                        }
+                    }
                 }
                 ui.label(egui::RichText::new(t("Conservative source scan; it does not prove the PDF is submission-ready.")).small().weak());
                 if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
