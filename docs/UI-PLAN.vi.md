@@ -945,6 +945,10 @@ operation”, app poll `git.network.poll` mỗi 100 ms, báo kết quả/lỗi g
 một thao tác mạng một lúc. Có test engine poll thành công cho fetch/push; chưa OAuth, chưa
 timeout cấu hình, tạo/xoá nhánh vẫn ngoài scope.
 
+**`.gitignore` safety (2026-12-15):** `ignore_build_artifacts` chỉ coi NotFound là file mới; file
+hiện có phải regular, không symlink, đọc được và UTF-8 hợp lệ, nếu không trả lỗi và giữ nguyên;
+ghi atomic temp+sync+persist (giữ permissions cũ) nên lỗi ghi không phá bản cũ. Có test invalid
+UTF-8, directory, symlink, permission denied và directory read-only.
 **TC15 branch create/delete (2026-12-15):** dialog có ô “New branch” + “Create branch” (tạo nhánh
 local tại HEAD, không checkout) và nút “Delete branch” cho nhánh chọn không phải nhánh hiện tại;
 engine `git.create_branch` kiểm `git check-ref-format`, `git.delete_branch` chỉ dùng `git branch

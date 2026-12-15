@@ -297,7 +297,26 @@ pub fn delete_branch(root: &Path, name: &str) -> Result<String, String> {
 pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
     const PATTERNS: [&str; 10] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm", ".retex/"];
     let path = root.join(".gitignore");
-    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let metadata = match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    if let Some(metadata) = &metadata {
+        if metadata.file_type().is_symlink() {
+            return Err(format!("{} is a symlink; refusing to update it", path.display()));
+        }
+        if !metadata.is_file() {
+            return Err(format!("{} is not a regular file", path.display()));
+        }
+    }
+    let existing = match &metadata {
+        Some(_) => {
+            let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+            String::from_utf8(bytes).map_err(|_| format!("{} is not valid UTF-8; refusing to overwrite it", path.display()))?
+        }
+        None => String::new(),
+    };
     let has = |pattern: &str| existing.lines().any(|line| line.trim() == pattern);
     let added: Vec<String> = PATTERNS.iter().filter(|pattern| !has(pattern)).map(|pattern| (*pattern).to_owned()).collect();
     if added.is_empty() {
@@ -312,7 +331,13 @@ pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
         text.push_str(pattern);
         text.push('\n');
     }
-    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut temp = tempfile::Builder::new().prefix(".gitignore-").tempfile_in(root).map_err(|error| format!("{}: {error}", path.display()))?;
+    std::io::Write::write_all(&mut temp, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
+    if let Some(metadata) = &metadata {
+        temp.as_file().set_permissions(metadata.permissions()).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    temp.as_file().sync_all().map_err(|error| format!("{}: {error}", path.display()))?;
+    temp.persist(&path).map_err(|error| format!("{}: {}", path.display(), error.error))?;
     Ok(added)
 }
 
@@ -435,5 +460,47 @@ mod tests {
         let changes = diff_staged(dir.path()).unwrap();
         assert!(changes.contains("-source") && changes.contains("+changed"), "{changes}");
         assert!(commit(dir.path(), "  ").is_err());
+    }
+
+    #[test]
+    fn gitignore_updates_preserve_unreadable_invalid_and_symlink_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".gitignore");
+        std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
+        assert!(ignore_build_artifacts(dir.path()).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe, 0x00]);
+
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(ignore_build_artifacts(dir.path()).is_err());
+        assert!(path.is_dir());
+        std::fs::remove_dir(&path).unwrap();
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let outside = tempfile::tempdir().unwrap();
+            let target = outside.path().join("outside");
+            std::fs::write(&target, "keep\n").unwrap();
+            std::os::unix::fs::symlink(&target, &path).unwrap();
+            assert!(ignore_build_artifacts(dir.path()).is_err());
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+            assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+            std::fs::remove_file(&path).unwrap();
+
+            std::fs::write(&path, "custom\n").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            assert!(ignore_build_artifacts(dir.path()).is_err());
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "custom\n");
+
+            let read_only = tempfile::tempdir().unwrap();
+            let gitignore = read_only.path().join(".gitignore");
+            std::fs::write(&gitignore, "custom\n").unwrap();
+            std::fs::set_permissions(read_only.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+            assert!(ignore_build_artifacts(read_only.path()).is_err());
+            std::fs::set_permissions(read_only.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "custom\n");
+        }
     }
 }
