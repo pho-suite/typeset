@@ -156,6 +156,7 @@ pub(crate) enum AppDialog {
         selected: Option<usize>,
         text: String,
         reply: String,
+        reply_to: Option<usize>,
         suggestion: String,
         anchor: Option<(String, usize, usize, String)>,
         focus: bool,
@@ -2218,7 +2219,7 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Comments { list, stale, selected, text, reply, suggestion, anchor, focus } => {
+            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus } => {
                 egui::ScrollArea::vertical().id_salt("comment-list").max_height(200.0).show(ui, |ui| {
                     for (index, comment) in list.iter().enumerate() {
                         let mut label = comment.text.clone();
@@ -2239,6 +2240,7 @@ impl AppDialog {
                         let row = row.response.on_hover_text(format!("{} · {}", comment.file, comment.quote));
                         if row.clicked() {
                             *selected = Some(index);
+                            *reply_to = None;
                             suggestion.clone_from(&comment.suggestion.clone().unwrap_or_default());
                         }
                     }
@@ -2255,6 +2257,7 @@ impl AppDialog {
                             list.remove(index);
                             stale.remove(index);
                             *selected = None;
+                            *reply_to = None;
                         }
                         if crate::components::button(ui, t("Go to comment"), crate::components::Kind::Ghost).clicked()
                             && let Some(comment) = list.get(index)
@@ -2264,16 +2267,44 @@ impl AppDialog {
                     });
                     if !list[index].replies.is_empty() {
                         ui.label(t("Replies"));
-                        for entry in &list[index].replies {
-                            ui.label(egui::RichText::new(entry.as_str()).small());
+                        for (reply_index, entry) in list[index].replies.iter().enumerate() {
+                            let depth = crate::comments_store::reply_depth(&list[index].replies, reply_index);
+                            ui.horizontal(|ui| {
+                                ui.add_space(depth.min(6) as f32 * 12.0);
+                                ui.label(egui::RichText::new(entry.text.as_str()).small());
+                                if crate::components::button_with(
+                                    ui,
+                                    t("Reply"),
+                                    crate::components::Kind::Ghost,
+                                    None,
+                                    crate::components::Density::Compact,
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    *reply_to = Some(reply_index);
+                                }
+                            });
                         }
+                    }
+                    if let Some(parent) = *reply_to
+                        && let Some(entry) = list[index].replies.get(parent)
+                    {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(tf("Replying to: {text}", &[("text", &entry.text)])).small().weak());
+                            if crate::components::button(ui, t("Cancel reply"), crate::components::Kind::Ghost).clicked() {
+                                *reply_to = None;
+                            }
+                        });
                     }
                     ui.label(t("Reply"));
                     ui.horizontal(|ui| {
                         crate::components::field(ui, t("Reply"), reply, crate::components::FieldOptions { fill: true, ..Default::default() });
                         if crate::components::button(ui, t("Reply"), crate::components::Kind::Secondary).clicked() && !reply.trim().is_empty() {
-                            list[index].replies.push(reply.trim().to_owned());
+                            let parent = reply_to.filter(|parent| *parent < list[index].replies.len());
+                            list[index].replies.push(crate::comments_store::Reply { text: reply.trim().to_owned(), parent });
                             reply.clear();
+                            *reply_to = None;
                         }
                     });
                     ui.label(t("Suggestion"));

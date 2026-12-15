@@ -9,6 +9,42 @@ use serde::{Deserialize, Serialize};
 const MAX_BYTES: u64 = 512 * 1024;
 const MAX_COMMENTS: usize = 500;
 
+/// One reply in a comment thread; `parent` is the index of the reply it answers.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Reply {
+    pub text: String,
+    pub parent: Option<usize>,
+}
+
+impl Serialize for Reply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("Reply", 2)?;
+        state.serialize_field("text", &self.text)?;
+        state.serialize_field("parent", &self.parent)?;
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Reply {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Plain(String),
+            Threaded {
+                text: String,
+                #[serde(default)]
+                parent: Option<usize>,
+            },
+        }
+        Ok(match Raw::deserialize(deserializer)? {
+            Raw::Plain(text) => Reply { text, parent: None },
+            Raw::Threaded { text, parent } => Reply { text, parent },
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Comment {
     pub file: String,
@@ -21,7 +57,7 @@ pub(crate) struct Comment {
     pub resolved: bool,
     /// Short local replies, oldest first.
     #[serde(default)]
-    pub replies: Vec<String>,
+    pub replies: Vec<Reply>,
     /// A proposed replacement for the quoted text; applied only when the user chooses.
     #[serde(default)]
     pub suggestion: Option<String>,
@@ -93,6 +129,22 @@ pub(crate) fn merge(existing: &mut Vec<Comment>, incoming: Vec<Comment>) -> usiz
         }
     }
     added
+}
+
+/// Nesting depth of reply `index`, capped so a malformed cycle cannot loop.
+pub(crate) fn reply_depth(replies: &[Reply], index: usize) -> usize {
+    let mut depth = 0;
+    let mut current = index;
+    while depth < 8 {
+        let Some(reply) = replies.get(current) else { break };
+        let Some(parent) = reply.parent else { break };
+        if parent == current || parent >= replies.len() {
+            break;
+        }
+        depth += 1;
+        current = parent;
+    }
+    depth
 }
 
 pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
@@ -212,6 +264,24 @@ mod tests {
         assert!(import(&bad).is_err());
         fs::write(&bad, "not json").unwrap();
         assert!(import(&bad).is_err());
+    }
+
+    #[test]
+    fn threaded_replies_roundtrip_and_old_string_replies_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("comments.json");
+        fs::write(&file, r#"[{"file":"main.tex","start":1,"end":4,"quote":"his","text":"Check this","resolved":false,"replies":["old reply"]}]"#)
+            .unwrap();
+        let mut loaded = load(&file);
+        assert_eq!(loaded[0].replies, vec![Reply { text: "old reply".into(), parent: None }]);
+        loaded[0].replies.push(Reply { text: "nested".into(), parent: Some(0) });
+        save(&file, &loaded).unwrap();
+        let again = load(&file);
+        assert_eq!(again, loaded);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("\"parent\":0"), "{text}");
+        assert_eq!(reply_depth(&again[0].replies, 1), 1);
+        assert_eq!(reply_depth(&again[0].replies, 0), 0);
     }
 
     #[test]

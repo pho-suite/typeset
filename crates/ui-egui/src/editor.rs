@@ -315,6 +315,7 @@ impl PhoTypesetApp {
             selected: None,
             text: String::new(),
             reply: String::new(),
+            reply_to: None,
             suggestion: String::new(),
             anchor,
             focus: true,
