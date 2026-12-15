@@ -1,14 +1,7 @@
 //! Byte ranges for the formulas and graphics of a LaTeX document, so structured edits touch
 //! only the formula body or image path and keep every other byte (delimiters, options, comments).
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MathKind {
-    Inline,
-    Display,
-    Paren,
-    Bracket,
-    Environment,
-}
+pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]
 pub struct Math {
@@ -31,9 +24,6 @@ pub struct Graphic {
     pub path: String,
 }
 
-const ENVIRONMENTS: [&str; 12] =
-    ["equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*", "displaymath", "eqnarray", "eqnarray*", "math"];
-
 fn trimmed_range(text: &str, start: usize, end: usize) -> Option<(usize, usize)> {
     let raw = &text[start..end];
     let leading = raw.len() - raw.trim_start().len();
@@ -48,132 +38,13 @@ fn advance(text: &str, index: usize) -> usize {
     index + text[index..].chars().next().map_or(1, char::len_utf8)
 }
 
-/// Finds `needle` outside comments, honouring `\`-escaped characters.
-fn find_unescaped(text: &str, from: usize, needle: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let mut index = from;
-    while index < text.len() {
-        match bytes[index] {
-            b'%' => {
-                while index < text.len() && bytes[index] != b'\n' {
-                    index += 1;
-                }
-            }
-            b'\\' => {
-                if text[index..].starts_with(needle) {
-                    return Some(index);
-                }
-                index += 1;
-                if index < text.len() {
-                    index = advance(text, index);
-                }
-            }
-            _ => index = advance(text, index),
-        }
-    }
-    None
-}
-
-fn find_dollar_close(text: &str, from: usize, double: bool) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let mut index = from;
-    while index < text.len() {
-        match bytes[index] {
-            b'%' => {
-                while index < text.len() && bytes[index] != b'\n' {
-                    index += 1;
-                }
-            }
-            b'\\' => {
-                index += 1;
-                if index < text.len() {
-                    index = advance(text, index);
-                }
-            }
-            b'$' => {
-                if double {
-                    if bytes.get(index + 1) == Some(&b'$') {
-                        return Some(index);
-                    }
-                    index += 1;
-                } else {
-                    return Some(index);
-                }
-            }
-            _ => index = advance(text, index),
-        }
-    }
-    None
-}
-
 /// Inline `$…$`, display `$$…$$`, `\(…\)`, `\[…\]` and math environments in document order.
 pub fn math(text: &str) -> Vec<Math> {
-    let bytes = text.as_bytes();
-    let mut found = Vec::new();
-    let mut index = 0;
-    while index < text.len() {
-        match bytes[index] {
-            b'%' => {
-                while index < text.len() && bytes[index] != b'\n' {
-                    index += 1;
-                }
-            }
-            b'\\' => {
-                let rest = &text[index..];
-                if rest.starts_with("\\begin{")
-                    && let Some(close) = rest.find('}')
-                {
-                    let name = &rest[7..close];
-                    if ENVIRONMENTS.contains(&name) {
-                        let body_start = index + close + 1;
-                        let end_tag = format!("\\end{{{name}}}");
-                        if let Some(offset) = find_unescaped(text, body_start, &end_tag)
-                            && let Some((trimmed_start, trimmed_end)) = trimmed_range(text, body_start, offset)
-                        {
-                            found.push(Math { start: index, body_start: trimmed_start, body_end: trimmed_end, kind: MathKind::Environment });
-                            index = offset + end_tag.len();
-                            continue;
-                        }
-                    }
-                } else if rest.starts_with("\\[") || rest.starts_with("\\(") {
-                    let (close, kind) = if rest.starts_with("\\[") { ("\\]", MathKind::Bracket) } else { ("\\)", MathKind::Paren) };
-                    let body_start = index + 2;
-                    if let Some(offset) = find_unescaped(text, body_start, close)
-                        && let Some((trimmed_start, trimmed_end)) = trimmed_range(text, body_start, offset)
-                    {
-                        found.push(Math { start: index, body_start: trimmed_start, body_end: trimmed_end, kind });
-                        index = offset + close.len();
-                        continue;
-                    }
-                }
-                index += 1;
-                if index < text.len() {
-                    index = advance(text, index);
-                }
-            }
-            b'$' => {
-                let double = bytes.get(index + 1) == Some(&b'$');
-                let open = if double { 2 } else { 1 };
-                let body_start = index + open;
-                if let Some(offset) = find_dollar_close(text, body_start, double) {
-                    let body_end = offset;
-                    if let Some((trimmed_start, trimmed_end)) = trimmed_range(text, body_start, body_end) {
-                        found.push(Math {
-                            start: index,
-                            body_start: trimmed_start,
-                            body_end: trimmed_end,
-                            kind: if double { MathKind::Display } else { MathKind::Inline },
-                        });
-                    }
-                    index = offset + open;
-                } else {
-                    index = body_start;
-                }
-            }
-            _ => index = advance(text, index),
-        }
-    }
-    found
+    crate::tex_lexer::lex(text)
+        .math
+        .into_iter()
+        .map(|span| Math { start: span.start, body_start: span.body_start, body_end: span.body_end, kind: span.kind })
+        .collect()
 }
 
 fn matching_brace(text: &str, open: usize) -> Option<usize> {
@@ -234,74 +105,42 @@ fn matching_bracket(text: &str, open: usize) -> Option<usize> {
 /// `\includegraphics[opts]{path}` (and `\detokenize{path}`) in document order.
 pub fn graphics(text: &str) -> Vec<Graphic> {
     let mut found = Vec::new();
-    let mut index = 0;
-    while index < text.len() {
-        match text.as_bytes()[index] {
-            b'%' => {
-                while index < text.len() && text.as_bytes()[index] != b'\n' {
-                    index += 1;
-                }
-            }
-            b'\\' => {
-                let rest = &text[index..];
-                if rest.starts_with("\\includegraphics") && !rest[16..].starts_with(|ch: char| ch.is_ascii_alphabetic()) {
-                    let mut cursor = index + "\\includegraphics".len();
-                    if text[cursor..].starts_with('*') {
-                        cursor += 1;
-                    }
-                    loop {
-                        while text[cursor..].starts_with(|ch: char| ch.is_whitespace()) {
-                            cursor = advance(text, cursor);
-                        }
-                        if text[cursor..].starts_with('[')
-                            && let Some(close) = matching_bracket(text, cursor)
-                        {
-                            cursor = close + 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    if text[cursor..].starts_with('{')
-                        && let Some(close) = matching_brace(text, cursor)
-                    {
-                        let inner_start = cursor + 1;
-                        let inner = &text[inner_start..close];
-                        let (path_start, path_end) = if inner.trim_start().starts_with("\\detokenize{") {
-                            let open = inner_start + inner.len() - inner.trim_start().len() + "\\detokenize".len();
-                            match matching_brace(text, open) {
-                                Some(inner_close) => match trimmed_range(text, open + 1, inner_close) {
-                                    Some(range) => range,
-                                    None => {
-                                        index = close + 1;
-                                        continue;
-                                    }
-                                },
-                                None => {
-                                    index = close + 1;
-                                    continue;
-                                }
-                            }
-                        } else {
-                            match trimmed_range(text, inner_start, close) {
-                                Some(range) => range,
-                                None => {
-                                    index = close + 1;
-                                    continue;
-                                }
-                            }
-                        };
-                        found.push(Graphic { start: index, end: close + 1, path_start, path_end, path: text[path_start..path_end].to_owned() });
-                        index = close + 1;
-                        continue;
-                    }
-                }
-                index += 1;
-                if index < text.len() {
-                    index = advance(text, index);
-                }
-            }
-            _ => index = advance(text, index),
+    for token in crate::tex_lexer::lex(text).tokens {
+        if token.kind != crate::tex_lexer::TokenKind::Command || &text[token.start + 1..token.end] != "includegraphics" {
+            continue;
         }
+        let mut cursor = token.end;
+        if text[cursor..].starts_with('*') {
+            cursor += 1;
+        }
+        loop {
+            while cursor < text.len() && text[cursor..].starts_with(|ch: char| ch.is_whitespace()) {
+                cursor = advance(text, cursor);
+            }
+            if text[cursor..].starts_with('[')
+                && let Some(close) = matching_bracket(text, cursor)
+            {
+                cursor = close + 1;
+            } else {
+                break;
+            }
+        }
+        if !text[cursor..].starts_with('{') {
+            continue;
+        }
+        let Some(close) = matching_brace(text, cursor) else { continue };
+        let inner_start = cursor + 1;
+        let inner = &text[inner_start..close];
+        let (path_start, path_end) = if inner.trim_start().starts_with("\\detokenize{") {
+            let open = inner_start + inner.len() - inner.trim_start().len() + "\\detokenize".len();
+            let Some(inner_close) = matching_brace(text, open) else { continue };
+            let Some(range) = trimmed_range(text, open + 1, inner_close) else { continue };
+            range
+        } else {
+            let Some(range) = trimmed_range(text, inner_start, close) else { continue };
+            range
+        };
+        found.push(Graphic { start: token.start, end: close + 1, path_start, path_end, path: text[path_start..path_end].to_owned() });
     }
     found
 }
@@ -395,6 +234,16 @@ mod tests {
         assert!(update_math(&updated, start, "x + y", "z").is_err());
         assert!(update_math(text, start, "x + y", "x }").is_err());
         assert!(update_math(text, start, "x + y", "a $ b").is_err());
+    }
+
+    #[test]
+    fn verbatim_and_listings_hide_math_and_graphics() {
+        let text = "\\verb|$x$ \\includegraphics{skip}|\n\\begin{verbatim}\n$x$ \\includegraphics{skip}\n\\end{verbatim}\n\\begin{lstlisting}\n\\[x\\] \\includegraphics{skip}\n\\end{lstlisting}\n\\begin{minted}{tex}\n$y$ \\includegraphics{skip}\n\\end{minted}\n$real$ \\includegraphics{ok.png}\n";
+        let items: Vec<&str> = math(text).iter().map(|item| &text[item.body_start..item.body_end]).collect();
+        assert_eq!(items, ["real"]);
+        let graphics = graphics(text);
+        let paths: Vec<&str> = graphics.iter().map(|item| item.path.as_str()).collect();
+        assert_eq!(paths, ["ok.png"]);
     }
 
     #[test]

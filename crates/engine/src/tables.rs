@@ -600,31 +600,40 @@ fn row_bounds(text: &str, table: &Table, row: usize) -> Option<(usize, usize)> {
 const ENVIRONMENTS: [&str; 4] = ["tabular", "tabular*", "tabularx", "array"];
 
 pub fn scan(text: &str) -> Vec<Table> {
+    let lexed = crate::tex_lexer::lex(text);
     let mut tables = Vec::new();
-    let mut cursor = 0;
-    while let Some(begin) = text[cursor..].find("\\begin{") {
-        let begin = cursor + begin;
-        let Some(name) = environment(&text[begin + 7..]) else { break };
+    let mut cursor = 0usize;
+    for token in &lexed.tokens {
+        if token.start < cursor || token.kind != crate::tex_lexer::TokenKind::EnvironmentBegin {
+            continue;
+        }
+        let name = environment(&text[token.start + 7..]).unwrap_or_default();
         if !ENVIRONMENTS.contains(&name.as_str()) {
-            cursor = begin + 7;
             continue;
         }
-        let body_start = match text[begin..].find('\n') {
-            Some(newline) => begin + newline + 1,
-            None => break,
+        let Some(env) = lexed.environments.iter().find(|env| env.start == token.start && env.name == name) else {
+            cursor = token.end;
+            continue;
         };
-        let end_tag = format!("\\end{{{name}}}");
-        let Some(body_end) = text[body_start..].find(&end_tag).map(|index| body_start + index) else { break };
-        if text[body_start..body_end].contains("\\begin{") {
-            // Nested environments are not rewritten by the cell editor.
-            cursor = body_end + end_tag.len();
+        cursor = env.end;
+        // Nested environments are not rewritten by the cell editor, and neither is anything
+        // hidden inside a comment, verbatim region or math span (those never became tokens).
+        if lexed.tokens.iter().any(|inner| {
+            inner.start > env.begin_end && inner.start < env.body_end && matches!(inner.kind, crate::tex_lexer::TokenKind::EnvironmentBegin)
+        }) {
             continue;
         }
-        let cells = cells(text, body_start, body_end);
-        if !cells.is_empty() {
-            tables.push(Table { start: begin, end: body_end + end_tag.len(), body_start, body_end, cells });
+        let body_start = match text[token.start..].find('\n') {
+            Some(newline) => token.start + newline + 1,
+            None => continue,
+        };
+        if body_start > env.body_end {
+            continue;
         }
-        cursor = body_end + end_tag.len();
+        let cells = cells(text, body_start, env.body_end);
+        if !cells.is_empty() {
+            tables.push(Table { start: env.start, end: env.end, body_start, body_end: env.body_end, cells });
+        }
     }
     tables
 }
@@ -634,14 +643,13 @@ fn environment(rest: &str) -> Option<String> {
     Some(rest[..end].to_owned())
 }
 
-/// Rows split at an unescaped `\\`, cells at an unescaped `&`, both outside braces.
+/// Rows split at an unescaped `\\`, cells at an unescaped `&`, both outside braces, math,
+/// comments and verbatim-like regions. The shared lexer already hides those states.
 fn cells(text: &str, start: usize, end: usize) -> Vec<Cell> {
     let mut cells = Vec::new();
     let (mut row, mut column) = (0usize, 0usize);
     let mut cell_start = start;
-    let mut depth = 0i32;
-    let mut escaped = false;
-    let mut math = false;
+    let lexed = crate::tex_lexer::lex(&text[start..end]);
     let bytes = text.as_bytes();
     let push = |cells: &mut Vec<Cell>, row: usize, column: usize, from: usize, to: usize| {
         // Rules sit on their own lines inside the body but not between cells: strip any that
@@ -668,44 +676,35 @@ fn cells(text: &str, start: usize, end: usize) -> Vec<Cell> {
         }
         cells.push(Cell { row, column, text: raw[leading..trailing].to_owned(), start: from + leading, end: from + trailing });
     };
-    let mut index = start;
-    while index < end {
-        let byte = bytes[index];
-        if escaped {
-            escaped = false;
-            index += 1;
+    let mut skip_until = start;
+    for token in &lexed.tokens {
+        let token_start = start + token.start;
+        let token_end = start + token.end;
+        if token_start < skip_until || token.depth != 0 {
             continue;
         }
-        match byte {
-            b'\\' => {
-                // A row break is two backslashes; a lone backslash escapes the next byte.
-                if bytes.get(index + 1) == Some(&b'\\') && depth == 0 {
-                    push(&mut cells, row, column, cell_start, index);
-                    row += 1;
-                    column = 0;
-                    index += 2;
-                    // Skip an optional `[2pt]` row spacing.
-                    if bytes.get(index) == Some(&b'[')
-                        && let Some(close) = text[index..].find(']')
-                    {
-                        index += close + 1;
-                    }
-                    cell_start = index;
-                    continue;
+        match token.kind {
+            crate::tex_lexer::TokenKind::RowBreak => {
+                push(&mut cells, row, column, cell_start, token_start);
+                row += 1;
+                column = 0;
+                let mut index = token_end;
+                // Skip an optional `[2pt]` row spacing.
+                if bytes.get(index) == Some(&b'[')
+                    && let Some(close) = text[index..].find(']')
+                {
+                    index += close + 1;
                 }
-                escaped = true;
+                skip_until = index;
+                cell_start = index;
             }
-            b'{' => depth += 1,
-            b'}' => depth -= 1,
-            b'$' => math = !math,
-            b'&' if depth == 0 && !math => {
-                push(&mut cells, row, column, cell_start, index);
+            crate::tex_lexer::TokenKind::Ampersand => {
+                push(&mut cells, row, column, cell_start, token_start);
                 column += 1;
-                cell_start = index + 1;
+                cell_start = token_end;
             }
             _ => {}
         }
-        index += 1;
     }
     // Text after the last row break and before `\end{tabular}` is not a cell; an empty segment
     // after an `&`, on the other hand, is a deliberately empty cell.
@@ -816,6 +815,30 @@ mod tests {
         let table = &scan(malformed)[0];
         assert!(alignment(malformed, table).is_none());
         assert!(insert_column(malformed, table, 0).is_none());
+    }
+
+    #[test]
+    fn tables_and_ampersands_inside_comments_verbatim_and_math_are_hidden() {
+        let hidden = "% \\begin{tabular}{ll}A & B\\end{tabular}\n\\begin{verbatim}\n\\begin{tabular}{ll}A & B\\end{tabular}\n\\end{verbatim}\n\\begin{lstlisting}\n\\begin{tabular}{ll}A & B\\end{tabular}\n\\end{lstlisting}\n\\begin{minted}{tex}\n\\begin{tabular}{ll}A & B\\end{tabular}\n\\end{minted}\n";
+        assert!(scan(hidden).is_empty());
+        let text = "\\verb|\\begin{tabular}{ll}A & B\\end{tabular}|\n\\begin{tabular}{ll}\nA \\(x & y\\) & B \\[c & d\\] & C % & still comment\n\\\\\n\\end{tabular}\n";
+        let table = &scan(text)[0];
+        let cells = &table.cells;
+        assert_eq!(cells.len(), 3, "{:?}", cells.iter().map(|cell| &cell.text).collect::<Vec<_>>());
+        assert_eq!(cells[0].text, "A \\(x & y\\)");
+        assert_eq!(cells[1].text, "B \\[c & d\\]");
+        assert_eq!(cells[2].text, "C % & still comment");
+        assert_eq!(&text[cells[0].start..cells[0].end], "A \\(x & y\\)");
+    }
+
+    #[test]
+    fn unicode_cell_ranges_stay_on_char_boundaries() {
+        let text = "\\begin{tabular}{ll}\nTiếng Việt & 50\\% \\verb|&| \\\\\n\\end{tabular}\n";
+        let table = &scan(text)[0];
+        assert_eq!(table.cells.len(), 2);
+        assert_eq!(table.cells[0].text, "Tiếng Việt");
+        assert_eq!(&text[table.cells[0].start..table.cells[0].end], "Tiếng Việt");
+        assert!(text.is_char_boundary(table.cells[0].start) && text.is_char_boundary(table.cells[0].end));
     }
 
     #[test]

@@ -45,6 +45,7 @@ mod slides;
 mod spell;
 mod structures;
 mod tables;
+mod tex_lexer;
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};

@@ -4,8 +4,9 @@
 //! line and the call carries its confirmation; no shell or network tool is exposed.
 
 use std::{
-    io::{BufRead, Write},
+    io::{BufRead, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -14,6 +15,17 @@ use photypeset_project::Project;
 const PROTOCOL_VERSION: &str = "2025-06-18";
 /// Long queries are pointless for a literal search and make a client mistake expensive.
 const MAX_QUERY_CHARS: usize = 256;
+/// One JSON-RPC line may not exceed this many bytes; it is rejected before parsing.
+const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
+/// Only the tail of a build log is read, and the returned diagnostics are capped.
+const MAX_LOG_TAIL_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_DIAGNOSTICS: usize = 200;
+const MAX_DIAGNOSTIC_BYTES: usize = 256 * 1024;
+const MAX_DIAGNOSTIC_FIELD_BYTES: usize = 8 * 1024;
+const MAX_RESPONSE_BYTES: usize = 512 * 1024;
+const MAX_LIST_FILES: usize = 5000;
+const MAX_TOOL_TIME: Duration = Duration::from_secs(30);
+const MAX_BUILD_TIME: Duration = Duration::from_secs(120);
 
 /// What the server may do: reading only unless the user passed `--allow-write` or
 /// `--allow-build` (and `--trust-project` for builds).
@@ -49,10 +61,16 @@ pub fn handle_with_roots(project: &Project, request: &Value, options: Options, r
         "tools/call" => call(project, request.pointer("/params").unwrap_or(&Value::Null), options, roots),
         other => Err((-32601, format!("unknown method {other}"))),
     };
-    Some(match result {
+    let response = match result {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
         Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-    })
+    };
+    if serde_json::to_string(&response).is_ok_and(|text| text.len() > MAX_RESPONSE_BYTES) {
+        return Some(
+            json!({ "jsonrpc": "2.0", "id": response.get("id").cloned().unwrap_or(Value::Null), "error": { "code": -32603, "message": "response exceeds the size budget" } }),
+        );
+    }
+    Some(response)
 }
 
 fn tools(options: Options) -> Vec<Value> {
@@ -121,6 +139,7 @@ fn tools(options: Options) -> Vec<Value> {
 }
 
 fn call(project: &Project, params: &Value, options: Options, roots: Option<&[PathBuf]>) -> Result<Value, (i32, String)> {
+    let deadline = Instant::now() + MAX_TOOL_TIME;
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     // Audit on stderr: the tool and nothing else, so queries and source never enter the log.
     eprintln!("photypeset-mcp: tool={name}");
@@ -135,7 +154,7 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             "engine": project.config().engine().map(|engine| format!("{engine:?}")),
             "files": project.files().len(),
         })),
-        "list_files" => Ok(json!(project.files().iter().map(|file| &file.relative).collect::<Vec<_>>())),
+        "list_files" => Ok(json!(project.files().iter().take(MAX_LIST_FILES).map(|file| &file.relative).collect::<Vec<_>>())),
         "search" => {
             let query = arguments.get("query").and_then(Value::as_str).unwrap_or_default();
             if query.is_empty() {
@@ -146,6 +165,12 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             }
             let mut hits = Vec::new();
             for file in project.files().iter().filter(|file| file.kind.is_text()) {
+                if Instant::now() > deadline {
+                    return Err((-32603, "the search exceeded the time budget".into()));
+                }
+                if hits.len() >= 200 {
+                    break;
+                }
                 let Ok(text) = project.read_text(&file.path) else { continue };
                 for (index, line) in text.lines().enumerate() {
                     if line.contains(query) {
@@ -163,14 +188,19 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
         }
         "diagnostics" => {
             let artifacts = photypeset_build::artifact_paths(project).map_err(|error| (-32603, error.to_string()))?;
-            let log = std::fs::read_to_string(&artifacts.log_path).unwrap_or_default();
-            let bibliography = std::fs::read_to_string(&artifacts.bibliography_log_path).ok();
+            let (log, log_truncated) = read_log_tail(&artifacts.log_path, MAX_LOG_TAIL_BYTES);
+            let (bibliography, bibliography_truncated) = read_log_tail(&artifacts.bibliography_log_path, MAX_LOG_TAIL_BYTES);
             let mut diagnostics =
                 if project.is_typst() { photypeset_log::parse_typst(&log, project.root()) } else { photypeset_log::parse(&log, project.root()) };
-            if let Some(text) = bibliography {
-                diagnostics.extend(photypeset_log::parse_bibliography(&text, photypeset_log::Source::Bibtex));
+            if !bibliography.is_empty() {
+                diagnostics.extend(photypeset_log::parse_bibliography(&bibliography, photypeset_log::Source::Bibtex));
             }
-            Ok(json!({ "log": artifacts.log_path, "diagnostics": diagnostics }))
+            let (diagnostics, diagnostics_truncated) = bound_diagnostics(diagnostics);
+            Ok(json!({
+                "log": artifacts.log_path,
+                "diagnostics": diagnostics,
+                "truncated": log_truncated || bibliography_truncated || diagnostics_truncated,
+            }))
         }
         "preview_write" | "apply_write" => {
             if !options.allow_write {
@@ -227,18 +257,32 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             let main = project.main_relative();
             session.open_project_with_main(project.root(), Some(std::path::Path::new(&main))).map_err(|error| (-32603, error.to_string()))?;
             session.execute("build.run", &json!({ "trusted": true })).map_err(|error| (-32603, error.to_string()))?;
+            let deadline = Instant::now() + MAX_BUILD_TIME;
+            let mut timed_out = false;
             while session.status().is_running() {
                 session.poll_build();
                 if session.status().is_running() {
-                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    if Instant::now() >= deadline {
+                        session.cancel_build();
+                        timed_out = true;
+                        let stop = Instant::now() + Duration::from_secs(5);
+                        while session.status().is_running() && Instant::now() < stop {
+                            session.poll_build();
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
                 }
             }
+            let (diagnostics, diagnostics_truncated) = bound_diagnostics(session.diagnostics().to_vec());
             Ok(json!({
-                "ok": session.status() == photypeset_engine::BuildStatus::Succeeded,
-                "status": session.status().label(),
+                "ok": !timed_out && session.status() == photypeset_engine::BuildStatus::Succeeded,
+                "status": if timed_out { "timeout" } else { session.status().label() },
                 "pdf": session.last_good_pdf().map(|path| path.display().to_string()),
-                "diagnostics": session.diagnostics(),
-                "error": session.last_error(),
+                "diagnostics": diagnostics,
+                "truncated": diagnostics_truncated,
+                "error": if timed_out { Some("the build exceeded the time budget".to_owned()) } else { session.last_error().map(str::to_owned) },
             }))
         }
         other => Err((-32602, format!("unknown tool {other}"))),
@@ -374,6 +418,136 @@ fn content(text: &str, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
+/// Reads only the tail of a regular log file, dropping a partial first line when truncated so
+/// memory use does not depend on the log size on disk.
+fn read_log_tail(path: &Path, limit: u64) -> (String, bool) {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else { return (String::new(), false) };
+    if !metadata.file_type().is_file() {
+        return (String::new(), false);
+    }
+    let Ok(mut file) = std::fs::File::open(path) else { return (String::new(), false) };
+    let Ok(metadata) = file.metadata() else { return (String::new(), false) };
+    if !metadata.is_file() {
+        return (String::new(), false);
+    }
+    let length = metadata.len();
+    let truncated = length > limit;
+    if truncated && file.seek(SeekFrom::Start(length - limit)).is_err() {
+        return (String::new(), false);
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(length.min(limit)).unwrap_or(0));
+    if file.take(limit).read_to_end(&mut bytes).is_err() {
+        return (String::new(), false);
+    }
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if truncated {
+        if let Some(newline) = text.find('\n') {
+            text = text[newline + 1..].to_owned();
+        } else {
+            text.clear();
+        }
+    }
+    (text, truncated)
+}
+
+fn truncate_field(value: &mut String, max: usize) -> bool {
+    if value.len() <= max {
+        return false;
+    }
+    let mut cut = max;
+    while !value.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    value.truncate(cut);
+    value.push('…');
+    true
+}
+
+/// Caps diagnostics count and serialized bytes so a noisy log cannot produce an unbounded MCP
+/// response.
+fn bound_diagnostics(mut diagnostics: Vec<photypeset_log::Diagnostic>) -> (Vec<photypeset_log::Diagnostic>, bool) {
+    use photypeset_log::Diagnostic;
+    let mut truncated = diagnostics.len() > MAX_DIAGNOSTICS;
+    diagnostics.truncate(MAX_DIAGNOSTICS);
+    let mut kept = Vec::new();
+    let mut bytes = 0usize;
+    for mut diagnostic in diagnostics {
+        let Diagnostic { file, message, detail, context, .. } = &mut diagnostic;
+        if let Some(file) = file {
+            truncated |= truncate_field(file, MAX_DIAGNOSTIC_FIELD_BYTES);
+        }
+        truncated |= truncate_field(message, MAX_DIAGNOSTIC_FIELD_BYTES);
+        if let Some(detail) = detail {
+            truncated |= truncate_field(detail, MAX_DIAGNOSTIC_FIELD_BYTES);
+        }
+        if let Some(context) = context {
+            truncated |= truncate_field(context, MAX_DIAGNOSTIC_FIELD_BYTES);
+        }
+        let size = serde_json::to_string(&diagnostic).map_or(0, |text| text.len());
+        if bytes.saturating_add(size) > MAX_DIAGNOSTIC_BYTES {
+            truncated = true;
+            break;
+        }
+        bytes += size;
+        kept.push(diagnostic);
+    }
+    (kept, truncated)
+}
+
+enum LineRead {
+    Line(String),
+    TooLong,
+    BadUtf8,
+}
+
+/// Reads one newline-delimited message without buffering more than `limit` bytes; an oversized
+/// line is drained to its newline so the stream stays synchronized for the next request.
+fn read_bounded_line(input: &mut impl BufRead, limit: usize) -> std::io::Result<Option<LineRead>> {
+    let mut bytes = Vec::new();
+    let mut too_long = false;
+    let mut saw_any = false;
+    loop {
+        let available = input.fill_buf()?;
+        if available.is_empty() {
+            break;
+        }
+        saw_any = true;
+        if let Some(newline) = available.iter().position(|byte| *byte == b'\n') {
+            let chunk = &available[..newline];
+            if !too_long {
+                if bytes.len().saturating_add(chunk.len()) > limit {
+                    too_long = true;
+                    bytes.clear();
+                } else {
+                    bytes.extend_from_slice(chunk);
+                }
+            }
+            input.consume(newline + 1);
+            break;
+        }
+        let length = available.len();
+        if !too_long {
+            if bytes.len().saturating_add(length) > limit {
+                too_long = true;
+                bytes.clear();
+            } else {
+                bytes.extend_from_slice(available);
+            }
+        }
+        input.consume(length);
+    }
+    if !saw_any {
+        return Ok(None);
+    }
+    if too_long {
+        return Ok(Some(LineRead::TooLong));
+    }
+    match String::from_utf8(bytes) {
+        Ok(line) => Ok(Some(LineRead::Line(line))),
+        Err(_) => Ok(Some(LineRead::BadUtf8)),
+    }
+}
+
 /// Serve newline-delimited JSON-RPC until stdin closes. Only responses go to `out`.
 pub fn serve(project: &Project, input: impl BufRead, out: impl Write) -> std::io::Result<()> {
     serve_with(project, input, out, Options::default())
@@ -407,8 +581,27 @@ pub fn serve_with_audit(
     let mut roots_declared = false;
     let mut pending_roots: Option<Value> = None;
     let mut roots_requests = 0u64;
-    for line in input.lines() {
-        let line = line?;
+    let mut input = input;
+    while let Some(line) = read_bounded_line(&mut input, MAX_MESSAGE_BYTES)? {
+        let line = match line {
+            LineRead::Line(line) => line,
+            LineRead::TooLong => {
+                let response = json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32600, "message": format!("request exceeds the {MAX_MESSAGE_BYTES} byte message limit") }
+                });
+                writeln!(out, "{response}")?;
+                out.flush()?;
+                continue;
+            }
+            LineRead::BadUtf8 => {
+                let response = json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32700, "message": "parse error" } });
+                writeln!(out, "{response}")?;
+                out.flush()?;
+                continue;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
@@ -799,6 +992,84 @@ mod tests {
         )
         .unwrap();
         assert_eq!(response["result"]["isError"], true);
+    }
+
+    #[test]
+    fn oversized_message_lines_are_rejected_before_parsing_and_stream_continues() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let huge = format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{{\"x\":\"{}\"}}}}\n{{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}}\n",
+            "a".repeat(MAX_MESSAGE_BYTES + 1)
+        );
+        let mut output = Vec::new();
+        serve(&project, Cursor::new(huge), &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert_eq!(lines[0]["error"]["code"], -32600, "{}", lines[0]);
+        assert!(lines[0]["error"]["message"].as_str().unwrap().contains("message limit"), "{}", lines[0]);
+        assert_eq!(lines[1]["id"], 2);
+        assert_eq!(lines[1]["result"], json!({}));
+    }
+
+    #[test]
+    fn bounded_line_reader_drains_oversized_lines() {
+        let mut input = Cursor::new(b"123456789\nok\n".to_vec());
+        assert!(matches!(read_bounded_line(&mut input, 4).unwrap(), Some(LineRead::TooLong)));
+        match read_bounded_line(&mut input, 4).unwrap() {
+            Some(LineRead::Line(line)) => assert_eq!(line, "ok"),
+            _ => panic!("expected the next line"),
+        }
+        assert!(read_bounded_line(&mut input, 4).unwrap().is_none());
+    }
+
+    #[test]
+    fn log_tail_is_bounded_and_drops_a_partial_first_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.log");
+        std::fs::write(&path, "line1\nline2\nline3\n").unwrap();
+        let (tail, truncated) = read_log_tail(&path, 12);
+        assert!(truncated);
+        assert!(tail.ends_with("line3\n"), "{tail:?}");
+        assert!(!tail.contains("line1"));
+        let (whole, truncated) = read_log_tail(&path, 1024);
+        assert!(!truncated);
+        assert!(whole.contains("line1") && whole.contains("line3"));
+    }
+
+    #[test]
+    fn diagnostics_cap_count_bytes_and_field_length() {
+        let diagnostics: Vec<_> = (0..MAX_DIAGNOSTICS + 50)
+            .map(|index| photypeset_log::Diagnostic::error(format!("{index} {}", "x".repeat(MAX_DIAGNOSTIC_FIELD_BYTES * 2))))
+            .collect();
+        let (kept, truncated) = bound_diagnostics(diagnostics);
+        assert!(truncated);
+        assert!(kept.len() <= MAX_DIAGNOSTICS);
+        let serialized = serde_json::to_string(&kept).unwrap();
+        assert!(serialized.len() <= MAX_DIAGNOSTIC_BYTES + MAX_DIAGNOSTIC_FIELD_BYTES, "{}", serialized.len());
+        assert!(kept[0].message.ends_with('…'));
+        assert!(kept[0].message.len() <= MAX_DIAGNOSTIC_FIELD_BYTES + '…'.len_utf8());
+    }
+
+    #[test]
+    fn diagnostics_tool_reads_the_log_tail_and_reports_truncation() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let mut log = String::from("! Early error.\nl.1 x\n");
+        log.push_str(&"x\n".repeat((MAX_LOG_TAIL_BYTES as usize / 2) + 10));
+        log.push_str("! Late error.\nl.2 y\n");
+        std::fs::write(root.path().join("main.log"), log).unwrap();
+        let response = handle(&project, &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "diagnostics" } })).unwrap();
+        let text = response["result"]["content"][0]["text"].as_str().unwrap();
+        let body: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(body["truncated"], true, "{body}");
+        let diagnostics = body["diagnostics"].as_array().unwrap();
+        assert!(diagnostics.iter().any(|d| d["message"].as_str().unwrap_or_default().contains("Late")), "{diagnostics:?}");
+        assert!(!diagnostics.iter().any(|d| d["message"].as_str().unwrap_or_default().contains("Early")), "{diagnostics:?}");
+        assert!(text.len() < MAX_RESPONSE_BYTES);
     }
 
     #[cfg(unix)]

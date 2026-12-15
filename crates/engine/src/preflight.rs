@@ -1,8 +1,8 @@
 //! Source scanning for the submission preflight: citations, references and figures.
 //!
 //! This is deliberately a conservative scanner for common LaTeX commands, not a TeX parser.
-//! It ignores commented text and cannot see keys built by macros; the dialog reports only what
-//! it found and never claims the document is compliant.
+//! It ignores commented/verbatim/math regions through the shared lexer and cannot see keys built
+//! by macros; the dialog reports only what it found and never claims the document is compliant.
 
 /// One unresolved name found in a source line (1-based line number).
 #[derive(Debug, PartialEq, Eq)]
@@ -16,9 +16,10 @@ const REFERENCE_COMMANDS: [&str; 5] = ["ref", "eqref", "autoref", "pageref", "cr
 
 /// Findings in `text`; membership against the bibliography/labels/files is the caller's.
 pub fn findings(text: &str) -> Vec<Finding> {
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
     let mut found = Vec::new();
-    for (index, raw) in text.lines().enumerate() {
-        let line = strip_comment(raw);
+    for (index, line) in visible.lines().enumerate() {
         for command in commands(line) {
             let (name, argument) = (&command.name, &command.argument);
             let line = index as u32 + 1;
@@ -48,7 +49,7 @@ pub fn findings(text: &str) -> Vec<Finding> {
 }
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
-/// punctuation. Comments, math and command names are removed first; nothing is applied.
+/// punctuation. Comments, verbatim, math and command names are removed first; nothing is applied.
 pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
     const PHRASES: [(&str, &str); 5] = [
         ("in order to", "to"),
@@ -57,8 +58,10 @@ pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
         ("a large number of", "many"),
         ("in spite of the fact that", "although"),
     ];
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::prose_text(text, &lexed);
     let mut issues = Vec::new();
-    for (index, raw) in text.lines().enumerate() {
+    for (index, raw) in visible.lines().enumerate() {
         let line = prose(raw);
         let lower = line.to_lowercase();
         let line_number = index as u32 + 1;
@@ -77,57 +80,19 @@ pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
     issues
 }
 
-/// Prose on one source line: comments, inline/display math, command names and braces removed.
+/// Prose on one line: hidden regions were already masked by the shared lexer, so this only
+/// drops braces, `~` and any command names/escapes that remain.
 fn prose(line: &str) -> String {
     let chars: Vec<char> = line.chars().collect();
     let mut out = String::new();
     let mut index = 0;
     while index < chars.len() {
         match chars[index] {
-            '%' => break,
-            '$' => {
-                index += 1;
-                while index < chars.len() && chars[index] != '$' {
-                    index += 1;
-                }
-                index += 1;
-                out.push(' ');
-            }
             '\\' => {
-                let next = chars.get(index + 1).copied();
-                match next {
-                    Some('(') => {
-                        index += 2;
-                        while index + 1 < chars.len() && !(chars[index] == '\\' && chars[index + 1] == ')') {
-                            index += 1;
-                        }
-                        index = (index + 2).min(chars.len());
-                    }
-                    Some('[') => {
-                        index += 2;
-                        while index + 1 < chars.len() && !(chars[index] == '\\' && chars[index + 1] == ']') {
-                            index += 1;
-                        }
-                        index = (index + 2).min(chars.len());
-                    }
-                    Some(ch) if ch.is_ascii_alphabetic() => {
-                        index += 1;
-                        while index < chars.len() && chars[index].is_ascii_alphabetic() {
-                            index += 1;
-                        }
-                        if chars.get(index) == Some(&'*') {
-                            index += 1;
-                        }
-                    }
-                    Some(_) => index += 2,
-                    None => index += 1,
-                }
-            }
-            '{' | '}' => {
+                index += 2;
                 out.push(' ');
-                index += 1;
             }
-            '~' => {
+            '{' | '}' | '~' => {
                 out.push(' ');
                 index += 1;
             }
@@ -149,48 +114,109 @@ fn has_space_before_punctuation(line: &str) -> bool {
     chars.windows(2).any(|pair| pair[0] == ' ' && matches!(pair[1], ',' | ';' | ':' | '!' | '?' | '.'))
 }
 
-/// `@key` references in Typst (citations and labels share the syntax); escaped `\@` is skipped.
+/// `@key` references in Typst (citations and labels share the syntax), skipping escaped `\@`,
+/// line/block comments, strings and raw code blocks.
 pub fn typst_citations(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] == b'@' && (index == 0 || bytes[index - 1] != b'\\') {
-            let start = index + 1;
-            let mut end = start;
-            while end < bytes.len() {
-                let ch = bytes[end] as char;
-                if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.') {
-                    end += 1;
-                } else {
-                    break;
+        match bytes[index] {
+            b'/' if bytes.get(index + 1) == Some(&b'/') => {
+                index += 2;
+                while index < bytes.len() && bytes[index] != b'\n' {
+                    index += 1;
                 }
             }
-            if end > start {
-                found.push(text[start..end].to_owned());
-                index = end;
-                continue;
+            b'/' if bytes.get(index + 1) == Some(&b'*') => {
+                index += 2;
+                let mut depth = 1usize;
+                while index < bytes.len() && depth > 0 {
+                    if bytes[index] == b'/' && bytes.get(index + 1) == Some(&b'*') {
+                        depth += 1;
+                        index += 2;
+                    } else if bytes[index] == b'*' && bytes.get(index + 1) == Some(&b'/') {
+                        depth -= 1;
+                        index += 2;
+                    } else {
+                        index += 1;
+                    }
+                }
             }
+            b'"' => {
+                index += 1;
+                while index < bytes.len() {
+                    match bytes[index] {
+                        b'\\' => index = (index + 2).min(bytes.len()),
+                        b'"' => {
+                            index += 1;
+                            break;
+                        }
+                        _ => index += 1,
+                    }
+                }
+            }
+            b'`' => {
+                let mut ticks = 0usize;
+                while index + ticks < bytes.len() && bytes[index + ticks] == b'`' {
+                    ticks += 1;
+                }
+                index += ticks;
+                while index < bytes.len() {
+                    if bytes[index] == b'`' {
+                        let mut run = 0usize;
+                        while index + run < bytes.len() && bytes[index + run] == b'`' {
+                            run += 1;
+                        }
+                        index += run;
+                        if run >= ticks {
+                            break;
+                        }
+                    } else {
+                        index += 1;
+                    }
+                }
+            }
+            b'@' if index == 0 || bytes[index - 1] != b'\\' => {
+                let start = index + 1;
+                let mut end = start;
+                while end < bytes.len() {
+                    let ch = bytes[end] as char;
+                    if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.') {
+                        end += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if end > start {
+                    found.push(text[start..end].to_owned());
+                    index = end;
+                } else {
+                    index += 1;
+                }
+            }
+            _ => index += 1,
         }
-        index += 1;
     }
     found
 }
 
 /// Replace `from` with `to` inside citation commands (any command whose name contains
-/// `cite`), leaving comments and every other occurrence untouched. Returns the new text and
-/// the number of keys changed.
+/// `cite`), leaving comments, verbatim, math and every other occurrence untouched. Returns the
+/// new text and the number of keys changed.
 pub fn rename_citations(text: &str, from: &str, to: &str) -> (String, usize) {
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
     let mut out = String::with_capacity(text.len());
     let mut changed = 0;
-    for raw in text.split_inclusive('\n') {
-        let (line, newline) = match raw.strip_suffix('\n') {
+    for (original, masked) in text.split_inclusive('\n').zip(visible.split_inclusive('\n')) {
+        let (line, newline) = match original.strip_suffix('\n') {
             Some(line) => (line, true),
-            None => (raw, false),
+            None => (original, false),
         };
-        let visible = strip_comment(line);
+        let masked = masked.strip_suffix('\n').unwrap_or(masked);
         let mut edits: Vec<(usize, usize)> = Vec::new();
-        for command in commands(visible) {
+        for command in commands(masked) {
             if !command.name.contains("cite") {
                 continue;
             }
@@ -231,17 +257,17 @@ fn keys(argument: &str) -> Vec<(usize, &str)> {
     found
 }
 
-/// Adjacent repeated words in prose lines, ignoring comments, inline `$…$` and command names.
+/// Adjacent repeated words in prose lines, ignoring comments, verbatim, math and command names.
 /// A repeat only counts when real whitespace separates the two words, so two command
 /// arguments (`\ref{none}\includegraphics{none.png}`) are not reported.
 pub fn doubled_words(text: &str) -> Vec<(u32, String)> {
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::prose_text(text, &lexed);
     let mut found = Vec::new();
-    for (index, raw) in text.lines().enumerate() {
-        let line = strip_comment(raw);
+    for (index, line) in visible.lines().enumerate() {
         let mut words: Vec<(String, String)> = Vec::new();
         let mut current = String::new();
         let mut separator = String::new();
-        let mut math = false;
         let mut chars = line.chars().peekable();
         let flush = |words: &mut Vec<(String, String)>, current: &mut String, separator: &mut String| {
             if current.chars().count() > 1 {
@@ -251,20 +277,7 @@ pub fn doubled_words(text: &str) -> Vec<(u32, String)> {
             separator.clear();
         };
         while let Some(ch) = chars.next() {
-            if math {
-                if ch == '$' {
-                    math = false;
-                    flush(&mut words, &mut current, &mut separator);
-                    separator.push('\u{1}');
-                }
-                continue;
-            }
             match ch {
-                '$' => {
-                    math = true;
-                    flush(&mut words, &mut current, &mut separator);
-                    separator.push('\u{1}');
-                }
                 '\\' => {
                     flush(&mut words, &mut current, &mut separator);
                     while chars.peek().is_some_and(|next| next.is_alphabetic() || *next == '@') {
@@ -287,19 +300,6 @@ pub fn doubled_words(text: &str) -> Vec<(u32, String)> {
         }
     }
     found
-}
-
-/// The line up to an unescaped `%`.
-fn strip_comment(line: &str) -> &str {
-    let mut escaped = false;
-    for (index, ch) in line.char_indices() {
-        match ch {
-            '%' if !escaped => return &line[..index],
-            '\\' => escaped = !escaped,
-            _ => escaped = false,
-        }
-    }
-    line
 }
 
 /// One command and where its argument starts in the scanned text.
@@ -392,6 +392,21 @@ mod tests {
     fn typst_citations_skip_escapes_and_stop_at_punctuation() {
         assert_eq!(typst_citations("See @smith2020, @doe:2021 and \\@escaped."), vec!["smith2020", "doe:2021"]);
         assert!(typst_citations("no citations @ alone").is_empty());
+    }
+
+    #[test]
+    fn typst_citations_skip_comments_strings_and_raw_blocks() {
+        let text = "See @real and // @line-comment\n/* @block /* nested @nested */ @still */\n\"@string \\\" @escaped\" `@raw` ```rust @block``` and @after\n";
+        assert_eq!(typst_citations(text), vec!["real", "after"]);
+    }
+
+    #[test]
+    fn verbatim_and_math_regions_hide_scanned_commands_and_tables() {
+        let source = "\\verb|\\begin{tabular}{ll}a & b\\end{tabular} \\includegraphics{x}\\cite{hidden}| ok\n\\begin{lstlisting}\n\\begin{tabular}{ll}a & b\\end{tabular}\n\\includegraphics{x} \\cite{hidden}\n\\end{lstlisting}\n\\(\\cite{math} \\includegraphics{x}\\) \\[\\cite{display}\\]\n";
+        assert!(findings(source).is_empty(), "{:?}", findings(source));
+        assert!(grammar(source).is_empty());
+        assert!(doubled_words(source).is_empty());
+        assert_eq!(rename_citations(source, "hidden", "new"), (source.to_owned(), 0));
     }
 
     #[test]
