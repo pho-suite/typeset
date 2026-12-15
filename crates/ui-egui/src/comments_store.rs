@@ -203,6 +203,31 @@ pub(crate) fn relocate(comment: &Comment, text: &str) -> Comment {
     }
 }
 
+/// Character-level edit summary: common prefix/suffix plus both text lengths.
+pub(crate) struct EditMap {
+    pub prefix_chars: usize,
+    pub suffix_chars: usize,
+    pub before_chars: usize,
+    pub after_chars: usize,
+}
+
+impl EditMap {
+    /// Moves the anchor when the edit is entirely before or after it; `None` when it overlaps.
+    pub(crate) fn shift(&self, comment: &Comment) -> Option<Comment> {
+        if comment.end <= self.prefix_chars {
+            return Some(comment.clone());
+        }
+        let changed_end = self.before_chars.checked_sub(self.suffix_chars)?;
+        if comment.start >= changed_end {
+            let delta = self.after_chars as isize - self.before_chars as isize;
+            let start = (comment.start as isize + delta).max(0) as usize;
+            let end = (comment.end as isize + delta).max(0) as usize;
+            return Some(Comment { start, end, ..comment.clone() });
+        }
+        None
+    }
+}
+
 /// Whether the comment's quote still sits at its char range in `text`.
 pub(crate) fn anchored(comment: &Comment, text: &str) -> bool {
     let start = text.char_indices().nth(comment.start).map_or(text.len(), |(byte, _)| byte);
@@ -282,6 +307,28 @@ mod tests {
         assert!(text.contains("\"parent\":0"), "{text}");
         assert_eq!(reply_depth(&again[0].replies, 1), 1);
         assert_eq!(reply_depth(&again[0].replies, 0), 0);
+    }
+
+    #[test]
+    fn edit_map_moves_anchors_before_after_the_change_and_skips_overlaps() {
+        let comment = comment();
+        let before = "xx his line";
+        let after = "yyyy xx his line";
+        let map = EditMap {
+            prefix_chars: 0,
+            suffix_chars: before.chars().count(),
+            before_chars: before.chars().count(),
+            after_chars: after.chars().count(),
+        };
+        let shifted = map.shift(&comment).unwrap();
+        assert!(!anchored(&shifted, after));
+        let inserted_before = EditMap { prefix_chars: 1, suffix_chars: 9, before_chars: 10, after_chars: 14 };
+        let shifted = inserted_before.shift(&comment).unwrap();
+        assert_eq!((shifted.start, shifted.end), (5, 8));
+        let after_edit = EditMap { prefix_chars: 10, suffix_chars: 0, before_chars: 10, after_chars: 12 };
+        assert_eq!(after_edit.shift(&comment).unwrap(), comment);
+        let overlap = EditMap { prefix_chars: 1, suffix_chars: 3, before_chars: 10, after_chars: 9 };
+        assert!(overlap.shift(&comment).is_none());
     }
 
     #[test]

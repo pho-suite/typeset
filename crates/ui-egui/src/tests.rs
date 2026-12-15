@@ -177,6 +177,41 @@ fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
 }
 
 #[test]
+fn comment_anchors_follow_transaction_deltas_and_undo() {
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\section{One}\nA this line\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let start = source.find("this").unwrap();
+    let comment = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start,
+        end: start + 4,
+        quote: "this".into(),
+        text: "Check".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: None,
+    };
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::comments_store::path(&directory, root.path());
+    crate::comments_store::save(&file, std::slice::from_ref(&comment)).unwrap();
+    let heading = source.find("One").unwrap() as u64;
+    app.session
+        .execute("headings.rename", &serde_json::json!({ "start": heading, "end": heading + 3, "original": "One", "title": "Uno!!" }))
+        .unwrap();
+    let path = root.path().join("main.tex");
+    app.relocate_comment_anchors(std::slice::from_ref(&path));
+    let moved = &crate::comments_store::load(&file)[0];
+    assert_eq!((moved.start, moved.end), (start + 2, start + 6));
+    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
+    app.relocate_comment_anchors(&[path]);
+    let restored = &crate::comments_store::load(&file)[0];
+    assert_eq!((restored.start, restored.end), (start, start + 4));
+}
+
+#[test]
 fn pasting_cells_fills_the_existing_table_as_one_transaction() {
     let root = tempfile::tempdir().unwrap();
     let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";

@@ -210,6 +210,8 @@ pub struct Session {
     recovery: Option<Recovery>,
     recovery_dirty: bool,
     last_transaction: Option<Transaction>,
+    /// Last applied or undone transaction delta, for comment-anchor marks.
+    last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
     ai_job: Option<AiJob>,
     rewrite_job: Option<AiJob>,
@@ -265,6 +267,7 @@ impl Default for Session {
             recovery: None,
             recovery_dirty: false,
             last_transaction: None,
+            last_delta: None,
             search_job: None,
             ai_job: None,
             rewrite_job: None,
@@ -1408,6 +1411,7 @@ impl Session {
         self.synctex = None;
         self.bibliography = Bibliography::default();
         self.last_error = None;
+        self.last_delta = None;
         self.refresh_bibliography();
         self.refresh_labels();
         // Do not adopt an existing PDF on open: it may be stale or from a failed build. The
@@ -1459,6 +1463,7 @@ impl Session {
         self.revision = self.revision.wrapping_add(1);
         self.recovery_dirty = true;
         let count = edits.len();
+        self.last_delta = Some(Transaction { edits: edits.clone(), revision: self.revision });
         self.last_transaction = Some(Transaction { edits, revision: self.revision });
         self.refresh_labels();
         self.refresh_bibliography();
@@ -1491,6 +1496,12 @@ impl Session {
         self.revision = self.revision.wrapping_add(1);
         self.recovery_dirty = true;
         let count = transaction.edits.len();
+        let inverse: Vec<BufferEdit> = transaction
+            .edits
+            .iter()
+            .map(|edit| BufferEdit { path: edit.path.clone(), before: edit.after.clone(), after: edit.before.clone() })
+            .collect();
+        self.last_delta = Some(Transaction { edits: inverse, revision: self.revision });
         self.refresh_labels();
         self.refresh_bibliography();
         Ok(count)
@@ -2996,6 +3007,32 @@ impl Session {
                 Ok(json!({ "files": files, "total": total, "matches": preview_matches, "token": token }))
             }
             "edit.undo_transaction" => Ok(json!({ "restored": self.undo_last_transaction()? })),
+            "edit.last_delta" => {
+                let edits: Vec<Value> = self
+                    .last_delta
+                    .as_ref()
+                    .filter(|delta| delta.revision == self.revision)
+                    .map(|delta| {
+                        delta
+                            .edits
+                            .iter()
+                            .map(|edit| {
+                                let (prefix_chars, suffix_chars, before_chars, after_chars) = char_edit_summary(&edit.before, &edit.after);
+                                let relative = self
+                                    .project
+                                    .as_ref()
+                                    .map(|project| project.relative(&edit.path))
+                                    .unwrap_or_else(|| edit.path.display().to_string());
+                                json!({
+                                    "file": relative, "prefix_chars": prefix_chars, "suffix_chars": suffix_chars,
+                                    "before_chars": before_chars, "after_chars": after_chars,
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Ok(json!({ "revision": self.revision, "edits": edits }))
+            }
             "bib.rename.preview" | "bib.rename.apply" => {
                 let from = string_param(params, "from")?;
                 let to = string_param(params, "to")?;
@@ -3986,6 +4023,16 @@ fn bounded_match_text(text: &str) -> String {
     let mut bounded: String = text.chars().take(LIMIT).collect();
     bounded.push('…');
     bounded
+}
+
+/// Character prefix/suffix lengths between two versions, for moving comment anchors.
+fn char_edit_summary(before: &str, after: &str) -> (usize, usize, usize, usize) {
+    let before_chars: Vec<char> = before.chars().collect();
+    let after_chars: Vec<char> = after.chars().collect();
+    let prefix = before_chars.iter().zip(&after_chars).take_while(|(a, b)| a == b).count();
+    let max_suffix = (before_chars.len() - prefix).min(after_chars.len() - prefix);
+    let suffix = before_chars.iter().rev().zip(after_chars.iter().rev()).take(max_suffix).take_while(|(a, b)| a == b).count();
+    (prefix, suffix, before_chars.len(), after_chars.len())
 }
 
 /// Identifies the three texts a merge preview was made from, so apply refuses stale input.
@@ -5296,6 +5343,29 @@ mod tests {
         assert!(session.execute("tables.paste_cells", &json!({ "start": start, "rows": [["X"]] })).is_err());
         assert!(session.execute("tables.set_rules", &json!({ "start": start, "booktabs": true })).is_err());
         assert_eq!(session.active_document().unwrap().text, source);
+    }
+
+    #[test]
+    fn last_edit_delta_tracks_transactions_and_undo() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "\\section{One}\nText\n";
+        fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let start = source.find("One").unwrap() as u64;
+        session.execute("headings.rename", &json!({"start": start, "end": start + 3, "original": "One", "title": "Uno!"})).unwrap();
+        let delta = session.execute("edit.last_delta", &json!({})).unwrap();
+        let edit = &delta["edits"][0];
+        assert_eq!(edit["file"], "main.tex");
+        assert_eq!(edit["prefix_chars"], start as usize);
+        assert_eq!(edit["suffix_chars"], "}\nText\n".chars().count());
+        assert_eq!(edit["before_chars"].as_u64().unwrap() + 1, edit["after_chars"].as_u64().unwrap());
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        let undo = session.execute("edit.last_delta", &json!({})).unwrap();
+        assert_eq!(undo["edits"][0]["before_chars"].as_u64().unwrap(), edit["after_chars"].as_u64().unwrap());
+        assert_eq!(undo["edits"][0]["after_chars"].as_u64().unwrap(), edit["before_chars"].as_u64().unwrap());
+        session.execute("file.insert", &json!({"text": "x"})).unwrap();
+        assert!(session.execute("edit.last_delta", &json!({})).unwrap()["edits"].as_array().unwrap().is_empty());
     }
 
     #[test]

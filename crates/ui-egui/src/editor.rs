@@ -251,6 +251,22 @@ impl PhoTypesetApp {
         if comments.is_empty() {
             return;
         }
+        let mut delta_maps: std::collections::HashMap<String, crate::comments_store::EditMap> = std::collections::HashMap::new();
+        if let Ok(delta) = self.session.execute("edit.last_delta", &serde_json::json!({})) {
+            for edit in delta["edits"].as_array().into_iter().flatten() {
+                if let Some(file) = edit["file"].as_str() {
+                    delta_maps.insert(
+                        file.to_owned(),
+                        crate::comments_store::EditMap {
+                            prefix_chars: edit["prefix_chars"].as_u64().unwrap_or(0) as usize,
+                            suffix_chars: edit["suffix_chars"].as_u64().unwrap_or(0) as usize,
+                            before_chars: edit["before_chars"].as_u64().unwrap_or(0) as usize,
+                            after_chars: edit["after_chars"].as_u64().unwrap_or(0) as usize,
+                        },
+                    );
+                }
+            }
+        }
         let mut changed = false;
         for comment in &mut comments {
             let Some(target) =
@@ -266,7 +282,8 @@ impl PhoTypesetApp {
                 .map(|document| document.text.clone())
                 .or_else(|| self.session.project().and_then(|project| project.read_text(target).ok()));
             let Some(text) = text else { continue };
-            let moved = crate::comments_store::relocate(comment, &text);
+            let moved =
+                delta_maps.get(&comment.file).and_then(|map| map.shift(comment)).unwrap_or_else(|| crate::comments_store::relocate(comment, &text));
             if moved != *comment {
                 *comment = moved;
                 changed = true;
