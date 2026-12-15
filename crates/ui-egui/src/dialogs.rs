@@ -414,6 +414,8 @@ pub(crate) struct PreflightIssue {
     pub line: u32,
     /// The local grammar rule, when the issue came from one.
     pub rule: Option<String>,
+    /// Char range of the line for an opt-in AI grammar check.
+    pub line_range: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -452,6 +454,7 @@ pub(crate) enum AppDialogResult {
     EquationSnippet(String),
     FigureSnippet(String, String),
     PreflightOpen(std::path::PathBuf, u32),
+    PreflightRewrite(std::path::PathBuf, usize, usize),
     IgnoreGrammarRule(String),
     RestoreGrammarRule(String),
     GitInit,
@@ -519,7 +522,10 @@ impl AppDialogResult {
             AppDialogResult::TableSnippet(_) => "table-designer",
             AppDialogResult::EquationSnippet(_) => "equation-designer",
             AppDialogResult::FigureSnippet(..) => "figure-designer",
-            AppDialogResult::PreflightOpen(..) | AppDialogResult::IgnoreGrammarRule(_) | AppDialogResult::RestoreGrammarRule(_) => "preflight",
+            AppDialogResult::PreflightOpen(..)
+            | AppDialogResult::PreflightRewrite(..)
+            | AppDialogResult::IgnoreGrammarRule(_)
+            | AppDialogResult::RestoreGrammarRule(_) => "preflight",
             AppDialogResult::GitInit
             | AppDialogResult::GitCommit(_)
             | AppDialogResult::GitIgnoreArtifacts
@@ -1677,6 +1683,12 @@ impl AppDialog {
                                     && let Some(file) = &issue.file
                                 {
                                     result = Some(AppDialogResult::PreflightOpen(file.clone(), issue.line));
+                                }
+                                if let Some((start, end)) = issue.line_range
+                                    && let Some(file) = &issue.file
+                                    && crate::components::button(ui, t("Check with AI"), crate::components::Kind::Ghost).clicked()
+                                {
+                                    result = Some(AppDialogResult::PreflightRewrite(file.clone(), start, end));
                                 }
                                 if let Some(rule) = &issue.rule
                                     && crate::components::button(ui, t("Ignore rule"), crate::components::Kind::Ghost).clicked()

@@ -1114,6 +1114,11 @@ quote và dời lại khi undo (runtime chưa wiring cho undo editor local ngoà
 quote vẫn fallback relocate theo quote; test engine delta/undo, comments EditMap và UI anchor dời
 rồi undo khôi phục.
 
+**TC18 external writing option (2026-12-15):** issue writing/grammar trong dialog Check for
+submission có nút “Check with AI”; engine vẫn là `editor.rewrite.preview` A2 (exact request preview,
+Send thủ công, key từ env, protected-token check) trên đúng char range của dòng lỗi; local check vẫn
+chạy mặc định, không tự gửi/không tự apply, không có provider mới. Có test line range/preflight
+issue. Cần AI Settings + key mới gửi được (offline vẫn dùng local).
 **TC19 preflight v1 (2026-12-11):** File → Check for submission… chạy
 `project.preflight` trong engine: quét buffer mở/nguồn dự án, bỏ dòng comment, tìm `\cite*`
 thiếu key trong bibliography live, `\ref/\eqref/\autoref/\pageref/\cref` thiếu label, và
@@ -1154,7 +1159,7 @@ toàn bộ acceptance hay native QA.
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push/delete remote branch async có timeout 60 s + huỷ/xác nhận; chưa OAuth |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; GUI Help → MCP server |
-| TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
+| TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; option “Check with AI” qua A2 preview/Send + protected-token check (không tự gửi/apply) |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang + PDF details (metadata/font/size); chưa PDF-UA/X/validator thật |
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không

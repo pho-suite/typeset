@@ -533,7 +533,21 @@ impl PhoTypesetApp {
             };
             let file = issue["file"].as_str().map(|relative| root.join(relative));
             let rule = issue["rule"].as_str().map(str::to_owned);
-            issues.push(dialogs::PreflightIssue { message, file, line: issue["line"].as_u64().unwrap_or(0) as u32, rule });
+            let line = issue["line"].as_u64().unwrap_or(0) as u32;
+            let line_range = match issue["kind"].as_str() {
+                Some("writing" | "grammar") => file.as_ref().and_then(|path| {
+                    let text = self
+                        .session
+                        .documents()
+                        .iter()
+                        .find(|document| &document.path == path)
+                        .map(|document| document.text.clone())
+                        .or_else(|| std::fs::read_to_string(path).ok())?;
+                    line_char_range(&text, line)
+                }),
+                _ => None,
+            };
+            issues.push(dialogs::PreflightIssue { message, file, line, rule, line_range });
         }
         if stale {
             issues.push(dialogs::PreflightIssue {
@@ -541,12 +555,13 @@ impl PhoTypesetApp {
                 file: None,
                 line: 0,
                 rule: None,
+                line_range: None,
             });
         }
         let mut pdf_report_value = None;
         if let Some(path) = &self.loaded_pdf {
             for message in pdf_preflight_notes(path) {
-                issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None });
+                issues.push(dialogs::PreflightIssue { message, file: None, line: 0, rule: None, line_range: None });
             }
             pdf_report_value = pdf_report(path);
         }
@@ -1527,6 +1542,24 @@ pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
         producer: decode(&info.producer),
         fonts: fonts.into_iter().collect(),
     })
+}
+
+/// Char offsets of one 1-based line (without its newline) for AI rewrite previews.
+pub(crate) fn line_char_range(text: &str, line: u32) -> Option<(usize, usize)> {
+    if line == 0 {
+        return None;
+    }
+    let target = line as usize - 1;
+    let mut start_chars = 0usize;
+    for (line_index, raw) in text.split_inclusive('\n').enumerate() {
+        let content = raw.strip_suffix('\n').unwrap_or(raw);
+        let chars = content.chars().count();
+        if line_index == target {
+            return (chars > 0).then_some((start_chars, start_chars + chars));
+        }
+        start_chars += raw.chars().count();
+    }
+    None
 }
 
 pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {

@@ -413,6 +413,27 @@ fn pdf_report_reads_pages_size_metadata_and_fonts() {
 }
 
 #[test]
+fn writing_preflight_issues_expose_line_ranges_for_opt_in_ai() {
+    assert_eq!(crate::editor::line_char_range("ab\ncd\n", 1), Some((0, 2)));
+    assert_eq!(crate::editor::line_char_range("ab\ncd\n", 2), Some((3, 5)));
+    assert_eq!(crate::editor::line_char_range("ab\n\n", 2), None);
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\nin order to test.\n\\end{document}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.open_preflight();
+    let source = app.session.active_document().unwrap().text.clone();
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("preflight dialog");
+    };
+    let issue = issues.iter().find(|issue| issue.line == 3 && issue.line_range.is_some()).expect("writing issue with a line range");
+    let chars: Vec<char> = source.chars().collect();
+    let (start, end) = issue.line_range.unwrap();
+    let line: String = chars[start..end].iter().collect();
+    assert_eq!(line, "in order to test.");
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();
