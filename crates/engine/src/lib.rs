@@ -3006,6 +3006,36 @@ impl Session {
                         total += count;
                     }
                 }
+                // Unopened LaTeX sources: preview lists them, apply opens them as buffers.
+                let unopened: Vec<(PathBuf, String)> = self
+                    .project
+                    .as_ref()
+                    .map(|project| {
+                        project
+                            .files()
+                            .iter()
+                            .filter(|file| file.kind == FileKind::Tex && !self.documents.iter().any(|document| document.path == file.path))
+                            .filter_map(|file| Some((file.path.clone(), project.read_text(&file.path).ok()?)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for (path, source) in unopened {
+                    let (text, count) = preflight::rename_citations(&source, &from, &to);
+                    if count == 0 {
+                        continue;
+                    }
+                    let relative = self.project.as_ref().map(|project| project.relative(&path)).unwrap_or_else(|| path.display().to_string());
+                    files.push(json!({ "file": relative, "count": count }));
+                    total += count;
+                    if id == "bib.rename.apply" {
+                        if !self.documents.iter().any(|document| document.path == path) {
+                            self.open_file(&path)?;
+                        }
+                        if let Some(document) = self.documents.iter().find(|document| document.path == path) {
+                            planned.push(BufferEdit { path: document.path.clone(), before: document.text.clone(), after: text });
+                        }
+                    }
+                }
                 // The entry definition itself, in the .bib buffer or on disk.
                 let entry = {
                     let bibliography = self.live_bibliography();
@@ -5368,19 +5398,22 @@ mod tests {
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let preview = session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})).unwrap();
-        assert_eq!(preview["total"], 2);
+        assert_eq!(preview["total"], 3);
         assert!(preview["files"].as_array().unwrap().iter().any(|file| file["file"] == "main.tex"));
+        assert!(preview["files"].as_array().unwrap().iter().any(|file| file["file"] == "extra.tex"));
         assert!(preview["files"].as_array().unwrap().iter().any(|file| file["file"] == "refs.bib"));
         assert!(session.active_document().unwrap().text.contains("\\cite{old}"));
+        assert_eq!(session.documents().len(), 1);
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_ok());
         assert!(session.active_document().unwrap().text.contains("\\cite{newkey}"));
         assert!(session.active_document().unwrap().dirty);
         assert!(session.documents().iter().any(|document| document.relative == "refs.bib" && document.text.contains("{newkey,")));
+        assert!(session.documents().iter().any(|document| document.relative == "extra.tex" && document.text.contains("\\cite{newkey}")));
         assert!(std::fs::read_to_string(root.path().join("main.tex")).unwrap().contains("\\cite{old}"));
         assert!(std::fs::read_to_string(root.path().join("extra.tex")).unwrap().contains("\\cite{old}"));
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_err());
         // One step of undo puts the previous key back; a later edit makes that undo stale.
-        assert_eq!(session.execute("edit.undo_transaction", &json!({})).unwrap()["restored"], 2);
+        assert_eq!(session.execute("edit.undo_transaction", &json!({})).unwrap()["restored"], 3);
         assert!(session.active_document().unwrap().text.contains("\\cite{old}"));
         assert!(session.execute("edit.undo_transaction", &json!({})).is_err());
         assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey"})).is_ok());

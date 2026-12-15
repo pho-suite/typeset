@@ -806,7 +806,11 @@ và UI flow. Chưa quét/rename file chưa mở, chưa undo một bước (chờ
 trong `.bib` hay DOI/duplicate tooling. **Entry key (2026-12-13):** `bib.rename.preview/apply` giờ
 đổi cả key trong định nghĩa entry `.bib` (mở buffer nếu chưa mở, không đổi tab đang active), dùng
 `bib::key_range` để thay đúng token; preview liệt kê cả file `.bib`, undo một bước hoàn nguyên cả
-citation và entry. Chưa rename citation trong file chưa mở, chưa DOI/duplicate tooling.
+citation và entry. **Unopened files (2026-12-15):** `bib.rename.preview` quét thêm mọi file `.tex`
+chưa mở (đọc project files, không mở tab); `bib.rename.apply` mở các file đó thành buffer dirty
+(không đổi tab active), đưa vào cùng transaction/undo; disk chỉ đổi khi Save. Có test preview
+liệt kê `extra.tex`, apply đổi cả `main.tex`/`extra.tex`/`.bib` và undo 3 edit. Chưa DOI/duplicate
+tooling.
 
 **TC06 structured heading v1 (2026-12-11):** View → Headings… liệt kê heading LaTeX với byte
 range chính xác của title (optional short title/nested braces/comment đều xử lý); rename chỉ
@@ -1103,7 +1107,7 @@ toàn bộ acceptance hay native QA.
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), nạp macro `#let` Typst từ main, preview hiện số `(1)`/label, chèn đúng cú pháp Typst; chưa nạp `#set` Typst |
 | TC09 | Figure designer insert-only, path/existence guard, compile smoke |
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache, cập nhật từng revision khi gõ |
-| TC11 | Rename key preview/confirm/apply trong buffer mở + entry `.bib`, một transaction/undo; chưa rename citation trong file chưa mở, DOI/duplicate tooling |
+| TC11 | Rename key preview/confirm/apply trong buffer mở + file `.tex` chưa mở + entry `.bib`, một transaction/undo; chưa DOI/duplicate tooling |
 | TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
