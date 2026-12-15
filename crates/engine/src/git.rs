@@ -295,7 +295,7 @@ pub fn delete_branch(root: &Path, name: &str) -> Result<String, String> {
 
 /// Adds the common TeX build artifacts to `.gitignore`; returns the rules it added.
 pub fn ignore_build_artifacts(root: &Path) -> Result<Vec<String>, String> {
-    const PATTERNS: [&str; 9] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm"];
+    const PATTERNS: [&str; 10] = ["*.aux", "*.log", "*.out", "*.toc", "*.fls", "*.fdb_latexmk", "*.synctex.gz", "*.nav", "*.snm", ".retex/"];
     let path = root.join(".gitignore");
     let existing = std::fs::read_to_string(&path).unwrap_or_default();
     let has = |pattern: &str| existing.lines().any(|line| line.trim() == pattern);

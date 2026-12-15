@@ -487,7 +487,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, files: &mut Vec<ProjectFile>, see
 
 fn is_ignored_dir(name: &str) -> bool {
     // Keep dependency/build trees out; vendor/auto/cache may be document sources.
-    matches!(name.to_ascii_lowercase().as_str(), "target" | "node_modules" | "_minted" | ".git" | ".svn" | ".hg")
+    matches!(name.to_ascii_lowercase().as_str(), "target" | "node_modules" | "_minted" | ".git" | ".svn" | ".hg" | ".retex")
         || name.starts_with(".photypeset-build-")
 }
 
@@ -593,6 +593,16 @@ mod tests {
         write(&dir.path().join("photypeset.toml"), "main = \"other.tex\"\n");
         let project = Project::open(dir.path()).unwrap();
         assert_eq!(project.main_relative(), "other.tex");
+    }
+
+    #[test]
+    fn skips_the_retex_worker_state_directory() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}").unwrap();
+        fs::create_dir(root.path().join(".retex")).unwrap();
+        fs::write(root.path().join(".retex/state.tex"), "x").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        assert_eq!(project.files().iter().map(|file| file.relative.as_str()).collect::<Vec<_>>(), ["main.tex"]);
     }
 
     #[test]

@@ -1049,7 +1049,9 @@ process từ chính binary (`worker_entry` đầu `main`). Sandbox **Landlock fu
 `Never`, shell-escape tắt, timeout/cancel qua `BuildHandle`; diagnostic retex map sang
 `photypeset-log`. Đo trên `sample/hello` (TeX Live 2023): build **0.4–0.6 s**, PDF **143,826 B**,
 `.synctex.gz` **3,501 B** (gzip hợp lệ), chỉ một warning TL 2023 ngoài danh sách hỗ trợ; PDF chỉ
-ghi khi không có Error, log luôn ghi.
+ghi khi không có Error, log luôn ghi. **`.retex` trong project (2026-12-15):** scanner bỏ tường minh `.retex` (dù đã là thư
+mục ẩn), `ignore_build_artifacts` thêm `.retex/` vào `.gitignore` cùng artifact TeX; export ZIP vốn
+đã bỏ thư mục ẩn nên không đóng gói state worker. Có test project + git.
 
 **TC05 corpus benchmark (2026-12-12, Linux):** corpus sinh tại `/tmp` gồm **150 section, 2.105
 dòng, 220 KB** (TOC, equation, itemize, 150 label/ref) → **91 trang**. Lần đầu: **1,95 s** (wall
@@ -1152,7 +1154,7 @@ toàn bộ acceptance hay native QA.
 | TC02 | Engine Save chặn overwrite + exchange-check chống race; UI ED-01 detect/compare/conflict/clean reload; three-way merge v2 (`diffy`) preview/apply, conflict/stale chặn, re-read sau apply + rollback |
 | TC03 | Transaction lite + ropey oracle/cost + đo frame release 5k/50k/100k (5k TextEdit sát 4 ms, line editor đạt; 50k/100k vượt). Chưa Rope production, marks, UTF-16, tối ưu layout |
 | TC04 | Cross-file completion/definition, semantic hover/definition, dialog Symbol info, hover-theo-chuột cả Visual, adapter retex-lsp nối completion/hover/definition/references + menu/dialog references, test với record retex thật rút gọn |
-| TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB; chưa Windows/macOS, security review, xử lý `.retex` trong project |
+| TC05 | Linux: `crates/tex` + engine `Backend::Retex` + CLI/UI opt-in, sandbox full, timeout/cancel, corpus 150 section/91 trang 1,95 s rồi 751 ms, RSS ~88 MB, bỏ `.retex` khỏi scan/gitignore; chưa Windows/macOS, security review |
 | TC06 | Heading/table-cell/math/graphic structured edits theo byte range + transaction, randomized range/fuzz test; chưa roundtrip Visual |
 | TC07 | Table designer LaTeX/Typst, dán CSV/TSV vào designer và bảng có sẵn, sửa cell, chèn/xoá hàng–cột, căn cột/booktabs; spec có `|`/`p{}`/`@{}`/`>{…}`/`<{…}`/`*{n}{…}` xử lý được, spec lỗi/quá lớn fallback nguồn; `\multicolumn`/`\multirow` fallback nguồn |
 | TC08 | Equation designer insert-only + live preview LaTeX/Typst (debounce, background, chỉ khi trust), nạp macro `#let` Typst từ main, preview hiện số `(1)`/label, chèn đúng cú pháp Typst; chưa nạp `#set` Typst |
