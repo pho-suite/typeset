@@ -185,43 +185,40 @@ impl PhoTypesetApp {
             self.dialogs.open(dialogs::AppDialog::TemplatePreview { texture });
             return;
         }
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |age| age.as_nanos());
-        let dir = std::env::temp_dir().join(format!("photypeset-template-{}-{stamp}", std::process::id()));
-        let build = (|| -> Result<egui::TextureHandle, String> {
-            std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-            std::fs::write(dir.join(kind.file()), kind.content()).map_err(|error| error.to_string())?;
-            for (relative, body) in kind.files() {
-                let path = dir.join(relative);
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        if self.template_render.as_ref().is_some_and(|job| job.kind == kind) {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let repaint = ctx.clone();
+        let cache_for_worker = cache;
+        std::thread::spawn(move || {
+            let result = render_template_image(kind, worker_cancel, cache_for_worker);
+            let _ = tx.send(result);
+            repaint.request_repaint();
+        });
+        self.template_render = Some(TemplateRenderJob { kind, cancel, rx });
+        self.notify(i18n::t("Rendering template…"));
+    }
+
+    /// Collects a background template render and opens the preview dialog when it finishes.
+    pub(crate) fn poll_template_render(&mut self, ctx: &egui::Context) {
+        let Some(job) = &self.template_render else { return };
+        match job.rx.try_recv() {
+            Ok(result) => {
+                let Some(job) = self.template_render.take() else { return };
+                match result {
+                    Ok(image) => {
+                        let texture = ctx.load_texture("template-preview", image, egui::TextureOptions::LINEAR);
+                        self.template_previews.insert(job.kind, texture.clone());
+                        self.dialogs.open(dialogs::AppDialog::TemplatePreview { texture });
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Could not render the template: {error}", &[("error", &error)])),
                 }
-                std::fs::write(path, body).map_err(|error| error.to_string())?;
             }
-            let project = photypeset_project::Project::open(&dir).map_err(|error| error.to_string())?;
-            let toolchain = photypeset_build::Toolchain::detect();
-            let plan = photypeset_build::plan_trusted(&project, &toolchain, None).map_err(|error| error.to_string())?;
-            let outcome =
-                photypeset_build::run(&plan, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false))).map_err(|error| error.to_string())?;
-            if !outcome.success || !outcome.pdf_ready {
-                return Err("the template did not compile; check the compiler is installed".into());
-            }
-            let bytes = std::fs::read(&plan.pdf_path).map_err(|error| error.to_string())?;
-            let image = crate::math_preview::rasterize_width(&bytes, 480.0)?;
-            if let Some(path) = &cache {
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = image::save_buffer(path, image.as_raw(), image.size[0] as u32, image.size[1] as u32, image::ExtendedColorType::Rgba8);
-            }
-            Ok(ctx.load_texture("template-preview", image, egui::TextureOptions::LINEAR))
-        })();
-        let _ = std::fs::remove_dir_all(&dir);
-        match build {
-            Ok(texture) => {
-                self.template_previews.insert(kind, texture.clone());
-                self.dialogs.open(dialogs::AppDialog::TemplatePreview { texture });
-            }
-            Err(error) => self.notify_error(i18n::tf("Could not render the template: {error}", &[("error", &error)])),
+            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.template_render = None,
         }
     }
 
@@ -1473,6 +1470,60 @@ pub(crate) fn pdf_preflight_notes(path: &Path) -> Vec<String> {
 }
 
 /// Where the rendered first page of `kind` is cached: per-user state, keyed by the template text.
+/// A template preview compiling on a worker thread; replacing it cancels the old compile.
+pub(crate) struct TemplateRenderJob {
+    pub(crate) kind: TemplateKind,
+    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) rx: std::sync::mpsc::Receiver<Result<egui::ColorImage, String>>,
+}
+
+impl Drop for TemplateRenderJob {
+    fn drop(&mut self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn render_template_image(
+    kind: TemplateKind,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    cache: Option<PathBuf>,
+) -> Result<egui::ColorImage, String> {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |age| age.as_nanos());
+    let dir = std::env::temp_dir().join(format!("photypeset-template-{}-{stamp}", std::process::id()));
+    let result = (|| -> Result<egui::ColorImage, String> {
+        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+        std::fs::write(dir.join(kind.file()), kind.content()).map_err(|error| error.to_string())?;
+        for (relative, body) in kind.files() {
+            let path = dir.join(relative);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            std::fs::write(path, body).map_err(|error| error.to_string())?;
+        }
+        let project = photypeset_project::Project::open(&dir).map_err(|error| error.to_string())?;
+        let toolchain = photypeset_build::Toolchain::detect();
+        let plan = photypeset_build::plan_trusted(&project, &toolchain, None).map_err(|error| error.to_string())?;
+        let outcome = photypeset_build::run(&plan, cancel).map_err(|error| error.to_string())?;
+        if outcome.cancelled {
+            return Err("the template render was cancelled".into());
+        }
+        if !outcome.success || !outcome.pdf_ready {
+            return Err("the template did not compile; check the compiler is installed".into());
+        }
+        let bytes = std::fs::read(&plan.pdf_path).map_err(|error| error.to_string())?;
+        let image = crate::math_preview::rasterize_width(&bytes, 480.0)?;
+        if let Some(path) = &cache {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = image::save_buffer(path, image.as_raw(), image.size[0] as u32, image.size[1] as u32, image::ExtendedColorType::Rgba8);
+        }
+        Ok(image)
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
 pub(crate) fn template_cache_path(kind: TemplateKind) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();

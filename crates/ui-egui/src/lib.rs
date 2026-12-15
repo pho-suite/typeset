@@ -644,6 +644,8 @@ pub struct PhoTypesetApp {
     equation_designer_preview: math_preview::MathPreview,
     /// First-page textures for templates previewed in this session; the content is baked in.
     template_previews: HashMap<TemplateKind, egui::TextureHandle>,
+    /// A template preview rendering on a worker thread.
+    template_render: Option<editor::TemplateRenderJob>,
     /// Comment anchors follow manual typing after it settles, not just structured transactions.
     comments_revision: u64,
     comments_due: Option<Instant>,
@@ -877,6 +879,7 @@ impl PhoTypesetApp {
             math_preview: math_preview::MathPreview::default(),
             equation_designer_preview: math_preview::MathPreview::default(),
             template_previews: HashMap::new(),
+            template_render: None,
             comments_revision: 0,
             comments_due: None,
             hover_key: None,

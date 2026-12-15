@@ -888,7 +888,11 @@ per-user (`template-previews/<hash>.png`, hash theo nội dung template), lần 
 vì compile; lỗi đọc/ghi cache bị bỏ qua. Có test đường dẫn ổn định/theo template. **Gallery thumbnail (2026-12-15):** dashboard nạp PNG
 cache theo `TemplateKind` vào texture một lần mỗi phiên (`load_cached_template_previews`), card
 template vẽ ảnh fit khung 136×86 thay cho nét vẽ placeholder khi có cache, vẫn fallback nét vẽ khi
-thiếu; có test tạo PNG cache rồi kiểm texture. Chưa render nền.
+thiếu; có test tạo PNG cache rồi kiểm texture. **Render nền (2026-12-15):** template chưa cache
+được compile/rasterize trên worker thread (`TemplateRenderJob` có `AtomicBool` cancel + channel
+kết quả, cache PNG lưu trong worker); UI hiện “Rendering template…” rồi poll mỗi frame, mở dialog
+preview khi xong; thay job hoặc đóng app tự cancel job cũ (stale result bị bỏ). Có test poll
+channel và Drop cancel job.
 
 **TC14 overlay grouping v1 (2026-12-13):** `slides.frame_range` lấy frame chứa dòng nguồn;
 command `slides.overlays` map page hiện tại + các page lân cận qua SyncTeX về cùng frame/file và
@@ -1128,7 +1132,7 @@ toàn bộ acceptance hay native QA.
 | TC10 | Panel live từ buffer, search/sort (Most cited), copy key, source jump, usage toàn project `.tex`/`.typ` có cache, cập nhật từng revision khi gõ |
 | TC11 | Rename key preview/confirm/apply trong buffer mở + file `.tex` chưa mở + entry `.bib`, một transaction/undo; cảnh báo duplicate DOI/key và DOI preview trùng |
 | TC12 | Line comment/folding/search, literal + regex replace chọn từng match, snippets, Vim Normal/Insert/Visual + count + `/`/`?` regex search `n`/`N` + registers/macros, multi-cursor + Alt+click/column |
-| TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache + gallery thumbnail từ cache; chưa render nền |
+| TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache + gallery thumbnail từ cache + render template nền có cancel/stale |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
 | TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời theo transaction delta/burst gõ/undo, threaded reply + suggestion apply/reject; chưa share/Git |

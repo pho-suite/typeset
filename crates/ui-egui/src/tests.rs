@@ -349,6 +349,24 @@ fn gallery_loads_cached_template_thumbnails() {
 }
 
 #[test]
+fn background_template_render_polls_results_and_cancels_when_dropped() {
+    let ctx = crate::fonts::test_context();
+    let mut app = PhoTypesetApp::empty();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    app.template_render = Some(crate::editor::TemplateRenderJob { kind: TemplateKind::Article, cancel: cancel.clone(), rx });
+    tx.send(Ok(egui::ColorImage::new([2, 2], vec![egui::Color32::WHITE; 4]))).unwrap();
+    app.poll_template_render(&ctx);
+    assert!(app.template_render.is_none());
+    assert!(app.template_previews.contains_key(&TemplateKind::Article));
+    let (_tx, rx) = std::sync::mpsc::channel();
+    let pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    app.template_render = Some(crate::editor::TemplateRenderJob { kind: TemplateKind::Letter, cancel: pending.clone(), rx });
+    app.template_render = None;
+    assert!(pending.load(std::sync::atomic::Ordering::Relaxed));
+}
+
+#[test]
 fn semantic_text_reads_the_citation_under_an_offset() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "See \\cite{known} and plain text.\n").unwrap();
