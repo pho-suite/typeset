@@ -6038,6 +6038,7 @@ name = "photypeset-mcp"
 version = "0.1.0"
 dependencies = [
  "diffy",
+ "rustix 1.1.6",
  "serde_json",
  "tempfile",
  "photypeset-build",

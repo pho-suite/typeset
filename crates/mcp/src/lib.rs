@@ -185,7 +185,10 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
                 Ok(target) => target,
                 Err(message) => return Ok(content(&message, true)),
             };
-            let current = std::fs::read_to_string(&target).unwrap_or_default();
+            let current = match read_writable_target(&target) {
+                Ok(current) => current,
+                Err(message) => return Ok(content(&message, true)),
+            };
             let token = write_token(path, &current, new_text);
             if name == "preview_write" {
                 let mut diff = diffy::create_patch(&current, new_text).to_string();
@@ -197,16 +200,18 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
                     diff.truncate(cut);
                     diff.push_str("\n… diff truncated");
                 }
-                return Ok(content(&json!({ "path": path, "token": token, "created": !target.exists(), "diff": diff }).to_string(), false));
+                let created = std::fs::symlink_metadata(&target).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+                return Ok(content(&json!({ "path": path, "token": token, "created": created, "diff": diff }).to_string(), false));
             }
             let expected = arguments.get("token").and_then(Value::as_str).unwrap_or_default();
             if expected != token {
                 return Ok(content("the file changed since the preview; preview again", true));
             }
-            if let Err(error) = write_atomic(&target, new_text) {
-                return Ok(content(&error, true));
+            match write_atomic_if_unchanged(&target, &current, new_text) {
+                Ok(()) => return Ok(content(&json!({ "path": path, "written": true }).to_string(), false)),
+                Err(WriteConflict::Changed) => return Ok(content("the file changed while applying the write; preview again", true)),
+                Err(WriteConflict::Io(error)) => return Ok(content(&error, true)),
             }
-            return Ok(content(&json!({ "path": path, "written": true }).to_string(), false));
         }
         "build" => {
             if !options.allow_build {
@@ -273,12 +278,95 @@ fn write_token(path: &str, current: &str, content: &str) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-fn write_atomic(target: &std::path::Path, content: &str) -> Result<(), String> {
-    let parent = target.parent().ok_or_else(|| "the path has no parent folder".to_string())?;
-    let mut file = tempfile::Builder::new().prefix(".photypeset-mcp-").tempfile_in(parent).map_err(|error| error.to_string())?;
-    std::io::Write::write_all(&mut file, content.as_bytes()).map_err(|error| error.to_string())?;
-    file.as_file().sync_all().map_err(|error| error.to_string())?;
-    file.persist(target).map_err(|error| error.error.to_string())?;
+/// Reads an existing writable target only if it is a regular UTF-8 text file within the write
+/// limit; a missing file is an empty new file. Read errors, binary data and directories are
+/// refused instead of being treated as empty content.
+fn read_writable_target(target: &std::path::Path) -> Result<String, String> {
+    match std::fs::symlink_metadata(target) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() {
+                return Err("symlinks are not written".into());
+            }
+            if !metadata.is_file() {
+                return Err("the target is not a regular file".into());
+            }
+            if metadata.len() > MAX_WRITE_BYTES as u64 {
+                return Err("the existing file is too large to rewrite".into());
+            }
+            let bytes = std::fs::read(target).map_err(|error| format!("could not read the file: {error}"))?;
+            String::from_utf8(bytes).map_err(|_| "the file is not valid UTF-8 text".into())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(format!("could not inspect the file: {error}")),
+    }
+}
+
+#[derive(Debug)]
+enum WriteConflict {
+    Changed,
+    Io(String),
+}
+
+impl From<std::io::Error> for WriteConflict {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error.to_string())
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn exchange_paths(first: &std::path::Path, second: &std::path::Path) -> std::io::Result<()> {
+    rustix::fs::renameat_with(rustix::fs::CWD, first, rustix::fs::CWD, second, rustix::fs::RenameFlags::EXCHANGE).map_err(std::io::Error::from)
+}
+
+/// Writes `content` only while `target` still holds `expected`. Where the OS supports atomic
+/// exchange, the old content is inspected after the swap and swapped back on mismatch; elsewhere
+/// the check is repeated immediately before the rename.
+fn write_atomic_if_unchanged(target: &std::path::Path, expected: &str, content: &str) -> Result<(), WriteConflict> {
+    let parent = target.parent().ok_or_else(|| WriteConflict::Io("the file has no parent folder".into()))?;
+    let mut file = tempfile::Builder::new().prefix(".photypeset-mcp-").tempfile_in(parent)?;
+    std::io::Write::write_all(&mut file, content.as_bytes())?;
+    file.as_file().sync_all()?;
+    let existed = match std::fs::symlink_metadata(target) {
+        Ok(metadata) if metadata.file_type().is_symlink() => return Err(WriteConflict::Io("symlinks are not written".into())),
+        Ok(metadata) if !metadata.is_file() => return Err(WriteConflict::Io("the target is not a regular file".into())),
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error.into()),
+    };
+    if !existed {
+        return match file.persist_noclobber(target) {
+            Ok(_) => Ok(()),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => Err(WriteConflict::Changed),
+            Err(error) => Err(WriteConflict::Io(error.error.to_string())),
+        };
+    }
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    match exchange_paths(file.path(), target) {
+        Ok(()) => {
+            let old = match std::fs::read(file.path()) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    let _ = exchange_paths(file.path(), target);
+                    return Err(error.into());
+                }
+            };
+            if old == expected.as_bytes() {
+                drop(file);
+                return Ok(());
+            }
+            return match exchange_paths(file.path(), target) {
+                Ok(()) => Err(WriteConflict::Changed),
+                Err(error) => Err(error.into()),
+            };
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput || error.kind() == std::io::ErrorKind::Unsupported => {}
+        Err(error) => return Err(error.into()),
+    }
+    let current = std::fs::read(target)?;
+    if current != expected.as_bytes() {
+        return Err(WriteConflict::Changed);
+    }
+    file.persist(target).map_err(|error| WriteConflict::Io(error.error.to_string()))?;
     Ok(())
 }
 
@@ -527,6 +615,76 @@ mod tests {
         )
         .unwrap();
         assert_eq!(outside["result"]["isError"], true, "{outside}");
+    }
+
+    #[test]
+    fn write_tools_reject_binary_unreadable_and_directory_targets() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "one\n").unwrap();
+        std::fs::write(root.path().join("binary.tex"), [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::create_dir(root.path().join("folder.tex")).unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let options = Options { allow_write: true, ..Default::default() };
+        let call = |id, path, token| {
+            handle_with(
+                &project,
+                &json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+                    "name": "apply_write", "arguments": { "path": path, "content": "replacement", "token": token } } }),
+                options,
+            )
+            .unwrap()
+        };
+        for path in ["binary.tex", "folder.tex"] {
+            let response = call(1, path, "anything");
+            assert_eq!(response["result"]["isError"], true, "{path}: {response}");
+        }
+        assert_eq!(std::fs::read(root.path().join("binary.tex")).unwrap(), [0xff, 0xfe, 0x00]);
+        let preview = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "preview_write", "arguments": { "path": "binary.tex", "content": "x" } } }),
+            options,
+        )
+        .unwrap();
+        assert_eq!(preview["result"]["isError"], true, "{preview}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_tools_refuse_symlink_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let secret = outside.path().join("secret.tex");
+        std::fs::write(&secret, "keep\n").unwrap();
+        std::os::unix::fs::symlink(&secret, root.path().join("link.tex")).unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let options = Options { allow_write: true, ..Default::default() };
+        let preview = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "preview_write", "arguments": { "path": "link.tex", "content": "overwrite" } } }),
+            options,
+        )
+        .unwrap();
+        assert_eq!(preview["result"]["isError"], true, "{preview}");
+        assert_eq!(std::fs::read_to_string(&secret).unwrap(), "keep\n");
+    }
+
+    #[test]
+    fn write_atomic_checks_expected_content_and_keeps_external_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("file.tex");
+        std::fs::write(&target, "original").unwrap();
+        assert!(matches!(write_atomic_if_unchanged(&target, "stale", "new"), Err(WriteConflict::Changed)));
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+        write_atomic_if_unchanged(&target, "original", "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+        let fresh = dir.path().join("fresh.tex");
+        write_atomic_if_unchanged(&fresh, "", "created").unwrap();
+        assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "created");
+        assert!(matches!(write_atomic_if_unchanged(&fresh, "", "again"), Err(WriteConflict::Changed)));
+        assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "created");
     }
 
     #[test]

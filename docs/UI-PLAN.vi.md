@@ -966,6 +966,11 @@ và traversal. Chưa build tool, chưa GUI.
 mới thêm tool `build`; gọi phải có `confirm:true` (thiếu thì không build gì), rồi chạy qua
 `Session::execute("build.run", trusted)` tái dùng scheduler/trust gate của engine và chờ
 poll tới khi xong; mặc định tool không xuất hiện và không tự build. Có test opt-in/trust/confirm.
+**MCP write hardening (2026-12-15):** `preview_write`/`apply_write` chỉ nhận target là regular
+file UTF-8 trong giới hạn 1 MiB (NotFound = file mới; binary/UTF-8 lỗi/directory/symlink/lỗi đọc bị
+từ chối, không coi là rỗng); apply dùng `write_atomic_if_unchanged` (exchange + kiểm nội dung cũ,
+rollback nếu lệch; fallback đọc lại trước rename) nên external change giữa apply tạo conflict,
+không ghi đè. Có test binary/directory/symlink/expected mismatch/new file.
 **TC17 roots/audit file (2026-12-15):** khi client khai báo capability `roots`, server gửi
 `roots/list` sau `notifications/initialized`, chỉ chấp nhận tool call nếu project root nằm trong
 root `file://` client cung cấp (fail closed tới khi có trả lời), và hỏi lại khi có
