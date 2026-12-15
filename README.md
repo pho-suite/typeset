@@ -87,10 +87,12 @@ Visual Studio C++ build tools installed. The portable x64 ZIP and checksum are w
 The preview is unsigned and may trigger SmartScreen. Windows process cancellation currently
 stops the direct child only, not the whole compiler process tree.
 
-The **Release preview** workflow builds Linux and Windows on native runners and publishes a
-GitHub prerelease only after both package jobs succeed. Push a new `vX.Y.Z-preview.N` tag or run
-it manually with a new preview tag. The ZIP includes runtime notes and licenses; TeX and Typst
-are never bundled.
+The **Release preview** workflow builds Linux, macOS and Windows on native runners and publishes a
+GitHub prerelease only after all package jobs succeed. Push a new `vX.Y.Z-preview.N` tag or run
+it manually with a new preview tag. The packages include runtime notes and licenses; TeX and Typst
+are never bundled. The latest published prerelease can lag behind `main`: `v0.1.0-preview.3`
+(2026-12-10) predates the Phase 0–2 hardening merged on 2026-12-15, so build from a newer preview
+or from `main` when verifying those fixes.
 
 ## Develop
 

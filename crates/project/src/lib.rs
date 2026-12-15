@@ -596,6 +596,21 @@ mod tests {
     }
 
     #[test]
+    fn opens_projects_with_unicode_and_spaces_in_paths() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("Dự án của tôi (2026)");
+        let chapter = root.join("chương 1 - mở đầu.tex");
+        write(&root.join("main.tex"), "\\documentclass{article}\n\\input{chương 1 - mở đầu}\n");
+        write(&chapter, "Nội dung tiếng Việt\n");
+        write(&root.join("photypeset.toml"), "output_dir = \"bản thảo\"\n");
+        let project = Project::open(&root).unwrap();
+        assert_eq!(project.root(), root.canonicalize().unwrap());
+        assert_eq!(project.main_relative(), "main.tex");
+        assert!(project.files().iter().any(|file| file.relative == "chương 1 - mở đầu.tex"));
+        assert_eq!(project.read_text(&chapter).unwrap(), "Nội dung tiếng Việt\n");
+    }
+
+    #[test]
     fn skips_the_retex_worker_state_directory() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "\\documentclass{article}").unwrap();

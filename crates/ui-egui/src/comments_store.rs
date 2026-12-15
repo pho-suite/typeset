@@ -385,6 +385,42 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), "[]");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn comments_save_refuses_symlinks_and_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.json");
+        fs::write(&outside, "[]").unwrap();
+        let link = dir.path().join("comments.json");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert!(save(&link, &[comment()]).is_err());
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "[]");
+        let folder = dir.path().join("comments-dir.json");
+        fs::create_dir(&folder).unwrap();
+        assert!(save(&folder, &[comment()]).is_err());
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn too_many_comments_are_rejected_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("comments.json");
+        let many: Vec<Comment> = (0..501).map(|_| comment()).collect();
+        assert!(save(&file, &many).is_err());
+        assert!(!file.exists());
+        let mut raw = String::from("[");
+        for index in 0..501 {
+            if index > 0 {
+                raw.push(',');
+            }
+            raw.push_str(r#"{"file":"main.tex","start":0,"end":1,"quote":"T","text":"c","resolved":false}"#);
+        }
+        raw.push(']');
+        fs::write(&file, raw).unwrap();
+        assert!(matches!(load(&file), Err(LoadError::TooMany(501))));
+        assert!(save(&file, &[comment()]).is_err());
+    }
+
     #[test]
     fn threaded_replies_roundtrip_and_old_string_replies_still_load() {
         let dir = tempfile::tempdir().unwrap();

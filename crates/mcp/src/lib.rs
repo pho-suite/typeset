@@ -995,6 +995,42 @@ mod tests {
     }
 
     #[test]
+    fn tools_work_in_unicode_and_space_project_paths() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("Dự án thử nghiệm 2026");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("main.tex"), "Nội dung cần tìm\n").unwrap();
+        let project = Project::open(&root).unwrap();
+        let search = handle(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "search", "arguments": { "query": "cần tìm" } } }),
+        )
+        .unwrap();
+        let hits = search["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(hits.contains("main.tex") && hits.contains("\"line\":1"), "{hits}");
+        let options = Options { allow_write: true, ..Default::default() };
+        let preview = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "preview_write", "arguments": { "path": "chương mới.tex", "content": "Nội dung mới\n" } } }),
+            options,
+        )
+        .unwrap();
+        let preview: Value = serde_json::from_str(preview["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        let token = preview["token"].as_str().unwrap();
+        let apply = handle_with(
+            &project,
+            &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                "name": "apply_write", "arguments": { "path": "chương mới.tex", "content": "Nội dung mới\n", "token": token } } }),
+            options,
+        )
+        .unwrap();
+        assert_eq!(apply["result"]["isError"], false, "{apply}");
+        assert_eq!(std::fs::read_to_string(root.join("chương mới.tex")).unwrap(), "Nội dung mới\n");
+    }
+
+    #[test]
     fn oversized_message_lines_are_rejected_before_parsing_and_stream_continues() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
