@@ -469,6 +469,8 @@ pub(crate) enum AppDialogResult {
     Comments(Vec<crate::comments_store::Comment>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
     CommentJump(String, usize),
+    CommentExport(Vec<crate::comments_store::Comment>),
+    CommentImport(Vec<crate::comments_store::Comment>),
     PreviewTemplate(crate::TemplateKind),
     Setup(crate::setup_view::SetupAction),
 }
@@ -529,7 +531,7 @@ impl AppDialogResult {
             | AppDialogResult::PasteTableCells { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) => "comments",
-            AppDialogResult::CommentJump(..) => "comments",
+            AppDialogResult::CommentJump(..) | AppDialogResult::CommentExport(_) | AppDialogResult::CommentImport(_) => "comments",
             AppDialogResult::PreviewTemplate(_) => "template-preview",
             AppDialogResult::Cite(_) => CITE,
             AppDialogResult::BibImport(_) => BIB_IMPORT,
@@ -2325,9 +2327,17 @@ impl AppDialog {
                 } else {
                     ui.label(egui::RichText::new(t("Select text in the editor to add a comment.")).small().weak());
                 }
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    result = Some(AppDialogResult::Comments(list.clone()));
-                }
+                ui.horizontal(|ui| {
+                    if crate::components::button(ui, t("Export comments…"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::CommentExport(list.clone()));
+                    }
+                    if crate::components::button(ui, t("Import comments…"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::CommentImport(list.clone()));
+                    }
+                    if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::Comments(list.clone()));
+                    }
+                });
             }
             AppDialog::WordCount { stats } => {
                 ui.label(egui::RichText::new(tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])).small().weak());

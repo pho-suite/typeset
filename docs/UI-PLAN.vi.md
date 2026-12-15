@@ -1076,7 +1076,12 @@ hiện “moved”); có test store. **Reply/suggestion v1 (2026-12-13):** comme
 `suggestion` (serde default nên JSON cũ vẫn đọc được); dialog thêm danh sách reply, ô Reply, ô
 Suggestion với Save/Apply/Reject. Apply mở file, thay đúng quote bằng `editor.replace_range`
 (từ chối nếu quote đã đổi), cập nhật quote/end, đánh resolved và lưu store; Reject chỉ xoá đề xuất.
-Có test store backward-compatible và UI apply. Chưa threaded replies, chưa export/share.
+Có test store backward-compatible và UI apply. **Export/import JSON (2026-12-15):** dialog Comments
+có “Export comments…” (file `comments.json` có `version: 1` + comments, atomic temp, giới hạn kích
+thước) và “Import comments…” (chấp nhận file version 1 hoặc bare list cũ, từ chối version lạ/JSON
+lỗi/quá 512 KiB; merge append-only theo file+range+text, không ghi đè comment hiện có, cap 500;
+lưu rồi mở lại dialog). Có test store roundtrip/dedupe/version lỗi. Chưa threaded replies, chưa
+share/qua Git.
 **Typing v1 (2026-12-12):** khi revision đổi, app chờ 1 giây rồi
 relocate theo quote trên các buffer đang mở, nên gõ tay cũng dời anchor; không có transaction
 marks/undo integration và có thể chạy lại sau mỗi burst gõ.
@@ -1115,7 +1120,7 @@ toàn bộ acceptance hay native QA.
 | TC13 | Multi-file Report/Book, provenance/license, ZIP import, preview trang đầu có session + persistent PNG cache; chưa gallery thumbnail, render nền |
 | TC14 | Presenter fullscreen + page keys + notes theo SyncTeX frame, thumbnail overview, overlay grouping (index/count); chưa gom thumbnail/cửa sổ presenter riêng |
 | TC15 | Local Git status/diff/staged/init/commit, history, ignore artifacts, branch switch guard + tạo/xoá nhánh local, remotes/upstream, fetch/push async có timeout 60 s + huỷ; chưa OAuth, xoá remote |
-| TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, export/share |
+| TC16 | Comment local + quote anchor/stale marker, resolve/delete, jump, lưu JSON, export/import review JSON append-only merge, anchor dời sau transaction/burst gõ, reply + suggestion apply/reject; chưa threaded, marks/undo integration, share/Git |
 | TC17 | MCP stdio: read-only mặc định + `--allow-write` preview/apply có token + `--allow-build --trust-project` build cần `confirm:true`; client roots giới hạn project, audit tên tool ra stderr + file state xoay vòng 1 MiB, query cap, symlink test; chưa GUI |
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; chưa provider ngoài |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang; chưa font/metadata/PDF-UA/X/validator thật |

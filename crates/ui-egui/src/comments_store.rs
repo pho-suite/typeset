@@ -27,6 +27,74 @@ pub(crate) struct Comment {
     pub suggestion: Option<String>,
 }
 
+const EXPORT_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct ExportFile {
+    version: u32,
+    comments: Vec<Comment>,
+}
+
+/// Writes review comments as a versioned JSON file; returns the number written.
+pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
+    let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).take(MAX_COMMENTS).cloned().collect();
+    let staged = serde_json::to_vec(&ExportFile { version: EXPORT_VERSION, comments: comments.clone() }).map_err(io::Error::other)?;
+    if staged.len() as u64 > MAX_BYTES {
+        return Err(io::Error::other("the comments file is larger than the export limit"));
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = tempfile::Builder::new().prefix(".comments-export-").tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
+    io::Write::write_all(&mut file, &staged)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(comments.len())
+}
+
+/// Reads a review comments export (or a bare comment list), rejecting bad versions and oversized files.
+pub(crate) fn import(path: &Path) -> io::Result<Vec<Comment>> {
+    let file = fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    if file.take(MAX_BYTES + 1).read_to_end(&mut bytes)? > MAX_BYTES as usize {
+        return Err(io::Error::other("the comments file is larger than the import limit"));
+    }
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    let comments = match value {
+        serde_json::Value::Array(_) => serde_json::from_value::<Vec<Comment>>(value).map_err(io::Error::other)?,
+        serde_json::Value::Object(ref object) => {
+            let version = object.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+            if version != u64::from(EXPORT_VERSION) {
+                return Err(io::Error::other("unsupported comments file version"));
+            }
+            serde_json::from_value::<ExportFile>(value).map_err(io::Error::other)?.comments
+        }
+        _ => return Err(io::Error::other("the file is not a comments export")),
+    };
+    Ok(comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).take(MAX_COMMENTS).collect())
+}
+
+/// Appends comments that are not already present (same file, range and text), never replacing existing ones.
+pub(crate) fn merge(existing: &mut Vec<Comment>, incoming: Vec<Comment>) -> usize {
+    let mut added = 0;
+    for comment in incoming {
+        if existing.len() >= MAX_COMMENTS {
+            break;
+        }
+        if comment.text.trim().is_empty() {
+            continue;
+        }
+        let duplicate = existing
+            .iter()
+            .any(|known| known.file == comment.file && known.start == comment.start && known.end == comment.end && known.text == comment.text);
+        if !duplicate {
+            existing.push(comment);
+            added += 1;
+        }
+    }
+    added
+}
+
 pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
     let hash =
         root.as_os_str().as_encoded_bytes().iter().fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
@@ -116,6 +184,34 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert!(loaded[0].replies.is_empty());
         assert!(loaded[0].suggestion.is_none());
+    }
+
+    #[test]
+    fn export_import_roundtrip_merges_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let export_path = dir.path().join("review.json");
+        let original = comment();
+        assert_eq!(export(&export_path, std::slice::from_ref(&original)).unwrap(), 1);
+        let text = fs::read_to_string(&export_path).unwrap();
+        assert!(text.contains("\"version\":1"), "{text}");
+        let imported = import(&export_path).unwrap();
+        assert_eq!(imported, vec![original.clone()]);
+        let mut existing = vec![original.clone()];
+        let mut incoming = imported;
+        let mut other = comment();
+        other.text = "Second".into();
+        other.start = 5;
+        other.end = 8;
+        incoming.push(other.clone());
+        assert_eq!(merge(&mut existing, incoming), 1);
+        assert_eq!(existing.len(), 2);
+        assert_eq!(existing[1], other);
+
+        let bad = dir.path().join("bad.json");
+        fs::write(&bad, "{\"version\":99,\"comments\":[]}").unwrap();
+        assert!(import(&bad).is_err());
+        fs::write(&bad, "not json").unwrap();
+        assert!(import(&bad).is_err());
     }
 
     #[test]

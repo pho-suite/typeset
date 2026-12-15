@@ -811,3 +811,10 @@
 	Equation label: {label}	Nhãn công thức: {label}
 	This table has merged cells (\\multicolumn or \\multirow); edit the source.	Bảng này có ô gộp (\\multicolumn hoặc \\multirow); hãy sửa trong nguồn.
 	This DOI is already in the bibliography as {key}.	DOI này đã có trong thư mục tham khảo với khóa {key}.
+	Export comments…	Xuất bình luận…
+	Import comments…	Nhập bình luận…
+	Exported {count} comment(s)	Đã xuất {count} bình luận
+	Imported {count} new comment(s)	Đã nhập {count} bình luận mới
+	No new comments to import.	Không có bình luận mới để nhập.
+	Could not export comments: {error}	Không xuất được bình luận: {error}
+	Could not import comments: {error}	Không nhập được bình luận: {error}

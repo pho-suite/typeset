@@ -829,6 +829,44 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreviewTemplate(kind)) => {
                 self.confirm(ctx, Confirmation::PreviewTemplate(kind));
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentExport(list)) => {
+                if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_file_name("comments.json").save_file() {
+                    match crate::comments_store::export(&path, &list) {
+                        Ok(count) => {
+                            self.notify(i18n::tf("Exported {count} comment(s)", &[("count", &count.to_string())]));
+                            self.open_comments();
+                        }
+                        Err(error) => self.notify_error(i18n::tf("Could not export comments: {error}", &[("error", &error.to_string())])),
+                    }
+                } else {
+                    self.open_comments();
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentImport(mut list)) => {
+                if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
+                    match crate::comments_store::import(&path) {
+                        Ok(incoming) => {
+                            let added = crate::comments_store::merge(&mut list, incoming);
+                            if let (Some(root), Some(directory)) =
+                                (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
+                                && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
+                            {
+                                self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
+                                return;
+                            }
+                            if added == 0 {
+                                self.notify(i18n::t("No new comments to import."));
+                            } else {
+                                self.notify(i18n::tf("Imported {count} new comment(s)", &[("count", &added.to_string())]));
+                            }
+                            self.open_comments();
+                        }
+                        Err(error) => self.notify_error(i18n::tf("Could not import comments: {error}", &[("error", &error.to_string())])),
+                    }
+                } else {
+                    self.open_comments();
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(file, start)) => {
                 if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
                     let path = root.join(&file);
