@@ -190,7 +190,8 @@ impl PhoTypesetApp {
                 if icons::icon_button_enabled(ui, icons::EXPORT, i18n::t("Export PDF"), self.loaded_pdf.is_some()).clicked() {
                     self.export_pdf(ui.ctx());
                 }
-                self.pdf.toolbar(ui);
+                let search_escape = !self.dialog_open() && !self.palette.is_open();
+                self.pdf.toolbar(ui, search_escape);
             }
         });
     }
@@ -597,7 +598,9 @@ impl PhoTypesetApp {
             return;
         };
         let name = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "document.pdf".into());
-        let Some(target) = rfd::FileDialog::new().set_title("Export PDF").set_file_name(name).add_filter("PDF", &["pdf"]).save_file() else {
+        let Some(target) =
+            rfd::FileDialog::new().set_title(i18n::t("Export PDF")).set_file_name(name).add_filter(i18n::t("PDF"), &["pdf"]).save_file()
+        else {
             return;
         };
         if target == source {

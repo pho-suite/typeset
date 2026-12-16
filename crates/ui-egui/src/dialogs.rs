@@ -1652,7 +1652,7 @@ impl AppDialog {
                     crate::components::FieldOptions { mono: true, fill: true, ..Default::default() },
                 );
                 if crate::components::button(ui, t("Choose image…"), crate::components::Kind::Secondary).clicked()
-                    && let Some(file) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "pdf", "svg", "eps"]).pick_file()
+                    && let Some(file) = rfd::FileDialog::new().add_filter(t("Images"), &["png", "jpg", "jpeg", "pdf", "svg", "eps"]).pick_file()
                 {
                     state.path = file
                         .strip_prefix(root)
@@ -2756,7 +2756,7 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
         SettingsTab::Compiler => {
             if prefs.typst {
                 field_row(ui, t("Compiler"), t("Typst projects always compile with the typst command"), |ui| {
-                    ui.label("Typst");
+                    ui.label(t("Typst"));
                 });
             } else {
                 field_row(ui, t("Compiler"), t("LaTeX engine for this window; Project default follows photypeset.toml"), |ui| {

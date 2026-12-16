@@ -1615,15 +1615,15 @@ impl PhoTypesetApp {
     }
 
     fn show_project_dialog(&mut self, ctx: &egui::Context) {
-        if let Some(root) = rfd::FileDialog::new().set_title("Open a LaTeX or Typst project").pick_folder() {
+        if let Some(root) = rfd::FileDialog::new().set_title(i18n::t("Open a LaTeX or Typst project")).pick_folder() {
             self.request_release(ctx, Release::Open { root, main: None });
         }
     }
 
     fn show_file_dialog(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Open a source file")
-            .add_filter("LaTeX and Typst sources", &["tex", "ltx", "typ", "bib", "cls", "sty", "txt"])
+            .set_title(i18n::t("Open a source file"))
+            .add_filter(i18n::t("LaTeX and Typst sources"), &["tex", "ltx", "typ", "bib", "cls", "sty", "txt"])
             .pick_file()
         {
             self.open_path(ctx, path);
@@ -1631,7 +1631,7 @@ impl PhoTypesetApp {
     }
 
     fn show_import_dialog(&mut self, _ctx: &egui::Context) {
-        let Some(source) = rfd::FileDialog::new().set_title("Import a file into the project").pick_file() else { return };
+        let Some(source) = rfd::FileDialog::new().set_title(i18n::t("Import a file into the project")).pick_file() else { return };
         match self.session.execute("project.file.import", &serde_json::json!({ "source": source })) {
             Ok(value) => {
                 self.tree = self.session.project().map(FileTree::build);

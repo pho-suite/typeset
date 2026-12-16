@@ -104,7 +104,7 @@ page and its build run for the tag you download, or build from `main` when verif
 ## Develop
 
 ```sh
-./scripts/ui-check.sh   # raw-colour guard, cargo fmt --check, clippy -D warnings, tests
+./scripts/ui-check.sh   # colour/i18n guards, UI ratchet, fmt, clippy -D warnings, tests
 ```
 
 CI runs the same script. Start with [docs/README.md](docs/README.md); project rules for agents are

@@ -298,7 +298,7 @@ impl PhoTypesetApp {
                     self.doi_error = None;
                     self.doi_preview = Some(preview);
                 }
-                Err(error) => self.doi_error = Some(format!("could not read the Crossref result: {error}")),
+                Err(error) => self.doi_error = Some(i18n::tf("could not read the Crossref result: {error}", &[("error", &error.to_string())])),
             },
             Err(error) => self.doi_error = Some(error),
         }
@@ -321,8 +321,8 @@ impl PhoTypesetApp {
 
     pub(crate) fn import_bib_file(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Import a RIS or CSL-JSON bibliography")
-            .add_filter("Bibliography exports", &["ris", "json"])
+            .set_title(i18n::t("Import a RIS or CSL-JSON bibliography"))
+            .add_filter(i18n::t("Bibliography exports"), &["ris", "json"])
             .pick_file()
         else {
             return;
@@ -334,7 +334,7 @@ impl PhoTypesetApp {
                 self.bib_import_focus = true;
                 self.bib_import_error = None;
                 if self.bib_import_items.is_empty() {
-                    self.bib_import_error = Some("No importable records were found".into());
+                    self.bib_import_error = Some(i18n::t("No importable records were found").into());
                 }
             }
             Err(error) => self.notify_error(error.to_string()),

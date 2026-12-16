@@ -3201,6 +3201,36 @@ fn doi_window_shows_the_request_and_preview_before_adding() {
 }
 
 #[test]
+fn doi_input_updates_the_url_and_validation_error_live() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.doi_open = true;
+    app.doi_focus = true;
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    step(&mut app, vec![]);
+    step(&mut app, vec![]);
+    step(&mut app, vec![egui::Event::Text("10.1000/xyz".into())]);
+    let tree = step(&mut app, vec![]);
+    assert_eq!(app.doi_input, "10.1000/xyz");
+    assert!(app.doi_url.as_deref().is_some_and(|url| url.contains("api.crossref.org")));
+    assert!(app.doi_error.is_none());
+    let labels: Vec<_> = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("api.crossref.org")), "{labels:?}");
+
+    if let Some(dialogs::AppDialog::Doi { input, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::DOI)) {
+        *input = "not a doi".into();
+    }
+    let tree = step(&mut app, vec![]);
+    assert!(app.doi_url.is_none());
+    let error = app.doi_error.clone().expect("invalid DOI error");
+    let labels: Vec<_> = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains(&error)), "{labels:?}");
+}
+
+#[test]
 fn doi_lookup_runs_off_the_ui_thread_and_fills_the_open_dialog() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();

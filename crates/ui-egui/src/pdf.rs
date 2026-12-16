@@ -603,7 +603,7 @@ impl PdfPane {
         self.scroll_to = Some(self.current_page);
     }
 
-    pub fn toolbar(&mut self, ui: &mut Ui) {
+    pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) {
         self.drain(ui.ctx());
         ui.horizontal(|ui| {
             if let Some(text) = self.selected_text() {
@@ -787,9 +787,8 @@ impl PdfPane {
                         self.next_match(if ui.input(|input| input.modifiers.shift) { -1 } else { 1 });
                     }
                 }
-                if crate::icons::icon_button(ui, crate::icons::CLOSE, crate::i18n::t("Close PDF search")).clicked()
-                    || ui.input(|input| input.key_pressed(egui::Key::Escape))
-                {
+                let escape = escape_enabled && (crate::widgets::escape_pressed(ui) || pho_ui::runtime::keys::escape_mods(ui.ctx()).is_some());
+                if crate::icons::icon_button(ui, crate::icons::CLOSE, crate::i18n::t("Close PDF search")).clicked() || escape {
                     close_search = true;
                 }
             });
@@ -1112,7 +1111,7 @@ fn pdf_pages_and_thumbnails_expose_accessible_names() {
     pane.show_thumbnails = true;
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0));
     let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-        pane.toolbar(ui);
+        pane.toolbar(ui, true);
         pane.body(ui, false);
     });
     output.textures_delta.clear();
@@ -1611,4 +1610,29 @@ fn pdf_search_state_closes_and_resets_with_the_document() {
     pane.load(b"%PDF-1.4".to_vec());
     assert!(!pane.search_open);
     assert!(pane.query.is_empty());
+}
+
+#[test]
+fn pdf_find_bar_closes_on_escape_and_resets_search() {
+    let ctx = crate::fonts::test_context();
+    let mut pane = PdfPane::new();
+    pane.open_search();
+    pane.query = "needle".into();
+    pane.matches = vec![PdfMatch { page: 1, rects: vec![] }];
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0));
+    let escape = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    crate::fonts::pho_input(&ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            events: vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE), escape],
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            pane.toolbar(ui, true);
+        },
+    );
+    output.textures_delta.clear();
+    assert!(!pane.search_open);
+    assert!(pane.query.is_empty() && pane.matches.is_empty());
 }

@@ -1,6 +1,6 @@
 # Kế hoạch UI PHO Typeset
 
-**Cập nhật:** 2026-12-10. **Phạm vi:** giao diện, hiệu năng giao diện và workflow project
+**Cập nhật:** 2026-12-17. **Phạm vi:** giao diện, hiệu năng giao diện và workflow project
 (Preview 3, §1.1; Preview 4 backlog, §1.2). Phần lifecycle có thể cần thay đổi nhỏ ở engine/registry cùng regression test;
 không đổi kiến trúc compiler, không bundle TeX/Typst, không tự mở rộng sang cloud/AI.
 
@@ -12,12 +12,12 @@ File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong 
 
 ---
 
-## 1. Trạng thái (2026-11-29)
+## 1. Trạng thái (2026-12-17)
 
 | Phần | Trạng thái |
 |---|---|
 | P0–P7: đo, kit, toolbar, menu, rào chắn, snapshot | Xong; rào chắn ở §8 chạy trong `scripts/ui-check.sh` |
-| P2b: editor nhanh | `TextEdit` gõ ~3,5 ms (5.000 dòng); editor riêng (`line_editor.rs`) ~1,5 ms, dùng cho Visual, chưa mặc định cho Code |
+| P2b: editor nhanh | editor riêng (`line_editor.rs`) mặc định cho Code (~1,5 ms); `--text-edit` quay lại TextEdit (~3,5 ms, 5.000 dòng) |
 | P8: sửa theo review | Xong cả 9 bước; Codex 7,5/10 (`reviews/2026-11-29-p8-codex.md`) |
 | Phase V: Visual | V1–V5 xong, sửa theo review Codex; vẫn là lựa chọn, Code là mặc định |
 | Sau P8 | Tìm trong log, skeleton trang PDF, ảnh thu nhỏ dashboard, palette cuộn, PDF đọc/chọn bằng bàn phím và trình đọc màn hình, phím tắt theo Overleaf, chữ "Compile" thống nhất |
@@ -26,9 +26,8 @@ File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong 
 
 - Thử tay: gõ tiếng Việt bằng bộ gõ thật trong Visual (vào/ra khối gập), Ctrl+K thật (vòng
   focus), Orca/NVDA (cần bật trợ năng của desktop).
-- agy review Visual và gallery khi có hạn mức; chạy CI thật lần đầu.
-- Quyết định: editor riêng làm mặc định cho Code; font có chân cho Visual (cần tải).
-- MCP và danh mục lệnh đã có (`crates/mcp`, `engine::commands()`).
+- agy review Visual và gallery khi có hạn mức.
+- Font có chân cho Visual (cần tải).
 
 Diễn biến chi tiết từng phase, số đo và lỗi đã gặp ở §10.
 
@@ -232,9 +231,10 @@ merge, commit, push hay phát hành.
 
 ### Ngoài đợt Preview 3
 
-Chưa triển khai Table/Equation Designer, semantic completion, Git, plugin/MCP hay AI mới chỉ vì
-bảng roadmap của reviewer đề xuất. Đây là backlog cần chốt phạm vi riêng; không rewrite stack,
-không self-built typesetting engine, không mở rộng cloud/collaboration và không cam kết mốc v0.2.
+Table/Equation Designer, Git, MCP và danh mục lệnh (`engine::commands()`) đã có. Chưa triển
+khai semantic completion nâng cao, plugin hay AI mở rộng ngoài A1/A2 chỉ vì bảng roadmap của
+reviewer đề xuất. Đây là backlog cần chốt phạm vi riêng; không rewrite stack, không self-built
+typesetting engine, không mở rộng cloud/collaboration và không cam kết mốc v0.2.
 
 ## 1.2. Preview 4 — backlog đã xác minh (2026-12-10)
 
@@ -991,15 +991,16 @@ và test file audit không chứa query/nội dung.
 `mcp-audit.log` và 50 dòng audit gần nhất (đọc tối đa 64 KiB tail). Có test helper command/tail.
 **TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
 không nội dung file); search giới hạn 256 ký tự; thêm test symlink ngoài project không xuất hiện
-trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Chưa có write/
-build tool, roots client-provided, GUI hay audit file bền vững.
+trong `list_files` (scanner không theo symlink) và test query quá dài bị từ chối. Ở bước này
+chưa có write/build tool, roots client-provided, GUI hay audit file bền vững (đã bổ sung ở các mục
+TC17 sau).
 
 **TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `photypeset-cli mcp <project>`
 phục vụ JSON-RPC newline-delimited: `initialize`/`ping`/`tools/list`/`tools/call` với ba tool
 read-only `project_info`, `list_files`, `search` (literal, 200 hit cap). Không tool ghi/shell/
 network, không credential; unknown method/tool trả JSON-RPC error, notification không phản hồi.
-Có test handler + smoke CLI. Chưa write/build tools, chưa permission roots/audit log, chưa
-tích hợp GUI.
+Có test handler + smoke CLI. Ở bước này chưa write/build tools, chưa permission roots/audit log,
+chưa tích hợp GUI (đã bổ sung ở các mục TC17 sau).
 
 **TC04 retex-lsp adapter (2026-12-12):** `photypeset-tex` trả thêm `symbols` record khi build
 (worker option `symbols`); engine giữ record của lần build retex thành công và dựng

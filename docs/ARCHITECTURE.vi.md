@@ -1,6 +1,6 @@
 # Kiến trúc PHO Typeset
 
-**Cập nhật:** 2026-11-29. Crate, luồng dữ liệu, lưu trữ, bảo mật và các quyết định kiến trúc.
+**Cập nhật:** 2026-12-17. Crate, luồng dữ liệu, lưu trữ, bảo mật và các quyết định kiến trúc.
 Phạm vi sản phẩm ở [PRODUCT.vi.md](PRODUCT.vi.md); quy tắc giao diện ở
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md); thư viện Craft ở [CRAFT.vi.md](CRAFT.vi.md).
 
@@ -19,7 +19,7 @@ Phạm vi sản phẩm ở [PRODUCT.vi.md](PRODUCT.vi.md); quy tắc giao diện
 ```text
 apps/
   photypeset/        vỏ eframe; gọi photypeset-ui-egui
-  photypeset-cli/    build | diagnose | bib | setup, --json, --trust-project, --timeout; Ctrl+C dừng build
+  photypeset-cli/    build | retex | diagnose | bib | mcp | setup | version, --json, --trust-project, --timeout; Ctrl+C dừng build
 crates/
   project/   thư mục project, tìm main, quét file, photypeset.toml, ProjectStore (projects.json)
   build/     dò toolchain, BuildPlan, staging → publish, chạy process, huỷ
@@ -68,7 +68,7 @@ Nếu file trên đĩa đã đổi kể từ khi mở, lưu bị từ chối (`S
 - Chạy nền; build mới huỷ build đang chạy. PDF lỗi không thay bản tốt gần nhất.
 - Staging bị bỏ lại (app bị kill) và cũ hơn 24 giờ được dọn trước build sau.
 - `-shell-escape` chỉ khi project tin cậy và tự bật trong `photypeset.toml`.
-- **retex (thử nghiệm, Linux trước):** `photypeset-cli retex` spawn worker process từ chính
+- **retex (thử nghiệm, Unix-only; Linux trước):** `photypeset-cli retex` spawn worker process từ chính
   binary (gọi `worker_entry` đầu `main`), sandbox dự án, `Downloads::Never`, shell-escape tắt,
   timeout/cancel qua BuildHandle. Engine giữ worker trong `Session` để preamble snapshot sống
   giữa các build; đổi project thì worker bị bỏ vì sandbox gắn với root cũ. Chỉ ghi PDF/.synctex.gz
@@ -84,10 +84,12 @@ thumbnail (trần 160) → canvas, tìm, chọn chữ, highlight SyncTeX.
 
 UI và CLI gọi `Session::execute(id, params)` cho thao tác project/file/build/bib/history/AI. Các id
 hiện có theo nhóm: `project.*` (open, info, file, outline, search, export_zip), `file.*` (open,
-save, save_all, close, insert, autosave), `editor.*` (find, replace, replace_all, replace_range,
-complete, completions, definition, rewrite), `build.*` (run, cancel, log), `diagnostic.*` (explain,
-ai), `bib.*`, `history.*`, `recovery.*`, `spell.*`, `view.sync_forward|sync_inverse`,
-`document.stats`, `ai.*`. Gõ phím vào buffer chưa đi qua lệnh.
+save, save_all, close, insert, autosave, autosave_except), `editor.*` (find, replace,
+replace_all, replace_range, complete, completions, definition, rewrite), `edit.*` (undo
+transaction, last_delta), `build.*` (run, cancel, log), `diagnostic.*` (explain, ai), `bib.*`,
+`git.*` (status, commit, branch, fetch/push), `history.*`, `recovery.*`, `spell.*`, `tables.*`,
+`slides.*`, `semantic.*`, `view.sync_forward|sync_inverse`, `document.stats`, `ai.*`. Gõ phím
+vào buffer chưa đi qua lệnh.
 
 ## 4. Lưu trữ
 
@@ -110,8 +112,9 @@ ai), `bib.*`, `history.*`, `recovery.*`, `spell.*`, `view.sync_forward|sync_inve
 - Mở project không cấp quyền build; build cần xác nhận (desktop) hoặc `--trust-project` (CLI).
   Xác nhận không phải sandbox: TeX/Typst vẫn đọc/ghi file và Typst có thể dùng mạng.
 - Mọi đường dẫn thao tác file được kiểm tra nằm trong root; nhập file chặn thoát thư mục và ghi đè.
-- Mạng chỉ khi người dùng yêu cầu: DOI (Crossref), Zotero (localhost), AI, cài trình biên dịch
-  ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md)); luôn hiện request trước.
+- Mạng chỉ khi người dùng yêu cầu: DOI (Crossref), Zotero (localhost), AI, Git fetch/push,
+  cài trình biên dịch ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md)); luôn hiện request trước.
+  MCP qua stdio mặc định read-only; write/build cần flag tường minh, xác nhận và roots fail-closed.
 - Giới hạn kích thước khi đọc file (8 MiB/file), tìm kiếm, PDF, phản hồi AI.
 
 ## 6. Kiểm thử

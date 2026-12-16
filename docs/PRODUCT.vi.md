@@ -1,6 +1,6 @@
 # Sản phẩm PHO Typeset
 
-**Cập nhật:** 2026-11-29. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
+**Cập nhật:** 2026-12-17. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
 PHO Typeset *là gì*, *làm được gì hôm nay* và *cố ý không làm gì*. Kế hoạch giao diện ở
 [UI-PLAN.vi.md](UI-PLAN.vi.md); kiến trúc ở [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
 
@@ -14,7 +14,7 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
   chính thức vào thư mục người dùng sau khi xác nhận ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md));
 - app Rust native (egui fork + `craft-ui`), giao diện theo hệ Craft.
 
-**Ngoài phạm vi (đã chốt):** cộng tác realtime, cloud/lịch sử dùng chung, comment/track changes,
+**Ngoài phạm vi (đã chốt):** cộng tác realtime, cloud/lịch sử dùng chung, track changes,
 đóng gói hay link trình biên dịch TeX/Typst, TexLab.
 
 **Trong phạm vi từ 2026-11-28:** chế độ **Visual** như Overleaf (công tắc Code | Visual). Visual sửa

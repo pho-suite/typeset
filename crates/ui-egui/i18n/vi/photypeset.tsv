@@ -903,3 +903,12 @@
 	Unarchived {count} selected project(s). Files were not changed.	Đã bỏ lưu trữ {count} dự án đã chọn. Tệp không bị thay đổi.
 	Moved {count} selected project(s) to Trash. Files were not deleted.	Đã chuyển {count} dự án đã chọn vào Thùng rác. Tệp không bị xoá.
 	Restored {count} selected project(s) from Trash.	Đã khôi phục {count} dự án đã chọn từ Thùng rác.
+	Import a RIS or CSL-JSON bibliography	Nhập thư mục RIS hoặc CSL-JSON
+	Bibliography exports	Tệp thư mục xuất
+	No importable records were found	Không tìm thấy bản ghi nào có thể nhập
+	could not read the Crossref result: {error}	không đọc được kết quả Crossref: {error}
+	Open a LaTeX or Typst project	Mở dự án LaTeX hoặc Typst
+	Open a source file	Mở tệp nguồn
+	LaTeX and Typst sources	Tệp nguồn LaTeX và Typst
+	PDF	PDF
+	Images	Hình ảnh
