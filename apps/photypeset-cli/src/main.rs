@@ -91,7 +91,10 @@ fn run() -> Result<Outcome, String> {
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut values: Vec<String> = std::env::args().skip(1).collect();
+    parse_args_from(std::env::args().skip(1).collect())
+}
+
+fn parse_args_from(mut values: Vec<String>) -> Result<Args, String> {
     if values.is_empty() {
         return Err("missing command; try `photypeset-cli help`".into());
     }
@@ -104,14 +107,30 @@ fn parse_args() -> Result<Args, String> {
     let mut allow_write = false;
     let mut allow_build = false;
     let mut timeout = None;
+    let mut used: Vec<&'static str> = Vec::new();
     let mut rest = values.into_iter();
     while let Some(value) = rest.next() {
         match value.as_str() {
-            "--json" => json = true,
-            "--trust-project" => trusted = true,
-            "--allow-write" => allow_write = true,
-            "--allow-build" => allow_build = true,
-            "--main" => main = Some(PathBuf::from(rest.next().ok_or("--main needs a file")?)),
+            "--json" => {
+                json = true;
+                used.push("--json");
+            }
+            "--trust-project" => {
+                trusted = true;
+                used.push("--trust-project");
+            }
+            "--allow-write" => {
+                allow_write = true;
+                used.push("--allow-write");
+            }
+            "--allow-build" => {
+                allow_build = true;
+                used.push("--allow-build");
+            }
+            "--main" => {
+                main = Some(PathBuf::from(rest.next().ok_or("--main needs a file")?));
+                used.push("--main");
+            }
             "--timeout" => {
                 let seconds = rest.next().ok_or("--timeout needs a number of seconds")?;
                 let seconds: f64 = seconds
@@ -120,10 +139,12 @@ fn parse_args() -> Result<Args, String> {
                     .filter(|seconds: &f64| seconds.is_finite() && *seconds > 0.0)
                     .ok_or_else(|| format!("--timeout needs a positive number of seconds, not `{seconds}`"))?;
                 timeout = Some(Duration::from_secs_f64(seconds));
+                used.push("--timeout");
             }
             "--engine" => {
                 let name = rest.next().ok_or("--engine needs a name")?;
                 engine = Some(Engine::parse(&name).ok_or_else(|| format!("unknown engine `{name}`"))?);
+                used.push("--engine");
             }
             "--help" | "-h" => {
                 print_help();
@@ -137,6 +158,16 @@ fn parse_args() -> Result<Args, String> {
                 path = Some(PathBuf::from(value));
             }
         }
+    }
+    let allowed: &[&str] = match command.as_str() {
+        "build" => &["--json", "--trust-project", "--main", "--engine", "--timeout"],
+        "retex" => &["--json", "--trust-project", "--main", "--timeout"],
+        "diagnose" | "bib" => &["--json", "--main"],
+        "mcp" => &["--main", "--allow-write", "--allow-build", "--trust-project"],
+        _ => &[],
+    };
+    if let Some(flag) = used.into_iter().find(|flag| !allowed.contains(flag)) {
+        return Err(format!("option `{flag}` is not valid for `{command}`"));
     }
     let path = path.ok_or_else(|| "missing project path".to_string())?;
     Ok(Args { command, path, main, engine, json, trusted, allow_write, allow_build, timeout })
@@ -520,7 +551,7 @@ fn setup(values: Vec<String>) -> Result<Outcome, String> {
     }
     Ok(match result {
         Ok(_) => Outcome::Success,
-        Err(SetupError::Cancelled) => Outcome::Interrupted,
+        Err(SetupError::Cancelled | SetupError::CancelledWithChanges(_)) => Outcome::Interrupted,
         Err(_) => Outcome::Failure,
     })
 }
@@ -573,9 +604,9 @@ fn print_help() {
     println!("  photypeset-cli build <project-or-file> --trust-project [--main FILE] [--engine ENGINE] [--timeout SECONDS] [--json]");
     println!("  photypeset-cli retex <project-or-file> --trust-project [--main FILE] [--timeout SECONDS] [--json]   (experimental)");
     println!("  photypeset-cli diagnose <project-or-file> [--main FILE] [--json]");
-    println!("  photypeset-cli bib <project-or-file> [--json]");
+    println!("  photypeset-cli bib <project-or-file> [--main FILE] [--json]");
     println!(
-        "  photypeset-cli mcp <project-or-file> [--allow-write] [--allow-build --trust-project]   (MCP server over stdio; read-only unless opted in)"
+        "  photypeset-cli mcp <project-or-file> [--main FILE] [--allow-write] [--allow-build --trust-project]   (MCP server over stdio; read-only unless opted in)"
     );
     println!("  photypeset-cli setup [typst|tinytex|biber] [--yes] [--json]");
     println!("  photypeset-cli version");
@@ -591,4 +622,23 @@ fn print_help() {
     println!("`setup` lists the compilers this machine has. With a component it shows what would be");
     println!("downloaded (from where, how big, its SHA-256 and where it goes) and installs it for this");
     println!("user after a yes; the download is checked before it is unpacked.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_options_that_the_selected_command_does_not_use() {
+        let args = |values: &[&str]| parse_args_from(values.iter().map(|value| (*value).to_owned()).collect());
+        assert!(args(&["retex", "proj", "--trust-project", "--engine", "typst"]).is_err());
+        assert!(args(&["diagnose", "proj", "--allow-write"]).is_err());
+        assert!(args(&["bib", "proj", "--timeout", "5"]).is_err());
+        assert!(args(&["mcp", "proj", "--engine", "pdflatex"]).is_err());
+        assert!(args(&["build", "proj", "--trust-project", "--engine", "pdflatex", "--timeout", "2", "--json"]).is_ok());
+        assert!(args(&["retex", "proj", "--trust-project", "--timeout", "2", "--json"]).is_ok());
+        assert!(args(&["diagnose", "proj", "--main", "main.tex", "--json"]).is_ok());
+        assert!(args(&["bib", "proj", "--json"]).is_ok());
+        assert!(args(&["mcp", "proj", "--allow-write", "--allow-build", "--trust-project"]).is_ok());
+    }
 }

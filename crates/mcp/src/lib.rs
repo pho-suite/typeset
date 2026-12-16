@@ -373,13 +373,17 @@ fn write_atomic_if_unchanged(target: &std::path::Path, expected: &str, content: 
     let mut file = tempfile::Builder::new().prefix(".photypeset-mcp-").tempfile_in(parent)?;
     std::io::Write::write_all(&mut file, content.as_bytes())?;
     file.as_file().sync_all()?;
-    let existed = match std::fs::symlink_metadata(target) {
+    let (existed, permissions) = match std::fs::symlink_metadata(target) {
         Ok(metadata) if metadata.file_type().is_symlink() => return Err(WriteConflict::Io("symlinks are not written".into())),
         Ok(metadata) if !metadata.is_file() => return Err(WriteConflict::Io("the target is not a regular file".into())),
-        Ok(_) => true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Ok(metadata) => (true, Some(metadata.permissions())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (false, None),
         Err(error) => return Err(error.into()),
     };
+    if let Some(permissions) = permissions {
+        file.as_file().set_permissions(permissions)?;
+        file.as_file().sync_all()?;
+    }
     if !existed {
         return match file.persist_noclobber(target) {
             Ok(_) => Ok(()),
@@ -680,11 +684,35 @@ fn parse_roots(response: &Value) -> Vec<PathBuf> {
 }
 
 fn file_uri_path(uri: &str) -> Option<PathBuf> {
+    parse_file_uri(uri, cfg!(windows)).map(PathBuf::from)
+}
+
+fn parse_file_uri(uri: &str, windows: bool) -> Option<String> {
     let rest = uri.strip_prefix("file://")?;
-    if !rest.starts_with('/') {
+    let (authority, path) = if let Some(rest) = rest.strip_prefix("localhost/") {
+        ("", format!("/{rest}"))
+    } else if rest.starts_with('/') {
+        ("", rest.to_owned())
+    } else {
+        let (authority, path) = rest.split_once('/')?;
+        (authority, format!("/{path}"))
+    };
+    let decoded = percent_decode(&path)?;
+    if windows {
+        if !authority.is_empty() {
+            let share = decoded.trim_start_matches('/').replace('/', "\\");
+            return Some(format!("\\\\{authority}\\{share}"));
+        }
+        let bytes = decoded.as_bytes();
+        if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+            return Some(decoded[1..].replace('/', "\\"));
+        }
+        return Some(decoded.replace('/', "\\"));
+    }
+    if !authority.is_empty() {
         return None;
     }
-    Some(PathBuf::from(percent_decode(rest)?))
+    Some(decoded)
 }
 
 fn percent_decode(text: &str) -> Option<String> {
@@ -852,6 +880,16 @@ mod tests {
     }
 
     #[test]
+    fn file_uri_parsing_supports_unix_windows_drive_and_unc_roots() {
+        assert_eq!(parse_file_uri("file:///tmp/a%20b", false).as_deref(), Some("/tmp/a b"));
+        assert_eq!(parse_file_uri("file://localhost/tmp/a", false).as_deref(), Some("/tmp/a"));
+        assert_eq!(parse_file_uri("file:///C:/Users/me/project", true).as_deref(), Some("C:\\Users\\me\\project"));
+        assert_eq!(parse_file_uri("file:///C%3A/Users/me/project", true).as_deref(), Some("C:\\Users\\me\\project"));
+        assert_eq!(parse_file_uri("file://server/share/folder", true).as_deref(), Some("\\\\server\\share\\folder"));
+        assert_eq!(parse_file_uri("http://example.test/project", true), None);
+    }
+
+    #[test]
     fn write_tools_refuse_hidden_paths() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
@@ -918,6 +956,19 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "created");
         assert!(matches!(write_atomic_if_unchanged(&fresh, "", "again"), Err(WriteConflict::Changed)));
         assert_eq!(std::fs::read_to_string(&fresh).unwrap(), "created");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_preserves_existing_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("shared.tex");
+        std::fs::write(&target, "old").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_atomic_if_unchanged(&target, "old", "new").unwrap();
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
     }
 
     #[test]

@@ -40,6 +40,8 @@ radius_literals    theme.rs,widgets.rs           corner_radius\([0-9]|CornerRadi
 spacing_literals   theme.rs,components.rs        Margin::(same|symmetric)\([0-9]|add_space\([0-9]
 font_sizes         theme.rs,fonts.rs             \.size\([0-9]
 raw_inputs         components.rs,widgets.rs      TextEdit::singleline|ComboBox::|egui::Checkbox|Checkbox::without_text|egui::Slider|Slider::new\(
+raw_multiline      components.rs,editor.rs       TextEdit::multiline
+raw_controls       none.rs                    global_theme_preference_buttons
 RULES
 # Translations nobody asks for: every key of the Vietnamese catalogue must appear in the source
 # (as written, or with its backslashes and quotes escaped in a Rust string).
@@ -54,6 +56,8 @@ if [ -n "$unused" ]; then
   failed=1
 fi
 [ "$failed" -eq 0 ] || exit 1
+
+python3 -I scripts/check-i18n.py
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings

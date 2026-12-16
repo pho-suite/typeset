@@ -586,7 +586,8 @@ impl PhoTypesetApp {
                 };
                 ui.label(RichText::new(label).small().color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let engine = if self.is_typst() { "Typst" } else { self.engine_choice.map_or("LaTeX", Engine::label) };
+                    let engine =
+                        if self.is_typst() { i18n::t("Typst") } else { self.engine_choice.map_or("LaTeX", |engine| i18n::t(engine.label())) };
                     ui.label(RichText::new(engine).small().weak());
                     theme::vrule(ui);
                     if let Some(mode) = self.line_editor.as_ref().and_then(|editor| editor.vim_prompt()) {
@@ -657,7 +658,7 @@ impl PhoTypesetApp {
         }
         components::checkbox(ui, i18n::t("Vim keys"), &mut self.vim);
         components::menu_separator(ui);
-        egui::global_theme_preference_buttons(ui);
+        crate::components::theme_menu(ui);
         components::menu_separator(ui);
         ui.menu_button(i18n::t("Language"), |ui| {
             let current = i18n::language();
@@ -754,13 +755,23 @@ impl PhoTypesetApp {
         if !self.palette.is_open() {
             return;
         }
+        if self.palette_previous_focus.is_none() {
+            self.palette_previous_focus = ctx.memory(|memory| memory.focused());
+        }
         let files: Vec<(PathBuf, String)> = self
             .session
             .project()
             .map(|project| project.files().iter().filter(|file| file.kind.is_text()).map(|file| (file.path.clone(), file.relative.clone())).collect())
             .unwrap_or_default();
         let entries = self.palette_entries();
-        let Some(pick) = self.palette.show(ctx, &entries, &files) else { return };
+        let pick = self.palette.show(ctx, &entries, &files);
+        if pick.is_none() && self.palette.is_open() {
+            return;
+        }
+        if let Some(previous) = self.palette_previous_focus.take() {
+            ctx.memory_mut(|memory| memory.request_focus(previous));
+        }
+        let Some(pick) = pick else { return };
         match pick {
             palette::Pick::File(path) => self.open_file_at(&path, 1),
             palette::Pick::Command(command) => self.run_command(ctx, command),

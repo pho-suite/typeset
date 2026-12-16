@@ -405,6 +405,7 @@ fn check_path(root: &Path, path: &Path, directory: bool) -> Result<(), BuildErro
 /// Run a trusted plan, poll for cancellation, and publish only this invocation's artifacts.
 /// Name prefix of the staging directory a build writes into before publishing.
 const STAGE_PREFIX: &str = ".photypeset-build-";
+const STAGE_MARKER: &str = ".photypeset-stage-owner";
 /// Staging directories older than this were left by a build whose process was killed; no build
 /// runs this long, so they are removed before the next one.
 const STALE_STAGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -417,7 +418,8 @@ fn sweep_stale_stages(dir: &Path, age: Duration) {
         let is_stage = entry.file_name().to_str().is_some_and(|name| name.starts_with(STAGE_PREFIX));
         let Ok(meta) = entry.path().symlink_metadata() else { continue };
         let old = meta.modified().ok().and_then(|time| time.elapsed().ok()).is_some_and(|elapsed| elapsed > age);
-        if is_stage && meta.is_dir() && old {
+        let owned = entry.path().join(STAGE_MARKER).is_file();
+        if is_stage && owned && meta.is_dir() && old {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -442,6 +444,7 @@ pub fn run(plan: &BuildPlan, cancel: Arc<AtomicBool>) -> Result<BuildOutcome, Bu
     // only when dependency/command validation can prove that reused output matches this invocation.
     sweep_stale_stages(output_dir, STALE_STAGE);
     let stage = tempfile::Builder::new().prefix(STAGE_PREFIX).tempdir_in(output_dir).map_err(output_error)?;
+    fs::write(stage.path().join(STAGE_MARKER), b"photypeset build staging\n").map_err(output_error)?;
     if !typst {
         for dir in &plan.tex_source_dirs {
             fs::create_dir_all(stage.path().join(dir)).map_err(output_error)?;
@@ -574,10 +577,11 @@ pub fn render_math(toolchain: &Toolchain, body: &str, macros: &str, cancel: &Ato
         .current_dir(dir.path())
         .env("openout_any", "p")
         .env("TEXMFOUTPUT", dir.path());
-    let (mut child, _stdout, _stderr) =
+    let (mut child, stdout, stderr) =
         spawn_captured(&mut command).map_err(|source| BuildError::Spawn { program: tool.path.display().to_string(), source })?;
     let started = Instant::now();
-    let Some(status) = wait_for(&mut child, || cancel.load(Ordering::Relaxed) || started.elapsed() >= MATH_PREVIEW_TIMEOUT)? else {
+    let Some(status) = wait_for(&mut child, || cancel.load(Ordering::Relaxed) || started.elapsed() >= MATH_PREVIEW_TIMEOUT, &[&stdout, &stderr])?
+    else {
         return Ok(None);
     };
     let pdf = dir.path().join("snippet.pdf");
@@ -601,10 +605,11 @@ pub fn render_typst_math(toolchain: &Toolchain, formula: &str, preamble: &str, c
     let pdf = dir.path().join("main.pdf");
     let mut command = Command::new(&tool.path);
     command.args(["compile", "--root", ".", "--format=pdf", "--diagnostic-format=short"]).arg("main.typ").arg(&pdf).current_dir(dir.path());
-    let (mut child, _stdout, mut stderr) =
+    let (mut child, stdout, mut stderr) =
         spawn_captured(&mut command).map_err(|source| BuildError::Spawn { program: tool.path.display().to_string(), source })?;
     let started = Instant::now();
-    let Some(status) = wait_for(&mut child, || cancel.load(Ordering::Relaxed) || started.elapsed() >= MATH_PREVIEW_TIMEOUT)? else {
+    let Some(status) = wait_for(&mut child, || cancel.load(Ordering::Relaxed) || started.elapsed() >= MATH_PREVIEW_TIMEOUT, &[&stdout, &stderr])?
+    else {
         return Ok(None);
     };
     if !status.success() || !pdf.is_file() {
@@ -676,7 +681,7 @@ const AUXILIARY_EXTENSIONS: [&str; 9] = ["aux", "toc", "lof", "lot", "loa", "lol
 fn run_captured(command: &mut Command, program: &Path, cancel: &AtomicBool) -> Result<(Option<i32>, String, String), BuildError> {
     let (mut child, mut stdout_file, mut stderr_file) =
         spawn_captured(command).map_err(|source| BuildError::Spawn { program: program.display().to_string(), source })?;
-    let exit_code = wait_for(&mut child, || cancel.load(Ordering::Relaxed))?.and_then(|status| status.code());
+    let exit_code = wait_for(&mut child, || cancel.load(Ordering::Relaxed), &[&stdout_file, &stderr_file])?.and_then(|status| status.code());
     Ok((exit_code, captured_text(&mut stdout_file)?, captured_text(&mut stderr_file)?))
 }
 
@@ -774,11 +779,15 @@ fn spawn_captured(command: &mut Command) -> io::Result<(Child, File, File)> {
     Ok((command.spawn()?, stdout, stderr))
 }
 
-fn wait_for(child: &mut Child, stop: impl Fn() -> bool) -> io::Result<Option<std::process::ExitStatus>> {
+fn wait_for(child: &mut Child, stop: impl Fn() -> bool, outputs: &[&File]) -> io::Result<Option<std::process::ExitStatus>> {
     loop {
         if stop() {
             stop_child(child);
             return Ok(None);
+        }
+        if outputs.iter().any(|file| file.metadata().is_ok_and(|metadata| metadata.len() > CAPTURE_LIMIT)) {
+            stop_child(child);
+            return Err(io::Error::other(format!("compiler output exceeded {CAPTURE_LIMIT} bytes")));
         }
         match child.try_wait() {
             Ok(Some(status)) => return Ok(Some(status)),
@@ -805,7 +814,15 @@ pub fn stop_child(child: &mut Child) {
                 .status();
         }
     }
-    // ponytail: on Windows the direct child is stopped; use a Job Object for process-tree cancellation.
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -937,7 +954,7 @@ fn captured_text(file: &mut File) -> io::Result<String> {
 fn read_version(path: &Path, args: &[&str]) -> Option<String> {
     let (mut child, mut stdout, mut stderr) = spawn_captured(Command::new(path).args(args)).ok()?;
     let started = Instant::now();
-    if !wait_for(&mut child, || started.elapsed() >= VERSION_TIMEOUT).ok()??.success() {
+    if !wait_for(&mut child, || started.elapsed() >= VERSION_TIMEOUT, &[&stdout, &stderr]).ok()??.success() {
         return None;
     }
     captured_text(&mut stdout)
@@ -957,16 +974,30 @@ fn typst_version(line: &str) -> Option<(u32, u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn process_output_over_the_limit_is_killed() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "while :; do printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; done"]);
+        let cancel = AtomicBool::new(false);
+        let error = run_captured(&mut command, Path::new("sh"), &cancel).unwrap_err();
+        assert!(error.to_string().contains("output exceeded"), "{error}");
+    }
+
     #[test]
     fn sweeps_only_old_staging_directories() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join(".photypeset-build-old")).unwrap();
+        fs::write(dir.path().join(".photypeset-build-old/.photypeset-stage-owner"), "owned").unwrap();
         fs::write(dir.path().join(".photypeset-build-old/main.aux"), "x").unwrap();
+        fs::create_dir(dir.path().join(".photypeset-build-user")).unwrap();
+        fs::write(dir.path().join(".photypeset-build-user/keep.txt"), "x").unwrap();
         fs::write(dir.path().join(".photypeset-build-file"), "x").unwrap();
         fs::create_dir(dir.path().join("sections")).unwrap();
         // Everything counts as old with a zero age; only the staging directory goes.
         sweep_stale_stages(dir.path(), Duration::ZERO);
         assert!(!dir.path().join(".photypeset-build-old").exists());
+        assert!(dir.path().join(".photypeset-build-user").exists());
         assert!(dir.path().join(".photypeset-build-file").exists());
         assert!(dir.path().join("sections").exists());
         // A fresh stage survives the real threshold.

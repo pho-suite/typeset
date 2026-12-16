@@ -38,7 +38,7 @@ PHO Typeset macOS $arch preview
 Copy PHO Typeset.app into Applications. This preview is ad-hoc signed, not Developer ID signed
 or notarized; Gatekeeper may block launch. Only approve it if you trust this download.
 The standalone CLI is photypeset-cli. No TeX or Typst is bundled.
-The Sample shortcut needs the source checkout. Open or create a project instead.
+The Sample shortcut writes an embedded per-user copy; the source checkout is not required.
 Built on macOS $(sw_vers -productVersion); native $arch only, not a universal binary.
 EOF
 package="photypeset_${version}_macos_${arch}.zip"

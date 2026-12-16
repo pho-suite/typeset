@@ -22,8 +22,8 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe
 Unsigned prototype: Windows may show a SmartScreen warning. No TeX or Typst is bundled.
 Automatic Typst/TinyTeX downloads are not supported on Windows in this preview.
 Install Typst or a TeX distribution separately and add its programs to PATH.
-Windows process cancellation currently stops the direct child, not the entire process tree.
-The Sample shortcut needs the source checkout; open a project folder or create a new project.
+Windows process cancellation uses taskkill /T to stop compiler and Git child processes.
+The Sample shortcut writes an embedded per-user copy; the source checkout is not required.
 '@ | Set-Content (Join-Path $stage 'README-Windows.txt') -Encoding utf8
     & (Join-Path $stage 'photypeset-cli.exe') version
     if ($LASTEXITCODE -ne 0) { throw 'Packaged CLI smoke test failed' }

@@ -126,6 +126,7 @@ impl PhoTypesetApp {
             Entry::new(3_u32, i18n::t("Most cited")),
         ];
         let mut sort = u32::from(self.bib_sort);
+        ui.label(i18n::t("Sort bibliography"));
         components::select(ui, i18n::t("Sort bibliography"), &mut sort, &entries);
         self.bib_sort = sort.min(3) as u8;
         match self.bib_sort {
@@ -463,7 +464,26 @@ impl PhoTypesetApp {
     pub(crate) fn show_doi_window(&mut self, ctx: &egui::Context) {
         // Polled here, every frame, whether or not a dialog is open (as the AI flows are).
         self.poll_bib_fetch(ctx);
-        if !self.doi_open || self.host_has_dialog(dialogs::DOI) {
+        if !self.doi_open {
+            return;
+        }
+        if self.host_has_dialog(dialogs::DOI) {
+            let changed = if let Some(dialogs::AppDialog::Doi { input, .. }) =
+                self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::DOI))
+            {
+                if *input != self.doi_input {
+                    self.doi_input = input.clone();
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if changed {
+                self.refresh_doi_preview();
+            }
+            self.sync_bib_fetch_dialogs();
             return;
         }
         self.dialogs.open(dialogs::AppDialog::Doi {

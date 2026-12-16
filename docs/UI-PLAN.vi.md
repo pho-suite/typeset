@@ -28,7 +28,7 @@ File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong 
   focus), Orca/NVDA (cần bật trợ năng của desktop).
 - agy review Visual và gallery khi có hạn mức; chạy CI thật lần đầu.
 - Quyết định: editor riêng làm mặc định cho Code; font có chân cho Visual (cần tải).
-- MCP và danh mục lệnh (`crates/mcp`, chưa có).
+- MCP và danh mục lệnh đã có (`crates/mcp`, `engine::commands()`).
 
 Diễn biến chi tiết từng phase, số đo và lỗi đã gặp ở §10.
 

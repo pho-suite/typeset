@@ -340,8 +340,16 @@ impl HistoryView {
                         );
                         ui.painter().rect_filled(bar, theme::radius::SM, tokens.accent_text);
                     }
-                    if !selected && card.response.interact(egui::Sense::click()).clicked() {
-                        select = Some(index);
+                    if !selected {
+                        let response = ui.interact(card.response.rect, ui.make_persistent_id(("history-snapshot", &entry.id)), egui::Sense::click());
+                        let label = tf("Select snapshot from {time}", &[("time", &crate::relative_time(entry.created))]);
+                        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let keyboard =
+                            response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space));
+                        if response.clicked() || keyboard {
+                            select = Some(index);
+                        }
                     }
                     ui.add_space(crate::theme::spacing::SM);
                 }

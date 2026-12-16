@@ -117,8 +117,9 @@ impl Session {
         value
     }
 
-    /// Stops the install. The worker removes its staging folder and leaves the destination as it
-    /// was; until it has, a new install is refused.
+    /// Stops the install. Archive installs remove their staging folder and leave the destination
+    /// as it was; tlmgr may leave a partial TeX tree. Until the worker has stopped, a new install
+    /// is refused.
     pub(crate) fn cancel_setup(&mut self) -> Value {
         let Some(job) = self.setup_job.take() else { return json!({ "cancelling": false }) };
         job.cancel.store(true, Ordering::Relaxed);

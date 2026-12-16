@@ -652,7 +652,7 @@
 	Closing this window cancels the install.	Đóng cửa sổ này sẽ huỷ việc cài.
 	{name} is installed: {version}	Đã cài {name}: {version}
 	Install cancelled	Đã huỷ cài
-	Install cancelled; nothing was installed.	Đã huỷ; không có gì được cài.
+	Install cancelled; check that the compiler still works before retrying.	Đã huỷ cài; hãy kiểm tra trình biên dịch còn hoạt động trước khi thử lại.
 	The install stopped unexpectedly.	Việc cài dừng bất ngờ.
 	Rename citation key	Đổi khóa trích dẫn
 	New citation key	Khóa trích dẫn mới
@@ -862,3 +862,44 @@
 	This file has no typeset SyncTeX entries	Tệp này không có mục SyncTeX nào được sắp chữ
 	This PDF page has no SyncTeX source entries	Trang PDF này không có mục nguồn SyncTeX
 	SyncTeX lookup failed	Tra cứu SyncTeX thất bại
+	Apply	Áp dụng
+	Compile options	Tùy chọn biên dịch
+	Equation designer…	Trình thiết kế công thức…
+	Figure designer…	Trình thiết kế hình…
+	Key	Khóa
+	Line {line}	Dòng {line}
+	Name	Tên
+	Project default	Mặc định dự án
+	Table designer…	Trình thiết kế bảng…
+	LaTeX article	Bài báo LaTeX
+	LaTeX report	Báo cáo LaTeX
+	LaTeX letter	Thư LaTeX
+	LaTeX book	Sách LaTeX
+	Beamer slides	Trình chiếu Beamer
+	Typst note	Ghi chú Typst
+	Typst report	Báo cáo Typst
+	Typst letter	Thư Typst
+	Latexmk (recommended)	Latexmk (khuyên dùng)
+	Close PDF search	Đóng tìm trong PDF
+	Select snapshot from {time}	Chọn bản chụp lúc {time}
+	Typst	Typst
+	No matches in this file	Không có kết quả trong tệp này
+	{count} matches in this file	{count} kết quả trong tệp này
+	Replaced {count} matches in this file	Đã thay {count} kết quả trong tệp này
+	Replaced 1 match. {status}	Đã thay 1 kết quả. {status}
+	(source line not available)	(không có dòng nguồn)
+	Could not save the project library: {error}	Không thể lưu thư viện dự án: {error}
+	The project library is unavailable.	Thư viện dự án không khả dụng.
+	the project library is unavailable	thư viện dự án không khả dụng
+	Project renamed.	Đã đổi tên dự án.
+	Tag added.	Đã thêm thẻ.
+	Could not rename the project: {error}	Không thể đổi tên dự án: {error}
+	Could not add the tag: {error}	Không thể thêm thẻ: {error}
+	Removed the project from the list. Its files were not deleted.	Đã xoá dự án khỏi danh sách. Tệp của dự án vẫn được giữ.
+	Locate the project folder	Tìm thư mục dự án
+	Project relocated.	Đã chuyển vị trí dự án.
+	Could not relocate the project: {error}	Không thể chuyển vị trí dự án: {error}
+	Archived {count} selected project(s). Files were not changed.	Đã lưu trữ {count} dự án đã chọn. Tệp không bị thay đổi.
+	Unarchived {count} selected project(s). Files were not changed.	Đã bỏ lưu trữ {count} dự án đã chọn. Tệp không bị thay đổi.
+	Moved {count} selected project(s) to Trash. Files were not deleted.	Đã chuyển {count} dự án đã chọn vào Thùng rác. Tệp không bị xoá.
+	Restored {count} selected project(s) from Trash.	Đã khôi phục {count} dự án đã chọn từ Thùng rác.

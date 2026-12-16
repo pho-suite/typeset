@@ -414,6 +414,27 @@ pub fn field(ui: &mut Ui, label: &str, value: &mut String, options: FieldOptions
     Field { response: output.response, submitted: output.submitted, changed: *value != before }
 }
 
+/// A monospace multiline field from the kit for pasted text blocks. The label is exposed to
+/// AccessKit; the caller renders any visible heading/placeholder around it.
+pub fn multiline_field(ui: &mut Ui, label: &str, value: &mut String, placeholder: &str, rows: usize) -> Response {
+    let response = ui.add(
+        egui::TextEdit::multiline(value).desired_rows(rows).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).hint_text(placeholder),
+    );
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label.to_owned()));
+    response
+}
+
+/// The kit's localized theme choices for the shared Edit menu.
+pub fn theme_menu(ui: &mut Ui) {
+    use crate::settings::ThemeChoice;
+    let current = ThemeChoice::from_preference(ui.ctx().options(|options| options.theme_preference));
+    for (choice, label) in [(ThemeChoice::System, "System"), (ThemeChoice::Light, "Light"), (ThemeChoice::Dark, "Dark")] {
+        if menu_radio(ui, crate::i18n::t(label), current == choice).clicked() {
+            ui.ctx().set_theme(choice.preference());
+        }
+    }
+}
+
 /// A dropdown choice among `entries`. The box is as wide as its widest entry and at least a field
 /// length, so dropdowns in a column line up. Returns whether the choice changed.
 pub fn select<T: Value>(ui: &mut Ui, label: &str, value: &mut T, entries: &[Entry<T>]) -> bool {

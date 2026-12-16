@@ -153,12 +153,16 @@ impl Search {
                 if replace_all {
                     let caret = caret.min(session.active_document().map_or(0, |document| document.text.chars().count()));
                     target = Some(caret..caret);
-                    self.status = if count == 0 { "No matches in this file".into() } else { format!("Replaced {count} matches in this file") };
+                    self.status = if count == 0 {
+                        crate::i18n::t("No matches in this file").to_owned()
+                    } else {
+                        crate::i18n::tf("Replaced {count} matches in this file", &[("count", &count.to_string())])
+                    };
                 } else {
                     let cursor = result["cursor"].as_u64().and_then(|cursor| usize::try_from(cursor).ok()).unwrap_or(caret);
                     self.find(session, cursor, false)?;
                     target = self.found.clone().or(Some(cursor..cursor));
-                    self.status = format!("Replaced 1 match. {}", self.status);
+                    self.status = crate::i18n::tf("Replaced 1 match. {status}", &[("status", &self.status)]);
                 }
             }
         }
@@ -185,7 +189,11 @@ impl Search {
         let result = session.execute("editor.find", &json!({ "query": self.query, "cursor": cursor, "backward": backward }))?;
         self.found = serde_json::from_value::<Option<[usize; 2]>>(result["range"].clone()).ok().flatten().map(|[start, end]| start..end);
         let count = result["count"].as_u64().unwrap_or(0);
-        self.status = if count == 0 { "No matches in this file".into() } else { format!("{count} matches in this file") };
+        self.status = if count == 0 {
+            crate::i18n::t("No matches in this file").to_owned()
+        } else {
+            crate::i18n::tf("{count} matches in this file", &[("count", &count.to_string())])
+        };
         Ok(())
     }
 

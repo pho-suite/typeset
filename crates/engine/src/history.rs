@@ -202,8 +202,13 @@ impl History {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;
             }
+            let existing = fs::metadata(&path).ok();
             let temp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(&self.root))?;
             std::io::Write::write_all(&mut temp.as_file(), file.text.as_bytes())?;
+            if let Some(metadata) = existing {
+                temp.as_file().set_permissions(metadata.permissions())?;
+            }
+            temp.as_file().sync_all()?;
             temp.persist(&path)?;
             restored.push((path, file.text));
         }

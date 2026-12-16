@@ -131,34 +131,36 @@ fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBoo
     };
     let stdout = tempfile::tempfile().map_err(|error| error.to_string())?;
     let stderr = tempfile::tempfile().map_err(|error| error.to_string())?;
-    let mut child = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .args(args)
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(stdout.try_clone().map_err(|error| error.to_string())?)
-        .stderr(stderr.try_clone().map_err(|error| error.to_string())?)
-        .spawn()
-        .map_err(|error| format!("could not run git: {error}"))?;
+        .stderr(stderr.try_clone().map_err(|error| error.to_string())?);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.spawn().map_err(|error| format!("could not run git: {error}"))?;
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {}
             Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                photypeset_build::stop_child(&mut child);
                 return Err(format!("git: {error}"));
             }
         }
         if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
+            photypeset_build::stop_child(&mut child);
             return Err("the Git operation was cancelled".into());
         }
         if started.elapsed() >= timeout {
-            let _ = child.kill();
-            let _ = child.wait();
+            photypeset_build::stop_child(&mut child);
             return Err(format!("the Git operation timed out after {} seconds", timeout.as_secs()));
         }
         std::thread::sleep(std::time::Duration::from_millis(50));

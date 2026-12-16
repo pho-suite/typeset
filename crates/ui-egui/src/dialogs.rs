@@ -664,7 +664,9 @@ impl AppDialog {
                     state.location = folder.display().to_string();
                 }
                 let mut selected = TEMPLATES.iter().position(|template| *template == state.template).unwrap_or(0) as u32;
-                let entries: Vec<_> = TEMPLATES.iter().enumerate().map(|(index, template)| Entry::new(index as u32, template.label())).collect();
+                let entries: Vec<_> =
+                    TEMPLATES.iter().enumerate().map(|(index, template)| Entry::new(index as u32, crate::i18n::t(template.label()))).collect();
+                ui.label(t("Template"));
                 crate::components::select(ui, t("Template"), &mut selected, &entries);
                 state.template = TEMPLATES[selected as usize];
                 ui.label(egui::RichText::new(t("Template preview")).small().weak());
@@ -761,23 +763,25 @@ impl AppDialog {
                 }
             }
             AppDialog::Template { focus } => {
+                let mut focus_template = std::mem::take(focus);
                 ui.set_max_width(420.0);
                 ui.label(egui::RichText::new(t("Templates are small and local; they do not download packages.")).small().weak());
                 for template in TEMPLATES {
-                    if crate::components::button(ui, template.label(), crate::components::Kind::Secondary).clicked() {
+                    let button = crate::components::button(ui, crate::i18n::t(template.label()), crate::components::Kind::Secondary);
+                    if focus_template {
+                        button.response.request_focus();
+                        focus_template = false;
+                    }
+                    if button.clicked() {
                         result = Some(AppDialogResult::Template(template));
                     }
                 }
-                let cancel = crate::components::button(ui, t("Cancel"), crate::components::Kind::Secondary);
-                if *focus {
-                    cancel.request_focus();
-                    *focus = false;
-                }
-                if cancel.clicked() {
+                if crate::components::button(ui, t("Cancel"), crate::components::Kind::Secondary).clicked() {
                     cancelled = true;
                 }
             }
             AppDialog::Symbol { focus } => {
+                let mut focus_symbol = std::mem::take(focus);
                 ui.set_max_width(360.0);
                 egui::Grid::new("symbol-grid").num_columns(4).spacing([8.0, 8.0]).show(ui, |ui| {
                     for (index, (glyph, command)) in SYMBOLS.iter().enumerate() {
@@ -789,6 +793,10 @@ impl AppDialog {
                             crate::components::Density::Compact,
                             true,
                         );
+                        if focus_symbol {
+                            button.response.request_focus();
+                            focus_symbol = false;
+                        }
                         button.response.clone().on_hover_text(*command);
                         ui.ctx().accesskit_node_builder(button.response.id, |node| node.set_label(*command));
                         if button.clicked() {
@@ -799,12 +807,7 @@ impl AppDialog {
                         }
                     }
                 });
-                let cancel = crate::components::button(ui, t("Cancel"), crate::components::Kind::Secondary);
-                if *focus {
-                    cancel.request_focus();
-                    *focus = false;
-                }
-                if cancel.clicked() {
+                if crate::components::button(ui, t("Cancel"), crate::components::Kind::Secondary).clicked() {
                     cancelled = true;
                 }
             }
@@ -1005,7 +1008,8 @@ impl AppDialog {
                     ui.label(egui::RichText::new(crate::i18n::tf("Will request {url}", &[("url", &url.to_string())])).small().weak());
                 }
                 if let Some(error) = error {
-                    ui.colored_label(crate::theme::error(ui), error);
+                    let response = ui.colored_label(crate::theme::error(ui), error);
+                    ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
                 }
                 if let Some(preview) = preview {
                     crate::theme::divider(ui);
@@ -1083,22 +1087,25 @@ impl AppDialog {
             }
             AppDialog::BibEdit { state } => {
                 ui.label(egui::RichText::new(format!("{} · {}", state.key, state.entry_type)).monospace().weak());
+                let mut focus_field = std::mem::take(&mut state.focus);
                 for (label, value) in
                     [("Title", &mut state.title), ("Author", &mut state.author), ("Year", &mut state.year), ("Venue", &mut state.venue)]
                 {
+                    let label = crate::i18n::t(label);
                     ui.horizontal(|ui| {
                         ui.label(label);
-                        crate::components::field(ui, label, value, crate::components::FieldOptions { width: Some(360.0), ..Default::default() });
+                        crate::components::field(
+                            ui,
+                            label,
+                            value,
+                            crate::components::FieldOptions { width: Some(360.0), focus: std::mem::take(&mut focus_field), ..Default::default() },
+                        );
                     });
                 }
                 if let Some(error) = &state.error {
                     ui.colored_label(crate::theme::error(ui), error);
                 }
                 let (cancel, save) = crate::components::dialog_footer(ui, t("Cancel"), t("Save"), crate::components::Confirm::Primary, true);
-                if state.focus {
-                    cancel.request_focus();
-                    state.focus = false;
-                }
                 if cancel.clicked() {
                     cancelled = true;
                 }
@@ -1108,7 +1115,7 @@ impl AppDialog {
             }
             AppDialog::Rewrite { session, focus } => {
                 ui.set_max_width(520.0);
-                ui.label(crate::fonts::semibold(if session.action == "grammar" { "Fix grammar" } else { "Make concise" }).strong());
+                ui.label(crate::fonts::semibold(if session.action == "grammar" { t("Fix grammar") } else { t("Make concise") }).strong());
                 ui.label(
                     egui::RichText::new(
                         t("Sends only the selected passage to the provider you chose, which returns text for you to review. No full project files, log, settings or credentials. Keys come from the environment and are never stored. Nothing is applied until you choose Apply."),
@@ -1200,7 +1207,7 @@ impl AppDialog {
                 ui.add_space(crate::theme::spacing::XS);
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(if help.line_text.is_empty() { "(source line not available)" } else { &help.line_text }).monospace(),
+                        egui::RichText::new(if help.line_text.is_empty() { t("(source line not available)") } else { &help.line_text }).monospace(),
                     )
                     .selectable(true)
                     .wrap_mode(egui::TextWrapMode::Extend),
@@ -1399,6 +1406,7 @@ impl AppDialog {
                 // Fixed size: the page column scrolls, so switching tabs never resizes the dialog
                 // and the buttons stay in place.
                 // The large dialog width (720) of docs/UI-PLAN.vi.md §2.4.
+                let mut focus_tab = std::mem::take(focus);
                 ui.set_width(720.0);
                 ui.allocate_ui_with_layout(egui::vec2(720.0, 320.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     ui.set_height(320.0);
@@ -1407,7 +1415,12 @@ impl AppDialog {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for tab in SettingsTab::ALL {
                             let row = crate::widgets::Row::new(t(tab.label())).icon(tab.icon()).selected(prefs.tab == tab);
-                            if crate::widgets::row(ui, row).response.clicked() {
+                            let response = crate::widgets::row(ui, row).response;
+                            if focus_tab {
+                                response.request_focus();
+                                focus_tab = false;
+                            }
+                            if response.clicked() {
                                 prefs.tab = tab;
                             }
                         }
@@ -1428,10 +1441,6 @@ impl AppDialog {
                 crate::theme::divider(ui);
                 ui.add_space(crate::theme::spacing::SM);
                 let (cancel, save) = crate::components::dialog_footer(ui, t("Cancel"), t("Save"), crate::components::Confirm::Primary, true);
-                if *focus {
-                    cancel.request_focus();
-                    *focus = false;
-                }
                 if cancel.clicked() {
                     cancelled = true;
                 }
@@ -1557,13 +1566,7 @@ impl AppDialog {
                     });
                 });
                 ui.label(t("Paste CSV or TSV"));
-                ui.add(
-                    egui::TextEdit::multiline(&mut state.paste)
-                        .desired_rows(3)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace)
-                        .hint_text(t("Paste rows and columns here")),
-                );
+                crate::components::multiline_field(ui, t("Paste CSV or TSV"), &mut state.paste, t("Paste rows and columns here"), 3);
                 if crate::components::button(ui, t("Fill table from pasted text"), crate::components::Kind::Secondary).clicked() {
                     match crate::designers::parse_table(&state.paste) {
                         Ok(rows) if !rows.is_empty() => {
@@ -1666,6 +1669,7 @@ impl AppDialog {
                     pho_ui::contract::Entry::new(2_u32, t("Natural size").to_owned()),
                 ];
                 let mut width = u32::from(state.width);
+                ui.label(t("Width"));
                 crate::components::select(ui, t("Width"), &mut width, &entries);
                 state.width = width.min(2) as u8;
                 let path_ok = state.relative_path().is_some();
@@ -1763,6 +1767,7 @@ impl AppDialog {
                             .small()
                             .weak(),
                     );
+                    ui.label(t("Validation profile"));
                     ui.horizontal(|ui| {
                         let entries: Vec<Entry<usize>> = crate::editor::PDF_VALIDATION_PROFILES
                             .iter()
@@ -2245,13 +2250,7 @@ impl AppDialog {
                             }
                         });
                         ui.label(t("Paste CSV or TSV into the table"));
-                        ui.add(
-                            egui::TextEdit::multiline(paste)
-                                .desired_rows(3)
-                                .desired_width(f32::INFINITY)
-                                .font(egui::TextStyle::Monospace)
-                                .hint_text(t("Paste rows and columns here")),
-                        );
+                        crate::components::multiline_field(ui, t("Paste CSV or TSV into the table"), paste, t("Paste rows and columns here"), 3);
                         if crate::components::button(ui, t("Paste into cells"), crate::components::Kind::Secondary).clicked() {
                             match crate::designers::parse_table(paste) {
                                 Ok(rows) if !rows.is_empty() => {
@@ -2761,10 +2760,14 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
                 });
             } else {
                 field_row(ui, t("Compiler"), t("LaTeX engine for this window; Project default follows photypeset.toml"), |ui| {
-                    let default = tf("Project default ({engine})", &[("engine", prefs.project_engine.label().trim_end_matches(" (recommended)"))]);
+                    let engine_name = crate::i18n::t(prefs.project_engine.label());
+                    let default = tf("Project default ({engine})", &[("engine", engine_name.trim_end_matches(" (recommended)"))]);
                     let mut engines = vec![Entry::new(None, default)];
                     engines.extend(
-                        Engine::ALL.into_iter().filter(|engine| *engine != Engine::Typst).map(|engine| Entry::new(Some(engine), engine.label())),
+                        Engine::ALL
+                            .into_iter()
+                            .filter(|engine| *engine != Engine::Typst)
+                            .map(|engine| Entry::new(Some(engine), crate::i18n::t(engine.label()))),
                     );
                     crate::components::select_with(ui, t("Compiler"), &mut prefs.engine, &engines, true);
                 });

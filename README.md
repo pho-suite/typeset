@@ -32,18 +32,26 @@ version history all run on your machine. Native Rust, built on the storytold egu
   caret enters them. Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; the last good PDF is kept; problems are clickable and
-  explained locally; the raw log is searchable.
+  explained locally; the raw log is searchable. An experimental in-process retex backend is
+  available opt-in on Unix, with sandbox status shown before building.
 - **PDF:** zoom, thumbnails, colour inversion, text search and selection (mouse or keyboard), SyncTeX
   both ways (LaTeX), text exposed line by line to screen readers.
 - **Safety:** autosave, atomic writes, crash-draft recovery, local snapshots with diff and restore,
   explicit approval before a project's first build, `-shell-escape` off by default.
 - **Bibliography:** read and check `.bib` files, edit entries, import a DOI (Crossref), from a
   running Zotero, or from RIS/CSL-JSON files.
-- **Optional AI** (off by default): explain a problem or rewrite a selection, always after showing
-  the exact request. Keys come from environment variables and are never stored.
+- **Review & submission tools:** anchored review comments with threaded replies, suggestions and
+  export/import; Submission check with local grammar findings, PDF metadata/fonts and an opt-in
+  rule-based PDF/A-2b/2u/3b/1b and PDF/UA-1 validator.
+- **Git (local):** status, history, diff/staged views, commit, branch switching/creation/deletion,
+  ignore build artifacts, and explicitly confirmed fetch/push/remote-branch deletion; no stored
+  credentials. **MCP server:** read-only over stdio by default, with opt-in preview/apply write and
+  confirmed build tools.
+- **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, always
+  after showing the exact request. Keys come from environment variables and are never stored.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
-Not included: real-time collaboration, cloud sync, comments/track changes, Git.
+Not included: real-time collaboration, cloud sync, track changes, and a full visual WYSIWYG editor.
 Details and limits: [docs/PRODUCT.vi.md](docs/PRODUCT.vi.md).
 
 ## Run it
@@ -75,8 +83,8 @@ compilers…** after opening the app.
 Install the generated package with `sudo apt install ./target/packages/photypeset_0.1.0_amd64.deb`.
 Runtime library dependencies are computed with `dpkg-shlibdeps`. A package built on Ubuntu 24.04
 is not guaranteed to run on older distributions; build on the oldest distribution you support.
-The installed app's Sample shortcut currently needs the source checkout; normal project folders
-and new projects do not.
+The installed app's Sample shortcut writes a per-user embedded copy; the source checkout is not
+required.
 
 ## Windows package
 
@@ -84,15 +92,14 @@ Run `./scripts/package-windows.ps1` in PowerShell 7 on Windows with the Rust MSV
 Visual Studio C++ build tools installed. The portable x64 ZIP and checksum are written to
 `target/packages/`. Extract the whole ZIP, then launch `photypeset.exe`; the CLI is
 `photypeset-cli.exe`. Install Microsoft's Visual C++ 2015–2022 x64 runtime if needed.
-The preview is unsigned and may trigger SmartScreen. Windows process cancellation currently
-stops the direct child only, not the whole compiler process tree.
+The preview is unsigned and may trigger SmartScreen. Windows process cancellation uses
+`taskkill /T` for compiler and Git jobs to stop their child processes too.
 
 The **Release preview** workflow builds Linux, macOS and Windows on native runners and publishes a
 GitHub prerelease only after all package jobs succeed. Push a new `vX.Y.Z-preview.N` tag or run
 it manually with a new preview tag. The packages include runtime notes and licenses; TeX and Typst
-are never bundled. The latest published prerelease can lag behind `main`: `v0.1.0-preview.3`
-(2026-12-10) predates the Phase 0–2 hardening merged on 2026-12-15, so build from a newer preview
-or from `main` when verifying those fixes.
+are never bundled. The latest published prerelease can lag behind `main`; check the GitHub release
+page and its build run for the tag you download, or build from `main` when verifying recent fixes.
 
 ## Develop
 

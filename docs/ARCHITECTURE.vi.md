@@ -27,9 +27,10 @@ crates/
   log/       log TeX/BibTeX/Typst → Diagnostic, chồng file đang mở
   bib/       phân tích BibTeX/BibLaTeX, kiểm tra
   synctex/   phân tích SyncTeX, truy vấn xuôi/ngược (LaTeX)
-  tex/       backend retex thử nghiệm: worker process, sandbox (Landlock trên Linux), không tải
-             package, map diagnostic; CLI gọi qua lệnh `retex`, engine/UI chưa dùng
-  mcp/       MCP read-only qua stdio: project_info, list_files, search, diagnostics (log cũ)
+  tex/       backend retex thử nghiệm (Unix-only): worker process, sandbox (Landlock trên Linux),
+             không tải package, map diagnostic; CLI `retex` và UI File → Compile with retex
+  mcp/       MCP qua stdio: read-only mặc định (project_info, list_files, search, diagnostics),
+             opt-in preview/apply write và build cần xác nhận, roots fail-closed, audit tên tool
   engine/    Session, document, lệnh, lịch build, recovery, history, outline, tìm kiếm,
              gợi ý, chính tả, AI, nhập DOI/Zotero/RIS/CSL, nén zip
   ui-egui/   lib.rs (trạng thái app) + shell, editor, line_editor, visual, visual_assets, pdf_pane, pdf,
@@ -143,12 +144,13 @@ ai), `bib.*`, `history.*`, `recovery.*`, `spell.*`, `view.sync_forward|sync_inve
 - Editor là một `TextEdit` egui trên galley ghép từ từng dòng (`highlight::Cache::line_galley`):
   một phím chỉ tô màu và layout lại dòng bị sửa. Frame gõ với 5.000 dòng: median ~3,5 ms, p95
   ~5 ms; phần còn lại là `TextEdit` chép cả buffer mỗi phím (UI-PLAN P2b). Spike
-  `line_editor.rs` (`--line-editor`) bỏ phần đó (gõ ~1,5 ms) nhưng chưa là mặc định cho Code; chế
-  độ Visual luôn chạy trên nó, với `visual.rs` định dạng các dòng ngoài con trỏ và gập khối
+  `line_editor.rs` là mặc định cho Code (gõ ~1,5 ms; `--text-edit` quay lại TextEdit), và chế độ
+  Visual luôn chạy trên nó, với `visual.rs` định dạng các dòng ngoài con trỏ và gập khối
   (preamble, công thức, bảng, hình); `visual_assets.rs` dựng ảnh công thức (TeX, sau khi cho phép
   build) và hình (PNG/PDF trong thư mục dự án) trên luồng riêng.
 - craft-libs: mọi crate (UI, host, window, `craft-pdf` và các patch hayro/vello) ở một rev
   `39c7c75` từ 2026-11-29 (trước đó `craft-pdf` ở `33be356`; cùng phiên bản hayro/vello, không cần
   tải thêm).
-- Chính tả phụ thuộc `aspell`; chưa có command catalog/MCP. Lớp chữ PDF cho trình đọc màn hình là
-  từng dòng (Paragraph) có vị trí, chưa có chọn chữ hay con trỏ đọc trong trang.
+- Chính tả phụ thuộc `aspell`; command catalog nằm ở `engine::commands()`/palette UI, MCP ở
+  `crates/mcp`. Lớp chữ PDF cho trình đọc màn hình là từng dòng (Paragraph) có vị trí; chọn chữ và
+  điều hướng bằng bàn phím nằm trong `pdf_text.rs`/`pdf.rs`.

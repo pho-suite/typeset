@@ -184,7 +184,7 @@ impl DashboardState {
         if changed > 0
             && let Err(error) = store.save()
         {
-            self.set_error(format!("Could not save the project library: {error}"));
+            self.set_error(crate::i18n::tf("Could not save the project library: {error}", &[("error", &error.to_string())]));
         }
     }
 
@@ -210,7 +210,7 @@ impl DashboardState {
                 }
             });
             ui.menu_button(crate::i18n::t("Edit"), |ui| {
-                egui::global_theme_preference_buttons(ui);
+                crate::components::theme_menu(ui);
                 components::menu_separator(ui);
                 ui.menu_button(crate::i18n::t("Language"), |ui| {
                     let current = crate::i18n::language();
@@ -347,7 +347,11 @@ impl DashboardState {
         action: &mut Option<DashboardAction>,
         previews: &HashMap<TemplateKind, egui::TextureHandle>,
     ) {
-        if ui.input(|input| input.key_pressed(Key::Slash)) || ui.input(|input| input.modifiers.command && input.key_pressed(Key::F)) {
+        if self.edit.is_none()
+            && self.confirm_remove.is_none()
+            && ui.memory(|memory| memory.focused().is_none())
+            && (ui.input(|input| input.key_pressed(Key::Slash)) || ui.input(|input| input.modifiers.command && input.key_pressed(Key::F)))
+        {
             self.focus_search = true;
         }
 
@@ -379,7 +383,7 @@ impl DashboardState {
             return;
         }
         if store.is_none() {
-            let message = store_error.unwrap_or("The project library is unavailable.");
+            let message = store_error.unwrap_or(crate::i18n::t("The project library is unavailable."));
             let response = ui.label(RichText::new(message).color(ui.visuals().error_fg_color));
             ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
             ui.label(RichText::new(crate::i18n::t("You can still create or open a project; it will not be remembered here.")).small().weak());
@@ -751,10 +755,16 @@ impl DashboardState {
                 rows.iter().filter(|record| self.selected.contains(&record.id) && bulk.applies(record)).map(|record| record.id.clone()).collect();
             let count = applicable.len();
             let saved = match bulk {
-                BulkAction::Archive => format!("Archived {count} selected project(s). Files were not changed."),
-                BulkAction::Unarchive => format!("Unarchived {count} selected project(s). Files were not changed."),
-                BulkAction::Trash => format!("Moved {count} selected project(s) to Trash. Files were not deleted."),
-                BulkAction::Restore => format!("Restored {count} selected project(s) from Trash."),
+                BulkAction::Archive => {
+                    crate::i18n::tf("Archived {count} selected project(s). Files were not changed.", &[("count", &count.to_string())])
+                }
+                BulkAction::Unarchive => {
+                    crate::i18n::tf("Unarchived {count} selected project(s). Files were not changed.", &[("count", &count.to_string())])
+                }
+                BulkAction::Trash => {
+                    crate::i18n::tf("Moved {count} selected project(s) to Trash. Files were not deleted.", &[("count", &count.to_string())])
+                }
+                BulkAction::Restore => crate::i18n::tf("Restored {count} selected project(s) from Trash.", &[("count", &count.to_string())]),
             };
             self.mutate(store, &saved, move |store| {
                 guard_active_trash(store, applicable.iter().map(String::as_str), bulk == BulkAction::Trash, active_root)?;
@@ -774,7 +784,7 @@ impl DashboardState {
 
     fn show_edit_bar(&mut self, ui: &mut Ui, store: &mut Option<ProjectStore>) {
         let mut submit = None;
-        let mut cancel = false;
+        let mut cancel = self.edit.is_some() && crate::widgets::escape_pressed(ui);
         if let Some(edit) = &mut self.edit {
             let (heading, label_text) = match edit.kind {
                 EditKind::Rename => (crate::i18n::t("Rename project"), crate::i18n::t("Title")),
@@ -802,14 +812,10 @@ impl DashboardState {
             self.edit = None;
         }
         if let Some((id, kind, text)) = submit {
-            let action = match kind {
-                EditKind::Rename => "rename the project",
-                EditKind::AddTag => "add the tag",
-            };
-            let message = match kind {
+            let message = crate::i18n::t(match kind {
                 EditKind::Rename => "Project renamed.",
                 EditKind::AddTag => "Tag added.",
-            };
+            });
             let result = match store.as_mut() {
                 Some(store) => {
                     let update = match kind {
@@ -821,21 +827,27 @@ impl DashboardState {
                         Err(error) => Err(error),
                     }
                 }
-                None => Err(io::Error::other("the project library is unavailable")),
+                None => Err(io::Error::other(crate::i18n::t("the project library is unavailable"))),
             };
             match result {
                 Ok(()) => {
                     self.edit = None;
                     self.set_ok(message);
                 }
-                Err(error) => self.set_error(format!("Could not {action}: {error}")),
+                Err(error) => self.set_error(crate::i18n::tf(
+                    match kind {
+                        EditKind::Rename => "Could not rename the project: {error}",
+                        EditKind::AddTag => "Could not add the tag: {error}",
+                    },
+                    &[("error", &error.to_string())],
+                )),
             }
         }
     }
 
     fn show_remove_bar(&mut self, ui: &mut Ui, store: &mut Option<ProjectStore>) {
         let mut remove = None;
-        let mut cancel = false;
+        let mut cancel = self.confirm_remove.is_some() && crate::widgets::escape_pressed(ui);
         if let Some((id, title)) = &self.confirm_remove {
             ui.horizontal_wrapped(|ui| {
                 ui.label(crate::i18n::tf("Remove “{title}” from the list? The project files stay on disk.", &[("title", &title.to_string())]));
@@ -853,25 +865,25 @@ impl DashboardState {
         if let Some(id) = remove {
             self.confirm_remove = None;
             self.selected.remove(&id);
-            self.mutate(store, "Removed the project from the list. Its files were not deleted.", |store| store.remove_record(&id));
+            self.mutate(store, crate::i18n::t("Removed the project from the list. Its files were not deleted."), |store| store.remove_record(&id));
         }
     }
 
     fn locate(&mut self, store: &mut Option<ProjectStore>, id: &str) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Locate the project folder").pick_folder() else { return };
+        let Some(folder) = rfd::FileDialog::new().set_title(crate::i18n::t("Locate the project folder")).pick_folder() else { return };
         let result = match store.as_mut() {
             Some(store) => match store.relocate(id, &folder) {
                 Ok(()) => store.save(),
                 Err(error) => Err(error),
             },
-            None => Err(io::Error::other("the project library is unavailable")),
+            None => Err(io::Error::other(crate::i18n::t("the project library is unavailable"))),
         };
         match result {
             Ok(()) => {
                 self.selected.remove(id);
-                self.set_ok("Project relocated.");
+                self.set_ok(crate::i18n::t("Project relocated."));
             }
-            Err(error) => self.set_error(format!("Could not relocate the project: {error}")),
+            Err(error) => self.set_error(crate::i18n::tf("Could not relocate the project: {error}", &[("error", &error.to_string())])),
         }
     }
 
@@ -881,11 +893,11 @@ impl DashboardState {
                 Ok(()) => store.save(),
                 Err(error) => Err(error),
             },
-            None => Err(io::Error::other("the project library is unavailable")),
+            None => Err(io::Error::other(crate::i18n::t("the project library is unavailable"))),
         };
         match result {
             Ok(()) => self.set_ok(saved),
-            Err(error) => self.set_error(format!("Could not update the project library: {error}")),
+            Err(error) => self.set_error(crate::i18n::tf("Could not update the project library: {error}", &[("error", &error.to_string())])),
         }
     }
 
@@ -992,6 +1004,7 @@ fn template_matches(kind: TemplateKind, search: &str) -> bool {
     }
     let engine = if kind.label().starts_with("Typst") { "typst" } else { "latex" };
     kind.label().to_lowercase().contains(query.as_str())
+        || crate::i18n::t(kind.label()).to_lowercase().contains(query.as_str())
         || kind.description().to_lowercase().contains(query.as_str())
         // The card shows the translated description, so that text must match too.
         || crate::i18n::t(kind.description()).to_lowercase().contains(query.as_str())
@@ -1011,17 +1024,21 @@ fn template_card(ui: &mut Ui, kind: TemplateKind, preview: Option<&egui::Texture
             ui.set_width(136.0);
             template_thumbnail(ui, kind, preview);
             ui.add_space(crate::theme::spacing::SM);
-            ui.label(crate::fonts::semibold(kind.label()).strong().color(tokens.text_primary));
+            ui.label(crate::fonts::semibold(crate::i18n::t(kind.label())).strong().color(tokens.text_primary));
             let tag = if kind.label().starts_with("Typst") { "Typst" } else { "LaTeX" };
             ui.label(RichText::new(tag).small().color(tokens.accent));
             ui.add(egui::Label::new(RichText::new(crate::i18n::t(kind.description())).small().color(tokens.text_secondary)).wrap());
         });
     });
-    let response = response.response.interact(egui::Sense::click());
-    if response.hovered() {
+    let response = ui.interact(response.response.rect, ui.make_persistent_id(("dashboard-template", kind.label())), egui::Sense::click());
+    let label = format!("{} — {}", crate::i18n::t(kind.label()), crate::i18n::t(kind.description()));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if response.hovered() || response.has_focus() {
         ui.painter().rect_stroke(response.rect, 10.0, egui::Stroke::new(1.0, tokens.accent), egui::StrokeKind::Inside);
     }
-    response.clicked()
+    let keyboard = response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space));
+    response.clicked() || keyboard
 }
 
 fn template_thumbnail(ui: &mut Ui, kind: TemplateKind, preview: Option<&egui::TextureHandle>) {

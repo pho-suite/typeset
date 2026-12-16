@@ -3,3 +3,5 @@ radius_literals=0
 spacing_literals=0
 font_sizes=0
 raw_inputs=1
+raw_multiline=0
+raw_controls=0

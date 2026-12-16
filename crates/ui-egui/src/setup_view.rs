@@ -317,7 +317,7 @@ impl PhoTypesetApp {
                 let _ = self.session.execute("toolchain.setup.cancel", &serde_json::json!({}));
                 state.running = None;
                 state.selected = None;
-                state.outcome = Some((false, t("Install cancelled; nothing was installed.").to_owned()));
+                state.outcome = Some((false, t("Install cancelled; check that the compiler still works before retrying.").to_owned()));
             }
         }
     }

@@ -194,6 +194,8 @@ pub enum SetupError {
     Tlmgr(String),
     #[error("cancelled; nothing was installed")]
     Cancelled,
+    #[error("cancelled; {} may be partially updated; check it before retrying", .0)]
+    CancelledWithChanges(String),
     #[error("{0}")]
     Io(String),
 }
@@ -370,22 +372,35 @@ pub struct Installed {
     pub version_line: String,
 }
 
-/// Runs `plan`. Stops at the next step boundary (within a fraction of a second) once `cancel` is
-/// set; a cancelled or failed install leaves the destination as it was.
+/// Runs `plan`. Archive installs stage beside the destination and leave it as it was if cancelled
+/// or failed. `tlmgr` installs update the existing TeX tree in place; cancellation or failure there
+/// can leave it partially changed and is reported explicitly as such.
 pub fn install(plan: &Plan, cancel: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<Installed, SetupError> {
     match &plan.source {
         Source::Archive(release) => install_archive(plan, release, cancel, progress),
         Source::Tlmgr { program, packages } => {
             progress(Progress { stage: Stage::Installing, done: 0, total: 0 });
-            // Require verification for both the self-update and packages, even without GPG.
-            // A missing verifier must fail closed, never silently fall back to checksums alone.
-            run_tool(program, &tlmgr_args(&["update".into(), "--self".into()]), cancel, SetupError::Tlmgr)?;
-            let mut args = vec!["install".to_string()];
-            args.extend(packages.iter().cloned());
-            run_tool(program, &tlmgr_args(&args), cancel, SetupError::Tlmgr)?;
-            check(plan, &plan.destination, cancel, progress)
+            let destination = plan.destination.display().to_string();
+            let result = (|| {
+                // Require verification for both the self-update and packages, even without GPG.
+                // A missing verifier must fail closed, never silently fall back to checksums alone.
+                run_tool(program, &tlmgr_args(&["update".into(), "--self".into()]), cancel, SetupError::Tlmgr)?;
+                let mut args = vec!["install".to_string()];
+                args.extend(packages.iter().cloned());
+                run_tool(program, &tlmgr_args(&args), cancel, SetupError::Tlmgr)?;
+                check(plan, &plan.destination, cancel, progress)
+            })();
+            result.map_err(|error| match error {
+                SetupError::Cancelled => SetupError::CancelledWithChanges(destination),
+                SetupError::Tlmgr(message) => SetupError::Tlmgr(format!("{message}; {destination} may be partially updated")),
+                other => setup_partial(other, &destination),
+            })
         }
     }
+}
+
+fn setup_partial(error: SetupError, destination: &str) -> SetupError {
+    SetupError::Tlmgr(format!("{error}; {destination} may be partially updated"))
 }
 
 fn tlmgr_args(action: &[String]) -> Vec<String> {

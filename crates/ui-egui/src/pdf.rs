@@ -185,6 +185,7 @@ impl PdfPane {
         self.thumbnail_pending.clear();
         self.pending.clear();
         self.matches.clear();
+        self.close_search();
         self.selection = None;
         self.selection_drag = false;
         self.loading = true;
@@ -207,6 +208,7 @@ impl PdfPane {
         self.thumbnail_pending.clear();
         self.pending.clear();
         self.matches.clear();
+        self.close_search();
         self.selection = None;
         self.selection_drag = false;
         self.loading = false;
@@ -574,6 +576,15 @@ impl PdfPane {
         self.search_focus = true;
     }
 
+    pub fn close_search(&mut self) {
+        self.search_open = false;
+        self.search_focus = false;
+        self.query.clear();
+        self.matches.clear();
+        self.current_match = 0;
+        self.search_limited = false;
+    }
+
     pub fn toggle_invert(&mut self) {
         self.invert = !self.invert;
         self.textures.clear();
@@ -743,6 +754,7 @@ impl PdfPane {
             });
         });
         if self.search_open {
+            let mut close_search = false;
             ui.horizontal(|ui| {
                 let search = crate::components::field(
                     ui,
@@ -775,7 +787,15 @@ impl PdfPane {
                         self.next_match(if ui.input(|input| input.modifiers.shift) { -1 } else { 1 });
                     }
                 }
+                if crate::icons::icon_button(ui, crate::icons::CLOSE, crate::i18n::t("Close PDF search")).clicked()
+                    || ui.input(|input| input.key_pressed(egui::Key::Escape))
+                {
+                    close_search = true;
+                }
             });
+            if close_search {
+                self.close_search();
+            }
         }
     }
 
@@ -1575,4 +1595,20 @@ impl PdfPane {
             }
         }
     }
+}
+
+#[test]
+fn pdf_search_state_closes_and_resets_with_the_document() {
+    let mut pane = PdfPane::new();
+    pane.open_search();
+    pane.query = "needle".into();
+    pane.matches = vec![PdfMatch { page: 1, rects: vec![] }];
+    pane.close_search();
+    assert!(!pane.search_open);
+    assert!(pane.query.is_empty() && pane.matches.is_empty());
+    pane.open_search();
+    pane.query = "old".into();
+    pane.load(b"%PDF-1.4".to_vec());
+    assert!(!pane.search_open);
+    assert!(pane.query.is_empty());
 }

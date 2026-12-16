@@ -60,30 +60,31 @@ impl Command {
         Command::Dashboard,
     ];
 
-    /// Stable dotted id for shortcuts, menus and JSON callers.
+    /// Stable dotted id for shortcuts, menus and UI JSON callers. Engine-backed ids
+    /// match `photypeset_engine::commands()`; UI-only ids use the `ui.` namespace.
     pub(crate) fn id(self) -> &'static str {
         match self {
             Command::Compile => "build.run",
             Command::CancelBuild => "build.cancel",
             Command::Save => "file.save",
             Command::SaveAll => "file.save_all",
-            Command::Find => "edit.find",
-            Command::FindReplace => "edit.replace",
+            Command::Find => "editor.find",
+            Command::FindReplace => "editor.replace",
             Command::FindInProject => "project.search",
-            Command::ShowPdf => "view.pdf",
-            Command::ShowLog => "view.log",
+            Command::ShowPdf => "ui.show_pdf",
+            Command::ShowLog => "ui.show_log",
             Command::OpenProject => "project.open",
-            Command::NewFromTemplate => "project.new_from_template",
-            Command::Settings => "app.settings",
-            Command::History => "history.open",
-            Command::WordCount => "document.word_count",
+            Command::NewFromTemplate => "ui.new_from_template",
+            Command::Settings => "ui.settings",
+            Command::History => "ui.history",
+            Command::WordCount => "document.stats",
             Command::CheckSpelling => "spell.check",
-            Command::DownloadSource => "project.download_source",
-            Command::ExportPdf => "file.export_pdf",
-            Command::ZoomIn => "pdf.zoom_in",
-            Command::ZoomOut => "pdf.zoom_out",
-            Command::FitWidth => "pdf.fit_width",
-            Command::Dashboard => "app.dashboard",
+            Command::DownloadSource => "project.export_zip",
+            Command::ExportPdf => "ui.export_pdf",
+            Command::ZoomIn => "ui.zoom_in",
+            Command::ZoomOut => "ui.zoom_out",
+            Command::FitWidth => "ui.fit_width",
+            Command::Dashboard => "ui.dashboard",
         }
     }
 
@@ -367,8 +368,17 @@ mod tests {
             assert_eq!(Command::from_json(&command.as_json()), Some(*command));
         }
         assert_eq!(Command::from_json("  file.save  "), Some(Command::Save));
-        assert_eq!(Command::from_json("{\"id\":\"pdf.zoom_in\"}"), Some(Command::ZoomIn));
+        assert_eq!(Command::from_json("{\"id\":\"ui.zoom_in\"}"), Some(Command::ZoomIn));
         assert_eq!(Command::from_json("unknown"), None);
         assert_eq!(Command::from_json("{not json"), None);
+    }
+
+    #[test]
+    fn engine_backed_palette_ids_exist_in_the_engine_catalog() {
+        let engine: Vec<&str> = photypeset_engine::commands().iter().map(|(id, _)| *id).collect();
+        for command in Command::ALL {
+            let id = command.id();
+            assert!(id.starts_with("ui.") || engine.contains(&id), "palette id `{id}` is neither UI-namespaced nor an engine command");
+        }
     }
 }

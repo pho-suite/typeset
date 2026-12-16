@@ -620,6 +620,8 @@ pub struct PhoTypesetApp {
     editor_mode: EditorMode,
     perf: perf::PerfHud,
     palette: palette::Palette,
+    /// Focus before the palette opened, restored when it closes without a focus-stealing action.
+    palette_previous_focus: Option<Id>,
     gallery: gallery::Gallery,
     highlight_cache: highlight::Cache,
     /// Line starts of the open file, so a frame does not rescan it.
@@ -1019,6 +1021,7 @@ impl PhoTypesetApp {
             editor_id: None,
             perf: perf::PerfHud::default(),
             palette: palette::Palette::default(),
+            palette_previous_focus: None,
             gallery: gallery::Gallery::default(),
             highlight_cache: highlight::Cache::default(),
             text_index: text_index::TextIndex::default(),
@@ -2015,7 +2018,7 @@ impl PhoTypesetApp {
                 entries.push(Entry::heading(i18n::t("LaTeX Engine")));
                 entries.push(Entry::new(BuildPick::Engine(None), i18n::t("Project default")).checked(self.engine_choice.is_none()));
                 for engine in Engine::ALL.into_iter().filter(|engine| *engine != Engine::Typst) {
-                    entries.push(Entry::new(BuildPick::Engine(Some(engine)), engine.label()).checked(self.engine_choice == Some(engine)));
+                    entries.push(Entry::new(BuildPick::Engine(Some(engine)), i18n::t(engine.label())).checked(self.engine_choice == Some(engine)));
                 }
             }
         }
