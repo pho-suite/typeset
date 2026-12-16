@@ -161,15 +161,19 @@ impl SyncIndex {
             let line = std::str::from_utf8(&buf).map_err(|_| SyncTexError::Utf8)?;
             let line = line.strip_suffix('\n').unwrap_or(line);
             let line = line.strip_suffix('\r').unwrap_or(line);
+            // SyncTeX may introduce new input files after `Content:` (when TeX opens an
+            // \input or \include later), so `Input:` is parsed in both states.
+            if let Some(rest) = line.strip_prefix("Input:") {
+                if let Some((tag, path)) = rest.split_once(':')
+                    && let Ok(tag) = tag.parse::<u32>()
+                {
+                    let path: PathBuf = Path::new(path).components().collect();
+                    index.inputs.insert(tag, path.to_string_lossy().into_owned());
+                }
+                continue;
+            }
             if !in_content {
-                if let Some(rest) = line.strip_prefix("Input:") {
-                    if let Some((tag, path)) = rest.split_once(':')
-                        && let Ok(tag) = tag.parse::<u32>()
-                    {
-                        let path: PathBuf = Path::new(path).components().collect();
-                        index.inputs.insert(tag, path.to_string_lossy().into_owned());
-                    }
-                } else if let Some(rest) = line.strip_prefix("Unit:") {
+                if let Some(rest) = line.strip_prefix("Unit:") {
                     unit = rest.trim().parse().unwrap_or(1.0);
                 } else if let Some(rest) = line.strip_prefix("Magnification:") {
                     magnification = rest.trim().parse().unwrap_or(1000.0);
@@ -199,7 +203,7 @@ impl SyncIndex {
                 continue;
             }
             let Some(kind) = line.chars().next() else { continue };
-            if !matches!(kind, 'h' | 'v' | 'g' | 'x' | 'k' | '$' | '[' | '(') {
+            if !matches!(kind, 'h' | 'v' | 'g' | 'x' | 'k' | 'r' | '$' | '[' | '(') {
                 continue;
             }
             if let Some(record) = parse_record(kind, &line[kind.len_utf8()..], current_page, unit, magnification, x_offset, y_offset) {
@@ -443,6 +447,18 @@ Postamble:
         let index = SyncIndex::parse_text(text).unwrap();
         assert_eq!(index.forward(Path::new("/project/macros.tex"), 2), SyncResult::NoRecordForFile);
         assert_eq!(index.forward(Path::new("/project/missing.tex"), 2), SyncResult::NoRecordForFile);
+    }
+
+    #[test]
+    fn inputs_after_content_are_recorded_and_rule_records_kept() {
+        let text = "Input:1:/project/main.tex\nContent:\n{1\nh1,3:0,0:10,10,0\nInput:2:/project/chapter.tex\n{2\nr2,7:100,200:30,40,0\n}2\n}1\n";
+        let index = SyncIndex::parse_text(text).unwrap();
+        assert_eq!(index.inputs().get(&2).map(String::as_str), Some("/project/chapter.tex"));
+        let point = index.forward(Path::new("/project/chapter.tex"), 7).found().unwrap();
+        assert_eq!(point.page, 2);
+        let inverse = index.inverse(2, 115.0, 220.0).found().unwrap();
+        assert_eq!(inverse.file, PathBuf::from("/project/chapter.tex"));
+        assert_eq!(inverse.line, 7);
     }
 
     #[test]
