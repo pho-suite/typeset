@@ -17,8 +17,8 @@ fn reads_a_real_latexmk_synctex_file_when_present() {
     assert!(index.record_count() > 0);
 
     let main = root.join("main.tex");
-    let point = index.forward(&main, 14).expect("forward lookup");
+    let point = index.forward(&main, 14).found().expect("forward lookup");
     assert_eq!(point.page, 1);
-    let inverse = index.inverse(point.page, point.x, point.y).expect("inverse lookup");
+    let inverse = index.inverse(point.page, point.x, point.y).found().expect("inverse lookup");
     assert!(inverse.line >= 12 && inverse.line <= 16, "line {}", inverse.line);
 }

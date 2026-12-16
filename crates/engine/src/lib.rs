@@ -22,7 +22,7 @@ use photypeset_bib::Bibliography;
 use photypeset_build::{BuildError, BuildOutcome, BuildPlan, Toolchain};
 use photypeset_log::{Diagnostic, Severity};
 use photypeset_project::{Engine, FileKind, Project, ProjectError};
-use photypeset_synctex::{ForwardPoint, InversePoint, SyncIndex};
+use photypeset_synctex::{ForwardPoint, InversePoint, SyncIndex, SyncResult};
 
 mod ai;
 pub mod archive;
@@ -2163,12 +2163,18 @@ impl Session {
         }
     }
 
-    pub fn sync_forward(&self, file: &Path, line: u32) -> Option<ForwardPoint> {
-        self.synctex.as_ref()?.forward(file, line)
+    pub fn sync_forward(&self, file: &Path, line: u32) -> SyncResult<ForwardPoint> {
+        match &self.synctex {
+            Some(index) => index.forward(file, line),
+            None => SyncResult::IndexMissing,
+        }
     }
 
-    pub fn sync_inverse(&self, page: u32, x: f32, y: f32) -> Option<InversePoint> {
-        self.synctex.as_ref()?.inverse(page, x, y)
+    pub fn sync_inverse(&self, page: u32, x: f32, y: f32) -> SyncResult<InversePoint> {
+        match &self.synctex {
+            Some(index) => index.inverse(page, x, y),
+            None => SyncResult::IndexMissing,
+        }
     }
 
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
@@ -2673,7 +2679,7 @@ impl Session {
                 let page = params.get("page").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(1);
                 let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
                 let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                let Some(point) = self.sync_inverse(page, x, y) else {
+                let SyncResult::Found(point) = self.sync_inverse(page, x, y) else {
                     return Ok(json!({ "line": Value::Null, "notes": [] }));
                 };
                 let text = self
@@ -2693,7 +2699,7 @@ impl Session {
                 let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
                 let mut texts: std::collections::HashMap<PathBuf, Option<String>> = std::collections::HashMap::new();
                 let mut frame_of = |session: &Session, page: u32| -> Option<(PathBuf, u32)> {
-                    let point = session.sync_inverse(page, x, y)?;
+                    let SyncResult::Found(point) = session.sync_inverse(page, x, y) else { return None };
                     let text = texts
                         .entry(point.file.clone())
                         .or_insert_with(|| {
@@ -3675,18 +3681,20 @@ impl Session {
             "view.sync_forward" => {
                 let file = string_param(params, "file")?;
                 let line = params.get("line").and_then(Value::as_u64).unwrap_or(1) as u32;
-                Ok(match self.sync_forward(Path::new(&file), line) {
-                    Some(point) => json!({ "page": point.page, "x": point.x, "y": point.y }),
-                    None => json!({ "page": null }),
+                let result = self.sync_forward(Path::new(&file), line);
+                Ok(match &result {
+                    SyncResult::Found(point) => json!({ "page": point.page, "x": point.x, "y": point.y }),
+                    _ => json!({ "page": null, "reason": result.reason() }),
                 })
             }
             "view.sync_inverse" => {
                 let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
                 let x = params.get("x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
                 let y = params.get("y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                Ok(match self.sync_inverse(page, x, y) {
-                    Some(point) => json!({ "file": point.file, "line": point.line }),
-                    None => json!({ "file": null }),
+                let result = self.sync_inverse(page, x, y);
+                Ok(match &result {
+                    SyncResult::Found(point) => json!({ "file": point.file, "line": point.line }),
+                    _ => json!({ "file": null, "reason": result.reason() }),
                 })
             }
             other => Err(EngineError::UnknownCommand(other.to_string())),
@@ -4205,7 +4213,10 @@ fn run_retex_build(
             success = false;
         } else if let Some(bytes) = &outcome.synctex {
             match photypeset_tex::gzip(bytes).and_then(|gz| fs::write(&plan.synctex_path, gz).map_err(|error| error.to_string())) {
-                Ok(()) => synctex = load_synctex(&plan.synctex_path, &plan.root),
+                Ok(()) => match load_synctex(&plan.synctex_path, &plan.root) {
+                    Ok(index) => synctex = Some(index),
+                    Err(error) => diagnostics.push(synctex_warning(error)),
+                },
                 Err(error) => {
                     diagnostics.push(Diagnostic::error(format!("{}: {error}", plan.synctex_path.display())));
                 }
@@ -4244,7 +4255,13 @@ fn report_from_outcome(id: u64, plan: BuildPlan, outcome: BuildOutcome, command:
     {
         diagnostics.push(Diagnostic::error(error));
     }
-    let synctex = if success && outcome.synctex_ready && plan.engine != Engine::Typst { load_synctex(&plan.synctex_path, &plan.cwd) } else { None };
+    let mut synctex = None;
+    if success && outcome.synctex_ready && plan.engine != Engine::Typst {
+        match load_synctex(&plan.synctex_path, &plan.cwd) {
+            Ok(index) => synctex = Some(index),
+            Err(error) => diagnostics.push(synctex_warning(error)),
+        }
+    }
     BuildReport {
         id,
         success,
@@ -4279,11 +4296,14 @@ pub fn build_diagnostics(typst: bool, root: &Path, log: &str, bibliography_log: 
     diagnostics
 }
 
-fn load_synctex(path: &Path, build_dir: &Path) -> Option<SyncIndex> {
-    let bytes = fs::read(path).ok()?;
-    let mut index = SyncIndex::parse(&bytes).ok()?;
+fn load_synctex(path: &Path, build_dir: &Path) -> std::result::Result<SyncIndex, String> {
+    let mut index = SyncIndex::parse_file(path).map_err(|error| format!("{}: {error}", path.display()))?;
     index.resolve_inputs(build_dir);
-    Some(index)
+    Ok(index)
+}
+
+fn synctex_warning(error: String) -> Diagnostic {
+    Diagnostic { severity: Severity::Warning, ..Diagnostic::error(format!("SyncTeX index unavailable: {error}")) }
 }
 
 /// Command metadata for menus, the command palette and documentation.
@@ -5703,6 +5723,28 @@ mod tests {
         let reference_offset = source.find("\\ref{").unwrap() + "\\ref{".len();
         let references = session.execute("semantic.references", &json!({ "offset": reference_offset })).unwrap();
         assert_eq!(references["locations"].as_array().unwrap().len(), 2, "{references}");
+    }
+
+    #[test]
+    fn sync_results_distinguish_missing_index_file_and_page() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "\\documentclass{article}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.sync_forward(&main, 1).reason(), Some("index_missing"));
+        assert_eq!(session.sync_inverse(1, 0.0, 0.0).reason(), Some("index_missing"));
+
+        let text = "Input:1:./main.tex\nContent:\n{1\nh1,3:1000000,2000000:300000,100000,0\n}1\n";
+        let mut index = photypeset_synctex::SyncIndex::parse_text(text).unwrap();
+        index.resolve_inputs(root.path());
+        session.synctex = Some(index);
+        assert!(session.sync_forward(&main, 3).is_found());
+        assert_eq!(session.sync_forward(Path::new("/outside/other.tex"), 3).reason(), Some("no_record_for_file"));
+        assert_eq!(session.sync_inverse(2, 0.0, 0.0).reason(), Some("no_record_for_page"));
+        let missing = session.execute("view.sync_inverse", &json!({ "page": 2, "x": 0.0, "y": 0.0 })).unwrap();
+        assert_eq!(missing["file"], Value::Null);
+        assert_eq!(missing["reason"], "no_record_for_page");
     }
 
     #[test]

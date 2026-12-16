@@ -10,21 +10,32 @@
 
 use std::{
     collections::HashMap,
-    io::Read,
+    fs::File,
+    io::{BufRead, BufReader},
     path::{Component, Path, PathBuf},
 };
 
-const MAX_INPUT_BYTES: usize = 128 * 1024 * 1024;
+/// Bounds for a streamed decompressed index (not the compressed file size).
+const MAX_STREAM_BYTES: u64 = 512 * 1024 * 1024;
+/// One malformed line cannot make the parser allocate without bound.
+const MAX_LINE_BYTES: usize = 1024 * 1024;
+/// Above this many records the index is rejected explicitly instead of silently losing its tail.
 const MAX_RECORDS: usize = 2_000_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SyncTexError {
-    #[error("SyncTeX input is larger than {MAX_INPUT_BYTES} bytes")]
+    #[error("SyncTeX stream is larger than {MAX_STREAM_BYTES} bytes")]
     TooLarge,
+    #[error("SyncTeX line is larger than {MAX_LINE_BYTES} bytes")]
+    LineTooLong,
+    #[error("SyncTeX input has more than {MAX_RECORDS} records")]
+    TooManyRecords,
     #[error("SyncTeX gzip stream is invalid: {0}")]
     Gzip(String),
     #[error("SyncTeX input is not UTF-8")]
     Utf8,
+    #[error("could not read SyncTeX input: {0}")]
+    Io(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,24 +76,66 @@ pub struct InversePoint {
     pub line: u32,
 }
 
-impl SyncIndex {
-    /// Parse a `.synctex` or `.synctex.gz` file. Gzip is detected from the magic bytes.
-    pub fn parse(bytes: &[u8]) -> Result<Self, SyncTexError> {
-        if bytes.len() > MAX_INPUT_BYTES {
-            return Err(SyncTexError::TooLarge);
-        }
-        if bytes.starts_with(&[0x1f, 0x8b]) {
-            let mut decoder = flate2::read::GzDecoder::new(bytes);
-            let mut text = String::new();
-            decoder.read_to_string(&mut text).map_err(|error| SyncTexError::Gzip(error.to_string()))?;
-            Self::parse_text(&text)
-        } else {
-            let text = std::str::from_utf8(bytes).map_err(|_| SyncTexError::Utf8)?;
-            Self::parse_text(text)
+/// Why a SyncTeX query did or did not produce a position.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SyncResult<T> {
+    Found(T),
+    /// The file is not in the index, or only has inputs with no typeset records.
+    NoRecordForFile,
+    /// The requested page has no valid source records.
+    NoRecordForPage,
+    /// No index was loaded for the current build/session.
+    IndexMissing,
+}
+
+impl<T> SyncResult<T> {
+    pub fn found(self) -> Option<T> {
+        match self {
+            Self::Found(value) => Some(value),
+            _ => None,
         }
     }
 
-    pub fn parse_text(text: &str) -> Result<Self, SyncTexError> {
+    pub fn is_found(&self) -> bool {
+        matches!(self, Self::Found(_))
+    }
+
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Found(_) => None,
+            Self::NoRecordForFile => Some("no_record_for_file"),
+            Self::NoRecordForPage => Some("no_record_for_page"),
+            Self::IndexMissing => Some("index_missing"),
+        }
+    }
+}
+
+impl SyncIndex {
+    /// Parse a `.synctex` or `.synctex.gz` file from bytes without materialising the decompressed
+    /// text as one string. Gzip is detected from the magic bytes.
+    pub fn parse(bytes: &[u8]) -> Result<Self, SyncTexError> {
+        let reader = BufReader::new(bytes);
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            Self::parse_reader(BufReader::new(flate2::read::GzDecoder::new(reader))).map_err(as_gzip_error)
+        } else {
+            Self::parse_reader(reader)
+        }
+    }
+
+    /// Stream a `.synctex` or `.synctex.gz` file from disk.
+    pub fn parse_file(path: &Path) -> Result<Self, SyncTexError> {
+        let file = File::open(path).map_err(|error| SyncTexError::Io(error.to_string()))?;
+        let mut reader = BufReader::new(file);
+        let gzip = reader.fill_buf().map_err(|error| SyncTexError::Io(error.to_string()))?.starts_with(&[0x1f, 0x8b]);
+        if gzip {
+            Self::parse_reader(BufReader::new(flate2::read::GzDecoder::new(reader))).map_err(as_gzip_error)
+        } else {
+            Self::parse_reader(reader)
+        }
+    }
+
+    /// Stream lines from any reader, parsing each line into records as it arrives.
+    pub fn parse_reader(mut reader: impl BufRead) -> Result<Self, SyncTexError> {
         let mut index = Self::default();
         let mut unit = 1.0_f64;
         let mut magnification = 1000.0_f64;
@@ -90,8 +143,24 @@ impl SyncIndex {
         let mut y_offset = 0.0_f64;
         let mut in_content = false;
         let mut current_page = 0_u32;
-
-        for line in text.lines() {
+        let mut total = 0_u64;
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            let read = reader.read_until(b'\n', &mut buf).map_err(|error| SyncTexError::Io(error.to_string()))?;
+            if read == 0 {
+                break;
+            }
+            total = total.saturating_add(read as u64);
+            if total > MAX_STREAM_BYTES {
+                return Err(SyncTexError::TooLarge);
+            }
+            if read > MAX_LINE_BYTES {
+                return Err(SyncTexError::LineTooLong);
+            }
+            let line = std::str::from_utf8(&buf).map_err(|_| SyncTexError::Utf8)?;
+            let line = line.strip_suffix('\n').unwrap_or(line);
+            let line = line.strip_suffix('\r').unwrap_or(line);
             if !in_content {
                 if let Some(rest) = line.strip_prefix("Input:") {
                     if let Some((tag, path)) = rest.split_once(':')
@@ -133,14 +202,18 @@ impl SyncIndex {
             if !matches!(kind, 'h' | 'v' | 'g' | 'x' | 'k' | '$' | '[' | '(') {
                 continue;
             }
-            if let Some(record) = parse_record(kind, &line[kind.len_utf8()..], current_page, unit, magnification, x_offset, y_offset)
-                && index.records.len() < MAX_RECORDS
-            {
+            if let Some(record) = parse_record(kind, &line[kind.len_utf8()..], current_page, unit, magnification, x_offset, y_offset) {
+                if index.records.len() >= MAX_RECORDS {
+                    return Err(SyncTexError::TooManyRecords);
+                }
                 index.records.push(record);
             }
         }
-
         Ok(index)
+    }
+
+    pub fn parse_text(text: &str) -> Result<Self, SyncTexError> {
+        Self::parse_reader(BufReader::new(text.as_bytes()))
     }
 
     pub fn page_count(&self) -> u32 {
@@ -164,12 +237,12 @@ impl SyncIndex {
         }
     }
 
-    /// Find the first PDF point associated with `file` and `line`.
-    pub fn forward(&self, file: &Path, line: u32) -> Option<ForwardPoint> {
+    /// Find the PDF point nearest to `line` in `file`, or explain why there is none.
+    pub fn forward(&self, file: &Path, line: u32) -> SyncResult<ForwardPoint> {
         let wanted = canonical_key(file);
         let tags: Vec<u32> = self.inputs.iter().filter(|(_, path)| **path == wanted).map(|(tag, _)| *tag).collect();
         if tags.is_empty() {
-            return None;
+            return SyncResult::NoRecordForFile;
         }
 
         let mut best: Option<&Record> = None;
@@ -187,33 +260,46 @@ impl SyncIndex {
                 break;
             }
         }
-        best.map(|record| ForwardPoint { page: record.page, x: record.x, y: record.y })
+        match best {
+            Some(record) => SyncResult::Found(ForwardPoint { page: record.page, x: record.x, y: record.y }),
+            None => SyncResult::NoRecordForFile,
+        }
     }
 
-    /// Find the source line nearest to a PDF point on `page` (1-based).
-    pub fn inverse(&self, page: u32, x: f32, y: f32) -> Option<InversePoint> {
-        let mut best: Option<(&Record, f32)> = None;
+    /// Find the source line nearest to a PDF point on `page` (1-based), or explain why there is none.
+    pub fn inverse(&self, page: u32, x: f32, y: f32) -> SyncResult<InversePoint> {
+        let mut best: Option<(&Record, &str, f32)> = None;
         for record in &self.records {
             if record.page != page {
                 continue;
             }
+            let Some(file) = self.inputs.get(&record.tag) else { continue };
             let (cx, cy) = record.center();
             let distance = (cx - x).powi(2) + (cy - y).powi(2);
-            if best.is_none_or(|(_, best_distance)| distance < best_distance) {
-                best = Some((record, distance));
+            if best.is_none_or(|(_, _, best_distance)| distance < best_distance) {
+                best = Some((record, file.as_str(), distance));
             }
         }
-        let (record, _) = best?;
-        let file = self.inputs.get(&record.tag)?;
-        Some(InversePoint { file: PathBuf::from(file), line: record.line })
+        match best {
+            Some((record, file, _)) => SyncResult::Found(InversePoint { file: PathBuf::from(file), line: record.line }),
+            None => SyncResult::NoRecordForPage,
+        }
+    }
+}
+
+fn as_gzip_error(error: SyncTexError) -> SyncTexError {
+    match error {
+        SyncTexError::Io(message) => SyncTexError::Gzip(message),
+        other => other,
     }
 }
 
 fn parse_record(kind: char, body: &str, page: u32, unit: f64, magnification: f64, x_offset: f64, y_offset: f64) -> Option<Record> {
     let (head, rest) = body.split_once(':')?;
-    let (tag, line) = head.split_once(',')?;
-    let tag = tag.trim().parse::<u32>().ok()?;
-    let line = line.trim().parse::<u32>().ok()?;
+    let mut header = head.split(',');
+    let tag = header.next()?.trim().parse::<u32>().ok()?;
+    // SyncTeX may include a third column field after the line; it is not needed here.
+    let line = header.next()?.trim().parse::<u32>().ok()?;
     let mut parts = rest.split(':');
     let coordinates = parts.next()?;
     let (x, y) = coordinates.split_once(',')?;
@@ -257,7 +343,14 @@ fn canonical_key(path: &Path) -> String {
         }
         normalized
     });
-    path.to_string_lossy().into_owned()
+    #[cfg(windows)]
+    {
+        return path.to_string_lossy().to_lowercase();
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_string_lossy().into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -300,7 +393,7 @@ Postamble:
     #[test]
     fn forward_finds_the_matching_line() {
         let index = SyncIndex::parse_text(SAMPLE).unwrap();
-        let point = index.forward(Path::new("/project/main.tex"), 6).unwrap();
+        let point = index.forward(Path::new("/project/main.tex"), 6).found().unwrap();
         assert_eq!(point.page, 1);
         assert!(point.x > 0.0 && point.y > 0.0);
     }
@@ -308,7 +401,7 @@ Postamble:
     #[test]
     fn forward_falls_back_to_the_nearest_line() {
         let index = SyncIndex::parse_text(SAMPLE).unwrap();
-        let point = index.forward(Path::new("/project/main.tex"), 7).unwrap();
+        let point = index.forward(Path::new("/project/main.tex"), 7).found().unwrap();
         assert_eq!(point.page, 1);
     }
 
@@ -321,25 +414,47 @@ Postamble:
         index.resolve_inputs(root);
         let first = root.join("first/chapter.tex");
         let second = root.join("second/chapter.tex");
-        let first_point = index.forward(&first, 5).unwrap();
-        let second_point = index.forward(&second, 5).unwrap();
+        let first_point = index.forward(&first, 5).found().unwrap();
+        let second_point = index.forward(&second, 5).found().unwrap();
         assert_ne!(first_point.page, second_point.page);
-        assert_eq!(index.inverse(first_point.page, first_point.x, first_point.y).unwrap().file, first);
-        assert_eq!(index.inverse(second_point.page, second_point.x, second_point.y).unwrap().file, second);
-        assert!(index.forward(&root.join("other/chapter.tex"), 5).is_none());
+        assert_eq!(index.inverse(first_point.page, first_point.x, first_point.y).found().unwrap().file, first);
+        assert_eq!(index.inverse(second_point.page, second_point.x, second_point.y).found().unwrap().file, second);
+        assert_eq!(index.forward(&root.join("other/chapter.tex"), 5), SyncResult::NoRecordForFile);
     }
 
     #[test]
     fn inverse_finds_a_source_line() {
         let index = SyncIndex::parse_text(SAMPLE).unwrap();
         // Around the first record's center.
-        let point = index.inverse(1, 19.0, 33.0).unwrap();
+        let point = index.inverse(1, 19.0, 33.0).found().unwrap();
         assert_eq!(point.file, PathBuf::from("/project/main.tex"));
         assert_eq!(point.line, 5);
     }
 
     #[test]
-    fn accepts_gzip() {
+    fn inverse_reports_a_page_without_records() {
+        let index = SyncIndex::parse_text(SAMPLE).unwrap();
+        assert_eq!(index.inverse(9, 10.0, 10.0), SyncResult::NoRecordForPage);
+    }
+
+    #[test]
+    fn forward_reports_a_file_with_no_typeset_records() {
+        let text = "Input:1:/project/main.tex\nInput:2:/project/macros.tex\nContent:\n{1\nh1,5:0,0\n}1\n";
+        let index = SyncIndex::parse_text(text).unwrap();
+        assert_eq!(index.forward(Path::new("/project/macros.tex"), 2), SyncResult::NoRecordForFile);
+        assert_eq!(index.forward(Path::new("/project/missing.tex"), 2), SyncResult::NoRecordForFile);
+    }
+
+    #[test]
+    fn records_accept_an_optional_column_field() {
+        let text = "Input:1:/project/main.tex\nContent:\n{1\nh1,6,3:1200000,2100000:300000,100000,0\nx1,7,1:1300000,2100000\n}1\n";
+        let index = SyncIndex::parse_text(text).unwrap();
+        assert_eq!(index.record_count(), 2);
+        assert_eq!(index.forward(Path::new("/project/main.tex"), 7).found().unwrap().page, 1);
+    }
+
+    #[test]
+    fn accepts_gzip_and_streams_files() {
         use flate2::{Compression, write::GzEncoder};
         use std::io::Write;
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
@@ -347,5 +462,30 @@ Postamble:
         let bytes = encoder.finish().unwrap();
         let index = SyncIndex::parse(&bytes).unwrap();
         assert_eq!(index.page_count(), 1);
+
+        let path = std::env::temp_dir().join(format!(
+            "photypeset-synctex-{}-{}.gz",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::write(&path, &bytes).unwrap();
+        let streamed = SyncIndex::parse_file(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(streamed.record_count(), index.record_count());
+        assert_eq!(streamed.forward(Path::new("/project/main.tex"), 6).found().unwrap().page, 1);
+    }
+
+    #[test]
+    fn malformed_streams_are_errors_not_empty_indexes() {
+        assert!(matches!(SyncIndex::parse(&[0x1f, 0x8b, 0, 1, 2]), Err(SyncTexError::Gzip(_))));
+        assert!(matches!(SyncIndex::parse(&[0xff, 0xfe]), Err(SyncTexError::Utf8)));
+        assert!(matches!(SyncIndex::parse_file(Path::new("/nonexistent/synctex.gz")), Err(SyncTexError::Io(_))));
+    }
+
+    #[test]
+    fn oversized_lines_are_rejected() {
+        let mut text = String::from("Content:\n{1\n");
+        text.push_str(&"x".repeat(MAX_LINE_BYTES + 1));
+        assert!(matches!(SyncIndex::parse(text.as_bytes()), Err(SyncTexError::LineTooLong)));
     }
 }

@@ -298,8 +298,6 @@
 	Imported {file}	Đã nhập {file}
 	Inserted citation {key}	Đã chèn trích dẫn {key}
 	Main file path is not valid UTF-8	Đường dẫn tệp chính không phải UTF-8 hợp lệ
-	No SyncTeX entry at this position	Không có mục SyncTeX tại vị trí này
-	No SyncTeX entry; compile with SyncTeX enabled first	Không có mục SyncTeX; hãy biên dịch với SyncTeX bật trước
 	No definition found for this key	Không tìm thấy định nghĩa cho khoá này
 	No file is open	Chưa mở tệp nào
 	No possible spelling issues	Không có lỗi chính tả
@@ -860,3 +858,7 @@
 	Reading PDF…	Đang đọc PDF…
 	Inspecting PDF…	Đang kiểm tra PDF…
 	Validating PDF…	Đang xác thực PDF…
+	SyncTeX index is unavailable; compile the project again	Chỉ mục SyncTeX không khả dụng; hãy biên dịch lại dự án
+	This file has no typeset SyncTeX entries	Tệp này không có mục SyncTeX nào được sắp chữ
+	This PDF page has no SyncTeX source entries	Trang PDF này không có mục nguồn SyncTeX
+	SyncTeX lookup failed	Tra cứu SyncTeX thất bại

@@ -1,6 +1,7 @@
 //! The right pane: the PDF preview, its toolbar, SyncTeX jumps and the build log.
 
 use super::*;
+use photypeset_synctex::SyncResult;
 
 /// Digest of every file a build can read plus the project config. Small text is hashed by
 /// content; large or binary files use size and mtime.
@@ -236,11 +237,7 @@ impl PhoTypesetApp {
         if let Some((page, x, y)) = self.pdf.take_click()
             && self.sync_ready()
         {
-            if let Some(point) = self.session.sync_inverse(page, x, y) {
-                self.open_file_at(&point.file, point.line);
-            } else {
-                self.notify_error(i18n::t("No SyncTeX entry at this position"));
-            }
+            self.open_sync_inverse(page, x, y);
         }
     }
 
@@ -274,9 +271,8 @@ impl PhoTypesetApp {
                             if !self.sync_ready() {
                                 return;
                             }
-                            match self.pdf.view_anchor().and_then(|(page, x, y)| self.session.sync_inverse(page, x, y)) {
-                                Some(point) => self.open_file_at(&point.file, point.line),
-                                None => self.notify_error(i18n::t("No SyncTeX entry at this position")),
+                            if let Some((page, x, y)) = self.pdf.view_anchor() {
+                                self.open_sync_inverse(page, x, y);
                             }
                         }
                     });
@@ -708,6 +704,13 @@ impl PhoTypesetApp {
             });
     }
 
+    fn open_sync_inverse(&mut self, page: u32, x: f32, y: f32) {
+        match self.session.sync_inverse(page, x, y) {
+            SyncResult::Found(point) => self.open_file_at(&point.file, point.line),
+            other => self.notify_error(i18n::t(sync_failure_message(&other))),
+        }
+    }
+
     pub(crate) fn sync_forward(&mut self) {
         if !self.sync_ready() {
             return;
@@ -719,12 +722,21 @@ impl PhoTypesetApp {
         let path = document.path.clone();
         let line = self.cursor.0;
         match self.session.sync_forward(&path, line) {
-            Some(point) => {
+            SyncResult::Found(point) => {
                 self.pdf.set_highlight(point.page, point.x, point.y);
                 self.notify(i18n::tf("PDF page {page}", &[("page", &point.page.to_string())]));
             }
-            None => self.notify_error(i18n::t("No SyncTeX entry; compile with SyncTeX enabled first")),
+            other => self.notify_error(i18n::t(sync_failure_message(&other))),
         }
+    }
+}
+
+fn sync_failure_message<T>(result: &SyncResult<T>) -> &'static str {
+    match result {
+        SyncResult::IndexMissing => "SyncTeX index is unavailable; compile the project again",
+        SyncResult::NoRecordForFile => "This file has no typeset SyncTeX entries",
+        SyncResult::NoRecordForPage => "This PDF page has no SyncTeX source entries",
+        SyncResult::Found(_) => "SyncTeX lookup failed",
     }
 }
 
