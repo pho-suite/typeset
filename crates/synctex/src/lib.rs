@@ -146,17 +146,13 @@ impl SyncIndex {
         let mut total = 0_u64;
         let mut buf = Vec::new();
         loop {
-            buf.clear();
-            let read = reader.read_until(b'\n', &mut buf).map_err(|error| SyncTexError::Io(error.to_string()))?;
+            let read = read_bounded_line(&mut reader, &mut buf)?;
             if read == 0 {
                 break;
             }
             total = total.saturating_add(read as u64);
             if total > MAX_STREAM_BYTES {
                 return Err(SyncTexError::TooLarge);
-            }
-            if read > MAX_LINE_BYTES {
-                return Err(SyncTexError::LineTooLong);
             }
             let line = std::str::from_utf8(&buf).map_err(|_| SyncTexError::Utf8)?;
             let line = line.strip_suffix('\n').unwrap_or(line);
@@ -289,6 +285,37 @@ impl SyncIndex {
             None => SyncResult::NoRecordForPage,
         }
     }
+}
+
+/// Reads one line into `buf` without ever growing it past `MAX_LINE_BYTES`, even when the
+/// reader delivers a huge run without a newline.
+fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> Result<usize, SyncTexError> {
+    buf.clear();
+    let mut total = 0usize;
+    loop {
+        let available = reader.fill_buf().map_err(|error| SyncTexError::Io(error.to_string()))?;
+        if available.is_empty() {
+            break;
+        }
+        if let Some(newline) = available.iter().position(|byte| *byte == b'\n') {
+            let take = newline + 1;
+            if total.saturating_add(take) > MAX_LINE_BYTES {
+                return Err(SyncTexError::LineTooLong);
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            total += take;
+            break;
+        }
+        let len = available.len();
+        if total.saturating_add(len) > MAX_LINE_BYTES {
+            return Err(SyncTexError::LineTooLong);
+        }
+        buf.extend_from_slice(available);
+        reader.consume(len);
+        total += len;
+    }
+    Ok(total)
 }
 
 fn as_gzip_error(error: SyncTexError) -> SyncTexError {

@@ -316,6 +316,18 @@ impl PhoTypesetApp {
                 return;
             }
         };
+        self.open_comments_list(list, false);
+    }
+
+    pub(crate) fn open_comments_list(&mut self, list: Vec<crate::comments_store::Comment>, dirty: bool) {
+        let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else {
+            self.notify_error(i18n::t("Open a project before adding comments"));
+            return;
+        };
+        if crate::recovery_directory().is_none() {
+            self.notify_error(i18n::t("Open a project before adding comments"));
+            return;
+        }
         let anchor = self.selection.as_ref().and_then(|(path, start, end)| {
             let document = self.session.active_document()?;
             if document.path != *path || end <= start {
@@ -350,6 +362,7 @@ impl PhoTypesetApp {
             suggestion: String::new(),
             anchor,
             focus: true,
+            dirty,
         });
     }
 
@@ -360,7 +373,7 @@ impl PhoTypesetApp {
             return;
         };
         let list = crate::snippets_store::load(&path);
-        self.dialogs.open(dialogs::AppDialog::Snippets { list, name: String::new(), body: String::new(), selected: None, focus: true });
+        self.dialogs.open(dialogs::AppDialog::Snippets { list, name: String::new(), body: String::new(), selected: None, focus: true, dirty: false });
     }
 
     /// Structured table-cell editor: only the chosen cell's bytes change.
@@ -583,11 +596,20 @@ impl PhoTypesetApp {
         let mut pdf_validation_value = None;
         let mut pdf_busy = false;
         let mut pdf_progress = None;
+        let profile = if crate::editor::PDF_VALIDATION_PROFILES.iter().any(|(id, _)| *id == self.preflight_profile) {
+            self.preflight_profile.clone()
+        } else {
+            "2b".to_owned()
+        };
         if self.loaded_pdf.is_some() {
             has_pdf = true;
             if let Some(key) = self.current_pdf_key() {
                 let cached_inspection = self.pdf_inspection.as_ref().filter(|(cached, _)| *cached == key).map(|(_, inspection)| inspection.clone());
-                let cached_validation = self.pdf_validation.as_ref().filter(|(cached, _)| *cached == key).map(|(_, validation)| validation.clone());
+                let cached_validation = self
+                    .pdf_validation
+                    .as_ref()
+                    .filter(|(cached, cached_profile, _)| *cached == key && cached_profile == &profile)
+                    .map(|(_, _, validation)| validation.clone());
                 if let Some(inspection) = &cached_inspection {
                     for message in &inspection.notes {
                         issues.push(dialogs::PreflightIssue { message: message.clone(), file: None, line: 0, rule: None, line_range: None });
@@ -618,6 +640,7 @@ impl PhoTypesetApp {
             pdf_validation: pdf_validation_value,
             pdf_busy,
             pdf_progress,
+            profile,
         });
     }
 

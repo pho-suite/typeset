@@ -541,10 +541,10 @@ impl PhoTypesetApp {
                 match result {
                     Some(crate::editor::PdfWorkerResult { inspection, validation, .. }) => {
                         self.pdf_inspection = Some((key.clone(), inspection.clone()));
-                        if profile.is_some()
+                        if let Some(profile) = profile.as_ref()
                             && let Some(validation) = validation.as_ref()
                         {
-                            self.pdf_validation = Some((key, validation.clone()));
+                            self.pdf_validation = Some((key, profile.clone(), validation.clone()));
                         }
                         self.update_preflight_pdf(&inspection, validation.as_ref());
                     }

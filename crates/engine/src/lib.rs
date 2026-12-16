@@ -989,14 +989,15 @@ impl Session {
     }
 
     pub fn update_bib_entry(&mut self, key: &str, updates: &serde_json::Map<String, Value>) -> Result<Value> {
-        let (path, entry_type, fields, start_line, end_line) = {
+        self.refresh_bibliography();
+        let (path, entry_type, fields, start, end) = {
             let (file, entry) = self.bibliography.find(key).ok_or_else(|| EngineError::Io(format!("citation key {key} was not found")))?;
             (
                 file.path.clone(),
                 entry.entry_type.clone(),
                 entry.fields.iter().map(|field| (field.name.clone(), field.value.clone())).collect::<Vec<_>>(),
-                entry.start_line as usize,
-                entry.end_line as usize,
+                entry.start,
+                entry.end,
             )
         };
         let mut fields = fields;
@@ -1022,23 +1023,35 @@ impl Session {
             entry.push_str(&format!("  {name} = {{{value}}},\n"));
         }
         entry.push_str("}\n");
-        let text = fs::read_to_string(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        let mut lines: Vec<&str> = text.lines().collect();
-        if start_line == 0 || end_line < start_line || end_line > lines.len() {
-            return Err(EngineError::Io("the bibliography entry moved; refresh the bibliography".into()));
+
+        // Resolve the text being edited and verify the recorded span still identifies this
+        // exact entry before replacing bytes. An open `.bib` buffer wins over disk and stays a
+        // normal dirty buffer with undo support.
+        let open = self.documents.iter().position(|document| document.path == path);
+        let before = match open {
+            Some(index) => self.documents[index].text.clone(),
+            None => fs::read_to_string(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?,
+        };
+        let valid_span = start < end
+            && end <= before.len()
+            && before.is_char_boundary(start)
+            && before.is_char_boundary(end)
+            && photypeset_bib::parse(&before[start..end]).entries.iter().any(|entry| entry.key == key);
+        if !valid_span {
+            return Err(EngineError::Io("the bibliography entry changed; refresh the bibliography and try again".into()));
         }
-        let insert_at = start_line - 1;
-        lines.splice(insert_at..end_line, entry.lines());
+        let after = format!("{}{}{}", &before[..start], entry, &before[end..]);
+        if open.is_some() {
+            self.apply_transaction(vec![BufferEdit { path: path.clone(), before, after }])?;
+            return Ok(json!({ "path": path, "key": key, "dirty": true }));
+        }
         let parent = path.parent().ok_or_else(|| EngineError::Io("the bibliography has no parent folder".into()))?;
-        let temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
-        let mut output = temp.as_file();
-        for (index, line) in lines.iter().enumerate() {
-            if index > 0 {
-                output.write_all(b"\n").map_err(|error| EngineError::Io(error.to_string()))?;
-            }
-            output.write_all(line.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
-        }
-        output.write_all(b"\n").map_err(|error| EngineError::Io(error.to_string()))?;
+        let metadata = fs::metadata(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        let mut temp =
+            tempfile::Builder::new().prefix(".photypeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+        std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
+        temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
+        temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
         temp.persist(&path).map_err(|error| EngineError::Io(error.to_string()))?;
         self.refresh_bibliography();
         Ok(json!({ "path": path, "key": key }))
@@ -3294,6 +3307,9 @@ impl Session {
             "git.commit" => {
                 let message = string_param(params, "message")?;
                 let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
                 Ok(json!({ "message": git::commit(&root, &message).map_err(EngineError::Io)? }))
             }
             "project.preflight" => {
@@ -4577,6 +4593,29 @@ mod tests {
     }
 
     #[test]
+    fn git_commit_refuses_a_parent_repository() {
+        if !git::available() {
+            return;
+        }
+        let parent = tempfile::tempdir().unwrap();
+        git::init(parent.path()).unwrap();
+        for (key, value) in [("user.name", "PHO Typeset test"), ("user.email", "test@example.invalid")] {
+            assert!(std::process::Command::new("git").args(["config", key, value]).current_dir(parent.path()).status().unwrap().success());
+        }
+        std::fs::write(parent.path().join("parent.txt"), "staged\n").unwrap();
+        assert!(std::process::Command::new("git").args(["add", "parent.txt"]).current_dir(parent.path()).status().unwrap().success());
+        let project = parent.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::write(project.join("main.tex"), "\\documentclass{article}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(&project).unwrap();
+        let error = session.execute("git.commit", &json!({ "message": "must not commit parent" })).unwrap_err();
+        assert!(error.to_string().contains("not a Git repository"), "{error}");
+        let status = std::process::Command::new("git").args(["status", "--short"]).current_dir(parent.path()).output().unwrap();
+        assert!(String::from_utf8_lossy(&status.stdout).contains("A  parent.txt"));
+    }
+
+    #[test]
     fn git_fetch_and_push_run_in_the_background() {
         if !git::available() {
             return;
@@ -4959,6 +4998,31 @@ mod tests {
         assert!(text.contains("title = {New title}"));
         assert!(text.contains("journal = {New journal}"));
         assert_eq!(session.bibliography().find("smith2024").unwrap().1.title(), Some("New title"));
+    }
+
+    #[test]
+    fn bibliography_edit_keeps_same_line_neighbors_and_dirty_open_buffers() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
+        let bib_path = root.path().join("references.bib");
+        fs::write(&bib_path, "@misc{a, title={A}} @misc{b, title={B}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("bib.update_entry", &json!({ "key": "a", "fields": { "title": "A2" } })).unwrap();
+        let text = fs::read_to_string(&bib_path).unwrap();
+        assert!(text.contains("@misc{a,") && text.contains("@misc{b, title={B}}"), "{text}");
+        assert_eq!(session.bibliography().find("b").unwrap().1.title(), Some("B"));
+
+        session.open_file(&bib_path).unwrap();
+        let original = session.active_document().unwrap().text.clone();
+        let before = format!("{original}% local note\n");
+        session.apply_transaction(vec![BufferEdit { path: bib_path.clone(), before: original, after: before.clone() }]).unwrap();
+        session.execute("bib.update_entry", &json!({ "key": "b", "fields": { "title": "B2" } })).unwrap();
+        let dirty = session.active_document().unwrap().text.clone();
+        assert!(dirty.contains("@misc{a,") && dirty.contains("@misc{b,") && dirty.contains("title = {B2}"), "{dirty}");
+        assert!(dirty.ends_with("% local note\n"));
+        assert_eq!(fs::read_to_string(&bib_path).unwrap(), text, "the disk stays untouched until save");
+        assert!(session.active_document().unwrap().dirty);
     }
 
     #[test]

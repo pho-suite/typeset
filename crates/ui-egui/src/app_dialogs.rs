@@ -821,6 +821,7 @@ impl PhoTypesetApp {
                 self.begin_rewrite("grammar".to_owned(), path, start, end);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightValidatePdf(profile)) => {
+                self.preflight_profile = profile.clone();
                 if let Some(key) = self.current_pdf_key() {
                     self.start_pdf_worker(key, Some(profile));
                     self.open_preflight();
@@ -875,19 +876,18 @@ impl PhoTypesetApp {
                 self.confirm(ctx, Confirmation::PreviewTemplate(kind));
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentExport(list)) => {
+                let edited = list.clone();
                 if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_file_name("comments.json").save_file() {
                     match crate::comments_store::export(&path, &list) {
-                        Ok(count) => {
-                            self.notify(i18n::tf("Exported {count} comment(s)", &[("count", &count.to_string())]));
-                            self.open_comments();
-                        }
+                        Ok(count) => self.notify(i18n::tf("Exported {count} comment(s)", &[("count", &count.to_string())])),
                         Err(error) => self.notify_error(i18n::tf("Could not export comments: {error}", &[("error", &error.to_string())])),
                     }
-                } else {
-                    self.open_comments();
                 }
+                // Reopen the same in-memory edits; do not reload the older disk copy.
+                self.open_comments_list(edited, true);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentImport(mut list)) => {
+                let mut saved = false;
                 if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
                     match crate::comments_store::import(&path) {
                         Ok(incoming) => {
@@ -897,25 +897,37 @@ impl PhoTypesetApp {
                                 && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
                             {
                                 self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
-                                return;
-                            }
-                            if added == 0 {
-                                self.notify(i18n::t("No new comments to import."));
                             } else {
-                                self.notify(i18n::tf("Imported {count} new comment(s)", &[("count", &added.to_string())]));
+                                saved = true;
+                                if added == 0 {
+                                    self.notify(i18n::t("No new comments to import."));
+                                } else {
+                                    self.notify(i18n::tf("Imported {count} new comment(s)", &[("count", &added.to_string())]));
+                                }
                             }
-                            self.open_comments();
                         }
                         Err(error) => self.notify_error(i18n::tf("Could not import comments: {error}", &[("error", &error.to_string())])),
                     }
-                } else {
-                    self.open_comments();
                 }
+                self.open_comments_list(list, !saved);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(file, start)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(file, start, list)) => {
+                if let (Some(root), Some(directory)) =
+                    (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
+                    && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
+                {
+                    self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
+                }
                 if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
                     let path = root.join(&file);
-                    let text = self.session.project().and_then(|project| project.read_text(&path).ok()).unwrap_or_default();
+                    let text = self
+                        .session
+                        .documents()
+                        .iter()
+                        .find(|document| document.path == path)
+                        .map(|document| document.text.clone())
+                        .or_else(|| self.session.project().and_then(|project| project.read_text(&path).ok()))
+                        .unwrap_or_default();
                     let line = text.chars().take(start).filter(|ch| *ch == '\n').count() as u32 + 1;
                     self.open_file_at(&path, line);
                 }

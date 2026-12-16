@@ -356,6 +356,9 @@ pub fn init(root: &Path) -> Result<String, String> {
 
 /// Commit everything the user staged or edited; no push, and nothing is added automatically.
 pub fn commit(root: &Path, message: &str) -> Result<String, String> {
+    if !is_repository(root) {
+        return Err("this project is not a Git repository".into());
+    }
     let message = message.trim();
     if message.is_empty() {
         return Err("enter a commit message".into());

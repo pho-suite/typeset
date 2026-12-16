@@ -460,7 +460,7 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     // Reloading a PDF clears inspection/validation results tied to the old content.
     let mut app = PhoTypesetApp::empty();
     app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection::default()));
-    app.pdf_validation = Some((key.clone(), crate::editor::PdfValidation::default()));
+    app.pdf_validation = Some((key.clone(), "2b".into(), crate::editor::PdfValidation::default()));
     app.loaded_pdf = Some(path.clone());
     app.loaded_pdf_fingerprint = Some(fingerprint);
     app.load_pdf();
@@ -484,7 +484,7 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     let loaded_key = crate::editor::PdfCacheKey { path: copy.clone(), fingerprint: app.loaded_pdf_fingerprint.clone().expect("loaded fingerprint") };
     assert!(loaded_key.fingerprint.chars().next().is_some_and(|c| c.is_ascii_digit()));
     app.pdf_inspection = Some((loaded_key.clone(), crate::editor::PdfInspection::default()));
-    app.pdf_validation = Some((loaded_key.clone(), crate::editor::PdfValidation::default()));
+    app.pdf_validation = Some((loaded_key.clone(), "2b".into(), crate::editor::PdfValidation::default()));
     app.load_pdf();
     assert!(app.pdf_inspection.is_none());
     assert!(app.pdf_validation.is_none());
@@ -494,11 +494,11 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     // next submission check reuses them.
     let old_fingerprint = app.loaded_pdf_fingerprint.clone().unwrap();
     app.pdf_inspection = Some((loaded_key.clone(), crate::editor::PdfInspection::default()));
-    app.pdf_validation = Some((loaded_key, crate::editor::PdfValidation::default()));
+    app.pdf_validation = Some((loaded_key, "2b".into(), crate::editor::PdfValidation::default()));
     std::fs::write(&copy, b"%PDF-1.4\n%%EOF\n").unwrap();
     app.open_preflight();
     assert_ne!(app.loaded_pdf_fingerprint.as_deref(), Some(old_fingerprint.as_str()));
-    assert!(app.pdf_validation.as_ref().is_none_or(|(key, _)| key.fingerprint != old_fingerprint));
+    assert!(app.pdf_validation.as_ref().is_none_or(|(key, _, _)| key.fingerprint != old_fingerprint));
     app.cancel_pdf_worker();
 }
 
@@ -533,15 +533,41 @@ fn preflight_analysis_and_validation_run_off_the_ui_thread() {
         app.poll_pdf_analysis(&ctx);
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let Some((_, validation)) = &app.pdf_validation else { panic!("validation cache") };
+    let Some((_, _, validation)) = &app.pdf_validation else { panic!("validation cache") };
     assert_eq!(validation.profile, "PDF/A-2b", "{:?}", validation.error);
     assert!(validation.error.is_none(), "{:?}", validation.error);
     assert!(validation.total > 0);
-    let Some(dialogs::AppDialog::Preflight { pdf_validation, pdf_busy, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+    let Some(dialogs::AppDialog::Preflight { pdf_validation, pdf_busy, profile, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
         panic!("preflight dialog");
     };
     assert!(!*pdf_busy);
     assert!(pdf_validation.is_some());
+    assert_eq!(profile, "2b");
+
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreflightValidatePdf("3b".into())), None);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while app.pdf_worker.is_some() && std::time::Instant::now() < deadline {
+        app.poll_pdf_analysis(&ctx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let Some((_, cached_profile, validation)) = &app.pdf_validation else { panic!("validation cache") };
+    assert_eq!(cached_profile, "3b");
+    assert_eq!(validation.profile, "PDF/A-3b", "{:?}", validation.error);
+    let Some(dialogs::AppDialog::Preflight { profile, pdf_validation, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("preflight dialog");
+    };
+    assert_eq!(profile, "3b");
+    assert!(pdf_validation.is_some());
+
+    app.preflight_profile = "2b".into();
+    app.open_preflight();
+    let Some(dialogs::AppDialog::Preflight { profile, pdf_validation, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("preflight dialog");
+    };
+    assert_eq!(profile, "2b");
+    assert!(pdf_validation.is_none(), "a cached validation for another profile must not be shown");
+    app.cancel_pdf_worker();
+    app.dialogs.cancel::<dialogs::AppDialog>(&ctx);
 }
 
 #[test]

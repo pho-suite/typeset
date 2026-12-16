@@ -24,6 +24,7 @@ install -Dm644 assets/brand/PHOTypeset-AppIcon.svg "$stage/usr/share/icons/hicol
 for file in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md; do
   install -Dm644 "$file" "$stage/usr/share/doc/photypeset/$file"
 done
+python3 -I scripts/third-party-licenses.py "$stage/usr/share/doc/photypeset/THIRD-PARTY-LICENSES.txt"
 # Compute ABI dependencies from the actual binaries instead of guessing library versions.
 mkdir -p "$stage/debian" "$stage/DEBIAN"
 printf 'Source: photypeset\nSection: editors\nPriority: optional\nMaintainer: PHO Typeset contributors <noreply@users.noreply.github.com>\n\nPackage: photypeset\nArchitecture: any\nDescription: Local-first LaTeX and Typst editor\n' > "$stage/debian/control"

@@ -300,6 +300,9 @@ fn safe_path(project: &Project, relative: &str) -> Result<std::path::PathBuf, St
     {
         return Err("the path must stay inside the project".into());
     }
+    if relative.split('/').any(|part| part.starts_with('.') && part != ".latexmkrc") {
+        return Err("hidden files are not written".into());
+    }
     let root = project.root().canonicalize().map_err(|error| error.to_string())?;
     let target = root.join(relative);
     let parent = target.parent().ok_or_else(|| "the path has no parent folder".to_string())?;
@@ -642,6 +645,12 @@ pub fn serve_with_audit(
         // The spec asks servers not to send requests before the initialized notification.
         let request_roots = method == Some("notifications/initialized") && roots_declared && roots_requests == 0;
         let changed_roots = method == Some("notifications/roots/list_changed") && roots.is_some();
+        if changed_roots {
+            // Revocation is immediate and fails closed: never authorize against the old roots
+            // while the refreshed list is in flight.
+            roots = Some(Vec::new());
+            pending_roots = None;
+        }
         if (request_roots || changed_roots) && pending_roots.is_none() {
             roots_requests += 1;
             let id = Value::String(format!("photypeset-roots-{roots_requests}"));
@@ -842,6 +851,37 @@ mod tests {
         assert_eq!(preview["result"]["isError"], true, "{preview}");
     }
 
+    #[test]
+    fn write_tools_refuse_hidden_paths() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        std::fs::create_dir_all(root.path().join(".git")).unwrap();
+        std::fs::write(root.path().join(".git/config"), "secret\n").unwrap();
+        std::fs::write(root.path().join(".env"), "TOKEN=secret\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let options = Options { allow_write: true, ..Default::default() };
+        for path in [".git/config", ".env"] {
+            let preview = handle_with(
+                &project,
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                    "name": "preview_write", "arguments": { "path": path, "content": "x" } } }),
+                options,
+            )
+            .unwrap();
+            assert_eq!(preview["result"]["isError"], true, "{path}: {preview}");
+            let apply = handle_with(
+                &project,
+                &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                    "name": "apply_write", "arguments": { "path": path, "content": "x", "token": "t" } } }),
+                options,
+            )
+            .unwrap();
+            assert_eq!(apply["result"]["isError"], true, "{path}: {apply}");
+        }
+        assert_eq!(std::fs::read_to_string(root.path().join(".git/config")).unwrap(), "secret\n");
+        assert_eq!(std::fs::read_to_string(root.path().join(".env")).unwrap(), "TOKEN=secret\n");
+    }
+
     #[cfg(unix)]
     #[test]
     fn write_tools_refuse_symlink_targets() {
@@ -937,6 +977,35 @@ mod tests {
         assert_eq!(lines[3]["method"], "roots/list");
         assert_eq!(lines[4]["result"]["isError"], false, "{}", lines[4]);
         assert!(lines[4]["result"]["content"][0]["text"].as_str().unwrap().contains("main.tex"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn roots_change_revokes_access_before_the_refreshed_list_arrives() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), "text\n").unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let root_uri = format!("file://{}", root.path().display());
+        let outside_uri = format!("file://{}", outside.path().display());
+        let input = Cursor::new(format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{\"roots\":{{}}}}}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{root_uri}\"}}]}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n"
+        ));
+        let mut output = Vec::new();
+        serve(&project, input, &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let response = |id: i64| lines.iter().find(|line| line["id"] == id).unwrap();
+        assert_eq!(response(2)["result"]["isError"], false, "{text}");
+        assert_eq!(response(3)["error"]["code"], -32602, "roots must clear before reply: {text}");
+        assert_eq!(response(4)["error"]["code"], -32602, "{text}");
     }
 
     #[test]

@@ -87,6 +87,7 @@ pub(crate) enum AppDialog {
         pdf_validation: Option<crate::editor::PdfValidation>,
         pdf_busy: bool,
         pdf_progress: Option<String>,
+        profile: String,
     },
     Git {
         available: bool,
@@ -147,6 +148,7 @@ pub(crate) enum AppDialog {
         body: String,
         selected: Option<usize>,
         focus: bool,
+        dirty: bool,
     },
     TemplatePreview {
         texture: egui::TextureHandle,
@@ -172,6 +174,7 @@ pub(crate) enum AppDialog {
         suggestion: String,
         anchor: Option<(String, usize, usize, String)>,
         focus: bool,
+        dirty: bool,
     },
     Template {
         focus: bool,
@@ -489,7 +492,7 @@ pub(crate) enum AppDialogResult {
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
-    CommentJump(String, usize),
+    CommentJump(String, usize, Vec<crate::comments_store::Comment>),
     CommentExport(Vec<crate::comments_store::Comment>),
     CommentImport(Vec<crate::comments_store::Comment>),
     PreviewTemplate(crate::TemplateKind),
@@ -611,13 +614,19 @@ impl StackDialog for AppDialog {
         if let Some(result) = result {
             return Some(DialogResult::Ok(result));
         }
-        if cancelled || !open || shown.output.closed.is_some() {
-            Some(match self {
-                AppDialog::NewProject { state } => DialogResult::Ok(AppDialogResult::NewProjectCancelled(state.clone())),
-                _ => DialogResult::Cancel,
-            })
-        } else {
-            None
+        if cancelled || !open || shown.output.closed.is_some() { Some(self.cancel_result()) } else { None }
+    }
+}
+
+impl AppDialog {
+    /// Result when the shell closes without an explicit action (Escape, title-bar close, click
+    /// outside). Edits held in stateful dialogs are kept instead of silently discarded.
+    fn cancel_result(&self) -> DialogResult<AppDialogResult> {
+        match self {
+            AppDialog::NewProject { state } => DialogResult::Ok(AppDialogResult::NewProjectCancelled(state.clone())),
+            AppDialog::Comments { list, dirty: true, .. } => DialogResult::Ok(AppDialogResult::Comments(list.clone())),
+            AppDialog::Snippets { list, dirty: true, .. } => DialogResult::Ok(AppDialogResult::Snippets(list.clone(), None)),
+            _ => DialogResult::Cancel,
         }
     }
 }
@@ -1673,7 +1682,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::FigureSnippet(state.path.trim().to_owned(), state.source()));
                 }
             }
-            AppDialog::Preflight { issues, ignored, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress } => {
+            AppDialog::Preflight { issues, ignored, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress, profile } => {
                 if issues.is_empty() {
                     ui.label(t("No unresolved citations, references or figures found."));
                 } else {
@@ -1760,12 +1769,14 @@ impl AppDialog {
                             .enumerate()
                             .map(|(index, (_, label))| Entry::new(index, (*label).to_owned()))
                             .collect();
-                        let mut chosen = if let Some(validation) = pdf_validation {
-                            crate::editor::PDF_VALIDATION_PROFILES.iter().position(|(_, label)| *label == validation.profile).unwrap_or(0)
-                        } else {
-                            0
-                        };
+                        let mut chosen = crate::editor::PDF_VALIDATION_PROFILES.iter().position(|(id, _)| *id == profile.as_str()).unwrap_or(0);
+                        let before = chosen;
                         crate::components::select(ui, t("Validation profile"), &mut chosen, &entries);
+                        if chosen != before
+                            && let Some((id, _)) = crate::editor::PDF_VALIDATION_PROFILES.get(chosen)
+                        {
+                            *profile = (*id).to_owned();
+                        }
                         if crate::components::button_with(
                             ui,
                             t("Validate PDF"),
@@ -1777,6 +1788,7 @@ impl AppDialog {
                         .clicked()
                             && let Some((id, _)) = crate::editor::PDF_VALIDATION_PROFILES.get(chosen)
                         {
+                            *profile = (*id).to_owned();
                             result = Some(AppDialogResult::PreflightValidatePdf((*id).to_owned()));
                         }
                         if *pdf_busy && crate::components::button(ui, t("Cancel"), crate::components::Kind::Ghost).clicked() {
@@ -2325,7 +2337,7 @@ impl AppDialog {
                     }
                 }
             }
-            AppDialog::Snippets { list, name, body, selected, focus } => {
+            AppDialog::Snippets { list, name, body, selected, focus, dirty } => {
                 egui::ScrollArea::vertical().id_salt("snippet-list").max_height(180.0).show(ui, |ui| {
                     for (index, snippet) in list.iter().enumerate() {
                         let chosen = *selected == Some(index);
@@ -2361,6 +2373,7 @@ impl AppDialog {
                             Some(index) if index < list.len() => list[index] = snippet,
                             _ => list.push(snippet),
                         }
+                        *dirty = true;
                         *selected = None;
                         name.clear();
                         body.clear();
@@ -2371,6 +2384,7 @@ impl AppDialog {
                         && index < list.len()
                     {
                         list.remove(index);
+                        *dirty = true;
                         name.clear();
                         body.clear();
                     }
@@ -2405,7 +2419,7 @@ impl AppDialog {
                     cancelled = true;
                 }
             }
-            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus } => {
+            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty } => {
                 egui::ScrollArea::vertical().id_salt("comment-list").max_height(200.0).show(ui, |ui| {
                     for (index, comment) in list.iter().enumerate() {
                         let mut label = comment.text.clone();
@@ -2438,17 +2452,19 @@ impl AppDialog {
                         let toggle = if list[index].resolved { "Reopen" } else { "Resolve" };
                         if crate::components::button(ui, t(toggle), crate::components::Kind::Secondary).clicked() {
                             list[index].resolved = !list[index].resolved;
+                            *dirty = true;
                         }
                         if crate::components::button(ui, t("Delete comment"), crate::components::Kind::Ghost).clicked() {
                             list.remove(index);
                             stale.remove(index);
                             *selected = None;
                             *reply_to = None;
+                            *dirty = true;
                         }
                         if crate::components::button(ui, t("Go to comment"), crate::components::Kind::Ghost).clicked()
                             && let Some(comment) = list.get(index)
                         {
-                            result = Some(AppDialogResult::CommentJump(comment.file.clone(), comment.start));
+                            result = Some(AppDialogResult::CommentJump(comment.file.clone(), comment.start, list.clone()));
                         }
                     });
                     if !list[index].replies.is_empty() {
@@ -2489,6 +2505,7 @@ impl AppDialog {
                         if crate::components::button(ui, t("Reply"), crate::components::Kind::Secondary).clicked() && !reply.trim().is_empty() {
                             let parent = reply_to.filter(|parent| *parent < list[index].replies.len());
                             list[index].replies.push(crate::comments_store::Reply { text: reply.trim().to_owned(), parent });
+                            *dirty = true;
                             reply.clear();
                             *reply_to = None;
                         }
@@ -2504,6 +2521,7 @@ impl AppDialog {
                         if crate::components::button(ui, t("Save suggestion"), crate::components::Kind::Secondary).clicked() {
                             let value = suggestion.trim();
                             list[index].suggestion = (!value.is_empty()).then(|| value.to_owned());
+                            *dirty = true;
                         }
                         if list[index].suggestion.is_some() {
                             if crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary).clicked() {
@@ -2511,6 +2529,7 @@ impl AppDialog {
                             }
                             if crate::components::button(ui, t("Reject suggestion"), crate::components::Kind::Ghost).clicked() {
                                 list[index].suggestion = None;
+                                *dirty = true;
                                 suggestion.clear();
                             }
                         }
@@ -2538,6 +2557,7 @@ impl AppDialog {
                             suggestion: None,
                         });
                         stale.push(false);
+                        *dirty = true;
                         text.clear();
                         *anchor = None;
                     }
@@ -2877,3 +2897,60 @@ const SHORTCUT_ROWS: [(&str, &str); 20] = [
     ("Ctrl/⌘ Shift P", "Show the PDF preview"),
     ("Esc", "Dismiss a dialog or suggestion"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn comment() -> crate::comments_store::Comment {
+        crate::comments_store::Comment {
+            file: "main.tex".into(),
+            start: 0,
+            end: 1,
+            quote: "a".into(),
+            text: "note".into(),
+            resolved: false,
+            replies: Vec::new(),
+            suggestion: None,
+        }
+    }
+
+    #[test]
+    fn closing_a_dirty_stateful_dialog_keeps_its_edits() {
+        let comments = AppDialog::Comments {
+            list: vec![comment()],
+            stale: vec![false],
+            selected: None,
+            text: String::new(),
+            reply: String::new(),
+            reply_to: None,
+            suggestion: String::new(),
+            anchor: None,
+            focus: true,
+            dirty: true,
+        };
+        assert!(matches!(comments.cancel_result(), DialogResult::Ok(AppDialogResult::Comments(list)) if list == vec![comment()]));
+        let clean_comments = AppDialog::Comments {
+            list: vec![comment()],
+            stale: vec![false],
+            selected: None,
+            text: String::new(),
+            reply: String::new(),
+            reply_to: None,
+            suggestion: String::new(),
+            anchor: None,
+            focus: true,
+            dirty: false,
+        };
+        assert!(matches!(clean_comments.cancel_result(), DialogResult::Cancel));
+        let snippets = AppDialog::Snippets {
+            list: vec![crate::snippets_store::Snippet { name: "n".into(), body: "b".into() }],
+            name: String::new(),
+            body: String::new(),
+            selected: None,
+            focus: true,
+            dirty: true,
+        };
+        assert!(matches!(snippets.cancel_result(), DialogResult::Ok(AppDialogResult::Snippets(list, None)) if list.len() == 1));
+    }
+}

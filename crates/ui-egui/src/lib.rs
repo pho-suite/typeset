@@ -690,9 +690,10 @@ pub struct PhoTypesetApp {
     loaded_pdf_fingerprint: Option<String>,
     loaded_pdf_stamp: Option<(u64, u128)>,
     /// Inspected notes/report and last explicit PDF/A or PDF/UA validation, tied to the
-    /// content fingerprint they were computed from, not just the path.
+    /// content fingerprint and validation profile they were computed from.
     pdf_inspection: Option<(editor::PdfCacheKey, editor::PdfInspection)>,
-    pdf_validation: Option<(editor::PdfCacheKey, editor::PdfValidation)>,
+    pdf_validation: Option<(editor::PdfCacheKey, String, editor::PdfValidation)>,
+    preflight_profile: String,
     pdf_worker: Option<PdfWorker>,
     pdf_worker_seq: u64,
     pdf_freshness: PdfFreshness,
@@ -926,6 +927,7 @@ impl PhoTypesetApp {
             loaded_pdf_stamp: None,
             pdf_inspection: None,
             pdf_validation: None,
+            preflight_profile: "2b".to_owned(),
             pdf_worker: None,
             pdf_worker_seq: 0,
             pdf_freshness: PdfFreshness::Unknown,

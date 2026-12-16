@@ -45,6 +45,11 @@ pub struct BibEntry {
     pub fields: Vec<BibField>,
     pub start_line: u32,
     pub end_line: u32,
+    /// Exact byte range of the whole `@type{…}` entry in the source text.
+    #[serde(skip)]
+    pub start: usize,
+    #[serde(skip)]
+    pub end: usize,
 }
 
 /// Byte range of `key` in the entry that starts at `start_line` (1-based).
@@ -452,7 +457,7 @@ pub fn parse(text: &str) -> ParsedBib {
             }
         }
         if valid {
-            parsed.entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line });
+            parsed.entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos });
         }
     }
     parsed
