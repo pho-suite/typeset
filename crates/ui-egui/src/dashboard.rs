@@ -469,7 +469,8 @@ impl DashboardState {
                 .inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 4 })
                 .show(ui, |ui| {
                     // No Owner column: every project here belongs to the one local user.
-                    let title_width = (ui.available_width() - 24.0 - 190.0 - 28.0 - gap * 3.0).max(180.0);
+                    let table_width = ui.available_width();
+                    let title_width = (table_width - 24.0 - 190.0 - 28.0 - gap * 3.0).max(180.0);
                     let mut sort = self.sort;
                     let visible: Vec<String> = rows.iter().map(|record| record.id.clone()).collect();
                     Grid::new("projects_table").num_columns(4).spacing([gap, 0.0]).show(ui, |ui| {
@@ -513,6 +514,14 @@ impl DashboardState {
                             let mut checked = self.selected.contains(&record.id);
                             let mut row_action = None;
                             let row_top = ui.cursor().top();
+                            let can_open_row = can_open(record);
+                            let row_background = ui.interact(
+                                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(table_width, row_height)),
+                                ui.make_persistent_id(("dashboard-project-row", &record.id)),
+                                if can_open_row { egui::Sense::click() } else { egui::Sense::hover() },
+                            );
+                            let row_background =
+                                if can_open_row { row_background.on_hover_cursor(egui::CursorIcon::PointingHand) } else { row_background };
                             let gy = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
                                 ui.allocate_ui_with_layout(egui::vec2(width, row_height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                     ui.set_min_width(width);
@@ -668,6 +677,9 @@ impl DashboardState {
                                 }
                             });
                             ui.end_row();
+                            if can_open_row && row_background.clicked() {
+                                row_action = Some(RowAction::Open(record.root.clone()));
+                            }
                             let row_rect = egui::Rect::from_min_max(
                                 egui::pos2(ui.min_rect().left(), row_top),
                                 egui::pos2(ui.min_rect().right(), ui.cursor().top()),
