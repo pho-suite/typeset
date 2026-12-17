@@ -17,8 +17,8 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
   ([TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md));
 - a native Rust app (egui fork + `craft-ui`) following PHO principles.
 
-**Out of scope (decided):** real-time collaboration, cloud/shared history, track changes,
-bundling or linking the TeX/Typst compilers, TexLab.
+**Out of scope (decided):** real-time collaboration, cloud/shared history, automatic tracking of
+  every keystroke, bundling or linking the TeX/Typst compilers, TexLab.
 
 **In scope since 2026-11-28:** **Visual** mode like Overleaf (Code | Visual switch). Visual edits the
 source itself: lines outside the caret are drawn formatted, the line being edited shows raw source.
@@ -48,14 +48,14 @@ No separate document model, no TeX page typesetting (see UI-PLAN, phase V).
 | Bibliography | Read `.bib`, check duplicates/missing fields, edit title/author/year/venue, insert `\cite`; search OpenAlex/DBLP/arXiv for references; import DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | No Mendeley API |
 | Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
 | AI (off by default) | Explain a problem; fix grammar or make a selection concise; multi-file edit of checked source files with per-change diff approval and Undo; always preview the request and press Send | See [AI-PLAN.en.md](AI-PLAN.en.md) |
-| Other | Word count; review comments (reply, suggestion, export/import); local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
+| Other | Word count; review comments (reply, suggestion, export/import); suggestion mode from a selection or AI result with live diff and Accept/Reject; local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
 
 ## 4. Not there yet (possible later)
 
 - A larger template gallery.
 - Spelling with `craft-proof` instead of `aspell`; AI through the shared AI layer (`craft-ai-core`).
-- Advanced printing, track changes.
+- Advanced printing.
 
 ## 5. Quality criteria
 

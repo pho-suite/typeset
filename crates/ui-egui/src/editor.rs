@@ -302,6 +302,45 @@ impl PhoTypesetApp {
         self.dialogs.open(dialogs::AppDialog::McpServer { command, audit_path: audit_path.map(|path| path.display().to_string()), audit_lines });
     }
 
+    /// Opens the suggestion editor for the selected range of the active source file.
+    pub(crate) fn open_suggest_edit(&mut self, path: PathBuf, start: usize, end: usize) {
+        let Some(document) = self.session.active_document().filter(|document| document.path == path) else {
+            self.notify_error(i18n::t("The active file changed; select the text again"));
+            return;
+        };
+        let chars: Vec<char> = document.text.chars().collect();
+        if start >= end || end > chars.len() {
+            self.notify_error(i18n::t("Select some text to suggest a change"));
+            return;
+        }
+        let original: String = chars[start..end].iter().collect();
+        self.dialogs.open(dialogs::AppDialog::SuggestEdit {
+            file: document.relative.clone(),
+            start,
+            end,
+            original: original.clone(),
+            replacement: original,
+            note: String::new(),
+            focus: true,
+        });
+    }
+
+    /// Adds suggestion comments to the local comments store; returns how many were new.
+    pub(crate) fn save_suggestions(&mut self, incoming: Vec<crate::comments_store::Comment>) -> std::result::Result<usize, String> {
+        let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
+            return Err(i18n::t("Open a project before adding suggestions").to_string());
+        };
+        let file = crate::comments_store::path(&directory, &root);
+        let mut list =
+            crate::comments_store::load(&file).map_err(|error| i18n::tf("Could not load comments: {error}", &[("error", &error.to_string())]))?;
+        let added = crate::comments_store::merge(&mut list, incoming);
+        if added > 0 {
+            crate::comments_store::save(&file, &list)
+                .map_err(|error| i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]))?;
+        }
+        Ok(added)
+    }
+
     /// Local review comments with quote anchors and visible stale state.
     pub(crate) fn open_comments(&mut self) {
         let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
@@ -944,6 +983,7 @@ impl PhoTypesetApp {
         let spell_ranges = self.spell_char_ranges(active_path.as_deref());
         let selected = self.selection.clone().filter(|(path, start, end)| Some(path) == active_path.as_ref() && start < end);
         let mut rewrite_request = None;
+        let mut suggest_request = None;
         if self.pending.is_some() {
             ui.disable();
         }
@@ -985,10 +1025,16 @@ impl PhoTypesetApp {
                     if components::button_with(ui, i18n::t("Make concise"), kind, None, density, true).clicked() {
                         rewrite_request = Some(("concise".to_string(), path.clone(), *start, *end));
                     }
+                    if components::button_with(ui, i18n::t("Suggest edit…"), kind, None, density, true).clicked() {
+                        suggest_request = Some((path.clone(), *start, *end));
+                    }
                 });
             }
             if let Some((action, path, start, end)) = rewrite_request.take() {
                 self.begin_rewrite(action, path, start, end);
+            }
+            if let Some((path, start, end)) = suggest_request.take() {
+                self.open_suggest_edit(path, start, end);
             }
             if !pending_draft
                 && goto_line.is_none()

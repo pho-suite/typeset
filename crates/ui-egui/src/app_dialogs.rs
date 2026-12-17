@@ -1155,6 +1155,30 @@ impl PhoTypesetApp {
                         self.apply_rewrite(ctx, &session, text);
                     }
                 }
+                RewriteAction::Suggest => {
+                    let Some(session) = self.rewrite.clone() else { return };
+                    let RewriteStage::Result { text, .. } = &session.stage else { return };
+                    let relative = self.session.project().map(|project| project.relative(&session.path)).unwrap_or_default();
+                    let comment = crate::comments_store::Comment {
+                        file: relative,
+                        start: session.start,
+                        end: session.end,
+                        quote: session.original.clone(),
+                        text: i18n::t("AI rewrite suggestion").to_string(),
+                        resolved: false,
+                        replies: Vec::new(),
+                        suggestion: Some(text.clone()),
+                    };
+                    match self.save_suggestions(vec![comment]) {
+                        Ok(_) => {
+                            self.rewrite = None;
+                            self.selection = None;
+                            self.notify(i18n::t("Suggestion saved. Review it in Comments."));
+                            self.open_comments();
+                        }
+                        Err(error) => self.notify_error(error),
+                    }
+                }
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
                 dialogs::AgentAction::Preview(mut session) => {
@@ -1221,6 +1245,56 @@ impl PhoTypesetApp {
                         }
                     }
                 }
+                dialogs::AgentAction::Suggest(edits) => {
+                    let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else { return };
+                    let mut comments = Vec::new();
+                    for edit in edits {
+                        if edit.old == edit.new {
+                            continue;
+                        }
+                        let path = root.join(&edit.file);
+                        let text = self
+                            .session
+                            .documents()
+                            .iter()
+                            .find(|document| document.path == path)
+                            .map(|document| document.text.clone())
+                            .or_else(|| self.session.project().and_then(|project| project.read_text(&path).ok()));
+                        let Some(text) = text else { continue };
+                        if text.matches(&edit.old).count() != 1 {
+                            self.notify_error(i18n::tf(
+                                "The suggested change for {file} no longer matches the file; ask the AI again",
+                                &[("file", &edit.file)],
+                            ));
+                            return;
+                        }
+                        let Some(byte) = text.find(&edit.old) else { continue };
+                        let start = text[..byte].chars().count();
+                        let end = start + edit.old.chars().count();
+                        let note = if edit.reason.trim().is_empty() { i18n::t("AI suggestion").to_string() } else { edit.reason.clone() };
+                        comments.push(crate::comments_store::Comment {
+                            file: edit.file,
+                            start,
+                            end,
+                            quote: edit.old,
+                            text: note,
+                            resolved: false,
+                            replies: Vec::new(),
+                            suggestion: Some(edit.new),
+                        });
+                    }
+                    if comments.is_empty() {
+                        self.notify_error(i18n::t("Select at least one change to add as a suggestion"));
+                        return;
+                    }
+                    match self.save_suggestions(comments) {
+                        Ok(added) => {
+                            self.notify(i18n::tf("Added {count} suggestion(s).", &[("count", &added.to_string())]));
+                            self.open_comments();
+                        }
+                        Err(error) => self.notify_error(error),
+                    }
+                }
                 dialogs::AgentAction::Undo(session) => {
                     let files = if let AgentStage::Applied { files, .. } = &session.stage { files.clone() } else { Vec::new() };
                     match self.session.execute("edit.undo_transaction", &serde_json::json!({})) {
@@ -1238,6 +1312,26 @@ impl PhoTypesetApp {
                     }
                 }
             },
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion { file, start, end, original, replacement, note }) => {
+                let text = if note.trim().is_empty() { i18n::t("Suggested edit").to_string() } else { note.trim().to_string() };
+                let comment = crate::comments_store::Comment {
+                    file,
+                    start,
+                    end,
+                    quote: original,
+                    text,
+                    resolved: false,
+                    replies: Vec::new(),
+                    suggestion: Some(replacement),
+                };
+                match self.save_suggestions(vec![comment]) {
+                    Ok(_) => {
+                        self.notify(i18n::t("Suggestion saved. Review it in Comments."));
+                        self.open_comments();
+                    }
+                    Err(error) => self.notify_error(error),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(action)) => {
                 let Some(help) = self.diagnostic_help.clone() else { return };
                 match action {

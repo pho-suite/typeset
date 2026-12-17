@@ -1984,6 +1984,7 @@ fn ai_agent_result_lists_changes_for_approval() {
     assert!(labels.iter().any(|label| label.contains("Two small edits")));
     assert!(labels.iter().any(|label| label.contains("main.tex — clearer")));
     assert!(labels.iter().any(|label| label.contains("Apply selected changes")));
+    assert!(labels.iter().any(|label| label.contains("Add selected as suggestions")));
 }
 
 #[test]
@@ -2036,6 +2037,104 @@ fn a_selection_offers_the_two_rewrite_actions() {
     let labels: Vec<_> = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
     assert!(labels.iter().any(|label| label.contains("Fix grammar")));
     assert!(labels.iter().any(|label| label.contains("Make concise")));
+    assert!(labels.iter().any(|label| label.contains("Suggest edit…")));
+}
+
+#[test]
+fn suggest_edit_dialog_previews_the_diff_and_saves_an_anchored_suggestion() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "Check this line\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.open_suggest_edit(root.path().join("main.tex"), 6, 10);
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("Suggested replacement")));
+    assert!(labels.iter().any(|label| label.contains("Save suggestion")));
+    assert!(labels.iter().any(|label| label.contains("Diff")));
+
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion {
+            file: "main.tex".into(),
+            start: 6,
+            end: 10,
+            original: "this".into(),
+            replacement: "that".into(),
+            note: "Use a demonstrative".into(),
+        }),
+        None,
+    );
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::comments_store::path(&directory, root.path());
+    let saved = crate::comments_store::load(&file).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].start, saved[0].end), (6, 10));
+    assert_eq!(saved[0].quote, "this");
+    assert_eq!(saved[0].suggestion.as_deref(), Some("that"));
+    assert_eq!(saved[0].text, "Use a demonstrative");
+    assert_eq!(app.session.active_document().unwrap().text, source);
+}
+
+#[test]
+fn ai_rewrite_can_be_added_as_a_suggestion_without_changing_the_buffer() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "Check this line\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.rewrite = Some(RewriteSession {
+        path: root.path().join("main.tex"),
+        start: 6,
+        end: 10,
+        original: "this".into(),
+        action: "grammar".into(),
+        provider: "Anthropic".into(),
+        model: "claude-opus-5-5".into(),
+        stage: RewriteStage::Result { text: "that".into(), violations: Vec::new() },
+    });
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(RewriteAction::Suggest)), None);
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::comments_store::path(&directory, root.path());
+    let saved = crate::comments_store::load(&file).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].quote, "this");
+    assert_eq!(saved[0].suggestion.as_deref(), Some("that"));
+    assert_eq!(app.session.active_document().unwrap().text, "Check this line\n");
+}
+
+#[test]
+fn ai_agent_changes_can_be_added_as_suggestions_without_changing_buffers() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "Alpha old.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(dialogs::AgentAction::Suggest(vec![AgentEditRow {
+            file: "main.tex".into(),
+            old: "Alpha old.".into(),
+            new: "Alpha new.".into(),
+            reason: "clearer".into(),
+            diff: String::new(),
+            selected: true,
+        }]))),
+        None,
+    );
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::comments_store::path(&directory, root.path());
+    let saved = crate::comments_store::load(&file).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].start, saved[0].end), (0, 10));
+    assert_eq!(saved[0].quote, "Alpha old.");
+    assert_eq!(saved[0].suggestion.as_deref(), Some("Alpha new."));
+    assert_eq!(saved[0].text, "clearer");
+    assert_eq!(app.session.active_document().unwrap().text, "Alpha old.\n");
 }
 
 #[test]

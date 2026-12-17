@@ -938,3 +938,22 @@
 	Title, author, DOI or arXiv ID	Tiêu đề, tác giả, DOI hoặc arXiv ID
 	Searching references…	Đang tìm tài liệu tham khảo…
 	Search references	Tìm tài liệu tham khảo
+	Suggest edit	Đề xuất chỉnh sửa
+	Suggest edit…	Đề xuất chỉnh sửa…
+	Creates a suggestion for the selected text. The file does not change until you accept the suggestion in Comments.	Tạo đề xuất cho đoạn văn bản đang chọn. Tệp không thay đổi cho tới khi bạn chấp nhận đề xuất trong Bình luận.
+	Original	Nguyên bản
+	Suggested replacement	Nội dung thay thế đề xuất
+	Write the replacement text	Viết nội dung thay thế
+	Note (optional)	Ghi chú (tuỳ chọn)
+	Add a note for reviewers	Thêm ghi chú cho người duyệt
+	Add as suggestion	Thêm làm đề xuất
+	Add selected as suggestions	Thêm mục đã chọn làm đề xuất
+	AI suggestion	Đề xuất AI
+	AI rewrite suggestion	Đề xuất viết lại AI
+	Suggested edit	Đề xuất chỉnh sửa
+	Suggestion saved. Review it in Comments.	Đã lưu đề xuất. Xem lại trong Bình luận.
+	Added {count} suggestion(s).	Đã thêm {count} đề xuất.
+	Open a project before adding suggestions	Hãy mở dự án trước khi thêm đề xuất
+	Select some text to suggest a change	Hãy chọn văn bản để đề xuất thay đổi
+	The suggested change for {file} no longer matches the file; ask the AI again	Đề xuất thay đổi cho {file} không còn khớp tệp; hãy hỏi lại AI
+	Select at least one change to add as a suggestion	Hãy chọn ít nhất một thay đổi để thêm làm đề xuất
