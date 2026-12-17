@@ -288,7 +288,8 @@ impl PhoTypesetApp {
                     // width it took last frame (and the frame repaints once when that changes).
                     let bar = ui.max_rect();
                     let width_id = ui.scope_id().with("project-title-width");
-                    let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(bar.width() * 0.2);
+                    // Leave the menus on both sides their room even after the window narrows.
+                    let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(bar.width() * 0.2).min((bar.width() - 420.0).max(120.0));
                     let centre = egui::Rect::from_center_size(bar.center(), vec2(width, bar.height()));
                     let layout = Layout::left_to_right(Align::Center);
                     let project = ui

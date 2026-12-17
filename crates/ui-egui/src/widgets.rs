@@ -33,6 +33,61 @@ pub(crate) fn paint_symbol(ui: &Ui, icon: &'static str, rect: Rect, color: Color
     paint_icon(ui.painter(), &env.tokens, Direction::Ltr, rect, &spec);
 }
 
+/// Paints the dialog close action over craft-ui's native title-row close button. The native
+/// button keeps the title-row slot, focus trap and AccessKit role; this overlay repaints it
+/// with breathing room above the header rule and returns true on a pointer click.
+pub(crate) fn dialog_close_overlay(ctx: &egui::Context, key: &'static str, dialog: Rect, top: bool) -> bool {
+    if !top {
+        return false;
+    }
+    let tokens = theme::tokens_ctx(ctx);
+    let size = size::SLIM;
+    let right = dialog.right() - size::DIALOG_HEADER_INSET;
+    let pos = pos2(right - size, dialog.top() + size::DIALOG_HEADER_INSET + (size::CONTROL - size) / 2.0);
+    let visual = Rect::from_min_size(pos, vec2(size, size));
+    let cover =
+        Rect::from_min_max(pos2(visual.left(), dialog.top() + size::DIALOG_HEADER_INSET), pos2(right, dialog.top() + size::DIALOG_HEADER - 1.0));
+    let mut clicked = false;
+    egui::Area::new(egui::Id::unique(("photypeset-dialog-close", key))).order(egui::Order::Tooltip).fixed_pos(pos).interactable(true).show(
+        ctx,
+        |ui| {
+            let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::CLICK);
+            let hovered = response.hovered();
+            let pressed = response.is_pointer_button_down_on();
+            if response.clicked() {
+                clicked = true;
+            }
+            if hovered {
+                let _ = response.on_hover_text(crate::i18n::t("Close"));
+            }
+            let painter = ui.painter();
+            painter.rect_filled(cover, 0.0, tokens.dialog);
+            let fill = if pressed {
+                Some(tokens.raised.lerp_to_gamma(tokens.text_primary, 0.18))
+            } else if hovered {
+                Some(tokens.raised.lerp_to_gamma(tokens.text_primary, 0.10))
+            } else {
+                None
+            };
+            if let Some(fill) = fill {
+                painter.rect_filled(rect, radius::CONTAINER, fill);
+            }
+            paint_symbol(
+                ui,
+                crate::icons::CLOSE,
+                Rect::from_center_size(rect.center(), vec2(size * 2.0 / 3.0, size * 2.0 / 3.0)),
+                tokens.text_primary,
+            );
+            let focused =
+                ctx.memory(|memory| memory.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|response| response.rect.intersects(cover));
+            if focused {
+                painter.rect_stroke(rect, radius::CONTAINER, Stroke::new(2.0, tokens.focus_ring), StrokeKind::Inside);
+            }
+        },
+    );
+    clicked
+}
+
 /// The background of an item in its current state.
 fn state_fill(tokens: &Tokens, response: &Response, selected: bool) -> Color32 {
     state_fill_hovered(tokens, response, selected, response.hovered())

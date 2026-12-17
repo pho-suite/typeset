@@ -3171,6 +3171,56 @@ fn zotero_window_lists_local_items_without_connecting() {
 }
 
 #[test]
+fn dialog_header_close_button_closes_the_dialog() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.about_open = true;
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    step(&mut app, vec![]);
+    let tree = step(&mut app, vec![]);
+    let close = tree
+        .nodes
+        .iter()
+        .find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some("Close")).then_some(*id))
+        .expect("dialog header close button");
+    let click = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_node: close,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    });
+    step(&mut app, vec![click]);
+    step(&mut app, vec![]);
+    assert!(!app.about_open);
+}
+
+#[test]
+fn dialog_header_close_button_pointer_click_closes_the_dialog() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.about_open = true;
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    step(&mut app, vec![]);
+    let tree = step(&mut app, vec![]);
+    let bounds = tree
+        .nodes
+        .iter()
+        .find_map(|(_, node)| (node.role() == egui::Role::Button && node.label() == Some("Close")).then(|| node.bounds()).flatten())
+        .expect("dialog header close button bounds");
+    let pos = egui::pos2((bounds.x0 + bounds.x1) as f32 / 2.0, (bounds.y0 + bounds.y1) as f32 / 2.0);
+    let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    step(&mut app, vec![egui::Event::PointerMoved(pos)]);
+    step(&mut app, vec![button(true)]);
+    step(&mut app, vec![button(false)]);
+    step(&mut app, vec![]);
+    assert!(!app.about_open);
+}
+
+#[test]
 fn doi_window_shows_the_request_and_preview_before_adding() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();
@@ -3712,6 +3762,14 @@ fn setup_rows() -> Vec<crate::setup_view::SetupRow> {
             plan: None,
             unavailable: None,
         },
+        crate::setup_view::SetupRow {
+            component: "biber".into(),
+            name: "biber".into(),
+            role: "biber".into(),
+            installed: Some("/usr/bin/biber".into()),
+            plan: None,
+            unavailable: None,
+        },
     ]
 }
 
@@ -3728,9 +3786,9 @@ fn install_compilers_lists_then_confirms_with_the_exact_download() {
     for expected in ["Typst", "Missing", "Install Typst…", "Installed", "/usr/bin/latexmk", "Version 0.15.1 · 17.5 MB download"] {
         assert!(labels.iter().any(|label| label.contains(expected)), "{expected} missing from {labels:?}");
     }
-    // Close has focus: nothing is downloaded by pressing Enter.
+    // Install Typst has focus: pressing Enter only reviews the download first.
     let focused = ctx.memory(|memory| memory.focused()).and_then(|id| tree.nodes.iter().find(|(node, _)| *node == id.accesskit_id()));
-    assert_eq!(focused.and_then(|(_, node)| node.label()), Some("Close"));
+    assert_eq!(focused.and_then(|(_, node)| node.label()), Some("Install Typst…"));
 
     app.apply_setup(crate::setup_view::SetupAction::Review(0));
     frames.step(&mut app, vec![]);

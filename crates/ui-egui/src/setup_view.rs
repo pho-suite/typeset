@@ -77,8 +77,8 @@ fn stage_label(stage: &str) -> &'static str {
     }
 }
 
-/// The dialog body. Sets `result` for an action and `cancelled` for Close.
-pub(crate) fn show(ui: &mut Ui, state: &mut SetupState, result: &mut Option<SetupAction>, cancelled: &mut bool) {
+/// The dialog body. Sets `result` for an action; the title-row close action dismisses it.
+pub(crate) fn show(ui: &mut Ui, state: &mut SetupState, result: &mut Option<SetupAction>, _cancelled: &mut bool) {
     ui.set_max_width(560.0);
     let focus = std::mem::take(&mut state.focus);
     if let Some(progress) = state.running.clone() {
@@ -88,11 +88,11 @@ pub(crate) fn show(ui: &mut Ui, state: &mut SetupState, result: &mut Option<Setu
     {
         confirm(ui, &row, plan, focus, result);
     } else {
-        list(ui, state, focus, result, cancelled);
+        list(ui, state, focus, result);
     }
 }
 
-fn list(ui: &mut Ui, state: &SetupState, focus: bool, result: &mut Option<SetupAction>, cancelled: &mut bool) {
+fn list(ui: &mut Ui, state: &SetupState, mut focus: bool, result: &mut Option<SetupAction>) {
     ui.add(
         egui::Label::new(
             RichText::new(t("PHO Typeset runs Typst and TeX as separate programs. When one is missing it can download the official release into your user folder. Nothing is downloaded until you confirm.")).weak(),
@@ -118,6 +118,7 @@ fn list(ui: &mut Ui, state: &SetupState, focus: bool, result: &mut Option<SetupA
             (None, None, None) => String::new(),
         };
         ui.horizontal(|ui| {
+            ui.set_min_height(crate::theme::size::CONTROL);
             ui.label(crate::fonts::semibold(if row.role.is_empty() { &row.name } else { &row.role }).strong());
             if row.installed.is_some() {
                 crate::components::badge(ui, t("Installed"), crate::components::Tone::Good);
@@ -129,21 +130,17 @@ fn list(ui: &mut Ui, state: &SetupState, focus: bool, result: &mut Option<SetupA
             }
             if row.plan.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::components::secondary_button(ui, &tf("Install {name}…", &[("name", &row.name)])).clicked() {
+                    let install = crate::components::secondary_button(ui, &tf("Install {name}…", &[("name", &row.name)]));
+                    if focus {
+                        install.request_focus();
+                        focus = false;
+                    }
+                    if install.clicked() {
                         *result = Some(SetupAction::Review(index));
                     }
                 });
             }
         });
-    }
-    crate::theme::divider(ui);
-    ui.add_space(crate::theme::spacing::SM);
-    let close = crate::components::secondary_button(ui, t("Close"));
-    if focus {
-        close.request_focus();
-    }
-    if close.clicked() {
-        *cancelled = true;
     }
 }
 
@@ -175,6 +172,7 @@ fn confirm(ui: &mut Ui, row: &SetupRow, plan: &SetupPlan, focus: bool, result: &
     );
     ui.add_space(crate::theme::spacing::SM);
     ui.horizontal(|ui| {
+        ui.set_min_height(crate::theme::size::CONTROL);
         let back = crate::components::secondary_button(ui, t("Back"));
         if focus {
             back.request_focus();

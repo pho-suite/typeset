@@ -590,14 +590,14 @@ impl StackDialog for AppDialog {
         Some(self.key())
     }
 
-    fn show(&mut self, ui: &mut Ui, _stack: &pho_ui::dialog::DialogStack) -> Option<DialogResult<Self::Result>> {
+    fn show(&mut self, ui: &mut Ui, stack: &pho_ui::dialog::DialogStack) -> Option<DialogResult<Self::Result>> {
         let mut open = true;
         let mut cancelled = false;
         let mut result = None;
         let title = self.title();
-        // `roomy`: the 20 px frame margin of docs/DESIGN-SYSTEM.vi.md (the default is 8 px, which
-        // put text against the edge).
-        let shown = Dialog::new(title).roomy(true).opened(Bind::bound(&mut open)).show(ui, |ui, _cx| {
+        // A compact frame balances every dialog's title and close action with the title row; the
+        // roomy frame left the header twice as padded above the title as below it.
+        let shown = Dialog::new(title).pad(pho_ui::contract::Pad::Control).opened(Bind::bound(&mut open)).show(ui, |ui, _cx| {
             // The first frame a dialog shows, craft-ui lays its body out twice in one pass: a
             // measuring run off-screen for its size, then the real run. Run with the same widget
             // IDs, every widget of the body was used twice (egui's debug build drew a red "ID
@@ -610,11 +610,19 @@ impl StackDialog for AppDialog {
             } else {
                 (result, cancelled) = self.body(ui);
             }
+            // The craft-ui dialog measures its body tight to the last full-height control; this
+            // keeps a bottom margin under the last button in every dialog.
+            let _ = ui.allocate_space(egui::vec2(1.0, crate::theme::spacing::MD));
         });
         if let Some(result) = result {
             return Some(DialogResult::Ok(result));
         }
-        if cancelled || !open || shown.output.closed.is_some() { Some(self.cancel_result()) } else { None }
+        // The native close action stays in the title row for its slot, focus and AccessKit; this
+        // paints it with breathing room from the header rule and captures pointer clicks.
+        let closed_by_button = !pho_ui::runtime::measure::active(ui.ctx())
+            && shown.response.rect.width() > 0.0
+            && crate::widgets::dialog_close_overlay(ui.ctx(), self.key(), shown.response.rect, stack.is_top(self.id()));
+        if closed_by_button || cancelled || !open || shown.output.closed.is_some() { Some(self.cancel_result()) } else { None }
     }
 }
 
@@ -906,16 +914,19 @@ impl AppDialog {
                     for (index, item) in items.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.label(crate::fonts::semibold(&item.title).strong());
-                            if crate::components::button_with(
+                            let add = crate::components::button_with(
                                 ui,
                                 t("Add"),
                                 crate::components::Kind::Secondary,
                                 None,
                                 crate::components::Density::Compact,
                                 true,
-                            )
-                            .clicked()
-                            {
+                            );
+                            if *focus {
+                                add.request_focus();
+                                *focus = false;
+                            }
+                            if add.clicked() {
                                 result = Some(AppDialogResult::BibImport(index));
                             }
                         });
@@ -923,14 +934,7 @@ impl AppDialog {
                         crate::theme::divider(ui);
                     }
                 });
-                let close = crate::components::button(ui, t("Close"), crate::components::Kind::Secondary);
-                if *focus {
-                    close.request_focus();
-                    *focus = false;
-                }
-                if close.clicked() {
-                    cancelled = true;
-                }
+                *focus = false;
             }
             AppDialog::Zotero { items, error, busy, focus } => {
                 ui.label(
@@ -944,28 +948,23 @@ impl AppDialog {
                     ui.colored_label(crate::theme::error(ui), error);
                 }
                 ui.horizontal(|ui| {
-                    if crate::components::button_with(
+                    let connect = crate::components::button_with(
                         ui,
                         t("Connect"),
                         crate::components::Kind::Primary,
                         None,
                         crate::components::Density::Regular,
                         !*busy,
-                    )
-                    .clicked()
-                    {
+                    );
+                    if *focus {
+                        connect.request_focus();
+                        *focus = false;
+                    }
+                    if connect.clicked() {
                         result = Some(AppDialogResult::ZoteroFetch);
                     }
                     if *busy {
                         ui.label(egui::RichText::new(t("Connecting to Zotero…")).small().weak());
-                    }
-                    let close = crate::components::button(ui, t("Close"), crate::components::Kind::Secondary);
-                    if *focus {
-                        close.request_focus();
-                        *focus = false;
-                    }
-                    if close.clicked() {
-                        cancelled = true;
                     }
                 });
                 if !items.is_empty() {
@@ -1044,9 +1043,6 @@ impl AppDialog {
                     }
                     if preview.is_some() && crate::components::button(ui, t("Add to bibliography"), crate::components::Kind::Primary).clicked() {
                         result = Some(AppDialogResult::DoiAdd);
-                    }
-                    if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                        cancelled = true;
                     }
                 });
             }
@@ -1137,7 +1133,12 @@ impl AppDialog {
                             );
                         });
                         ui.horizontal_wrapped(|ui| {
-                            if crate::components::button(ui, t("Send request"), crate::components::Kind::Primary).clicked() {
+                            let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
+                            if *focus {
+                                send.request_focus();
+                                *focus = false;
+                            }
+                            if send.clicked() {
                                 result = Some(AppDialogResult::Rewrite(RewriteAction::Send));
                             }
                             if crate::components::button(ui, t("Cancel AI rewrite"), crate::components::Kind::Ghost).clicked() {
@@ -1149,7 +1150,12 @@ impl AppDialog {
                         ui.horizontal(|ui| {
                             ui.spinner();
                             ui.label(t("Waiting for the provider…"));
-                            if crate::components::button(ui, t("Cancel AI rewrite"), crate::components::Kind::Ghost).clicked() {
+                            let cancel = crate::components::button(ui, t("Cancel AI rewrite"), crate::components::Kind::Ghost);
+                            if *focus {
+                                cancel.request_focus();
+                                *focus = false;
+                            }
+                            if cancel.clicked() {
                                 result = Some(AppDialogResult::Rewrite(RewriteAction::Cancel));
                             }
                         });
@@ -1171,7 +1177,12 @@ impl AppDialog {
                             );
                         });
                         if violations.is_empty() {
-                            if crate::components::button(ui, t("Apply rewrite"), crate::components::Kind::Primary).clicked() {
+                            let apply = crate::components::button(ui, t("Apply rewrite"), crate::components::Kind::Primary);
+                            if *focus {
+                                apply.request_focus();
+                                *focus = false;
+                            }
+                            if apply.clicked() {
                                 result = Some(AppDialogResult::Rewrite(RewriteAction::Apply));
                             }
                         } else {
@@ -1185,19 +1196,17 @@ impl AppDialog {
                     }
                     crate::RewriteStage::Error(error) => {
                         ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
-                        if crate::components::button(ui, t("Back"), crate::components::Kind::Ghost).clicked() {
+                        let back = crate::components::button(ui, t("Back"), crate::components::Kind::Ghost);
+                        if *focus {
+                            back.request_focus();
+                            *focus = false;
+                        }
+                        if back.clicked() {
                             result = Some(AppDialogResult::Rewrite(RewriteAction::Cancel));
                         }
                     }
                 }
-                let close = crate::components::button(ui, t("Close"), crate::components::Kind::Secondary);
-                if *focus {
-                    close.request_focus();
-                    *focus = false;
-                }
-                if close.clicked() {
-                    cancelled = true;
-                }
+                *focus = false;
             }
             AppDialog::Diagnostic { help, ai, focus } => {
                 ui.set_max_width(460.0);
@@ -1218,7 +1227,12 @@ impl AppDialog {
                         "Replace “{before}” with “{after}”.",
                         &[("before", &fix.before.to_string()), ("after", &fix.after.to_string())],
                     ));
-                    if crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary).clicked() {
+                    let apply = crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary);
+                    if *focus {
+                        apply.request_focus();
+                        *focus = false;
+                    }
+                    if apply.clicked() {
                         result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Apply));
                     }
                 } else {
@@ -1235,7 +1249,12 @@ impl AppDialog {
                 );
                 match ai {
                     crate::AiState::Idle => {
-                        if crate::components::button(ui, t("Ask AI…"), crate::components::Kind::Secondary).clicked() {
+                        let ask = crate::components::button(ui, t("Ask AI…"), crate::components::Kind::Secondary);
+                        if *focus {
+                            ask.request_focus();
+                            *focus = false;
+                        }
+                        if ask.clicked() {
                             result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Preview));
                         }
                     }
@@ -1252,7 +1271,12 @@ impl AppDialog {
                             );
                         });
                         ui.horizontal_wrapped(|ui| {
-                            if crate::components::button(ui, t("Send request"), crate::components::Kind::Primary).clicked() {
+                            let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
+                            if *focus {
+                                send.request_focus();
+                                *focus = false;
+                            }
+                            if send.clicked() {
                                 result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Send));
                             }
                             if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
@@ -1264,7 +1288,12 @@ impl AppDialog {
                         ui.horizontal(|ui| {
                             ui.spinner();
                             ui.label(t("Waiting for the provider…"));
-                            if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
+                            let cancel = crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost);
+                            if *focus {
+                                cancel.request_focus();
+                                *focus = false;
+                            }
+                            if cancel.clicked() {
                                 result = Some(AppDialogResult::Diagnostic(DiagnosticAction::CancelAi));
                             }
                         });
@@ -1275,25 +1304,28 @@ impl AppDialog {
                         egui::ScrollArea::vertical().id_salt("ai-answer").max_height(220.0).show(ui, |ui| {
                             ui.add(egui::Label::new(text.as_str()).selectable(true).wrap());
                         });
-                        if crate::components::button(ui, t("Dismiss AI answer"), crate::components::Kind::Ghost).clicked() {
+                        let dismiss = crate::components::button(ui, t("Dismiss AI answer"), crate::components::Kind::Ghost);
+                        if *focus {
+                            dismiss.request_focus();
+                            *focus = false;
+                        }
+                        if dismiss.clicked() {
                             result = Some(AppDialogResult::Diagnostic(DiagnosticAction::CancelAi));
                         }
                     }
                     crate::AiState::Error(error) => {
                         ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
-                        if crate::components::button(ui, t("Back"), crate::components::Kind::Ghost).clicked() {
+                        let back = crate::components::button(ui, t("Back"), crate::components::Kind::Ghost);
+                        if *focus {
+                            back.request_focus();
+                            *focus = false;
+                        }
+                        if back.clicked() {
                             result = Some(AppDialogResult::Diagnostic(DiagnosticAction::CancelAi));
                         }
                     }
                 }
-                let close = crate::components::button(ui, t("Close"), crate::components::Kind::Secondary);
-                if *focus {
-                    close.request_focus();
-                    *focus = false;
-                }
-                if close.clicked() {
-                    cancelled = true;
-                }
+                *focus = false;
             }
             AppDialog::Spelling { issues, languages, language, path, focus } => {
                 ui.label(
@@ -1388,19 +1420,14 @@ impl AppDialog {
                         crate::theme::divider(ui);
                     }
                 });
-                ui.horizontal(|ui| {
-                    if crate::components::button(ui, t("Recheck"), crate::components::Kind::Secondary).clicked() {
-                        result = Some(AppDialogResult::Spelling(SpellAction::Recheck));
-                    }
-                    let close = crate::components::button(ui, t("Close"), crate::components::Kind::Secondary);
-                    if *focus {
-                        close.request_focus();
-                        *focus = false;
-                    }
-                    if close.clicked() {
-                        cancelled = true;
-                    }
-                });
+                let recheck = crate::components::button(ui, t("Recheck"), crate::components::Kind::Secondary);
+                if *focus {
+                    recheck.request_focus();
+                    *focus = false;
+                }
+                if recheck.clicked() {
+                    result = Some(AppDialogResult::Spelling(SpellAction::Recheck));
+                }
             }
             AppDialog::Settings { prefs, focus } => {
                 // Fixed size: the page column scrolls, so switching tabs never resizes the dialog
@@ -1494,9 +1521,6 @@ impl AppDialog {
                             result = Some(AppDialogResult::Conflict(theirs.clone(), ConflictAction::TakeDisk));
                         }
                     });
-                }
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
                 }
             }
             AppDialog::MergePreview { merged, conflict, token } => {
@@ -1834,9 +1858,6 @@ impl AppDialog {
                     }
                 }
                 ui.label(egui::RichText::new(t("Conservative source scan; it does not prove the PDF is submission-ready.")).small().weak());
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
-                }
             }
             AppDialog::Git {
                 available,
@@ -2022,9 +2043,6 @@ impl AppDialog {
                     }
                     ui.label(egui::RichText::new(t("Commits stay local; PHO Typeset does not push or store credentials.")).small().weak());
                 }
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
-                }
             }
             AppDialog::References { locations } => {
                 if locations.is_empty() {
@@ -2038,9 +2056,6 @@ impl AppDialog {
                             }
                         }
                     });
-                }
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
                 }
             }
             AppDialog::McpServer { command, audit_path, audit_lines } => {
@@ -2065,9 +2080,6 @@ impl AppDialog {
                             ui.add(egui::Label::new(egui::RichText::new(line.as_str()).monospace().small()).selectable(true));
                         }
                     });
-                }
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
                 }
             }
             AppDialog::RenameCitation { from, to, focus } => {
@@ -2192,9 +2204,6 @@ impl AppDialog {
                     }
                 } else {
                     ui.label(egui::RichText::new(t("Choose a heading to rename its title.")).small().weak());
-                    if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                        cancelled = true;
-                    }
                 }
             }
             AppDialog::TableCells { file, cells, formats, selected, text, paste, paste_error } => {
@@ -2224,9 +2233,6 @@ impl AppDialog {
                         ui.label(
                             egui::RichText::new(t("This table has merged cells (\\multicolumn or \\multirow); edit the source.")).small().weak(),
                         );
-                        if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                            cancelled = true;
-                        }
                     } else {
                         ui.label(t("Cell text"));
                         crate::components::field(
@@ -2331,9 +2337,6 @@ impl AppDialog {
                     }
                 } else {
                     ui.label(egui::RichText::new(t("Choose a cell to edit its text.")).small().weak());
-                    if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                        cancelled = true;
-                    }
                 }
             }
             AppDialog::Snippets { list, name, body, selected, focus, dirty } => {
@@ -2391,7 +2394,7 @@ impl AppDialog {
                 ui.label(egui::RichText::new(t("Use backslash n in the text for a new line.")).small().weak());
                 let insert_ready = selected.is_some_and(|index| list.get(index).is_some());
                 let (cancel, insert) =
-                    crate::components::dialog_footer(ui, t("Close"), t("Insert"), crate::components::Confirm::Primary, insert_ready);
+                    crate::components::dialog_footer(ui, t("Cancel"), t("Insert"), crate::components::Confirm::Primary, insert_ready);
                 if cancel.clicked() {
                     result = Some(AppDialogResult::Snippets(list.clone(), None));
                 }
@@ -2406,17 +2409,11 @@ impl AppDialog {
                 let size = texture.size_vec2();
                 let width = size.x.min(ui.available_width()).max(1.0);
                 ui.image((texture.id(), egui::vec2(width, size.y * width / size.x.max(1.0))));
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
-                }
             }
             AppDialog::SemanticInfo { text } => {
                 egui::ScrollArea::vertical().id_salt("semantic-info").max_height(200.0).show(ui, |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(text.as_str()).monospace()).wrap());
                 });
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
-                }
             }
             AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty } => {
                 egui::ScrollArea::vertical().id_salt("comment-list").max_height(200.0).show(ui, |ui| {
@@ -2570,9 +2567,6 @@ impl AppDialog {
                     if crate::components::button(ui, t("Import comments…"), crate::components::Kind::Secondary).clicked() {
                         result = Some(AppDialogResult::CommentImport(list.clone()));
                     }
-                    if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                        result = Some(AppDialogResult::Comments(list.clone()));
-                    }
                 });
             }
             AppDialog::WordCount { stats } => {
@@ -2593,10 +2587,6 @@ impl AppDialog {
                         ui.end_row();
                     }
                 });
-                ui.add_space(crate::theme::spacing::SM);
-                if crate::components::button(ui, t("Close"), crate::components::Kind::Secondary).clicked() {
-                    cancelled = true;
-                }
             }
             AppDialog::About => {
                 let fill = crate::theme::tokens(ui).dialog;

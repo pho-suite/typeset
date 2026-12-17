@@ -176,6 +176,10 @@ pub(crate) mod size {
     pub const CONTROL: f32 = 28.0;
     /// The slim action bar of a toolbar (Compile), and the controls that line up with it.
     pub const SLIM: f32 = 24.0;
+    /// Height of a dialog's title band with the compact craft-ui frame.
+    pub const DIALOG_HEADER: f32 = 34.0;
+    /// The compact craft-ui dialog frame padding around its title row.
+    pub const DIALOG_HEADER_INSET: f32 = 6.0;
     /// The mark beside the name in the About dialog.
     pub const ABOUT_MARK: f32 = 40.0;
     /// A toolbar switch (Code | Reading), two points taller than the bar for its inner padding.

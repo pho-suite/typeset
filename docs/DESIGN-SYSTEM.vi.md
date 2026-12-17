@@ -211,7 +211,7 @@ New project, bảng project dạng card `surface` (chọn, tên + đường dẫ
 - Nút Primary hoặc Danger đang tắt được vẽ như nút Secondary tắt (`button_with`).
 - Danger: đỏ đậm `#C5362C` chữ trắng ở cả hai theme (ghim `StatusBadSolid*`, `TextOnStatus` trong
   `theme::root_env`), như Primary là xanh đậm chữ trắng.
-- Hộp thoại: lề `roomy` của craft-ui; Settings rộng cố định 720, mọi dòng là tiêu đề + mô tả bên
+- Hộp thoại: lề `control` của craft-ui để hàng tiêu đề và nút X cân đối; Settings rộng cố định 720, mọi dòng là tiêu đề + mô tả bên
   trái và control bên phải (select, field, công tắc chung mép phải); ô chọn có giá trị mặc định ghi
   rõ mặc định thật, ví dụ "Mặc định dự án (Latexmk)".
 - Danh sách rỗng dùng `empty_state` (icon, tiêu đề, một câu, hành động lấp đầy nếu có), không thêm
