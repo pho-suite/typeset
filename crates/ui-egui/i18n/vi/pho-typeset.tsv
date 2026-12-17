@@ -957,3 +957,4 @@
 	Select some text to suggest a change	Hãy chọn văn bản để đề xuất thay đổi
 	The suggested change for {file} no longer matches the file; ask the AI again	Đề xuất thay đổi cho {file} không còn khớp tệp; hãy hỏi lại AI
 	Select at least one change to add as a suggestion	Hãy chọn ít nhất một thay đổi để thêm làm đề xuất
+	That suggestion already exists.	Đề xuất đó đã tồn tại.

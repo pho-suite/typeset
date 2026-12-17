@@ -1170,6 +1170,12 @@ impl PhoTypesetApp {
                         suggestion: Some(text.clone()),
                     };
                     match self.save_suggestions(vec![comment]) {
+                        Ok(0) => {
+                            self.rewrite = None;
+                            self.selection = None;
+                            self.notify(i18n::t("That suggestion already exists."));
+                            self.open_comments();
+                        }
                         Ok(_) => {
                             self.rewrite = None;
                             self.selection = None;
@@ -1288,6 +1294,10 @@ impl PhoTypesetApp {
                         return;
                     }
                     match self.save_suggestions(comments) {
+                        Ok(0) => {
+                            self.notify(i18n::t("That suggestion already exists."));
+                            self.open_comments();
+                        }
                         Ok(added) => {
                             self.notify(i18n::tf("Added {count} suggestion(s).", &[("count", &added.to_string())]));
                             self.open_comments();
@@ -1325,6 +1335,10 @@ impl PhoTypesetApp {
                     suggestion: Some(replacement),
                 };
                 match self.save_suggestions(vec![comment]) {
+                    Ok(0) => {
+                        self.notify(i18n::t("That suggestion already exists."));
+                        self.open_comments();
+                    }
                     Ok(_) => {
                         self.notify(i18n::t("Suggestion saved. Review it in Comments."));
                         self.open_comments();

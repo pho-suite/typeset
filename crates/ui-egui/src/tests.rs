@@ -2073,8 +2073,21 @@ fn suggest_edit_dialog_previews_the_diff_and_saves_an_anchored_suggestion() {
     );
     let directory = crate::recovery_directory().unwrap();
     let file = crate::comments_store::path(&directory, root.path());
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion {
+            file: "main.tex".into(),
+            start: 6,
+            end: 10,
+            original: "this".into(),
+            replacement: "those".into(),
+            note: "Use a demonstrative".into(),
+        }),
+        None,
+    );
     let saved = crate::comments_store::load(&file).unwrap();
-    assert_eq!(saved.len(), 1);
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[1].suggestion.as_deref(), Some("those"));
     assert_eq!((saved[0].start, saved[0].end), (6, 10));
     assert_eq!(saved[0].quote, "this");
     assert_eq!(saved[0].suggestion.as_deref(), Some("that"));

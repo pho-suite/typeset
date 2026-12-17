@@ -137,7 +137,8 @@ pub(crate) fn import(path: &Path) -> io::Result<Vec<Comment>> {
     Ok(comments)
 }
 
-/// Appends comments that are not already present (same file, range and text), never replacing existing ones.
+/// Appends comments that are not already present (same file, range, text and suggestion), never
+/// replacing existing ones.
 pub(crate) fn merge(existing: &mut Vec<Comment>, incoming: Vec<Comment>) -> usize {
     let mut added = 0;
     for comment in incoming {
@@ -147,9 +148,13 @@ pub(crate) fn merge(existing: &mut Vec<Comment>, incoming: Vec<Comment>) -> usiz
         if comment.text.trim().is_empty() {
             continue;
         }
-        let duplicate = existing
-            .iter()
-            .any(|known| known.file == comment.file && known.start == comment.start && known.end == comment.end && known.text == comment.text);
+        let duplicate = existing.iter().any(|known| {
+            known.file == comment.file
+                && known.start == comment.start
+                && known.end == comment.end
+                && known.text == comment.text
+                && known.suggestion == comment.suggestion
+        });
         if !duplicate {
             existing.push(comment);
             added += 1;
@@ -360,6 +365,18 @@ mod tests {
         assert!(import(&bad).is_err());
         fs::write(&bad, "not json").unwrap();
         assert!(import(&bad).is_err());
+    }
+
+    #[test]
+    fn merge_keeps_distinct_suggestions_on_the_same_anchor() {
+        let base = comment();
+        let mut existing = vec![base.clone()];
+        let mut other = base.clone();
+        other.suggestion = Some("another".into());
+        assert_eq!(merge(&mut existing, vec![base.clone(), other.clone()]), 1);
+        assert_eq!(existing.len(), 2);
+        assert_eq!(existing[1].suggestion.as_deref(), Some("another"));
+        assert_eq!(merge(&mut existing, vec![other]), 0);
     }
 
     #[test]
