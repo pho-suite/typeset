@@ -5,7 +5,7 @@ use egui::{
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
-use photypeset_engine::{EngineError, Session};
+use pho_typeset_engine::{EngineError, Session};
 use serde_json::json;
 
 #[derive(Default)]

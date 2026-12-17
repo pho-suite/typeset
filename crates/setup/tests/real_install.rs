@@ -1,7 +1,7 @@
 //! Real downloads from GitHub and CTAN, run by hand (they need the network and about 400 MB):
 //!
 //! ```sh
-//! TYPESETCRAFT_SETUP_DIR=/some/empty/dir cargo test -p photypeset-setup --test real_install -- --ignored --nocapture
+//! TYPESETCRAFT_SETUP_DIR=/some/empty/dir cargo test -p pho-typeset-setup --test real_install -- --ignored --nocapture
 //! ```
 //!
 //! Installs TinyTeX-1 into `$TYPESETCRAFT_SETUP_DIR/.TinyTeX`, adds biber and biblatex with its
@@ -13,9 +13,9 @@
 
 use std::{fs, path::PathBuf, sync::atomic::AtomicBool};
 
-use photypeset_build::{Tool, Toolchain};
-use photypeset_project::Project;
-use photypeset_setup::{Component, Machine, install, plan};
+use pho_typeset_build::{Tool, Toolchain};
+use pho_typeset_project::Project;
+use pho_typeset_setup::{Component, Machine, install, plan};
 
 fn tool(bin: &std::path::Path, name: &str) -> Option<Tool> {
     let path = bin.join(name);
@@ -24,9 +24,9 @@ fn tool(bin: &std::path::Path, name: &str) -> Option<Tool> {
 
 fn build(toolchain: &Toolchain, root: &std::path::Path) {
     let project = Project::open(root).unwrap();
-    let plan = photypeset_build::plan_trusted(&project, toolchain, None).unwrap();
+    let plan = pho_typeset_build::plan_trusted(&project, toolchain, None).unwrap();
     println!("$ {}", plan.command_line());
-    let outcome = photypeset_build::run(&plan, std::sync::Arc::new(AtomicBool::new(false))).unwrap();
+    let outcome = pho_typeset_build::run(&plan, std::sync::Arc::new(AtomicBool::new(false))).unwrap();
     assert!(outcome.success && outcome.pdf_ready, "{}\n{}\n{:?}", outcome.stdout, outcome.stderr, outcome.log);
 }
 
@@ -39,7 +39,7 @@ fn tinytex_and_biber_build_documents() {
     };
     let root = base.join(".TinyTeX");
     let mut machine = Machine { toolchain: Toolchain::default(), typst_dir: None, tinytex_dir: Some(root.clone()) };
-    let report = |progress: photypeset_setup::Progress| {
+    let report = |progress: pho_typeset_setup::Progress| {
         if progress.done == 0 || progress.done == progress.total {
             println!("{:?} {} / {}", progress.stage, progress.done, progress.total);
         }
@@ -52,7 +52,7 @@ fn tinytex_and_biber_build_documents() {
         println!("TinyTeX in {:?}: {}", started.elapsed(), installed.version_line);
     }
 
-    let bin = photypeset_build::tinytex_bin_dir(&root).unwrap();
+    let bin = pho_typeset_build::tinytex_bin_dir(&root).unwrap();
     let mut toolchain = Toolchain {
         latexmk: tool(&bin, "latexmk"),
         pdflatex: tool(&bin, "pdflatex"),

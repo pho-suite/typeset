@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use photypeset_project::{Engine, Project};
+use pho_typeset_project::{Engine, Project};
 
 // Typst 0.8.0 introduced --format; --diagnostic-format=short has been available since 0.5.0.
 const MIN_TYPST_VERSION: (u32, u32, u32) = (0, 8, 0);
@@ -234,7 +234,7 @@ pub struct BuildOutcome {
     pub duration: Duration,
 }
 
-/// Per-build choices the user makes in the app, as opposed to the project's `photypeset.toml`.
+/// Per-build choices the user makes in the app, as opposed to the project's `pho-typeset.toml`.
 /// Both are ordinary engine flags, so they need no extra trust.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BuildOptions {
@@ -404,8 +404,8 @@ fn check_path(root: &Path, path: &Path, directory: bool) -> Result<(), BuildErro
 
 /// Run a trusted plan, poll for cancellation, and publish only this invocation's artifacts.
 /// Name prefix of the staging directory a build writes into before publishing.
-const STAGE_PREFIX: &str = ".photypeset-build-";
-const STAGE_MARKER: &str = ".photypeset-stage-owner";
+const STAGE_PREFIX: &str = ".pho-typeset-build-";
+const STAGE_MARKER: &str = ".pho-typeset-stage-owner";
 /// Staging directories older than this were left by a build whose process was killed; no build
 /// runs this long, so they are removed before the next one.
 const STALE_STAGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -444,7 +444,7 @@ pub fn run(plan: &BuildPlan, cancel: Arc<AtomicBool>) -> Result<BuildOutcome, Bu
     // only when dependency/command validation can prove that reused output matches this invocation.
     sweep_stale_stages(output_dir, STALE_STAGE);
     let stage = tempfile::Builder::new().prefix(STAGE_PREFIX).tempdir_in(output_dir).map_err(output_error)?;
-    fs::write(stage.path().join(STAGE_MARKER), b"photypeset build staging\n").map_err(output_error)?;
+    fs::write(stage.path().join(STAGE_MARKER), b"pho-typeset build staging\n").map_err(output_error)?;
     if !typst {
         for dir in &plan.tex_source_dirs {
             fs::create_dir_all(stage.path().join(dir)).map_err(output_error)?;
@@ -562,7 +562,7 @@ pub fn render_math(toolchain: &Toolchain, body: &str, macros: &str, cancel: &Ato
         return Err(BuildError::MathPreview("the formula is too long to preview".into()));
     }
     let tool = [&toolchain.pdflatex, &toolchain.lualatex, &toolchain.xelatex].into_iter().flatten().next().ok_or(BuildError::NoEngine)?;
-    let dir = tempfile::Builder::new().prefix("photypeset-math-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("pho-typeset-math-").tempdir()?;
     let source = format!(
         "\\documentclass[preview,border=2pt,varwidth=40em]{{standalone}}\n\\usepackage{{amsmath,amssymb,mathtools}}\n{macros}\n\\begin{{document}}\n{body}\n\\end{{document}}\n"
     );
@@ -600,7 +600,7 @@ pub fn render_typst_math(toolchain: &Toolchain, formula: &str, preamble: &str, c
         return Err(BuildError::MathPreview("the formula is too long to preview".into()));
     }
     let tool = toolchain.typst.as_ref().ok_or(BuildError::NoTypst)?;
-    let dir = tempfile::Builder::new().prefix("photypeset-typst-math-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("pho-typeset-typst-math-").tempdir()?;
     fs::write(dir.path().join("main.typ"), typst_math_document(formula, preamble))?;
     let pdf = dir.path().join("main.pdf");
     let mut command = Command::new(&tool.path);
@@ -861,7 +861,7 @@ fn program_file(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
-/// Directories searched after `PATH` and the system ones: a Typst that `photypeset-setup`
+/// Directories searched after `PATH` and the system ones: a Typst that `pho-typeset-setup`
 /// installed and TinyTeX's `bin/<platform>`. A tool on `PATH` always wins over these.
 fn managed_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = managed_typst_dir().into_iter().collect();
@@ -879,7 +879,7 @@ fn absolute_env(name: &str) -> Option<PathBuf> {
 
 /// The per-user directory PHO Typeset installs downloaded tools into: `$XDG_DATA_HOME` (or
 /// `~/.local/share`) on Linux, `~/Library/Application Support` on macOS and `%LOCALAPPDATA%` on
-/// Windows, each followed by `photypeset/tools`.
+/// Windows, each followed by `pho-typeset/tools`.
 pub fn managed_tools_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         absolute_env("LOCALAPPDATA")
@@ -888,7 +888,7 @@ pub fn managed_tools_dir() -> Option<PathBuf> {
     } else {
         absolute_env("XDG_DATA_HOME").or_else(|| absolute_env("HOME").map(|home| home.join(".local/share")))
     };
-    base.map(|base| base.join("photypeset").join("tools"))
+    base.map(|base| base.join("pho-typeset").join("tools"))
 }
 
 /// Where a downloaded Typst lives; the `typst` program sits directly inside it.
@@ -897,7 +897,7 @@ pub fn managed_typst_dir() -> Option<PathBuf> {
 }
 
 /// TinyTeX's per-user root: `~/.TinyTeX` on Linux and macOS (where TinyTeX's own installer puts
-/// it on Linux), and `photypeset\tools\TinyTeX` under `%LOCALAPPDATA%` on Windows.
+/// it on Linux), and `pho-typeset\tools\TinyTeX` under `%LOCALAPPDATA%` on Windows.
 pub fn tinytex_dir() -> Option<PathBuf> {
     if cfg!(windows) { managed_tools_dir().map(|dir| dir.join("TinyTeX")) } else { absolute_env("HOME").map(|home| home.join(".TinyTeX")) }
 }
@@ -987,23 +987,23 @@ mod tests {
     #[test]
     fn sweeps_only_old_staging_directories() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join(".photypeset-build-old")).unwrap();
-        fs::write(dir.path().join(".photypeset-build-old/.photypeset-stage-owner"), "owned").unwrap();
-        fs::write(dir.path().join(".photypeset-build-old/main.aux"), "x").unwrap();
-        fs::create_dir(dir.path().join(".photypeset-build-user")).unwrap();
-        fs::write(dir.path().join(".photypeset-build-user/keep.txt"), "x").unwrap();
-        fs::write(dir.path().join(".photypeset-build-file"), "x").unwrap();
+        fs::create_dir(dir.path().join(".pho-typeset-build-old")).unwrap();
+        fs::write(dir.path().join(".pho-typeset-build-old/.pho-typeset-stage-owner"), "owned").unwrap();
+        fs::write(dir.path().join(".pho-typeset-build-old/main.aux"), "x").unwrap();
+        fs::create_dir(dir.path().join(".pho-typeset-build-user")).unwrap();
+        fs::write(dir.path().join(".pho-typeset-build-user/keep.txt"), "x").unwrap();
+        fs::write(dir.path().join(".pho-typeset-build-file"), "x").unwrap();
         fs::create_dir(dir.path().join("sections")).unwrap();
         // Everything counts as old with a zero age; only the staging directory goes.
         sweep_stale_stages(dir.path(), Duration::ZERO);
-        assert!(!dir.path().join(".photypeset-build-old").exists());
-        assert!(dir.path().join(".photypeset-build-user").exists());
-        assert!(dir.path().join(".photypeset-build-file").exists());
+        assert!(!dir.path().join(".pho-typeset-build-old").exists());
+        assert!(dir.path().join(".pho-typeset-build-user").exists());
+        assert!(dir.path().join(".pho-typeset-build-file").exists());
         assert!(dir.path().join("sections").exists());
         // A fresh stage survives the real threshold.
-        fs::create_dir(dir.path().join(".photypeset-build-new")).unwrap();
+        fs::create_dir(dir.path().join(".pho-typeset-build-new")).unwrap();
         sweep_stale_stages(dir.path(), STALE_STAGE);
-        assert!(dir.path().join(".photypeset-build-new").exists());
+        assert!(dir.path().join(".pho-typeset-build-new").exists());
     }
 
     use super::*;
@@ -1272,7 +1272,7 @@ mod tests {
     #[test]
     fn privileged_options_require_trusted_planning() {
         let (dir, _) = project();
-        fs::write(dir.path().join("photypeset.toml"), "shell-escape = true\nextra-args = ['-halt-on-error']\n").unwrap();
+        fs::write(dir.path().join("pho-typeset.toml"), "shell-escape = true\nextra-args = ['-halt-on-error']\n").unwrap();
         let project = Project::open(dir.path()).unwrap();
         assert!(matches!(plan(&project, &toolchain(), None), Err(BuildError::RestrictedSettings)));
         let trusted = plan_trusted(&project, &toolchain(), None).unwrap();

@@ -50,7 +50,7 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 ## 4. Abuse cases by surface (negative tests required when touching them)
 
 - **Project/IO**: names with `..`/absolute paths; symlinks pointing outside; a file replaced by a
-  symlink or FIFO after the scan; a file growing between metadata read and open; `photypeset.toml`
+  symlink or FIFO after the scan; a file growing between metadata read and open; `pho-typeset.toml`
   is a symlink; main deleted/renamed; ZIP with `../` entries, names differing only in case, Windows
   device names.
 - **Build/cancel**: cancel/timeout while a child process (latexmk → pdflatex, tlmgr → perl) is

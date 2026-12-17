@@ -40,7 +40,7 @@ prototype are:
 | `mlua-sys` (through retex, Unix only) | Native Lua bridge for the retex worker | MIT | <https://github.com/mlua-rs/mlua> |
 
 Typst and TinyTeX (with TeX Live's biber and biblatex) are not part of the app or this repository:
-`photypeset-cli setup` and **Help → Install compilers…** download their official releases into
+`pho-typeset-cli setup` and **Help → Install compilers…** download their official releases into
 the user's folders on request, and they keep their own licences (Typst: Apache-2.0; TinyTeX:
 GPL-2.0 and the licences of the TeX Live packages it holds). PHO Typeset only runs them as
 separate programs.

@@ -7,11 +7,11 @@ for names this project uses. It is a record of a check, not legal advice.
 ## PHO Typeset (display name)
 
 - **Date:** 2026-12-17
-- **Decision:** use **PHO Typeset** as the display name and `photypeset` as the technical id:
+- **Decision:** use **PHO Typeset** as the display name and `pho-typeset` as the technical id:
   **PHO** = Productivity – Human-AI Collaboration – Openness, **Typeset** = the app. Technical ids:
-  crate names, the `photypeset` / `photypeset-cli` binaries, the `ai.storyteller.photypeset` app
-  id, `photypeset.toml`, the window title and the per-user state/recovery directories. This is a
-  breaking rename of configs, drafts and package names; legacy `photypeset` files are not read.
+  crate names, the `pho-typeset` / `pho-typeset-cli` binaries, the `ai.storyteller.pho-typeset` app
+  id, `pho-typeset.toml`, the window title and the per-user state/recovery directories. This is a
+  breaking rename of configs, drafts and package names; legacy `pho-typeset` files are not read.
 - **Why:** "Typeset" is an ordinary descriptive verb for what the app does with both LaTeX and
   Typst, so the name does not privilege one format. "PHO" states the three principles of the
   project. Format names remain in compatibility statements ("opens LaTeX and Typst projects").

@@ -1,0 +1,24 @@
+[package]
+name = "pho-typeset-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "pho-typeset-cli"
+
+[dependencies]
+pho-typeset-project.workspace = true
+pho-typeset-build.workspace = true
+pho-typeset-setup.workspace = true
+pho-typeset-engine.workspace = true
+pho-typeset-log.workspace = true
+pho-typeset-bib.workspace = true
+pho-typeset-mcp.workspace = true
+pho-typeset-tex.workspace = true
+serde_json.workspace = true
+ctrlc.workspace = true
+
+[lints]
+workspace = true

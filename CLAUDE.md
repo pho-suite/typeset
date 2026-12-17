@@ -14,15 +14,15 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 ## This repository
 
-**PHO Typeset** (display name; technical ids `photypeset`) is an **independent personal
+**PHO Typeset** (display name; technical ids `pho-typeset`) is an **independent personal
 prototype**.
 
 Layout:
 
-- `apps/photypeset` — the eframe desktop shell.
-- `apps/photypeset-cli` — headless build and diagnostics (`build`, `diagnose`, `bib`, `--json`).
+- `apps/pho-typeset` — the eframe desktop shell.
+- `apps/pho-typeset-cli` — headless build and diagnostics (`build`, `diagnose`, `bib`, `--json`).
 - `crates/project` — project root, LaTeX/Typst main-file detection, file scan and
-  `photypeset.toml`.
+  `pho-typeset.toml`.
 - `crates/build` — toolchain detection, command plan, staging/publishing, process runner and
   cancellation.
 - `crates/setup` — downloading Typst, TinyTeX and biber when a machine lacks them: pinned SHA-256
@@ -33,18 +33,18 @@ Layout:
 - `crates/engine` — session, build scheduler, recovery drafts, editor search/completion and the
   command surface.
 - `crates/ui-egui` — panels, editor, find/replace, project search and PDF preview.
-- `crates/mcp` — MCP server over stdio (`photypeset-cli mcp <project>`): project info, file
+- `crates/mcp` — MCP server over stdio (`pho-typeset-cli mcp <project>`): project info, file
   list, literal search and diagnostics parsed from the last build's log. It is read-only unless
   `--allow-write` is passed, which adds `preview_write` (diff + token) and `apply_write` (writes
   only while the token still matches the file, ≤1 MiB, inside the project, no symlinks).
   `--allow-build --trust-project` adds `build`, which runs only when called with `confirm=true`
   and reuses the engine build scheduler; it never starts a build by itself. No shell or network
   tool. Each call logs only its tool name (plus a timestamp) to stderr and appends it to
-  `<state>/photypeset/mcp-audit.log` (rotated to `.1` at 1 MiB); queries and source stay out of
+  `<state>/pho-typeset/mcp-audit.log` (rotated to `.1` at 1 MiB); queries and source stay out of
   the log, and search is capped at 256 characters. When the client advertises the MCP `roots` capability the server
   requests `roots/list` after `notifications/initialized`, refuses tool calls while the project
   is outside those roots, and re-requests on `notifications/roots/list_changed`.
-- `crates/tex` — experimental retex backend (`photypeset-cli retex <project> --trust-project`,
+- `crates/tex` — experimental retex backend (`pho-typeset-cli retex <project> --trust-project`,
   Linux first): a retex worker process confined by the platform sandbox, downloads always off,
   shell escape off, diagnostics mapped to `crates/log`. The engine keeps the worker between
   builds and the UI opts in per build with File → “Compile with retex (experimental)”; the
@@ -56,12 +56,12 @@ Checks for the crates you change:
 - `cargo test --workspace`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo fmt --all --check`
-- `cargo run -p photypeset-cli -- build sample/hello --trust-project` (needs a local TeX
+- `cargo run -p pho-typeset-cli -- build sample/hello --trust-project` (needs a local TeX
   distribution; skip when absent)
-- `cargo run -p photypeset-cli -- diagnose sample/hello` (after a successful build)
-- `cargo run -p photypeset-cli -- build sample/typst --trust-project` (needs `typst` 0.8.0 or
+- `cargo run -p pho-typeset-cli -- diagnose sample/hello` (after a successful build)
+- `cargo run -p pho-typeset-cli -- build sample/typst --trust-project` (needs `typst` 0.8.0 or
   newer; skip when absent)
-- `cargo run -p photypeset -- --sample` (needs a display)
+- `cargo run -p pho-typeset -- --sample` (needs a display)
 
 Agent workflow:
 
@@ -74,8 +74,8 @@ Agent workflow:
 
 Conventions:
 
-- The visible name and technical ids are PHO Typeset: crate names, the `photypeset` binary, the
-  `ai.storyteller.photypeset` app id, `photypeset.toml`, and the per-user recovery directory.
+- The visible name and technical ids are PHO Typeset: crate names, the `pho-typeset` binary, the
+  `ai.storyteller.pho-typeset` app id, `pho-typeset.toml`, and the per-user recovery directory.
   Legacy files under any older id are not read; renames are intentionally breaking.
 - No crate allows `unsafe` (`unsafe_code = "forbid"` in the workspace).
 - PDF preview uses `craft-pdf` from `storytold/craft-libs` at the pinned revision, with the
@@ -107,7 +107,7 @@ Conventions:
   in the workspace. Follow [`docs/DESIGN-SYSTEM.vi.md`](docs/DESIGN-SYSTEM.vi.md) and the
   per-control keyboard/focus/AccessKit/live-region/contrast checklist. Do not add a raw colour
   outside `theme.rs`; a UI feature is not done until that checklist passes. User-facing strings go
-  through `i18n::t`; add the Vietnamese row to `crates/ui-egui/i18n/vi/photypeset.tsv` and let a
+  through `i18n::t`; add the Vietnamese row to `crates/ui-egui/i18n/vi/pho-typeset.tsv` and let a
   missing row fall back to English.
 - Architecture and data flow are in [`docs/ARCHITECTURE.vi.md`](docs/ARCHITECTURE.vi.md); the
   documentation map is [`docs/README.md`](docs/README.md).

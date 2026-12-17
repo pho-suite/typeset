@@ -1,5 +1,5 @@
 [package]
-name = "photypeset-build"
+name = "pho-typeset-build"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-photypeset-project.workspace = true
+pho-typeset-project.workspace = true
 tempfile = "3"
 thiserror.workspace = true
 

@@ -888,7 +888,7 @@ impl PhoTypesetApp {
                     // Code edits; Reading is the read-only formatted view. Laid out right to left, so
                     // the entries are listed in reading order and the control keeps it.
                     let selected = usize::from(self.editor_mode == EditorMode::Visual);
-                    if let Some(index) = widgets::toolbar_switch(ui, "photypeset-editor-view", &[i18n::t("Code"), i18n::t("Visual")], selected) {
+                    if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual")], selected) {
                         self.editor_mode = if index == 1 { EditorMode::Visual } else { EditorMode::Source };
                     }
                     // The file and section path fills the space between the two groups.
@@ -963,7 +963,7 @@ impl PhoTypesetApp {
         }
 
         if let Some(path) = self.session.document(active).map(|document| document.path.clone()) {
-            let id = ui.make_persistent_id(("photypeset-source", &path));
+            let id = ui.make_persistent_id(("pho-typeset-source", &path));
             if ui.ctx().data_mut(|data| data.remove_temp::<bool>(egui::Id::unique(("external-reload", &path)))).unwrap_or(false) {
                 egui::text_edit::TextEditState::default().store(ui.ctx(), id);
             }
@@ -1051,7 +1051,7 @@ impl PhoTypesetApp {
             let longest_line = index.longest_line();
             let content_width = if wrap { ui.available_width() } else { (64.0 + longest_line as f32 * 8.0).max(ui.available_width()) };
             let mut scroll =
-                if wrap { ScrollArea::vertical() } else { ScrollArea::both() }.id_salt(("photypeset-editor", &path)).auto_shrink([false, false]);
+                if wrap { ScrollArea::vertical() } else { ScrollArea::both() }.id_salt(("pho-typeset-editor", &path)).auto_shrink([false, false]);
             if let Some(offset) = scroll_offset {
                 scroll = scroll.vertical_scroll_offset(offset);
             } else if let Some((_, offset)) = saved_scroll {
@@ -1826,7 +1826,7 @@ pub(crate) fn mcp_command(root: Option<&str>) -> String {
         Some(root) => root.to_owned(),
         None => "<project-folder>".into(),
     };
-    format!("photypeset-cli mcp {project}")
+    format!("pho-typeset-cli mcp {project}")
 }
 
 /// The last few audit lines, bounded so a huge log cannot stall the dialog.
@@ -1870,7 +1870,7 @@ fn render_template_image(
     cache: Option<PathBuf>,
 ) -> Result<egui::ColorImage, String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |age| age.as_nanos());
-    let dir = std::env::temp_dir().join(format!("photypeset-template-{}-{stamp}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pho-typeset-template-{}-{stamp}", std::process::id()));
     let result = (|| -> Result<egui::ColorImage, String> {
         std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
         std::fs::write(dir.join(kind.file()), kind.content()).map_err(|error| error.to_string())?;
@@ -1881,10 +1881,10 @@ fn render_template_image(
             }
             std::fs::write(path, body).map_err(|error| error.to_string())?;
         }
-        let project = photypeset_project::Project::open(&dir).map_err(|error| error.to_string())?;
-        let toolchain = photypeset_build::Toolchain::detect();
-        let plan = photypeset_build::plan_trusted(&project, &toolchain, None).map_err(|error| error.to_string())?;
-        let outcome = photypeset_build::run(&plan, cancel).map_err(|error| error.to_string())?;
+        let project = pho_typeset_project::Project::open(&dir).map_err(|error| error.to_string())?;
+        let toolchain = pho_typeset_build::Toolchain::detect();
+        let plan = pho_typeset_build::plan_trusted(&project, &toolchain, None).map_err(|error| error.to_string())?;
+        let outcome = pho_typeset_build::run(&plan, cancel).map_err(|error| error.to_string())?;
         if outcome.cancelled {
             return Err("the template render was cancelled".into());
         }
@@ -1921,7 +1921,7 @@ pub(crate) fn template_cache_path(kind: TemplateKind) -> Option<PathBuf> {
 /// A citation or label card beside the mouse, after the pointer rested on a token.
 fn show_semantic_hover(ctx: &egui::Context, pointer: egui::Pos2, text: &str) {
     let tokens = crate::theme::tokens_ctx(ctx);
-    egui::Area::new(egui::Id::unique("photypeset-semantic-hover"))
+    egui::Area::new(egui::Id::unique("pho-typeset-semantic-hover"))
         .order(egui::Order::Tooltip)
         .fixed_pos(pointer + vec2(12.0, 16.0))
         .interactable(false)
@@ -1939,7 +1939,7 @@ fn show_semantic_hover(ctx: &egui::Context, pointer: egui::Pos2, text: &str) {
 }
 
 /// What a formula needs to compile: the toolchain, and the macros the main file's preamble defines.
-fn typst_inputs(session: &mut Session) -> (photypeset_build::Toolchain, String) {
+fn typst_inputs(session: &mut Session) -> (pho_typeset_build::Toolchain, String) {
     let toolchain = session.toolchain().clone();
     let main = session.project().map(|project| project.main().to_path_buf());
     let source = main
@@ -1955,7 +1955,7 @@ fn typst_inputs(session: &mut Session) -> (photypeset_build::Toolchain, String) 
     (toolchain, math_preview::typst_macros(&source))
 }
 
-fn math_inputs(session: &mut Session) -> (photypeset_build::Toolchain, String) {
+fn math_inputs(session: &mut Session) -> (pho_typeset_build::Toolchain, String) {
     let toolchain = session.toolchain().clone();
     let main = session.project().map(|project| project.main().to_path_buf());
     let preamble = main

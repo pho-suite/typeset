@@ -10,12 +10,12 @@ use std::{
     time::Duration,
 };
 
-use photypeset_bib::{Bibliography, IssueSeverity};
-use photypeset_build::Toolchain;
-use photypeset_engine::build_diagnostics;
-use photypeset_log::{Diagnostic, Severity};
-use photypeset_project::{Engine, FileKind, Project};
-use photypeset_setup::{Component, Machine, SetupError, Stage};
+use pho_typeset_bib::{Bibliography, IssueSeverity};
+use pho_typeset_build::Toolchain;
+use pho_typeset_engine::build_diagnostics;
+use pho_typeset_log::{Diagnostic, Severity};
+use pho_typeset_project::{Engine, FileKind, Project};
+use pho_typeset_setup::{Component, Machine, SetupError, Stage};
 use serde_json::json;
 
 struct Args {
@@ -51,7 +51,7 @@ impl From<bool> for Outcome {
 
 fn main() -> ExitCode {
     // The retex worker starts this program again; this must be first.
-    if let Some(code) = photypeset_tex::worker_entry() {
+    if let Some(code) = pho_typeset_tex::worker_entry() {
         return code;
     }
     match run() {
@@ -60,7 +60,7 @@ fn main() -> ExitCode {
         Ok(Outcome::Interrupted) => ExitCode::from(130),
         Ok(Outcome::TimedOut) => ExitCode::from(124),
         Err(message) => {
-            eprintln!("photypeset-cli: {message}");
+            eprintln!("pho-typeset-cli: {message}");
             ExitCode::FAILURE
         }
     }
@@ -69,7 +69,7 @@ fn main() -> ExitCode {
 fn run() -> Result<Outcome, String> {
     match std::env::args().nth(1).as_deref() {
         Some("version" | "--version" | "-V") => {
-            println!("photypeset-cli {}", env!("CARGO_PKG_VERSION"));
+            println!("pho-typeset-cli {}", env!("CARGO_PKG_VERSION"));
             return Ok(Outcome::Success);
         }
         Some("help" | "--help" | "-h") => {
@@ -86,7 +86,7 @@ fn run() -> Result<Outcome, String> {
         "diagnose" => diagnose(args).map(Outcome::from),
         "bib" => bibliography(args).map(Outcome::from),
         "mcp" => mcp(args),
-        other => Err(format!("unknown command `{other}`; try `photypeset-cli help`")),
+        other => Err(format!("unknown command `{other}`; try `pho-typeset-cli help`")),
     }
 }
 
@@ -96,7 +96,7 @@ fn parse_args() -> Result<Args, String> {
 
 fn parse_args_from(mut values: Vec<String>) -> Result<Args, String> {
     if values.is_empty() {
-        return Err("missing command; try `photypeset-cli help`".into());
+        return Err("missing command; try `pho-typeset-cli help`".into());
     }
     let command = if values[0].starts_with('-') { "build".to_string() } else { values.remove(0) };
     let mut path = None;
@@ -192,9 +192,9 @@ fn mcp(args: Args) -> Result<Outcome, String> {
     let project = project_from(&args)?;
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    let options = photypeset_mcp::Options { allow_write: args.allow_write, allow_build: args.allow_build, trusted: args.trusted };
+    let options = pho_typeset_mcp::Options { allow_write: args.allow_write, allow_build: args.allow_build, trusted: args.trusted };
     let audit = mcp_audit_path();
-    photypeset_mcp::serve_with_audit(&project, stdin.lock(), stdout.lock(), options, audit.as_deref()).map_err(|error| format!("mcp: {error}"))?;
+    pho_typeset_mcp::serve_with_audit(&project, stdin.lock(), stdout.lock(), options, audit.as_deref()).map_err(|error| format!("mcp: {error}"))?;
     Ok(Outcome::Success)
 }
 
@@ -208,7 +208,7 @@ fn mcp_audit_path() -> Option<PathBuf> {
     } else {
         absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
     };
-    base.map(|base| base.join("photypeset/mcp-audit.log"))
+    base.map(|base| base.join("pho-typeset/mcp-audit.log"))
 }
 
 fn build(args: Args) -> Result<Outcome, String> {
@@ -217,7 +217,7 @@ fn build(args: Args) -> Result<Outcome, String> {
         return Err("build requires --trust-project; only use it for projects you trust".into());
     }
     let toolchain = Toolchain::detect();
-    let plan = photypeset_build::plan_trusted(&project, &toolchain, args.engine).map_err(|error| error.to_string())?;
+    let plan = pho_typeset_build::plan_trusted(&project, &toolchain, args.engine).map_err(|error| error.to_string())?;
     // The compiler runs in a process group of its own, so the terminal's Ctrl+C reaches only this
     // process: it sets `cancel`, and `run` stops the compiler's whole group. A second Ctrl+C
     // exits at once.
@@ -242,7 +242,7 @@ fn build(args: Args) -> Result<Outcome, String> {
             cancel.store(true, Ordering::SeqCst);
         });
     }
-    let outcome = photypeset_build::run(&plan, cancel).map_err(|error| error.to_string())?;
+    let outcome = pho_typeset_build::run(&plan, cancel).map_err(|error| error.to_string())?;
     // Only a stop that happened while the compiler ran counts; one that fired after it finished
     // leaves the result as it was.
     let stopped_by = |flag: &AtomicBool| outcome.cancelled && flag.load(Ordering::SeqCst);
@@ -305,7 +305,7 @@ fn build(args: Args) -> Result<Outcome, String> {
 /// Compiles with the experimental in-process engine (retex). Not the default: it needs the
 /// worker sandbox and the machine's TeX Live, and still asks for `--trust-project`.
 fn retex(args: Args) -> Result<Outcome, String> {
-    use photypeset_engine::{Backend, BuildStatus, Session};
+    use pho_typeset_engine::{Backend, BuildStatus, Session};
 
     let project = project_from(&args)?;
     if !args.trusted {
@@ -314,7 +314,7 @@ fn retex(args: Args) -> Result<Outcome, String> {
     if project.is_typst() {
         return Err("the retex backend compiles LaTeX only; use build for Typst".into());
     }
-    let artifacts = photypeset_build::artifact_paths(&project).map_err(|error| error.to_string())?;
+    let artifacts = pho_typeset_build::artifact_paths(&project).map_err(|error| error.to_string())?;
     let root = project.root().to_path_buf();
     let mut session = Session::new();
     session.open_project(&root).map_err(|error| error.to_string())?;
@@ -386,7 +386,7 @@ fn retex(args: Args) -> Result<Outcome, String> {
 
 fn diagnose(args: Args) -> Result<bool, String> {
     let project = project_from(&args)?;
-    let artifacts = photypeset_build::artifact_paths(&project).map_err(|error| error.to_string())?;
+    let artifacts = pho_typeset_build::artifact_paths(&project).map_err(|error| error.to_string())?;
     let log_path = artifacts.log_path;
     let text = std::fs::read_to_string(&log_path).map_err(|error| format!("{}: {error}", log_path.display()))?;
     let bibliography_log = std::fs::read_to_string(&artifacts.bibliography_log_path).ok();
@@ -492,7 +492,7 @@ fn setup(values: Vec<String>) -> Result<Outcome, String> {
     let Some(component) = component else {
         return setup_status(&machine, json);
     };
-    let plan = photypeset_setup::plan(component, &machine).map_err(|error| error.to_string())?;
+    let plan = pho_typeset_setup::plan(component, &machine).map_err(|error| error.to_string())?;
     if !json {
         print_plan(&plan);
     }
@@ -523,7 +523,7 @@ fn setup(values: Vec<String>) -> Result<Outcome, String> {
         .map_err(|error| format!("could not install the Ctrl+C handler: {error}"))?;
     }
     let mut last: Option<(Stage, u64)> = None;
-    let result = photypeset_setup::install(&plan, &cancel, &mut |progress| {
+    let result = pho_typeset_setup::install(&plan, &cancel, &mut |progress| {
         if json {
             return;
         }
@@ -547,7 +547,7 @@ fn setup(values: Vec<String>) -> Result<Outcome, String> {
     } else if ok {
         println!("{message}");
     } else {
-        eprintln!("photypeset-cli: {message}");
+        eprintln!("pho-typeset-cli: {message}");
     }
     Ok(match result {
         Ok(_) => Outcome::Success,
@@ -557,9 +557,9 @@ fn setup(values: Vec<String>) -> Result<Outcome, String> {
 }
 
 fn setup_status(machine: &Machine, json: bool) -> Result<Outcome, String> {
-    let rows = photypeset_setup::status(machine);
+    let rows = pho_typeset_setup::status(machine);
     if json {
-        let rows: Vec<_> = rows.iter().map(photypeset_setup::Status::to_json).collect();
+        let rows: Vec<_> = rows.iter().map(pho_typeset_setup::Status::to_json).collect();
         println!("{}", json!({ "components": rows }));
         return Ok(Outcome::Success);
     }
@@ -568,17 +568,17 @@ fn setup_status(machine: &Machine, json: bool) -> Result<Outcome, String> {
         match (&row.installed, &row.plan) {
             (Some(path), _) => println!("{name:<7} installed: {}", path.display()),
             (None, Ok(plan)) => {
-                println!("{name:<7} missing; `photypeset-cli setup {}` installs {} {}", plan.component.id(), plan.component.label(), plan.version)
+                println!("{name:<7} missing; `pho-typeset-cli setup {}` installs {} {}", plan.component.id(), plan.component.label(), plan.version)
             }
             (None, Err(error)) => println!("{name:<7} missing; {error}"),
         }
     }
     println!();
-    println!("Nothing is downloaded until you run `photypeset-cli setup <component>` and confirm.");
+    println!("Nothing is downloaded until you run `pho-typeset-cli setup <component>` and confirm.");
     Ok(Outcome::Success)
 }
 
-fn print_plan(plan: &photypeset_setup::Plan) {
+fn print_plan(plan: &pho_typeset_setup::Plan) {
     println!("{} {}", plan.component.label(), plan.version);
     println!("  From:        {}", plan.origin());
     if let Some(size) = plan.download_size() {
@@ -601,15 +601,15 @@ fn print_help() {
     println!("PHO Typeset CLI {}", env!("CARGO_PKG_VERSION"));
     println!();
     println!("Usage:");
-    println!("  photypeset-cli build <project-or-file> --trust-project [--main FILE] [--engine ENGINE] [--timeout SECONDS] [--json]");
-    println!("  photypeset-cli retex <project-or-file> --trust-project [--main FILE] [--timeout SECONDS] [--json]   (experimental)");
-    println!("  photypeset-cli diagnose <project-or-file> [--main FILE] [--json]");
-    println!("  photypeset-cli bib <project-or-file> [--main FILE] [--json]");
+    println!("  pho-typeset-cli build <project-or-file> --trust-project [--main FILE] [--engine ENGINE] [--timeout SECONDS] [--json]");
+    println!("  pho-typeset-cli retex <project-or-file> --trust-project [--main FILE] [--timeout SECONDS] [--json]   (experimental)");
+    println!("  pho-typeset-cli diagnose <project-or-file> [--main FILE] [--json]");
+    println!("  pho-typeset-cli bib <project-or-file> [--main FILE] [--json]");
     println!(
-        "  photypeset-cli mcp <project-or-file> [--main FILE] [--allow-write] [--allow-build --trust-project]   (MCP server over stdio; read-only unless opted in)"
+        "  pho-typeset-cli mcp <project-or-file> [--main FILE] [--allow-write] [--allow-build --trust-project]   (MCP server over stdio; read-only unless opted in)"
     );
-    println!("  photypeset-cli setup [typst|tinytex|biber] [--yes] [--json]");
-    println!("  photypeset-cli version");
+    println!("  pho-typeset-cli setup [typst|tinytex|biber] [--yes] [--json]");
+    println!("  pho-typeset-cli version");
     println!();
     println!("Engines: latexmk, pdflatex, xelatex, lualatex (.tex); typst (.typ).");
     println!("The CLI uses external TeX and Typst compilers. Only build projects you trust.");

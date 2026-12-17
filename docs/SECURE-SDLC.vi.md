@@ -50,7 +50,7 @@ người hay agent viết. Threat model và abuse case ở [SECURITY.vi.md](SECU
 - Gate bắt buộc: `./scripts/ui-check.sh` (màu thô, ratchet UI, i18n, fmt, clippy `-D warnings`,
   `cargo test --workspace`), `python3 -I scripts/check-msrv.py`, `cargo deny check`.
 - `./scripts/security-check.sh` gói các bước trên cho CI và agent.
-- Đụng build/CLI: chạy thêm `photypeset-cli build/diagnose/bib sample/*` khi máy có TeX/Typst.
+- Đụng build/CLI: chạy thêm `pho-typeset-cli build/diagnose/bib sample/*` khi máy có TeX/Typst.
 - Fuzz/property cho parser và coverage floor cho crate R2 là việc mở rộng (chưa bật trong CI).
 - Release cần smoke thủ công 3 OS theo UI-PLAN P0 (cài → mở → sửa/lưu → trust/build → PDF → thoát/mở
   lại), ghi rõ OS/package/toolchain.

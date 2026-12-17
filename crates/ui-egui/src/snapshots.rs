@@ -7,7 +7,7 @@
 //!   radius from 6 to 3 changed 74–92 of 1.28 M, so the limit (~25) catches that and still allows a
 //!   few pixels of driver noise.
 //! - On a failure the new picture is written next to the old one as `<name>.new.png`.
-//! - `UPDATE_SNAPSHOTS=1 cargo test -p photypeset-ui-egui snapshot` writes new baselines; review
+//! - `UPDATE_SNAPSHOTS=1 cargo test -p pho-typeset-ui-egui snapshot` writes new baselines; review
 //!   them like code.
 //! - Without a Vulkan driver the render fails and the test is skipped with a message, unless
 //!   `REQUIRE_SNAPSHOTS=1` (set in CI, which installs lavapipe) makes that an error.

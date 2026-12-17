@@ -17,11 +17,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use photypeset_bib::Bibliography;
-use photypeset_build::{BuildError, BuildOutcome, BuildPlan, Toolchain};
-use photypeset_log::{Diagnostic, Severity};
-use photypeset_project::{Engine, FileKind, Project, ProjectError};
-use photypeset_synctex::{ForwardPoint, InversePoint, SyncIndex, SyncResult};
+use pho_typeset_bib::Bibliography;
+use pho_typeset_build::{BuildError, BuildOutcome, BuildPlan, Toolchain};
+use pho_typeset_log::{Diagnostic, Severity};
+use pho_typeset_project::{Engine, FileKind, Project, ProjectError};
+use pho_typeset_synctex::{ForwardPoint, InversePoint, SyncIndex, SyncResult};
 use serde_json::{Value, json};
 
 mod ai;
@@ -232,14 +232,14 @@ pub struct Session {
     active: Option<usize>,
     toolchain: Option<Toolchain>,
     engine: Option<Engine>,
-    build_options: photypeset_build::BuildOptions,
+    build_options: pho_typeset_build::BuildOptions,
     job: Option<BuildJob>,
     git_job: Option<GitJob>,
     queued_build: Option<(u64, BuildRun)>,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
     /// The retex worker, kept between builds so its preamble snapshot survives.
-    retex: Option<Arc<Mutex<photypeset_tex::Compiler>>>,
+    retex: Option<Arc<Mutex<pho_typeset_tex::Compiler>>>,
     /// The last retex build's `symbols` record and the provider made from it.
     retex_symbols: Option<Value>,
     retex_provider: Option<provider::Provider>,
@@ -285,7 +285,7 @@ impl Default for Session {
             active: None,
             toolchain: None,
             engine: None,
-            build_options: photypeset_build::BuildOptions::default(),
+            build_options: pho_typeset_build::BuildOptions::default(),
             job: None,
             git_job: None,
             queued_build: None,
@@ -492,7 +492,7 @@ impl Session {
         let cancel = Arc::new(AtomicBool::new(false));
         let worker = cancel.clone();
         std::thread::Builder::new()
-            .name("photypeset-rewrite".into())
+            .name("pho-typeset-rewrite".into())
             .spawn(move || {
                 let _ = tx.send(ai::request(&config, ai::REWRITE_SYSTEM, &payload, &worker));
             })
@@ -615,7 +615,7 @@ impl Session {
         let cancel = Arc::new(AtomicBool::new(false));
         let worker = cancel.clone();
         std::thread::Builder::new()
-            .name("photypeset-ai".into())
+            .name("pho-typeset-ai".into())
             .spawn(move || {
                 let _ = tx.send(ai::request(&config, ai::EXPLANATION_SYSTEM, &payload, &worker));
             })
@@ -823,7 +823,7 @@ impl Session {
             return Err(EngineError::Io("close or save the destination document before renaming".into()));
         }
         if configured_main_matches(preflight.root(), &from_path)? {
-            return Err(EngineError::Io("update the configured main in photypeset.toml before renaming this document".into()));
+            return Err(EngineError::Io("update the configured main in pho-typeset.toml before renaming this document".into()));
         }
         if let Some(parent) = to_path.parent() {
             fs::create_dir_all(parent).map_err(|error| EngineError::Io(error.to_string()))?;
@@ -869,7 +869,7 @@ impl Session {
         preflight.refresh_files()?;
         let path = self.project_file(relative, false)?;
         if self.project.as_ref().is_some_and(|project| project.main() == path) || configured_main_matches(preflight.root(), &path)? {
-            return Err(EngineError::Io("choose another main file and update photypeset.toml before deleting this one".into()));
+            return Err(EngineError::Io("choose another main file and update pho-typeset.toml before deleting this one".into()));
         }
         fs::remove_file(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         if let Some(index) = self.documents.iter().position(|document| document.path == path) {
@@ -963,7 +963,7 @@ impl Session {
         definitions.into_iter().collect()
     }
 
-    fn file_choices(&self, keep: impl Fn(&photypeset_project::ProjectFile) -> bool) -> Vec<String> {
+    fn file_choices(&self, keep: impl Fn(&pho_typeset_project::ProjectFile) -> bool) -> Vec<String> {
         let Some(project) = self.project.as_ref() else { return Vec::new() };
         project.files().iter().filter(|file| keep(file)).map(|file| file.relative.clone()).collect()
     }
@@ -1036,7 +1036,7 @@ impl Session {
             && end <= before.len()
             && before.is_char_boundary(start)
             && before.is_char_boundary(end)
-            && photypeset_bib::parse(&before[start..end]).entries.iter().any(|entry| entry.key == key);
+            && pho_typeset_bib::parse(&before[start..end]).entries.iter().any(|entry| entry.key == key);
         if !valid_span {
             return Err(EngineError::Io("the bibliography entry changed; refresh the bibliography and try again".into()));
         }
@@ -1047,7 +1047,7 @@ impl Session {
         }
         let parent = path.parent().ok_or_else(|| EngineError::Io("the bibliography has no parent folder".into()))?;
         let metadata = fs::metadata(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        let mut temp = tempfile::Builder::new().prefix(".photypeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+        let mut temp = tempfile::Builder::new().prefix(".pho-typeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
         std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
@@ -1080,11 +1080,11 @@ impl Session {
         let duplicate_dois: Vec<(String, String)> = self
             .live_bibliography()
             .entries()
-            .filter_map(|(_, entry)| Some((photypeset_bib::normalize_doi(entry.field("doi")?)?, entry.key.clone())))
+            .filter_map(|(_, entry)| Some((pho_typeset_bib::normalize_doi(entry.field("doi")?)?, entry.key.clone())))
             .collect();
         move || {
             let entry = doi::fetch(&doi).map_err(EngineError::Io)?;
-            let duplicate_of = photypeset_bib::normalize_doi(&entry.doi)
+            let duplicate_of = pho_typeset_bib::normalize_doi(&entry.doi)
                 .and_then(|normalized| duplicate_dois.iter().find(|(known, _)| *known == normalized).map(|(_, key)| key.clone()));
             let entry = doi::entry_with_unique_key(entry, &existing);
             let mut value = serde_json::to_value(entry).map_err(|error| EngineError::Io(error.to_string()))?;
@@ -1906,7 +1906,7 @@ impl Session {
     }
 
     /// The user's per-build options (stop on first error, draft mode) for later builds.
-    pub fn set_build_options(&mut self, options: photypeset_build::BuildOptions) {
+    pub fn set_build_options(&mut self, options: pho_typeset_build::BuildOptions) {
         self.build_options = options;
     }
 
@@ -1943,7 +1943,7 @@ impl Session {
             project.root().to_path_buf()
         };
         if self.retex.is_none() {
-            let compiler = photypeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
+            let compiler = pho_typeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
             self.retex = Some(Arc::new(Mutex::new(compiler)));
         }
         Ok(self.retex_confinement().unwrap_or("unknown").to_owned())
@@ -2026,7 +2026,7 @@ impl Session {
             Backend::External => {
                 let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
                 let toolchain = self.toolchain.get_or_insert_with(Toolchain::detect);
-                let plan = photypeset_build::plan_trusted_with(project, toolchain, self.engine, self.build_options)?;
+                let plan = pho_typeset_build::plan_trusted_with(project, toolchain, self.engine, self.build_options)?;
                 self.start_build_run(BuildRun::External(plan))
             }
             Backend::Retex => {
@@ -2037,11 +2037,11 @@ impl Session {
                     }
                     let root = project.root().to_path_buf();
                     let main = project.main().strip_prefix(&root).unwrap_or(project.main()).to_string_lossy().into_owned();
-                    let artifacts = photypeset_build::artifact_paths(project).map_err(|error| EngineError::Io(error.to_string()))?;
+                    let artifacts = pho_typeset_build::artifact_paths(project).map_err(|error| EngineError::Io(error.to_string()))?;
                     (root, main, artifacts)
                 };
                 if self.retex.is_none() {
-                    let compiler = photypeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
+                    let compiler = pho_typeset_tex::Compiler::spawn(&root).map_err(EngineError::Io)?;
                     self.retex = Some(Arc::new(Mutex::new(compiler)));
                 }
                 let confinement = self.retex_confinement().unwrap_or("unknown");
@@ -2086,7 +2086,7 @@ impl Session {
         let worker_cancel = cancel.clone();
         let retex = self.retex.clone();
         std::thread::Builder::new()
-            .name("photypeset-build".into())
+            .name("pho-typeset-build".into())
             .spawn(move || {
                 let _ = tx.send(run_build(id, run, worker_cancel, retex, progress));
             })
@@ -3140,7 +3140,7 @@ impl Session {
                         .map(|document| document.text.clone())
                         .or_else(|| self.project.as_ref().and_then(|project| project.read_text(&path).ok()));
                     if let Some(text) = text
-                        && let Some(range) = photypeset_bib::key_range(&text, start_line, &from)
+                        && let Some(range) = pho_typeset_bib::key_range(&text, start_line, &from)
                     {
                         let after = format!("{}{}{}", &text[..range.start], to, &text[range.end..]);
                         let index = match open {
@@ -3718,7 +3718,7 @@ impl Session {
 }
 
 fn configured_main_matches(root: &Path, path: &Path) -> Result<bool> {
-    let config = photypeset_project::ProjectConfig::load(root)?;
+    let config = pho_typeset_project::ProjectConfig::load(root)?;
     Ok(config.main.is_some_and(|main| root.join(main).canonicalize().is_ok_and(|configured| configured == path)))
 }
 
@@ -4118,14 +4118,14 @@ fn run_build(
     id: u64,
     run: BuildRun,
     cancel: Arc<AtomicBool>,
-    retex: Option<Arc<Mutex<photypeset_tex::Compiler>>>,
+    retex: Option<Arc<Mutex<pho_typeset_tex::Compiler>>>,
     progress: mpsc::Sender<String>,
 ) -> BuildReport {
     match run {
         BuildRun::External(plan) => {
             let command = plan.command_line();
             let started = Instant::now();
-            let outcome = photypeset_build::run(&plan, cancel);
+            let outcome = pho_typeset_build::run(&plan, cancel);
             let duration = started.elapsed();
             match outcome {
                 Ok(outcome) => report_from_outcome(id, plan, outcome, command, duration),
@@ -4173,7 +4173,7 @@ fn run_retex_build(
     id: u64,
     plan: RetexPlan,
     cancel: Arc<AtomicBool>,
-    compiler: Arc<Mutex<photypeset_tex::Compiler>>,
+    compiler: Arc<Mutex<pho_typeset_tex::Compiler>>,
     progress: mpsc::Sender<String>,
 ) -> BuildReport {
     let command = format!("retex {}", plan.main);
@@ -4183,7 +4183,7 @@ fn run_retex_build(
             Ok(worker) => worker,
             Err(_) => return failed_report(id, &command, "the retex worker was left locked", started.elapsed()),
         };
-        let mut request = photypeset_tex::Request::new(&plan.root, plan.main.clone());
+        let mut request = pho_typeset_tex::Request::new(&plan.root, plan.main.clone());
         request.synctex = true;
         request.symbols = true;
         request.timeout = plan.timeout;
@@ -4227,7 +4227,7 @@ fn run_retex_build(
             diagnostics.push(Diagnostic::error(format!("{}: {error}", plan.pdf_path.display())));
             success = false;
         } else if let Some(bytes) = &outcome.synctex {
-            match photypeset_tex::gzip(bytes).and_then(|gz| fs::write(&plan.synctex_path, gz).map_err(|error| error.to_string())) {
+            match pho_typeset_tex::gzip(bytes).and_then(|gz| fs::write(&plan.synctex_path, gz).map_err(|error| error.to_string())) {
                 Ok(()) => match load_synctex(&plan.synctex_path, &plan.root) {
                     Ok(index) => synctex = Some(index),
                     Err(error) => diagnostics.push(synctex_warning(error)),
@@ -4295,11 +4295,11 @@ fn report_from_outcome(id: u64, plan: BuildPlan, outcome: BuildOutcome, command:
 
 pub fn build_diagnostics(typst: bool, root: &Path, log: &str, bibliography_log: Option<&str>) -> Vec<Diagnostic> {
     if typst {
-        return photypeset_log::parse_typst(log, root);
+        return pho_typeset_log::parse_typst(log, root);
     }
-    let mut diagnostics = photypeset_log::parse(log, root);
+    let mut diagnostics = pho_typeset_log::parse(log, root);
     if let Some(text) = bibliography_log {
-        diagnostics.extend(photypeset_log::parse_bibliography(text, photypeset_log::Source::Bibtex));
+        diagnostics.extend(pho_typeset_log::parse_bibliography(text, pho_typeset_log::Source::Bibtex));
     }
     diagnostics.sort_by(|a, b| {
         (a.file.is_none(), a.file.as_deref().unwrap_or_default(), a.line.unwrap_or(0)).cmp(&(
@@ -4819,8 +4819,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "document").unwrap();
         let project = Project::open(root.path()).unwrap();
-        let toolchain = Toolchain { latexmk: Some(photypeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
-        let plan = photypeset_build::plan(&project, &toolchain, None).unwrap();
+        let toolchain = Toolchain { latexmk: Some(pho_typeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
+        let plan = pho_typeset_build::plan(&project, &toolchain, None).unwrap();
         let (_tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let mut session = Session { job: Some(BuildJob { id: 0, rx, progress: mpsc::channel().1, cancel: cancel.clone() }), ..Session::default() };
@@ -5141,7 +5141,7 @@ mod tests {
         diagnostic.file = Some("main.tex".into());
         diagnostic.line = Some(1);
         diagnostic.context = Some("\\sectoin{Intro}".into());
-        diagnostic.source = photypeset_log::Source::Latex;
+        diagnostic.source = pho_typeset_log::Source::Latex;
         session.diagnostics = vec![diagnostic];
 
         let help = session.execute("diagnostic.explain", &json!({ "index": 0 })).unwrap();
@@ -5631,7 +5631,7 @@ mod tests {
         .unwrap();
         std::fs::write(root.path().join("extra.tex"), "\\cite{a, c}\n").unwrap();
         std::fs::write(root.path().join("notes.typ"), "See @smith and @smith, plus \\@escaped.\n").unwrap();
-        std::fs::write(root.path().join("photypeset.toml"), "main = \"main.tex\"\n").unwrap();
+        std::fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let counts = session.execute("bib.usage", &json!({})).unwrap()["counts"].clone();
@@ -5800,7 +5800,7 @@ mod tests {
         assert_eq!(session.sync_inverse(1, 0.0, 0.0).reason(), Some("index_missing"));
 
         let text = "Input:1:./main.tex\nContent:\n{1\nh1,3:1000000,2000000:300000,100000,0\n}1\n";
-        let mut index = photypeset_synctex::SyncIndex::parse_text(text).unwrap();
+        let mut index = pho_typeset_synctex::SyncIndex::parse_text(text).unwrap();
         index.resolve_inputs(root.path());
         session.synctex = Some(index);
         assert!(session.sync_forward(&main, 3).is_found());
@@ -6173,11 +6173,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "main").unwrap();
         let config = "main = 'main.tex'\n";
-        fs::write(root.path().join("photypeset.toml"), config).unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), config).unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
-        assert!(session.rename_file("main.tex", "paper.tex").unwrap_err().to_string().contains("photypeset.toml"));
-        assert_eq!(fs::read_to_string(root.path().join("photypeset.toml")).unwrap(), config);
+        assert!(session.rename_file("main.tex", "paper.tex").unwrap_err().to_string().contains("pho-typeset.toml"));
+        assert_eq!(fs::read_to_string(root.path().join("pho-typeset.toml")).unwrap(), config);
         assert!(root.path().join("main.tex").exists());
         assert!(!root.path().join("paper.tex").exists());
         assert!(Project::open(root.path()).is_ok());
@@ -6206,16 +6206,16 @@ mod tests {
             fs::write(root.path().join(name), "source").unwrap();
         }
         let config = "main = 'main.tex'\n";
-        fs::write(root.path().join("photypeset.toml"), config).unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), config).unwrap();
         let mut session = Session::new();
         session.open_project_inner(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
         assert_eq!(session.project().unwrap().main_relative(), "alternate.tex");
         let revision = session.revision();
-        assert!(session.rename_file("main.tex", "paper.tex").unwrap_err().to_string().contains("photypeset.toml"));
+        assert!(session.rename_file("main.tex", "paper.tex").unwrap_err().to_string().contains("pho-typeset.toml"));
         assert!(root.path().join("main.tex").exists());
         assert!(!root.path().join("paper.tex").exists());
         assert_eq!(session.revision(), revision);
-        assert_eq!(fs::read_to_string(root.path().join("photypeset.toml")).unwrap(), config);
+        assert_eq!(fs::read_to_string(root.path().join("pho-typeset.toml")).unwrap(), config);
         assert!(Project::open(root.path()).is_ok());
     }
 
@@ -6243,7 +6243,7 @@ mod tests {
         for name in ["main.tex", "alternate.tex", "session.tex"] {
             fs::write(root.path().join(name), "source").unwrap();
         }
-        let config = root.path().join("photypeset.toml");
+        let config = root.path().join("pho-typeset.toml");
         fs::write(&config, "main = 'main.tex'\n").unwrap();
         let mut session = Session::new();
         session.open_project_inner(root.path(), Some(Path::new("session.tex")), false).unwrap();
@@ -6262,7 +6262,7 @@ mod tests {
         for name in ["main.tex", "alternate.tex"] {
             fs::write(root.path().join(name), "source").unwrap();
         }
-        fs::write(root.path().join("photypeset.toml"), "main = 'main.tex'\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = 'main.tex'\n").unwrap();
         let mut session = Session::new();
         session.open_project_inner(root.path(), Some(Path::new("alternate.tex")), false).unwrap();
         assert!(session.delete_file("main.tex").is_err());
@@ -6294,11 +6294,11 @@ mod tests {
         fs::write(root.path().join("main.tex"), "main").unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
-        fs::write(root.path().join("photypeset.toml"), "engine = 'xelatex'\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "engine = 'xelatex'\n").unwrap();
         session.rename_file("main.tex", "paper.tex").unwrap();
         let project = session.project().unwrap();
         assert_eq!(project.main_relative(), "paper.tex");
-        assert_eq!(project.config().engine(), Some(photypeset_project::Engine::XeLatex));
+        assert_eq!(project.config().engine(), Some(pho_typeset_project::Engine::XeLatex));
     }
 
     #[test]
@@ -6310,7 +6310,7 @@ mod tests {
         let old = root.path().canonicalize().unwrap().join("main.tex");
         let new = old.with_file_name("paper.tex");
         fs::rename(&old, &new).unwrap();
-        fs::write(root.path().join("photypeset.toml"), "[broken").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "[broken").unwrap();
         let revision = session.revision();
         assert!(session.finish_file_mutation(Some(&old), Some(&new)).is_some());
         assert_eq!(session.project().unwrap().main(), new);

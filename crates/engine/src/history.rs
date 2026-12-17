@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use photypeset_project::{FileKind, Project};
+use pho_typeset_project::{FileKind, Project};
 use serde::{Deserialize, Serialize};
 
 const MAX_ENTRIES: usize = 50;

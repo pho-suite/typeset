@@ -175,7 +175,7 @@ fn unavailable_outcome() -> BuildOutcome {
         pdf: None,
         synctex: None,
         symbols: None,
-        diagnostics: vec![photypeset_log::Diagnostic::error("the retex backend is unavailable on Windows")],
+        diagnostics: vec![pho_typeset_log::Diagnostic::error("the retex backend is unavailable on Windows")],
         log: String::new(),
         pages: 0,
         seconds: 0.0,
@@ -204,7 +204,7 @@ pub struct BuildOutcome {
     pub synctex: Option<Vec<u8>>,
     /// The language server's record (labels, citations, commands, places), when requested.
     pub symbols: Option<serde_json::Value>,
-    pub diagnostics: Vec<photypeset_log::Diagnostic>,
+    pub diagnostics: Vec<pho_typeset_log::Diagnostic>,
     pub log: String,
     pub pages: u32,
     pub seconds: f64,
@@ -215,7 +215,7 @@ pub struct BuildOutcome {
 impl BuildOutcome {
     /// Errors are what stops a PDF being published; warnings and notes do not.
     pub fn has_errors(&self) -> bool {
-        self.diagnostics.iter().any(|diagnostic| diagnostic.severity == photypeset_log::Severity::Error)
+        self.diagnostics.iter().any(|diagnostic| diagnostic.severity == pho_typeset_log::Severity::Error)
     }
 }
 
@@ -246,23 +246,23 @@ fn outcome(outcome: retex::Outcome) -> BuildOutcome {
             result.diagnostics = diagnostics(&reported);
             result.log = log;
         }
-        Err(error) => result.diagnostics.push(photypeset_log::Diagnostic::error(error.to_string())),
+        Err(error) => result.diagnostics.push(pho_typeset_log::Diagnostic::error(error.to_string())),
     }
     result
 }
 
 /// retex diagnostics in the log crate's shape, so the CLI and engine show them like TeX's.
 #[cfg(not(windows))]
-pub fn diagnostics(list: &[retex::Diagnostic]) -> Vec<photypeset_log::Diagnostic> {
+pub fn diagnostics(list: &[retex::Diagnostic]) -> Vec<pho_typeset_log::Diagnostic> {
     list.iter()
         .map(|diagnostic| {
             let mut detail: Vec<&str> = diagnostic.notes.iter().map(String::as_str).collect();
             detail.extend(diagnostic.help.iter().map(String::as_str));
-            photypeset_log::Diagnostic {
+            pho_typeset_log::Diagnostic {
                 severity: match diagnostic.severity {
-                    retex::Severity::Error => photypeset_log::Severity::Error,
-                    retex::Severity::Warning => photypeset_log::Severity::Warning,
-                    _ => photypeset_log::Severity::Info,
+                    retex::Severity::Error => pho_typeset_log::Severity::Error,
+                    retex::Severity::Warning => pho_typeset_log::Severity::Warning,
+                    _ => pho_typeset_log::Severity::Info,
                 },
                 file: diagnostic.file.clone(),
                 line: diagnostic.line,
@@ -285,12 +285,12 @@ pub fn gzip(data: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn origin(origin: Option<&str>) -> photypeset_log::Source {
+fn origin(origin: Option<&str>) -> pho_typeset_log::Source {
     match origin {
-        Some(origin) if origin.to_ascii_lowercase().contains("bibtex") => photypeset_log::Source::Bibtex,
-        Some(origin) if origin.to_ascii_lowercase().contains("biber") => photypeset_log::Source::Biber,
-        Some(_) => photypeset_log::Source::Package,
-        None => photypeset_log::Source::Latex,
+        Some(origin) if origin.to_ascii_lowercase().contains("bibtex") => pho_typeset_log::Source::Bibtex,
+        Some(origin) if origin.to_ascii_lowercase().contains("biber") => pho_typeset_log::Source::Biber,
+        Some(_) => pho_typeset_log::Source::Package,
+        None => pho_typeset_log::Source::Latex,
     }
 }
 
@@ -323,16 +323,16 @@ mod tests {
             retex_diagnostic(retex::Severity::Warning, Some("Package hyperref")),
             retex_diagnostic(retex::Severity::Hint, Some("BibTeX")),
         ]);
-        assert_eq!(mapped[0].severity, photypeset_log::Severity::Error);
-        assert_eq!(mapped[0].source, photypeset_log::Source::Latex);
+        assert_eq!(mapped[0].severity, pho_typeset_log::Severity::Error);
+        assert_eq!(mapped[0].source, pho_typeset_log::Source::Latex);
         assert_eq!(mapped[0].line, Some(7));
         assert_eq!(mapped[0].column, Some(3));
         assert_eq!(mapped[0].context.as_deref(), Some("\\foo"));
         assert_eq!(mapped[0].detail.as_deref(), Some("the macro is not defined\ndefine it or remove it"));
-        assert_eq!(mapped[1].severity, photypeset_log::Severity::Warning);
-        assert_eq!(mapped[1].source, photypeset_log::Source::Package);
-        assert_eq!(mapped[2].severity, photypeset_log::Severity::Info);
-        assert_eq!(mapped[2].source, photypeset_log::Source::Bibtex);
+        assert_eq!(mapped[1].severity, pho_typeset_log::Severity::Warning);
+        assert_eq!(mapped[1].source, pho_typeset_log::Source::Package);
+        assert_eq!(mapped[2].severity, pho_typeset_log::Severity::Info);
+        assert_eq!(mapped[2].source, pho_typeset_log::Source::Bibtex);
     }
 
     #[test]

@@ -16,7 +16,7 @@ phím và accessibility. Việc sẽ làm ở [UI-PLAN.vi.md](UI-PLAN.vi.md).
 5. **Hai theme** sáng/tối luôn được kiểm tra cùng nhau.
 6. **Không sao chép** code, logo, màu hay asset của Overleaf/TexCraft; chỉ học bố cục.
 7. **Chuỗi** đi qua `i18n::t`/`i18n::tf`; thêm dòng tiếng Việt vào
-   `crates/ui-egui/i18n/vi/photypeset.tsv`, thiếu thì hiện tiếng Anh.
+   `crates/ui-egui/i18n/vi/pho-typeset.tsv`, thiếu thì hiện tiếng Anh.
 
 ## 2. Màu (`theme::Tokens`)
 
@@ -111,7 +111,7 @@ Mọi kích thước là bội của **lưới 4 px** (`theme::size::UNIT`). Tha
 ## 5. Widget
 
 Bộ component ("kit") ở `components.rs`; mọi màn hình chỉ dùng kit và các widget điều hướng ở
-`widgets.rs`. Xem tất cả, mọi trạng thái, ở cả hai theme: `cargo run -p photypeset -- --gallery`
+`widgets.rs`. Xem tất cả, mọi trạng thái, ở cả hai theme: `cargo run -p pho-typeset -- --gallery`
 (`gallery.rs`, màn hình dành cho developer, không dịch).
 
 | Kit (`components::`) | Nguồn | Dùng cho |

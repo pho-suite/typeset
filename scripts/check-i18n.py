@@ -6,7 +6,7 @@ import re
 import sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-catalogue = os.path.join(root, "crates/ui-egui/i18n/vi/photypeset.tsv")
+catalogue = os.path.join(root, "crates/ui-egui/i18n/vi/pho-typeset.tsv")
 keys = set()
 with open(catalogue, encoding="utf-8") as source:
     for line in source:

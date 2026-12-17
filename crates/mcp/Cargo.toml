@@ -1,5 +1,5 @@
 [package]
-name = "photypeset-mcp"
+name = "pho-typeset-mcp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,10 +8,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-photypeset-project.workspace = true
-photypeset-build.workspace = true
-photypeset-engine.workspace = true
-photypeset-log.workspace = true
+pho-typeset-project.workspace = true
+pho-typeset-build.workspace = true
+pho-typeset-engine.workspace = true
+pho-typeset-log.workspace = true
 serde_json.workspace = true
 diffy.workspace = true
 tempfile = "3"

@@ -54,7 +54,7 @@ impl PerfHud {
         let (last, p95, worst, fps) = self.stats();
         // Debug-only overlay: plain text, not translated.
         let text = format!("frame {last:.2} ms · p95 {p95:.2} · max {worst:.2} · {fps} fps");
-        egui::Area::new(egui::Id::unique("photypeset-perf"))
+        egui::Area::new(egui::Id::unique("pho-typeset-perf"))
             .order(egui::Order::Debug)
             .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 40.0))
             .interactable(false)

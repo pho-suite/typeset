@@ -21,7 +21,7 @@ const BUILD_ARTIFACTS: [&str; 14] = ["aux", "log", "blg", "fls", "fdb_latexmk", 
 /// Whether `relative` (a project-relative path) is a build artifact of the main file `main_stem`.
 pub fn is_build_artifact(relative: &str, main_stem: &str) -> bool {
     let name = relative.rsplit('/').next().unwrap_or(relative);
-    if name.ends_with(".synctex.gz") || name.starts_with(".photypeset-build-") {
+    if name.ends_with(".synctex.gz") || name.starts_with(".pho-typeset-build-") {
         return true;
     }
     if name == format!("{main_stem}.pdf") && !relative.contains('/') {

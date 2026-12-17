@@ -125,7 +125,7 @@ fn leftovers(dir: &Path) -> Vec<String> {
         .unwrap()
         .flatten()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with(".photypeset-setup-"))
+        .filter(|name| name.starts_with(".pho-typeset-setup-"))
         .collect()
 }
 
@@ -282,7 +282,7 @@ fn unpack_items(items: &[Item]) -> (tempfile::TempDir, Result<(), SetupError>) {
 fn archives_that_reach_outside_are_refused() {
     let cases: Vec<(&str, Vec<Item>)> = vec![
         ("parent", vec![Item::File("top/../../escape", b"x", 0o644)]),
-        ("absolute", vec![Item::File("/tmp/photypeset-escape", b"x", 0o644)]),
+        ("absolute", vec![Item::File("/tmp/pho-typeset-escape", b"x", 0o644)]),
         ("symlink out", vec![Item::Symlink("top/out", "../../escape")]),
         ("absolute symlink", vec![Item::Symlink("top/out", "/etc")]),
         ("climb after a name", vec![Item::Dir("top/a/"), Item::Symlink("top/a/up", ".."), Item::Symlink("top/b", "a/up/..")]),
@@ -295,7 +295,7 @@ fn archives_that_reach_outside_are_refused() {
         assert!(matches!(result, Err(SetupError::Unsafe(_))), "{name}: {result:?}");
         assert!(!dir.path().join("escape").exists(), "{name}");
     }
-    assert!(!Path::new("/tmp/photypeset-escape").exists());
+    assert!(!Path::new("/tmp/pho-typeset-escape").exists());
 }
 
 #[cfg(unix)]
@@ -347,7 +347,7 @@ fn plans_describe_and_refuse() {
 
     // A TeX somewhere else: no TinyTeX, and no biber mixed into it.
     let mut with_tex = machine.clone();
-    with_tex.toolchain.pdflatex = Some(photypeset_build::Tool { path: "/usr/bin/pdflatex".into(), version: "pdfTeX 3.14".into() });
+    with_tex.toolchain.pdflatex = Some(pho_typeset_build::Tool { path: "/usr/bin/pdflatex".into(), version: "pdfTeX 3.14".into() });
     assert!(matches!(plan(Component::TinyTex, &with_tex), Err(SetupError::AlreadyInstalled("TinyTeX", path)) if path == "/usr/bin/pdflatex"));
     assert!(matches!(plan(Component::Biber, &with_tex), Err(SetupError::Unavailable(message)) if message.contains("package manager")));
 
@@ -358,9 +358,9 @@ fn plans_describe_and_refuse() {
     }
 
     // biber goes into the TinyTeX in use.
-    if let Some(bin) = photypeset_build::tinytex_bin_dir(&home.path().join(".TinyTeX")) {
+    if let Some(bin) = pho_typeset_build::tinytex_bin_dir(&home.path().join(".TinyTeX")) {
         let mut tinytex = machine.clone();
-        tinytex.toolchain.pdflatex = Some(photypeset_build::Tool { path: bin.join("pdflatex"), version: String::new() });
+        tinytex.toolchain.pdflatex = Some(pho_typeset_build::Tool { path: bin.join("pdflatex"), version: String::new() });
         let plan = plan(Component::Biber, &tinytex).unwrap();
         assert!(matches!(&plan.source, Source::Tlmgr { packages, .. } if packages == &["biber", "biblatex"]));
         assert_eq!(plan.check.program, bin.join("biber"));

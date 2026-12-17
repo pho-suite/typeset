@@ -1,5 +1,5 @@
 [package]
-name = "photypeset-engine"
+name = "pho-typeset-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,13 +7,13 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-photypeset-project.workspace = true
-photypeset-log.workspace = true
-photypeset-synctex.workspace = true
-photypeset-build.workspace = true
-photypeset-setup.workspace = true
-photypeset-bib.workspace = true
-photypeset-tex.workspace = true
+pho-typeset-project.workspace = true
+pho-typeset-log.workspace = true
+pho-typeset-synctex.workspace = true
+pho-typeset-build.workspace = true
+pho-typeset-setup.workspace = true
+pho-typeset-bib.workspace = true
+pho-typeset-tex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 diffy.workspace = true

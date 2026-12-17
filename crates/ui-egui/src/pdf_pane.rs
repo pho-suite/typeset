@@ -1,12 +1,12 @@
 //! The right pane: the PDF preview, its toolbar, SyncTeX jumps and the build log.
 
 use super::*;
-use photypeset_synctex::SyncResult;
+use pho_typeset_synctex::SyncResult;
 
 /// Digest of every file a build can read plus the project config. Small text is hashed by
 /// content; large or binary files use size and mtime.
 pub(crate) fn pdf_fingerprint(project: &Project) -> String {
-    let artifacts = photypeset_build::artifact_paths(project).ok();
+    let artifacts = pho_typeset_build::artifact_paths(project).ok();
     let is_artifact = |path: &Path| {
         artifacts.as_ref().is_some_and(|artifacts| {
             path == artifacts.pdf_path || path == artifacts.log_path || path == artifacts.bibliography_log_path || path == artifacts.synctex_path
@@ -14,20 +14,20 @@ pub(crate) fn pdf_fingerprint(project: &Project) -> String {
     };
     // Every scanned input, including `.latexmkrc`/data files of kind Other, except the outputs.
     // A fresh scan sees sources added outside the app; the cached list would miss them.
-    let scanned = photypeset_project::scan_root(project.root()).unwrap_or_else(|_| project.files().to_vec());
+    let scanned = pho_typeset_project::scan_root(project.root()).unwrap_or_else(|_| project.files().to_vec());
     let mut files: Vec<_> = scanned.iter().filter(|file| !is_artifact(&file.path)).collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let mut values = Vec::new();
     for file in files {
         values.push(digest(&file.path, file.kind.is_text() || file.kind == FileKind::Other));
     }
-    values.push(digest(&project.root().join("photypeset.toml"), true));
+    values.push(digest(&project.root().join("pho-typeset.toml"), true));
     values.join("|")
 }
 
 /// Where the build publishes its PDF (honours `output_dir`), with the old default as fallback.
 fn published_pdf(project: &Project) -> PathBuf {
-    photypeset_build::artifact_paths(project).map(|artifacts| artifacts.pdf_path).unwrap_or_else(|_| project.main().with_extension("pdf"))
+    pho_typeset_build::artifact_paths(project).map(|artifacts| artifacts.pdf_path).unwrap_or_else(|_| project.main().with_extension("pdf"))
 }
 
 fn digest(path: &Path, content: bool) -> String {
@@ -81,17 +81,17 @@ pub(crate) fn pdf_file_stamp(path: &Path) -> Option<(u64, u128)> {
 pub(crate) const PDF_PREVIEW_LIMIT: u64 = 256 * 1024 * 1024;
 
 pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
-    egui::ViewportId::from_hash_of("photypeset-presenter")
+    egui::ViewportId::from_hash_of("pho-typeset-presenter")
 }
 
 impl PhoTypesetApp {
     pub(crate) fn show_right_panel(&mut self, ui: &mut Ui) -> egui::Rect {
         let tokens = theme::tokens(ui);
-        let panel_id = ui.scope_id().with("photypeset-pdf");
+        let panel_id = ui.scope_id().with("pho-typeset-pdf");
         if std::mem::take(&mut self.workspace_panels_pending[1]) {
             ui.ctx().data_mut(|data| data.remove::<egui::containers::panel::PanelState>(panel_id));
         }
-        let panel = egui::Panel::right("photypeset-pdf")
+        let panel = egui::Panel::right("pho-typeset-pdf")
             .show_separator_line(false)
             .resizable(true)
             .default_size(self.workspace_panels[1])
@@ -103,7 +103,7 @@ impl PhoTypesetApp {
                     .outer_margin(shell::pane_margin(false, true)),
             )
             .show(ui, |ui| self.show_pdf_pane(ui));
-        if crate::shell::splitter_moved(ui, "photypeset-pdf") {
+        if crate::shell::splitter_moved(ui, "pho-typeset-pdf") {
             self.workspace_panels[1] = panel.response.rect.width().clamp(80.0, 4096.0);
         }
         panel.response.rect
@@ -254,7 +254,7 @@ impl PhoTypesetApp {
             return;
         }
         let tokens = theme::tokens_ctx(ctx);
-        egui::Area::new(Id::unique("photypeset-sync-buttons"))
+        egui::Area::new(Id::unique("pho-typeset-sync-buttons"))
             .order(egui::Order::Foreground)
             .fixed_pos(pos2(pdf.left() - 15.0, pdf.center().y - 30.0))
             .show(ctx, |ui| {
@@ -345,7 +345,7 @@ impl PhoTypesetApp {
             components::segmented(ui, i18n::t("Problem filter"), &mut self.log_filter, &filters);
         }
         ui.add_space(theme::spacing::XS);
-        let shown: Vec<(usize, &photypeset_log::Diagnostic)> =
+        let shown: Vec<(usize, &pho_typeset_log::Diagnostic)> =
             diagnostics.iter().enumerate().filter(|(_, diagnostic)| self.log_filter.matches(diagnostic.severity)).collect();
         let mut clicked = None;
         ScrollArea::vertical().id_salt("build-log").auto_shrink([false, false]).show(ui, |ui| {

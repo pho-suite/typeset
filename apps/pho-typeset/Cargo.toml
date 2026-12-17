@@ -1,16 +1,16 @@
 [package]
-name = "photypeset"
+name = "pho-typeset"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish = false
-default-run = "photypeset"
+default-run = "pho-typeset"
 
 [dependencies]
-photypeset-ui-egui.workspace = true
-photypeset-tex.workspace = true
+pho-typeset-ui-egui.workspace = true
+pho-typeset-tex.workspace = true
 eframe.workspace = true
 egui.workspace = true
 

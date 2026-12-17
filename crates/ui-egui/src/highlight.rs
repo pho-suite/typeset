@@ -710,7 +710,7 @@ mod tests {
     }
 
     /// Prints how long a 5,000-line document takes to colour and to look up in the cache.
-    /// `cargo test --release -p photypeset-ui-egui highlight_timing -- --ignored --nocapture`
+    /// `cargo test --release -p pho-typeset-ui-egui highlight_timing -- --ignored --nocapture`
     #[test]
     #[ignore = "timing report, not a check"]
     fn highlight_timing() {

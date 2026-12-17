@@ -23,10 +23,10 @@ Product scope is in [PRODUCT.en.md](PRODUCT.en.md); UI rules are in
 
 ```text
 apps/
-  photypeset/        eframe shell; calls photypeset-ui-egui
-  photypeset-cli/    build | retex | diagnose | bib | mcp | setup | version, --json, --trust-project, --timeout; Ctrl+C stops build
+  pho-typeset/        eframe shell; calls pho-typeset-ui-egui
+  pho-typeset-cli/    build | retex | diagnose | bib | mcp | setup | version, --json, --trust-project, --timeout; Ctrl+C stops build
 crates/
-  project/   project folder, main detection, file scan, photypeset.toml, ProjectStore (projects.json)
+  project/   project folder, main detection, file scan, pho-typeset.toml, ProjectStore (projects.json)
   build/     toolchain detection, BuildPlan, staging → publish, process runner, cancellation
   setup/     download Typst/TinyTeX/biber when the machine lacks them: pinned SHA-256 manifest, curl, safe unpack
   log/       TeX/BibTeX/Typst output → Diagnostic, overlay on open files
@@ -51,10 +51,10 @@ In `Cargo.toml`, upstream `craft-*` crates are aliased `pho-*` (`pho-ui = { pack
 
 One-way dependencies: `ui-egui → engine + {project, build, log, synctex, bib, page_validation,
 pho-*}`; `engine → {project, build, setup, log, bib, synctex, tex, diffy}`; `setup → build`;
-`mcp → {project, build, engine, log, diffy}`; `photypeset-tex → log + retex`; the desktop app
-(`apps/photypeset`) `→ ui-egui + tex`; the CLI `→ project, build, setup, engine, log, bib, mcp,
+`mcp → {project, build, engine, log, diffy}`; `pho-typeset-tex → log + retex`; the desktop app
+(`apps/pho-typeset`) `→ ui-egui + tex`; the CLI `→ project, build, setup, engine, log, bib, mcp,
 tex`. `engine` knows nothing about the UI; the CLI and the desktop app share `engine`.
-`photypeset-tex` is not called only by the CLI: the engine keeps the retex worker and calls it
+`pho-typeset-tex` is not called only by the CLI: the engine keeps the retex worker and calls it
 during builds, while the desktop app and the CLI only install `worker_entry` at the top of `main`
 so the worker process re-runs that same binary.
 
@@ -62,11 +62,11 @@ so the worker process re-runs that same binary.
 
 ### 3.1. Opening a project
 
-Dashboard or CLI → `Project::open` (find main, read `photypeset.toml`) → `Session::open_project`
+Dashboard or CLI → `Project::open` (find main, read `pho-typeset.toml`) → `Session::open_project`
 → open the main file, load outline/labels/bibliography → `ProjectStore` updates metadata.
 
-Main-file order: `photypeset.toml` → `--main` → `main.tex`/`main.typ` → single source file.
-Keys in `photypeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
+Main-file order: `pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source file.
+Keys in `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
 
 ### 3.2. Editing and saving
 
@@ -80,15 +80,15 @@ saving is refused (`SourceChanged`).
 ### 3.3. Build
 
 `Session::build` → `BuildPlan` → (trust confirmation) → external process writes into the
-`.photypeset-build-*` staging folder → publish good PDF/log/SyncTeX → parse the log into
+`.pho-typeset-build-*` staging folder → publish good PDF/log/SyncTeX → parse the log into
 diagnostics.
 
 - Runs in the background; a new build cancels the running one. A failed PDF does not replace the
   last good one.
 - Staging folders left behind (app killed) and older than 24 hours are cleaned before the next
   build.
-- `-shell-escape` only when the project is trusted and opts in in `photypeset.toml`.
-- **retex (experimental, Unix-only; Linux first):** `photypeset-cli retex` spawns a worker process
+- `-shell-escape` only when the project is trusted and opts in in `pho-typeset.toml`.
+- **retex (experimental, Unix-only; Linux first):** `pho-typeset-cli retex` spawns a worker process
   from the binary itself (calls `worker_entry` at the top of `main`), sandboxes the project,
   `Downloads::Never`, shell escape off, timeout/cancel through BuildHandle. The engine keeps the
   worker in `Session` so the preamble snapshot survives between builds; switching project drops the
@@ -122,12 +122,12 @@ through commands.
 | Data | Location | Notes |
 |---|---|---|
 | Sources | project folder | never deleted automatically |
-| Project config | `photypeset.toml` | see §3.1 |
-| Dashboard registry | `<state>/photypeset/projects.json` | 0600, locked, ≤ 2 MiB |
-| Recovery drafts | `<state>/photypeset/recovery/<hash>/` | 0700, ≤ 64 MiB per draft |
-| History | `<state>/photypeset/history/<hash>/` | ≤ 50 unlabelled snapshots (labelled snapshots are never pruned), ≤ 64 MiB |
-| Spelling dictionary | `<state>/photypeset/spell-ignore.txt` | 0600 |
-| UI settings | `<state>/photypeset/ui.json` | theme, language, layout, autosave, fonts… |
+| Project config | `pho-typeset.toml` | see §3.1 |
+| Dashboard registry | `<state>/pho-typeset/projects.json` | 0600, locked, ≤ 2 MiB |
+| Recovery drafts | `<state>/pho-typeset/recovery/<hash>/` | 0700, ≤ 64 MiB per draft |
+| History | `<state>/pho-typeset/history/<hash>/` | ≤ 50 unlabelled snapshots (labelled snapshots are never pruned), ≤ 64 MiB |
+| Spelling dictionary | `<state>/pho-typeset/spell-ignore.txt` | 0600 |
+| UI settings | `<state>/pho-typeset/ui.json` | theme, language, layout, autosave, fonts… |
 | AI settings/keys | memory only | keys from env |
 | Build output | project folder (or `output-dir`) | skipped during scans |
 

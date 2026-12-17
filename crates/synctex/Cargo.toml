@@ -1,5 +1,5 @@
 [package]
-name = "photypeset-synctex"
+name = "pho-typeset-synctex"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

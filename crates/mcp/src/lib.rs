@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use photypeset_project::Project;
+use pho_typeset_project::Project;
 use serde_json::{Value, json};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -54,7 +54,7 @@ pub fn handle_with_roots(project: &Project, request: &Value, options: Options, r
         "initialize" => Ok(json!({
             "protocolVersion": request.pointer("/params/protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "photypeset", "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": "pho-typeset", "version": env!("CARGO_PKG_VERSION") },
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools(options) })),
@@ -142,7 +142,7 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
     let deadline = Instant::now() + MAX_TOOL_TIME;
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     // Audit on stderr: the tool and nothing else, so queries and source never enter the log.
-    eprintln!("photypeset-mcp: tool={name}");
+    eprintln!("pho-typeset-mcp: tool={name}");
     if !within_roots(project, roots) {
         return Err((-32602, "the project is outside the client-provided roots".into()));
     }
@@ -187,13 +187,13 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             Ok(json!(hits))
         }
         "diagnostics" => {
-            let artifacts = photypeset_build::artifact_paths(project).map_err(|error| (-32603, error.to_string()))?;
+            let artifacts = pho_typeset_build::artifact_paths(project).map_err(|error| (-32603, error.to_string()))?;
             let (log, log_truncated) = read_log_tail(&artifacts.log_path, MAX_LOG_TAIL_BYTES);
             let (bibliography, bibliography_truncated) = read_log_tail(&artifacts.bibliography_log_path, MAX_LOG_TAIL_BYTES);
             let mut diagnostics =
-                if project.is_typst() { photypeset_log::parse_typst(&log, project.root()) } else { photypeset_log::parse(&log, project.root()) };
+                if project.is_typst() { pho_typeset_log::parse_typst(&log, project.root()) } else { pho_typeset_log::parse(&log, project.root()) };
             if !bibliography.is_empty() {
-                diagnostics.extend(photypeset_log::parse_bibliography(&bibliography, photypeset_log::Source::Bibtex));
+                diagnostics.extend(pho_typeset_log::parse_bibliography(&bibliography, pho_typeset_log::Source::Bibtex));
             }
             let (diagnostics, diagnostics_truncated) = bound_diagnostics(diagnostics);
             Ok(json!({
@@ -253,7 +253,7 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
                 return Ok(content("build requires confirm=true; nothing was built", true));
             }
-            let mut session = photypeset_engine::Session::new();
+            let mut session = pho_typeset_engine::Session::new();
             let main = project.main_relative();
             session.open_project_with_main(project.root(), Some(std::path::Path::new(&main))).map_err(|error| (-32603, error.to_string()))?;
             session.execute("build.run", &json!({ "trusted": true })).map_err(|error| (-32603, error.to_string()))?;
@@ -277,7 +277,7 @@ fn call(project: &Project, params: &Value, options: Options, roots: Option<&[Pat
             }
             let (diagnostics, diagnostics_truncated) = bound_diagnostics(session.diagnostics().to_vec());
             Ok(json!({
-                "ok": !timed_out && session.status() == photypeset_engine::BuildStatus::Succeeded,
+                "ok": !timed_out && session.status() == pho_typeset_engine::BuildStatus::Succeeded,
                 "status": if timed_out { "timeout" } else { session.status().label() },
                 "pdf": session.last_good_pdf().map(|path| path.display().to_string()),
                 "diagnostics": diagnostics,
@@ -370,7 +370,7 @@ fn exchange_paths(first: &std::path::Path, second: &std::path::Path) -> std::io:
 /// the check is repeated immediately before the rename.
 fn write_atomic_if_unchanged(target: &std::path::Path, expected: &str, content: &str) -> Result<(), WriteConflict> {
     let parent = target.parent().ok_or_else(|| WriteConflict::Io("the file has no parent folder".into()))?;
-    let mut file = tempfile::Builder::new().prefix(".photypeset-mcp-").tempfile_in(parent)?;
+    let mut file = tempfile::Builder::new().prefix(".pho-typeset-mcp-").tempfile_in(parent)?;
     std::io::Write::write_all(&mut file, content.as_bytes())?;
     file.as_file().sync_all()?;
     let (existed, permissions) = match std::fs::symlink_metadata(target) {
@@ -472,8 +472,8 @@ fn truncate_field(value: &mut String, max: usize) -> bool {
 
 /// Caps diagnostics count and serialized bytes so a noisy log cannot produce an unbounded MCP
 /// response.
-fn bound_diagnostics(mut diagnostics: Vec<photypeset_log::Diagnostic>) -> (Vec<photypeset_log::Diagnostic>, bool) {
-    use photypeset_log::Diagnostic;
+fn bound_diagnostics(mut diagnostics: Vec<pho_typeset_log::Diagnostic>) -> (Vec<pho_typeset_log::Diagnostic>, bool) {
+    use pho_typeset_log::Diagnostic;
     let mut truncated = diagnostics.len() > MAX_DIAGNOSTICS;
     diagnostics.truncate(MAX_DIAGNOSTICS);
     let mut kept = Vec::new();
@@ -577,7 +577,7 @@ pub fn serve_with_audit(
         Some(path) => match open_audit(path) {
             Ok(file) => Some(file),
             Err(error) => {
-                eprintln!("photypeset-mcp: could not open audit log {}: {error}", path.display());
+                eprintln!("pho-typeset-mcp: could not open audit log {}: {error}", path.display());
                 None
             }
         },
@@ -657,7 +657,7 @@ pub fn serve_with_audit(
         }
         if (request_roots || changed_roots) && pending_roots.is_none() {
             roots_requests += 1;
-            let id = Value::String(format!("photypeset-roots-{roots_requests}"));
+            let id = Value::String(format!("pho-typeset-roots-{roots_requests}"));
             pending_roots = Some(id.clone());
             writeln!(out, "{}", json!({ "jsonrpc": "2.0", "id": id, "method": "roots/list" }))?;
             out.flush()?;
@@ -783,7 +783,7 @@ mod tests {
         let text = String::from_utf8(output).unwrap();
         let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
         assert_eq!(lines.len(), 5, "{text}");
-        assert_eq!(lines[0]["result"]["serverInfo"]["name"], "photypeset");
+        assert_eq!(lines[0]["result"]["serverInfo"]["name"], "pho-typeset");
         assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 4);
         let hits = lines[2]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(hits.contains("main.tex") && hits.contains("2"), "{hits}");
@@ -1016,7 +1016,7 @@ mod tests {
         let outside_uri = format!("file://{}", outside.path().display());
         let project_uri = format!("file://{}", root.path().display());
         let input = Cursor::new(format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{\"roots\":{{}}}}}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{project_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n"
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{\"roots\":{{}}}}}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"pho-typeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n             {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}}\n             {{\"jsonrpc\":\"2.0\",\"id\":\"pho-typeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{project_uri}\"}}]}}}}\n             {{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n"
         ));
         let mut output = Vec::new();
         serve(&project, input, &mut output).unwrap();
@@ -1042,11 +1042,11 @@ mod tests {
         let input = Cursor::new(format!(
             "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{\"roots\":{{}}}}}}}}\n\
              {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}}\n\
-             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{root_uri}\"}}]}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":\"pho-typeset-roots-1\",\"result\":{{\"roots\":[{{\"uri\":\"{root_uri}\"}}]}}}}\n\
              {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n\
              {{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}}\n\
              {{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n\
-             {{\"jsonrpc\":\"2.0\",\"id\":\"photypeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n\
+             {{\"jsonrpc\":\"2.0\",\"id\":\"pho-typeset-roots-2\",\"result\":{{\"roots\":[{{\"uri\":\"{outside_uri}\"}}]}}}}\n\
              {{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{{\"name\":\"list_files\"}}}}\n"
         ));
         let mut output = Vec::new();
@@ -1198,7 +1198,7 @@ mod tests {
     #[test]
     fn diagnostics_cap_count_bytes_and_field_length() {
         let diagnostics: Vec<_> = (0..MAX_DIAGNOSTICS + 50)
-            .map(|index| photypeset_log::Diagnostic::error(format!("{index} {}", "x".repeat(MAX_DIAGNOSTIC_FIELD_BYTES * 2))))
+            .map(|index| pho_typeset_log::Diagnostic::error(format!("{index} {}", "x".repeat(MAX_DIAGNOSTIC_FIELD_BYTES * 2))))
             .collect();
         let (kept, truncated) = bound_diagnostics(diagnostics);
         assert!(truncated);

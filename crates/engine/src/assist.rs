@@ -1,4 +1,4 @@
-use photypeset_log::Diagnostic;
+use pho_typeset_log::Diagnostic;
 use serde_json::{Value, json};
 
 use crate::completion;
@@ -136,7 +136,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use photypeset_log::{Severity, Source};
+    use pho_typeset_log::{Severity, Source};
 
     fn diagnostic(message: &str, line: u32, context: Option<&str>) -> Diagnostic {
         Diagnostic {

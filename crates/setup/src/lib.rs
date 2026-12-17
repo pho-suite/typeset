@@ -20,14 +20,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use photypeset_build::Toolchain;
+use pho_typeset_build::Toolchain;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 pub use manifest::{Release, TINYTEX_VERSION, TYPST_VERSION};
 
 /// The file written beside an installed component, so PHO Typeset knows it put it there.
-pub const MARKER: &str = "photypeset-install.json";
+pub const MARKER: &str = "pho-typeset-install.json";
 const POLL: Duration = Duration::from_millis(100);
 /// TeX Live's package repository: CTAN's redirector to a nearby mirror, over HTTPS.
 pub const CTAN: &str = "https://mirror.ctan.org/systems/texlive/tlnet";
@@ -216,7 +216,7 @@ pub struct Machine {
 
 impl Machine {
     pub fn detect() -> Self {
-        Self { toolchain: Toolchain::detect(), typst_dir: photypeset_build::managed_typst_dir(), tinytex_dir: photypeset_build::tinytex_dir() }
+        Self { toolchain: Toolchain::detect(), typst_dir: pho_typeset_build::managed_typst_dir(), tinytex_dir: pho_typeset_build::tinytex_dir() }
     }
 
     /// Whether `component` is present, and where.
@@ -286,7 +286,7 @@ pub fn plan(component: Component, machine: &Machine) -> Result<Plan, SetupError>
             let release = manifest::tinytex().ok_or_else(unsupported)?;
             let destination = machine.tinytex_dir.clone().ok_or_else(|| SetupError::Unavailable("no home folder (HOME is not set)".into()))?;
             refuse_foreign(&destination)?;
-            let bin = photypeset_build::tinytex_bin_dir(&destination).ok_or_else(unsupported)?;
+            let bin = pho_typeset_build::tinytex_bin_dir(&destination).ok_or_else(unsupported)?;
             Ok(Plan {
                 component,
                 version: release.version.into(),
@@ -299,7 +299,7 @@ pub fn plan(component: Component, machine: &Machine) -> Result<Plan, SetupError>
             // Only into a TinyTeX that is the TeX in use: mixing it into another distribution would
             // give that distribution a biber built for a different biblatex.
             let root = machine.tinytex_dir.clone().filter(|root| root.is_dir());
-            let bin = root.as_deref().and_then(photypeset_build::tinytex_bin_dir);
+            let bin = root.as_deref().and_then(pho_typeset_build::tinytex_bin_dir);
             let tex = machine.installed(Component::TinyTex);
             let (Some(root), Some(bin)) = (root, bin) else {
                 return Err(SetupError::Unavailable(match tex {
@@ -415,7 +415,7 @@ fn install_archive(plan: &Plan, release: &Release, cancel: &AtomicBool, progress
     fs::create_dir_all(parent)?;
     // Beside the destination, so the final step is a rename on one file system. Dropped (and so
     // deleted) on every early return.
-    let work = tempfile::Builder::new().prefix(".photypeset-setup-").tempdir_in(parent)?;
+    let work = tempfile::Builder::new().prefix(".pho-typeset-setup-").tempdir_in(parent)?;
     let archive = work.path().join("download.tar.xz");
     download(release.url, release.size, &archive, cancel, progress)?;
 
@@ -492,7 +492,7 @@ fn run_tool(program: &Path, args: &[String], cancel: &AtomicBool, failure: fn(St
     let mut child = command.spawn().map_err(|error| failure(format!("could not run {}: {error}", program.display())))?;
     let status = loop {
         if cancel.load(Ordering::Relaxed) {
-            photypeset_build::stop_child(&mut child);
+            pho_typeset_build::stop_child(&mut child);
             return Err(SetupError::Cancelled);
         }
         if let Some(status) = child.try_wait()? {
@@ -564,7 +564,7 @@ fn download(url: &str, size: u64, path: &Path, cancel: &AtomicBool, progress: &m
     })?;
     let status = loop {
         if cancel.load(Ordering::Relaxed) {
-            photypeset_build::stop_child(&mut child);
+            pho_typeset_build::stop_child(&mut child);
             return Err(SetupError::Cancelled);
         }
         let done = fs::metadata(path).map_or(0, |meta| meta.len());

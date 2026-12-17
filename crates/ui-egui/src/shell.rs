@@ -17,7 +17,7 @@ impl PhoTypesetApp {
     pub(crate) fn show_top_bar(&mut self, ui: &mut Ui) {
         // No rule under the bar: a hairline the width of the window read as a stripe across the
         // background; the bar's colour already sets it apart from the panes below.
-        egui::Panel::top("photypeset-top").exact_size(theme::size::TOP_BAR).show_separator_line(false).show(ui, |ui| {
+        egui::Panel::top("pho-typeset-top").exact_size(theme::size::TOP_BAR).show_separator_line(false).show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 components::brand_mark(ui);
                 ui.add_space(theme::spacing::XS);
@@ -334,7 +334,7 @@ impl PhoTypesetApp {
         let round = theme::radius::PANE as u8;
         let joined = self.show_left;
         let corners = egui::CornerRadius { nw: round, sw: round, ne: if joined { 0 } else { round }, se: if joined { 0 } else { round } };
-        egui::Panel::left("photypeset-rail")
+        egui::Panel::left("pho-typeset-rail")
             .exact_size(theme::size::RAIL)
             .resizable(false)
             .show_separator_line(false)
@@ -379,11 +379,11 @@ impl PhoTypesetApp {
         let mut file_request = None;
         let mut tree_action = None;
         let tokens = theme::tokens(ui);
-        let panel_id = ui.scope_id().with("photypeset-left");
+        let panel_id = ui.scope_id().with("pho-typeset-left");
         if std::mem::take(&mut self.workspace_panels_pending[0]) {
             ui.ctx().data_mut(|data| data.remove::<egui::containers::panel::PanelState>(panel_id));
         }
-        let panel = egui::Panel::left("photypeset-left")
+        let panel = egui::Panel::left("pho-typeset-left")
             // The gap between the cards separates them; a hairline in it would be noise.
             .show_separator_line(false)
             .resizable(true)
@@ -512,7 +512,7 @@ impl PhoTypesetApp {
             self.apply_tree_action(ui.ctx(), action);
         }
         // Only a user resize is the preferred width; a narrow window clamps the drawn panel.
-        if splitter_moved(ui, "photypeset-left") {
+        if splitter_moved(ui, "pho-typeset-left") {
             self.workspace_panels[0] = panel.response.rect.width().clamp(80.0, 4096.0);
         }
         panel.response.rect
@@ -567,7 +567,7 @@ impl PhoTypesetApp {
         // the text and clipped it; this frame pads the sides only and centres one row.
         let frame = Frame::new().fill(ui.visuals().panel_fill).inner_margin(Margin::symmetric(theme::spacing::SM as i8, 0));
         // No rule above it either: like the top bar's, it crossed the whole window.
-        egui::Panel::bottom("photypeset-status").exact_size(theme::size::STATUS_BAR).show_separator_line(false).frame(frame).show(ui, |ui| {
+        egui::Panel::bottom("pho-typeset-status").exact_size(theme::size::STATUS_BAR).show_separator_line(false).frame(frame).show(ui, |ui| {
             let row = vec2(ui.available_width(), theme::size::STATUS_BAR);
             ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
                 let status = self.session.status();
@@ -729,7 +729,7 @@ impl PhoTypesetApp {
         let (icon, color) = if toast.error { (icons::ERROR, tokens.error) } else { (icons::CHECK, tokens.success) };
         // Bottom left, above the status bar: over the side panel's end rather than the code or PDF.
         let offset = vec2(theme::size::RAIL + theme::spacing::SM, -(theme::size::STATUS_BAR + theme::spacing::MD));
-        egui::Area::new(Id::unique("photypeset-toast")).anchor(Align2::LEFT_BOTTOM, offset).order(egui::Order::Middle).show(ctx, |ui| {
+        egui::Area::new(Id::unique("pho-typeset-toast")).anchor(Align2::LEFT_BOTTOM, offset).order(egui::Order::Middle).show(ctx, |ui| {
             Frame::new()
                 .fill(theme::toast_background(ui))
                 .stroke(egui::Stroke::new(1.0, tokens.separator))

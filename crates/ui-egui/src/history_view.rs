@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use egui::{Align, Layout, RichText, ScrollArea, Ui};
-use photypeset_engine::Session;
+use pho_typeset_engine::Session;
 
 use crate::diff::{self, Change};
 use crate::i18n::{t, tf};
@@ -143,7 +143,7 @@ impl HistoryView {
         // Escape first cancels a label being typed; it leaves the view only when nothing else wants it.
         let escape = !modal && crate::widgets::escape_pressed(ui);
         let escape_back = escape && self.label_edit.take().is_none();
-        egui::Panel::top("photypeset-history-top").show(ui, |ui| {
+        egui::Panel::top("pho-typeset-history-top").show(ui, |ui| {
             ui.horizontal(|ui| {
                 if crate::components::button_icon(ui, t("Back to editor"), crate::components::Kind::Ghost, icons::CHEVRON_LEFT).clicked()
                     || escape_back
@@ -168,7 +168,7 @@ impl HistoryView {
             });
         });
 
-        egui::Panel::left("photypeset-history-files").resizable(true).default_size(220.0).show(ui, |ui| {
+        egui::Panel::left("pho-typeset-history-files").resizable(true).default_size(220.0).show(ui, |ui| {
             ui.add_space(crate::theme::spacing::SM);
             ui.label(RichText::new(t("Changes")).strong());
             ui.add_space(crate::theme::spacing::XS);
@@ -203,7 +203,7 @@ impl HistoryView {
             }
         });
 
-        egui::Panel::right("photypeset-history-timeline").resizable(true).default_size(300.0).show(ui, |ui| {
+        egui::Panel::right("pho-typeset-history-timeline").resizable(true).default_size(300.0).show(ui, |ui| {
             ui.add_space(crate::theme::spacing::SM);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t("All history")).strong());

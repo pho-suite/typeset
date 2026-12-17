@@ -48,7 +48,7 @@ pub(crate) fn dialog_close_overlay(ctx: &egui::Context, key: &'static str, dialo
     let cover =
         Rect::from_min_max(pos2(visual.left(), dialog.top() + size::DIALOG_HEADER_INSET), pos2(right, dialog.top() + size::DIALOG_HEADER - 1.0));
     let mut clicked = false;
-    egui::Area::new(egui::Id::unique(("photypeset-dialog-close", key))).order(egui::Order::Tooltip).fixed_pos(pos).interactable(true).show(
+    egui::Area::new(egui::Id::unique(("pho-typeset-dialog-close", key))).order(egui::Order::Tooltip).fixed_pos(pos).interactable(true).show(
         ctx,
         |ui| {
             let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::CLICK);
@@ -492,7 +492,7 @@ pub(crate) struct KeyNav {
 }
 
 fn scroll_key() -> egui::Id {
-    egui::Id::unique("photypeset-keynav-scroll")
+    egui::Id::unique("pho-typeset-keynav-scroll")
 }
 
 struct NavItem {

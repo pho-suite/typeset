@@ -30,7 +30,7 @@
 **/*.dvi
 **/*.xdv
 /sample/hello/*.pdf
-.photypeset-build-*/
+.pho-typeset-build-*/
 /plan
 .DS_Store
 crates/ui-egui/tests/snapshots/*.new.png

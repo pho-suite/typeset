@@ -73,7 +73,7 @@ impl Thumbnails {
             match rx.try_recv() {
                 Ok((image, stamp)) => {
                     let state = match image {
-                        Some(image) => State::Ready(ctx.load_texture("photypeset-thumbnail", image, TextureOptions::LINEAR), stamp),
+                        Some(image) => State::Ready(ctx.load_texture("pho-typeset-thumbnail", image, TextureOptions::LINEAR), stamp),
                         None => State::Missing(stamp),
                     };
                     self.states.insert(root.clone(), state);

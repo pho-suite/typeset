@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use egui::{ScrollArea, Ui};
-use photypeset_engine::{SearchReport, Session};
+use pho_typeset_engine::{SearchReport, Session};
 use serde_json::json;
 
 #[derive(Default)]

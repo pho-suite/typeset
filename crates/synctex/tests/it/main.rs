@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use photypeset_synctex::SyncIndex;
+use pho_typeset_synctex::SyncIndex;
 
 #[test]
 fn reads_a_real_latexmk_synctex_file_when_present() {

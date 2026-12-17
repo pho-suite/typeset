@@ -10,7 +10,7 @@ use std::{
 };
 
 use egui::{Grid, Key, RichText, Ui};
-use photypeset_project::{ProjectRecord, ProjectStore};
+use pho_typeset_project::{ProjectRecord, ProjectStore};
 
 use crate::{TemplateKind, components, theme};
 
@@ -144,11 +144,11 @@ impl DashboardState {
         let can_resume = active_root
             .is_some_and(|root| store.as_ref().and_then(|store| store.list().iter().find(|record| record.root == root)).is_none_or(can_open));
         let mut action = None;
-        egui::Panel::top("photypeset-dashboard-top").show(ui, |ui| {
+        egui::Panel::top("pho-typeset-dashboard-top").show(ui, |ui| {
             self.top_bar(ui, &mut action);
         });
         let tokens = theme::tokens(ui);
-        egui::Panel::left("photypeset-dashboard-nav")
+        egui::Panel::left("pho-typeset-dashboard-nav")
             .resizable(false)
             .default_size(216.0)
             .frame(

@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use photypeset_project::FileKind;
+use pho_typeset_project::FileKind;
 
 const TEX: &[&str] = &[
     "begin",

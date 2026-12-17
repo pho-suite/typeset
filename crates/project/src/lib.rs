@@ -91,7 +91,7 @@ impl Engine {
     }
 }
 
-/// Local project settings, saved as `photypeset.toml` in the project root.
+/// Local project settings, saved as `pho-typeset.toml` in the project root.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct ProjectConfig {
@@ -308,7 +308,7 @@ fn io_error(path: &Path, source: io::Error) -> ProjectError {
 }
 
 fn load_config(root: &Path) -> Result<ProjectConfig, ProjectError> {
-    let path = root.join("photypeset.toml");
+    let path = root.join("pho-typeset.toml");
     match fs::symlink_metadata(&path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(ProjectConfig::default()),
         Err(error) => return Err(io_error(&path, error)),
@@ -352,7 +352,7 @@ fn choose_main<'a>(root: &Path, files: &'a [ProjectFile], warnings: &mut Vec<Str
             typst.iter().copied().find(|f| f.path == main).ok_or_else(|| ambiguous_main(typst))
         }
         (tex, []) => choose_tex_main(tex, warnings),
-        _ => Err(ProjectError::AmbiguousMain("both TeX and Typst sources; specify --main or set main in photypeset.toml".to_string())),
+        _ => Err(ProjectError::AmbiguousMain("both TeX and Typst sources; specify --main or set main in pho-typeset.toml".to_string())),
     }
 }
 
@@ -488,7 +488,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, files: &mut Vec<ProjectFile>, see
 fn is_ignored_dir(name: &str) -> bool {
     // Keep dependency/build trees out; vendor/auto/cache may be document sources.
     matches!(name.to_ascii_lowercase().as_str(), "target" | "node_modules" | "_minted" | ".git" | ".svn" | ".hg" | ".retex")
-        || name.starts_with(".photypeset-build-")
+        || name.starts_with(".pho-typeset-build-")
 }
 
 /// Build artefacts are hidden from the project tree by default.
@@ -548,7 +548,7 @@ mod tests {
     }
 
     /// Prints scan and refresh time below the 4,000-file hard cap.
-    /// `cargo test --release -p photypeset-project scan_timing -- --ignored --nocapture`
+    /// `cargo test --release -p pho-typeset-project scan_timing -- --ignored --nocapture`
     #[test]
     #[ignore = "timing report, not a check"]
     fn scan_timing() {
@@ -590,7 +590,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write(&dir.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}Main\\end{document}\n");
         write(&dir.path().join("other.tex"), "not a document\n");
-        write(&dir.path().join("photypeset.toml"), "main = \"other.tex\"\n");
+        write(&dir.path().join("pho-typeset.toml"), "main = \"other.tex\"\n");
         let project = Project::open(dir.path()).unwrap();
         assert_eq!(project.main_relative(), "other.tex");
     }
@@ -602,7 +602,7 @@ mod tests {
         let chapter = root.join("chương 1 - mở đầu.tex");
         write(&root.join("main.tex"), "\\documentclass{article}\n\\input{chương 1 - mở đầu}\n");
         write(&chapter, "Nội dung tiếng Việt\n");
-        write(&root.join("photypeset.toml"), "output_dir = \"bản thảo\"\n");
+        write(&root.join("pho-typeset.toml"), "output_dir = \"bản thảo\"\n");
         let project = Project::open(&root).unwrap();
         assert_eq!(project.root(), root.canonicalize().unwrap());
         assert_eq!(project.main_relative(), "main.tex");
@@ -627,7 +627,7 @@ mod tests {
             write(&dir.path().join(path), "source");
         }
         write(&dir.path().join(".git/config"), "private metadata");
-        write(&dir.path().join(".photypeset-build-123/main.tex"), "scratch");
+        write(&dir.path().join(".pho-typeset-build-123/main.tex"), "scratch");
         let files = scan_files(dir.path()).unwrap();
         assert_eq!(files.len(), 5);
         assert!(files.iter().any(|file| file.relative == ".latexmkrc"));
@@ -710,7 +710,7 @@ mod tests {
         write(&root.join("main.tex"), "TeX source");
         assert!(matches!(Project::open(root), Err(ProjectError::AmbiguousMain(_))));
 
-        write(&root.join("photypeset.toml"), "main = 'chapters/intro.typ'\nengine = 'typst'\n");
+        write(&root.join("pho-typeset.toml"), "main = 'chapters/intro.typ'\nengine = 'typst'\n");
         let project = Project::open(root).unwrap();
         assert_eq!(project.main_relative(), "chapters/intro.typ");
         assert_eq!(project.config().engine(), Some(Engine::Typst));
@@ -729,9 +729,9 @@ mod tests {
         for path in ["missing.tex", "notes.txt", "../outside.typ"] {
             assert!(Project::open_with_main(&root, Some(Path::new(path))).is_err());
         }
-        write(&root.join("photypeset.toml"), "main = 'missing.typ'\n");
+        write(&root.join("pho-typeset.toml"), "main = 'missing.typ'\n");
         assert!(Project::open(&root).is_err());
-        write(&root.join("photypeset.toml"), "shell-escape = [");
+        write(&root.join("pho-typeset.toml"), "shell-escape = [");
         assert!(matches!(Project::open(&root), Err(ProjectError::Config { .. })));
     }
 

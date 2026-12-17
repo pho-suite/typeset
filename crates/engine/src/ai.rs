@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use photypeset_log::Diagnostic;
+use pho_typeset_log::Diagnostic;
 use serde_json::{Value, json};
 
 pub(crate) const EXPLANATION_SYSTEM: &str = "You explain compiler errors in LaTeX or Typst to the author of a document. \
@@ -395,7 +395,7 @@ fn clip(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use photypeset_log::{Severity, Source};
+    use pho_typeset_log::{Severity, Source};
 
     fn key() -> Option<&'static str> {
         Some("test-key")

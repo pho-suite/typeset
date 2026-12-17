@@ -37,13 +37,13 @@ Per-phase details, measurements and issues encountered are in §10.
 ### Baseline and verified evidence
 
 - Execution baseline: `bf2998b16e7581e17b35a409057b516ac07a5390`, tag
-  [`v0.1.0-preview.2`](https://github.com/NCQH/photypeset/releases/tag/v0.1.0-preview.2).
+  [`v0.1.0-preview.2`](https://github.com/pho-suite/pho/releases/tag/v0.1.0-preview.2).
   **Already published**, no longer "packaging/unpublished" like the snapshot in the input report.
-- [Release run 47686045502](https://github.com/NCQH/photypeset/actions/runs/47686045502):
+- [Release run 47686045502](https://github.com/pho-suite/pho/actions/runs/47686045502):
   Ubuntu 24.04, Windows 2022, macOS 15 and publish all succeeded, using Rust 1.98.0.
   Assets: Linux amd64 `.deb`, Windows x64 `.zip`, macOS **arm64** `.zip` with SHA-256;
   macOS ad-hoc signed, not notarized, **no** universal/Intel package.
-- [CI 47686045491](https://github.com/NCQH/photypeset/actions/runs/47686045491) green at the same
+- [CI 47686045491](https://github.com/pho-suite/pho/actions/runs/47686045491) green at the same
   commit: `scripts/ui-check.sh` runs fmt, clippy, workspace tests and Linux snapshots with
   `REQUIRE_SNAPSHOTS=1`. Native release runs **engine/project/bib** tests and package/CLI smoke;
   this does not imply UI snapshots ran or manual GUI testing on Windows/macOS happened.
@@ -107,7 +107,7 @@ update pass did not build/test/GUI again and did not merge, commit, push or rele
    parser/detection.
 4. **P1c — Main selector and bounded persistence.** Set Main / Reset to Project Default,
    show the selection source (explicit/remembered/config/detection), validate extension and
-   confinement; never silently write `photypeset.toml`. Only after that restore tab/active/caret/
+   confinement; never silently write `pho-typeset.toml`. Only after that restore tab/active/caret/
    scroll/layout/PDF page+zoom with schema version, validate missing/changed files and bounded checkpoint.
    Do not persist trust, AI keys or temporary settings. Recovery draft remains a separate layer;
    do not overwrite source on workspace restore and do not replace external conflict handling.
@@ -373,10 +373,10 @@ before polish:
     regression (skipped when filesystem lacks creation time). v1 snapshot is treated as invalid
     so current users lose one layout restore — layout/caret only, no source loss;
     fallback limitation documented in code.
-12. **P2 — Linux packaging CI.** Build/extract `.deb`, `photypeset-cli --version`,
+12. **P2 — Linux packaging CI.** Build/extract `.deb`, `pho-typeset-cli --version`,
     `desktop-file-validate`; upgrade actions to Node 24 (checkout/upload-artifact/cache).
     **Local increment (2026-12-10):** `ci.yml` adds `package-linux` job building `.deb` with the existing
-    script, extracting then running binary `photypeset-cli --version`, validating desktop
+    script, extracting then running binary `pho-typeset-cli --version`, validating desktop
     entry from the package and uploading artifact; workflow uses `actions/checkout@v7`,
     `actions/upload-artifact@v7` (latest major per registry), `Swatinem/rust-cache@v2`.
     YAML parse passes; **not yet run on GitHub Actions** because not pushed, needs real CI to confirm action
@@ -433,7 +433,7 @@ parser; engine `tables.paste_cells` fills from selected cell right/down, rejects
 `\\`, newline, unbalanced brace; one transaction/undo. Tables, engine/UI tests. No automatic escaping of raw data yet.
 
 **TC08 live preview v1 (2026-12-12):** Equation designer dialog shows a preview right under the
-formula field: 400 ms debounce, runs in background via `photypeset_build::render_math` in temp
+formula field: 400 ms debounce, runs in background via `pho-typeset_build::render_math` in temp
 directory (standalone + amsmath/amssymb/mathtools + single-line macros from main file preamble), cancels old
 run when formula changes, does not modify source and does not call TC05. Only runs when project has approved
 compile; otherwise dialog shows a hint. Compile error shown verbatim. Limitations: other preamble packages
@@ -818,7 +818,7 @@ citation and entry. **Unopened files (2026-12-15):** `bib.rename.preview` also s
 file (reads project files, does not open tabs); `bib.rename.apply` opens those files as dirty buffers
 (without changing active tab), puts them in the same transaction/undo; disk changes only on Save. Tests for preview
 listing `extra.tex`, apply changing `main.tex`/`extra.tex`/`.bib` and undoing 3 edits. **Duplicate DOI
-(2026-12-15):** `photypeset-bib` collects DOI (strips doi.org/`doi:` prefix, case-insensitive)
+(2026-12-15):** `pho-typeset-bib` collects DOI (strips doi.org/`doi:` prefix, case-insensitive)
 and adds warning issue `duplicate DOI … (also in file:line)` to Bibliography issues; DOI preview
 after Crossref fetch has `duplicate_of` so dialog warns "This DOI is already in the bibliography as
 {key}". Duplicate citation key already reported before. bib + engine tests.
@@ -902,7 +902,7 @@ when done; replacing job or closing app cancels old job (stale result dropped). 
 channel and Drop cancelling job.
 
 **TC14 separate presenter window (2026-12-15):** Present opens its own fullscreen viewport
-(fixed `ViewportId` "photypeset-presenter", title "Presenter"); main window keeps editor,
+(fixed `ViewportId` "pho-typeset-presenter", title "Presenter"); main window keeps editor,
 `PdfPane::present` draws current page fitted to screen, layouts textures by its own scale, shows
 `index/count` overlay at top right and notes strip at bottom; arrow/Page/Space/Home/End/Esc keys and presenter
 window close button all control/close presentation; Escape on main window still stops. Tests for viewport id +
@@ -962,13 +962,13 @@ branch", separate confirmation naming remote/branch clearly; engine `git.delete_
 fetch/push. git/engine tests with bare remote. OAuth still out of scope.
 **TC17 diagnostics tool (2026-12-12):** added `diagnostics` tool reading `main.log`/`.blg` of the last
 build and returning parsed diagnostics; does not build itself, writes nothing. MCP test.
-**TC17 write v1 (2026-12-14):** `photypeset-cli mcp --allow-write` enables two tools
+**TC17 write v1 (2026-12-14):** `pho-typeset-cli mcp --allow-write` enables two tools
 `preview_write` (bounded diff + token hash of path/current/new, no write) and `apply_write`
 (only writes when token matches current content, ≤1 MiB, atomic temp+rename, rejects absolute
 path/`..`/backslash/symlink or parent outside project). Default stays read-only, no build/
 shell/network tool; audit still only tool name. Tests for read-only 4 tools → 6, preview/apply, stale token
 and traversal. No build tool yet, no GUI.
-**TC17 build tool opt-in (2026-12-14):** only `photypeset-cli mcp --allow-build --trust-project` adds
+**TC17 build tool opt-in (2026-12-14):** only `pho-typeset-cli mcp --allow-build --trust-project` adds
 `build` tool; calling requires `confirm:true` (otherwise nothing is built), then runs via
 `Session::execute("build.run", trusted)` reusing engine's scheduler/trust gate and waits by
 polling until done; by default tool is absent and does not auto-build. Tests for opt-in/trust/confirm.
@@ -982,13 +982,13 @@ no overwrite. Tests for binary/directory/symlink/expected mismatch/new file.
 root `file://` supplied by client (fail closed until reply), and re-asks on
 `notifications/roots/list_changed`; paths percent-decoded, non-`file://` URIs ignored. CLI
 appends audit `tool=<name>` (with timestamp, no query/source) to
-`<state>/photypeset/mcp-audit.log`; stderr unchanged. Tests for roots changing from outside to inside
+`<state>/pho-typeset/mcp-audit.log`; stderr unchanged. Tests for roots changing from outside to inside
 and audit file containing no query/content.
 **TC17 audit rotation (2026-12-15):** before opening, if `mcp-audit.log` ≥ 1 MiB rename it to
 `mcp-audit.log.1` (delete old `.1`, keep one backup) then open new file; if rename fails still append
 so audit is not lost. Test for file over threshold creating backup and new log containing only new calls.
 **TC17 GUI (2026-12-15):** Help → "MCP server…" opens dialog showing command
-`photypeset-cli mcp <project-folder>` (quotes paths with spaces), Copy command button, explanation of
+`pho-typeset-cli mcp <project-folder>` (quotes paths with spaces), Copy command button, explanation of
 read-only default and flags `--allow-write`/`--allow-build --trust-project`; shows path
 `mcp-audit.log` and last 50 audit lines (reads max 64 KiB tail). Tests for command/tail helpers.
 **TC17 permission/audit v1 (2026-12-13):** each `tools/call` logs tool name to stderr (no query,
@@ -997,14 +997,14 @@ in `list_files` (scanner does not follow symlinks) and test that overlong query 
 there was no write/build tool, client-provided roots, GUI or persistent audit file (added in later
 TC17 sections).
 
-**TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `photypeset-cli mcp <project>`
+**TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `pho-typeset-cli mcp <project>`
 serves newline-delimited JSON-RPC: `initialize`/`ping`/`tools/list`/`tools/call` with three read-only
 tools `project_info`, `list_files`, `search` (literal, 200 hit cap). No write/shell/
 network tool, no credential; unknown method/tool returns JSON-RPC error, notifications get no response.
 Handler tests + CLI smoke. At this step no write/build tools, no permission roots/audit log,
 no GUI integration (added in later TC17 sections).
 
-**TC04 retex-lsp adapter (2026-12-12):** `photypeset-tex` also returns `symbols` record when building
+**TC04 retex-lsp adapter (2026-12-12):** `pho-typeset-tex` also returns `symbols` record when building
 (worker option `symbols`); engine keeps record from successful retex build and builds
 `provider::Provider` (I/O-free server, initialize/didOpen/didChange full-text, feed record) by
 path + symbols hash. `semantic.hover` falls back to provider when local index returns null, returns
@@ -1062,10 +1062,10 @@ faster and preamble change not costlier — fixed per-compile cost dominates, ne
 per-compile memory.
 
 **TC05 CLI slice (2026-12-12, Linux):** dependency `retex = "=2.10.4"` (no default features) is
-in workspace via `crates/tex`, and `photypeset-cli retex <project> --trust-project` runs worker
+in workspace via `crates/tex`, and `pho-typeset-cli retex <project> --trust-project` runs worker
 process from the binary itself (`worker_entry` at top of `main`). **Landlock full** sandbox, downloads
 `Never`, shell-escape off, timeout/cancel via `BuildHandle`; retex diagnostics mapped to
-`photypeset-log`. Measured on `sample/hello` (TeX Live 2023): build **0.4–0.6 s**, PDF **143,826 B**,
+`pho-typeset-log`. Measured on `sample/hello` (TeX Live 2023): build **0.4–0.6 s**, PDF **143,826 B**,
 `.synctex.gz` **3,501 B** (valid gzip), only one TL 2023 warning outside supported list; PDF only
 written when no Error, log always written. **`.retex` in project (2026-12-15):** scanner explicitly skips `.retex` (though already a hidden
 directory), `ignore_build_artifacts` adds `.retex/` to `.gitignore` with TeX artifacts; ZIP export already
@@ -1457,7 +1457,7 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   as grid, first row bold. Lists indent by level, bullet changes by level (• ◦ ▪), numbered lists
   use 1. / a. / i.; lines containing only structural commands (`\begin{itemize}`, `\centering`) take no space.
   `\ref`/`\cite` and `\label` are chips; `\input` is chip "→ path". View screenshot:
-  `cargo test -p photypeset-ui-egui visual_picture -- --ignored` with `VISUAL_PICTURE=…png`.
+  `cargo test -p pho-typeset-ui-egui visual_picture -- --ignored` with `VISUAL_PICTURE=…png`.
   Not yet: `figure` captions attached to image, tables with `\multicolumn`, testing real IME in a block.
 - V4: toolbar (B, I, H, …) in Visual applies to selection like Code; IME and undo like Code.
   **V4 done (2026-11-29):** already correct via shared command path (session → line editor receives external
@@ -1533,7 +1533,7 @@ decrease; increase fails script, decrease reminds to lower baseline. Goal is 0 a
 | `.size(<number>)`, `.small()` on `RichText` | `theme.rs`, `fonts.rs` |
 | `TextEdit::singleline`, `ComboBox::`, `egui::Checkbox`, `egui::Slider` (`raw_inputs`, baseline 1) | `components.rs`, `widgets.rs` |
 | `Color32::from_*` | `theme.rs` (existing) |
-| Unused translation rows: every key in `i18n/vi/photypeset.tsv` must exist in source | whole repo (added 2026-11-29) |
+| Unused translation rows: every key in `i18n/vi/pho-typeset.tsv` must exist in source | whole repo (added 2026-11-29) |
 
 ## 9. Out of scope
 

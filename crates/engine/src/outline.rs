@@ -1,4 +1,4 @@
-use photypeset_project::FileKind;
+use pho_typeset_project::FileKind;
 
 pub(crate) struct Heading {
     pub line: u32,

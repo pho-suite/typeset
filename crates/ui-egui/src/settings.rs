@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use photypeset_project::Engine;
+use pho_typeset_project::Engine;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn missing_and_corrupt_files_fall_back_to_defaults() {
-        let dir = std::env::temp_dir().join(format!("photypeset-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pho-typeset-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(load(&dir), UiSettings::default());
         std::fs::create_dir_all(&dir).unwrap();

@@ -12,7 +12,7 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
 
 - project là một thư mục trên đĩa; không cần tài khoản, không upload;
 - build bằng TeX Live / MiKTeX / MacTeX hoặc `typst` **đã cài sẵn**, chạy như process ngoài; máy
-  thiếu thì **Help → Install compilers…** (hoặc `photypeset-cli setup`) tải Typst hoặc TinyTeX
+  thiếu thì **Help → Install compilers…** (hoặc `pho-typeset-cli setup`) tải Typst hoặc TinyTeX
   chính thức vào thư mục người dùng sau khi xác nhận ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md));
 - app Rust native (egui fork + `craft-ui`), giao diện theo nguyên tắc PHO.
 
@@ -36,7 +36,7 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 
 | Nhóm | Có gì | Giới hạn đã biết |
 |---|---|---|
-| Project | Phát hiện file main (`photypeset.toml` → `--main` → `main.tex`/`main.typ` → duy nhất); tạo/đổi tên/xoá/nhập file; kéo thả file vào; đổi tên project; tải mã nguồn `.zip` (bỏ output build) | Một instance app (registry có khoá) |
+| Project | Phát hiện file main (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → duy nhất); tạo/đổi tên/xoá/nhập file; kéo thả file vào; đổi tên project; tải mã nguồn `.zip` (bỏ output build) | Một instance app (registry có khoá) |
 | Soạn thảo | Tô màu LaTeX/Typst, số dòng, tab, outline toàn project, breadcrumbs, đi tới định nghĩa (`F12`), gợi ý lệnh/môi trường/citation/label/file, xem trước công thức khi rê chuột, snippet Insert, bảng ký hiệu toán, toolbar định dạng (`Ctrl+B`, `Ctrl+I`), bảng lệnh `Ctrl+K`, phím Vim cho editor Code (Normal/Insert/Visual, thanh ghi, macro, tìm `/` `?`; View → Vim keys, `--vim` hoặc `TYPESETCRAFT_VIM`), chế độ Visual: sửa nguồn tại chỗ, tiêu đề/danh sách/tham chiếu định dạng, preamble/công thức/bảng/hình gập thành khối (công thức dựng bằng TeX sau khi cho phép biên dịch; hình PNG/JPEG/PDF); Insert → Figure/Table/Equation designer dựng mã LaTeX/Typst cho hình, bảng (booktabs, dán CSV/TSV) và công thức (có xem trước TeX) | File 5.000 dòng: gõ ~3,5 ms/frame (median), p95 ~5 ms, chưa đạt ngân sách 4 ms (UI-PLAN P2b) |
 | Tìm kiếm | Find/Replace trong file (`Ctrl+F`, `Ctrl+Shift+F`), tìm trong project (`Ctrl+Shift+G`) dùng cả buffer chưa lưu; replace toàn project có xem trước/xác nhận (hỗ trợ regex) | ≤ 500 kết quả / 64 MiB; regex có ngân sách biên dịch 10 MiB |
 | Lưu và an toàn dữ liệu | Autosave 1,5 s (tắt được), ghi atomic, từ chối ghi đè khi file trên đĩa đã đổi, bản nháp khôi phục sau crash, lịch sử snapshot (≤ 50 snapshot không nhãn; snapshot có nhãn không bị dọn) có nhãn, diff và khôi phục | Sửa sau checkpoint cuối không khôi phục được |
@@ -48,7 +48,7 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 | Chính tả | Qua `aspell` cục bộ (tuỳ chọn), từ điển người dùng | Grammar nâng cao chưa có (chỉ mẫu preflight cục bộ); ≤ 1 MiB |
 | AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; luôn xem trước request và bấm Send | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
 | Khác | Đếm từ; comments review (reply, suggestion, export/import); Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
-| CLI | `photypeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
+| CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
 
 ## 4. Chưa có (có thể làm sau)
 

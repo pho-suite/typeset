@@ -39,7 +39,7 @@ pub(crate) fn default_panels() -> [f32; 2] {
 
 /// A stable token for this project directory instance. Creation time separates a recreated
 /// project at the same path; filesystems without it fall back to the path alone.
-// ponytail: metadata.created() is best-effort; upgrade to a token stored in photypeset.toml when identity must be authoritative.
+// ponytail: metadata.created() is best-effort; upgrade to a token stored in pho-typeset.toml when identity must be authoritative.
 pub(crate) fn identity_of(root: &Path) -> String {
     let created = fs::metadata(root)
         .and_then(|metadata| metadata.created())

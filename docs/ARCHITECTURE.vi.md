@@ -20,10 +20,10 @@ Phạm vi sản phẩm ở [PRODUCT.vi.md](PRODUCT.vi.md); quy tắc giao diện
 
 ```text
 apps/
-  photypeset/        vỏ eframe; gọi photypeset-ui-egui
-  photypeset-cli/    build | retex | diagnose | bib | mcp | setup | version, --json, --trust-project, --timeout; Ctrl+C dừng build
+  pho-typeset/        vỏ eframe; gọi pho-typeset-ui-egui
+  pho-typeset-cli/    build | retex | diagnose | bib | mcp | setup | version, --json, --trust-project, --timeout; Ctrl+C dừng build
 crates/
-  project/   thư mục project, tìm main, quét file, photypeset.toml, ProjectStore (projects.json)
+  project/   thư mục project, tìm main, quét file, pho-typeset.toml, ProjectStore (projects.json)
   build/     dò toolchain, BuildPlan, staging → publish, chạy process, huỷ
   setup/     tải Typst/TinyTeX/biber khi máy thiếu: manifest ghim SHA-256, curl, giải nén an toàn
   log/       log TeX/BibTeX/Typst → Diagnostic, chồng file đang mở
@@ -48,9 +48,9 @@ Trong `Cargo.toml`, các crate upstream `craft-*` đặt bí danh `pho-*` (`pho-
 
 Phụ thuộc một chiều: `ui-egui → engine + {project, build, log, synctex, bib, page_validation,
 pho-*}`; `engine → {project, build, setup, log, bib, synctex, tex, diffy}`; `setup → build`;
-`mcp → {project, build, engine, log, diffy}`; `photypeset-tex → log + retex`; app desktop
-(`apps/photypeset`) `→ ui-egui + tex`; CLI `→ project, build, setup, engine, log, bib, mcp, tex`.
-`engine` không biết gì về UI; CLI và app desktop dùng chung `engine`. `photypeset-tex` không chỉ
+`mcp → {project, build, engine, log, diffy}`; `pho-typeset-tex → log + retex`; app desktop
+(`apps/pho-typeset`) `→ ui-egui + tex`; CLI `→ project, build, setup, engine, log, bib, mcp, tex`.
+`engine` không biết gì về UI; CLI và app desktop dùng chung `engine`. `pho-typeset-tex` không chỉ
 do CLI gọi: engine giữ worker retex và gọi nó khi build, còn app desktop và CLI chỉ cài
 `worker_entry` ở đầu `main` để tiến trình worker chạy lại chính binary đó.
 
@@ -58,11 +58,11 @@ do CLI gọi: engine giữ worker retex và gọi nó khi build, còn app deskto
 
 ### 3.1. Mở project
 
-Dashboard hoặc CLI → `Project::open` (tìm main, đọc `photypeset.toml`) → `Session::open_project`
+Dashboard hoặc CLI → `Project::open` (tìm main, đọc `pho-typeset.toml`) → `Session::open_project`
 → mở file main, nạp outline/label/bibliography → `ProjectStore` cập nhật metadata.
 
-Thứ tự tìm main: `photypeset.toml` → `--main` → `main.tex`/`main.typ` → file nguồn duy nhất.
-Khoá trong `photypeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
+Thứ tự tìm main: `pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → file nguồn duy nhất.
+Khoá trong `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
 
 ### 3.2. Soạn và lưu
 
@@ -75,12 +75,12 @@ Nếu file trên đĩa đã đổi kể từ khi mở, lưu bị từ chối (`S
 ### 3.3. Build
 
 `Session::build` → `BuildPlan` → (xác nhận tin cậy) → process ngoài ghi vào thư mục staging
-`.photypeset-build-*` → publish PDF/log/SyncTeX tốt → phân tích log thành diagnostic.
+`.pho-typeset-build-*` → publish PDF/log/SyncTeX tốt → phân tích log thành diagnostic.
 
 - Chạy nền; build mới huỷ build đang chạy. PDF lỗi không thay bản tốt gần nhất.
 - Staging bị bỏ lại (app bị kill) và cũ hơn 24 giờ được dọn trước build sau.
-- `-shell-escape` chỉ khi project tin cậy và tự bật trong `photypeset.toml`.
-- **retex (thử nghiệm, Unix-only; Linux trước):** `photypeset-cli retex` spawn worker process từ chính
+- `-shell-escape` chỉ khi project tin cậy và tự bật trong `pho-typeset.toml`.
+- **retex (thử nghiệm, Unix-only; Linux trước):** `pho-typeset-cli retex` spawn worker process từ chính
   binary (gọi `worker_entry` đầu `main`), sandbox dự án, `Downloads::Never`, shell-escape tắt,
   timeout/cancel qua BuildHandle. Engine giữ worker trong `Session` để preamble snapshot sống
   giữa các build; đổi project thì worker bị bỏ vì sandbox gắn với root cũ. Chỉ ghi PDF/.synctex.gz
@@ -112,12 +112,12 @@ branch, fetch/push/delete_remote_branch, network.poll/cancel), `history.*`, `rec
 | Dữ liệu | Vị trí | Ghi chú |
 |---|---|---|
 | Nguồn | thư mục project | không bao giờ tự xoá |
-| Cấu hình project | `photypeset.toml` | xem §3.1 |
-| Registry dashboard | `<state>/photypeset/projects.json` | 0600, có khoá, ≤ 2 MiB |
-| Bản nháp khôi phục | `<state>/photypeset/recovery/<hash>/` | 0700, mỗi bản ≤ 64 MiB |
-| Lịch sử | `<state>/photypeset/history/<hash>/` | ≤ 50 snapshot không nhãn (snapshot có nhãn không bao giờ bị dọn), ≤ 64 MiB |
-| Từ điển chính tả | `<state>/photypeset/spell-ignore.txt` | 0600 |
-| Cài đặt UI | `<state>/photypeset/ui.json` | theme, ngôn ngữ, layout, autosave, font… |
+| Cấu hình project | `pho-typeset.toml` | xem §3.1 |
+| Registry dashboard | `<state>/pho-typeset/projects.json` | 0600, có khoá, ≤ 2 MiB |
+| Bản nháp khôi phục | `<state>/pho-typeset/recovery/<hash>/` | 0700, mỗi bản ≤ 64 MiB |
+| Lịch sử | `<state>/pho-typeset/history/<hash>/` | ≤ 50 snapshot không nhãn (snapshot có nhãn không bao giờ bị dọn), ≤ 64 MiB |
+| Từ điển chính tả | `<state>/pho-typeset/spell-ignore.txt` | 0600 |
+| Cài đặt UI | `<state>/pho-typeset/ui.json` | theme, ngôn ngữ, layout, autosave, font… |
 | Cài đặt/khoá AI | chỉ trong bộ nhớ | khoá từ env |
 | Output build | thư mục project (hoặc `output-dir`) | app bỏ qua khi quét |
 

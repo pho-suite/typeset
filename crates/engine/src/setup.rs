@@ -1,8 +1,8 @@
-//! Installing a missing compiler (`photypeset-setup`) on a worker thread: the
+//! Installing a missing compiler (`pho-typeset-setup`) on a worker thread: the
 //! `toolchain.setup.*` commands. The caller shows the plan from `toolchain.setup.status` and asks
 //! the user before `toolchain.setup.install`, which needs `"confirmed": true`.
 
-use photypeset_setup::{Component, Installed, Machine, Progress};
+use pho_typeset_setup::{Component, Installed, Machine, Progress};
 
 use super::*;
 
@@ -32,7 +32,7 @@ impl Drop for SetupJob {
 
 /// Every component with where it is installed or what installing it would do.
 pub(crate) fn status_json() -> Value {
-    let rows: Vec<Value> = photypeset_setup::status(&Machine::detect()).iter().map(photypeset_setup::Status::to_json).collect();
+    let rows: Vec<Value> = pho_typeset_setup::status(&Machine::detect()).iter().map(pho_typeset_setup::Status::to_json).collect();
     json!({ "components": rows })
 }
 
@@ -55,15 +55,15 @@ impl Session {
         if self.job.is_some() {
             return Err(EngineError::Io("wait until the build finishes".into()));
         }
-        let plan = photypeset_setup::plan(component, &Machine::detect()).map_err(|error| EngineError::Io(error.to_string()))?;
+        let plan = pho_typeset_setup::plan(component, &Machine::detect()).map_err(|error| EngineError::Io(error.to_string()))?;
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
         let worker_cancel = cancel.clone();
         std::thread::Builder::new()
-            .name("photypeset-setup".into())
+            .name("pho-typeset-setup".into())
             .spawn(move || {
                 let progress_tx = tx.clone();
-                let result = photypeset_setup::install(&plan, &worker_cancel, &mut |progress| {
+                let result = pho_typeset_setup::install(&plan, &worker_cancel, &mut |progress| {
                     let _ = progress_tx.send(Message::Progress(progress));
                 });
                 let _ = tx.send(Message::Done(result.map_err(|error| error.to_string())));
@@ -182,9 +182,9 @@ mod tests {
         assert!(matches!(&build, Err(EngineError::Io(message)) if message.contains("finishes stopping")), "{build:?}");
         let refused = session.execute("toolchain.setup.install", &json!({ "component": "typst", "confirmed": true }));
         assert!(matches!(&refused, Err(EngineError::Io(message)) if message.contains("still stopping")), "{refused:?}");
-        tx.send(Message::Progress(Progress { stage: photypeset_setup::Stage::Downloading, done: 1, total: 2 })).unwrap();
+        tx.send(Message::Progress(Progress { stage: pho_typeset_setup::Stage::Downloading, done: 1, total: 2 })).unwrap();
         assert!(!session.setup_stopped());
-        session.toolchain = Some(photypeset_build::Toolchain::detect());
+        session.toolchain = Some(pho_typeset_build::Toolchain::detect());
         tx.send(Message::Done(Err("cancelled".into()))).unwrap();
         assert!(session.setup_stopped());
         assert!(session.toolchain.is_none());

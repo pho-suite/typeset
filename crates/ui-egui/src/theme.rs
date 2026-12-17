@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use egui::{Color32, Ui};
 use pho_theme::{Appearance, Contrast, Mode, Rgba, SUITE_DEFAULT, Size, Srgba, TextSize, Tokens as ThemeTokens, builtins, resolve};
-use photypeset_engine::BuildStatus;
+use pho_typeset_engine::BuildStatus;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Palette {

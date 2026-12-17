@@ -349,7 +349,7 @@ mod tests {
     fn unmatched_literal_braces_preserve_entry_and_following_fields() {
         for title in ["Understanding {", "Understanding }", "}{"] {
             let entry = make_entry("article", "key", title, &[("title", Some(title.into())), ("year", Some("2026".into()))], "", "");
-            let parsed = photypeset_bib::parse(&entry.entry);
+            let parsed = pho_typeset_bib::parse(&entry.entry);
             assert_eq!(parsed.entries.len(), 1, "{}", entry.entry);
             assert_eq!(parsed.entries[0].field("title"), Some(bib_value(title).as_str()));
             assert_eq!(parsed.entries[0].field("year"), Some("2026"));

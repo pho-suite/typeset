@@ -735,7 +735,7 @@ impl PhoTypesetApp {
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::MainReset(root)) => match Project::open(&root) {
                 Ok(project) => self.request_main_reset(ctx, root, PathBuf::from(project.main_relative())),
-                Err(photypeset_project::ProjectError::AmbiguousMain(_)) => match photypeset_project::main_candidates(&root) {
+                Err(pho_typeset_project::ProjectError::AmbiguousMain(_)) => match pho_typeset_project::main_candidates(&root) {
                     Ok(files) if files.is_empty() => self.notify_error(i18n::t("The main candidates changed; open the project again.")),
                     Ok(files) => {
                         self.dialogs.open(dialogs::AppDialog::MainResolver {
@@ -1267,7 +1267,7 @@ mod review_regressions {
     /// Reads the registry from disk, briefly releasing the app's own lock on it.
     fn persisted_main(app: &mut PhoTypesetApp, base: &Path) -> Option<PathBuf> {
         app.store = None;
-        let store = photypeset_project::ProjectStore::open(base).unwrap();
+        let store = pho_typeset_project::ProjectStore::open(base).unwrap();
         let main = store.list()[0].main.clone();
         app.store = Some(store);
         main
@@ -1329,9 +1329,9 @@ mod review_regressions {
         for name in ["a.tex", "b.tex"] {
             std::fs::write(root.path().join(name), "\\documentclass{article}\\begin{document}source\\end{document}").unwrap();
         }
-        assert!(matches!(Project::open(root.path()), Err(photypeset_project::ProjectError::AmbiguousMain(_))));
+        assert!(matches!(Project::open(root.path()), Err(pho_typeset_project::ProjectError::AmbiguousMain(_))));
         let mut app = PhoTypesetApp::empty();
-        app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+        app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
         assert!(app.open_project(root.path().into(), Some("b.tex".into()), false));
         (app, root, library)
     }

@@ -8,7 +8,7 @@ pub(crate) struct BibFetch {
 }
 
 impl BibFetch {
-    pub(crate) fn spawn(job: impl FnOnce() -> photypeset_engine::Result<serde_json::Value> + Send + 'static) -> Self {
+    pub(crate) fn spawn(job: impl FnOnce() -> pho_typeset_engine::Result<serde_json::Value> + Send + 'static) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(job().map_err(|error| error.to_string()));

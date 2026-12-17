@@ -14,30 +14,30 @@ mkdir -p "$out"
 stage=$(mktemp -d "$out/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 chmod 755 "$stage"
-cargo build --locked --release -p photypeset -p photypeset-cli
-install -Dm755 target/release/photypeset "$stage/usr/bin/photypeset"
-install -Dm755 target/release/photypeset-cli "$stage/usr/bin/photypeset-cli"
-strip "$stage/usr/bin/photypeset" "$stage/usr/bin/photypeset-cli"
-install -Dm644 packaging/linux/ai.storyteller.photypeset.desktop "$stage/usr/share/applications/ai.storyteller.photypeset.desktop"
-desktop-file-validate "$stage/usr/share/applications/ai.storyteller.photypeset.desktop"
-install -Dm644 assets/brand/PHOTypeset-AppIcon.svg "$stage/usr/share/icons/hicolor/scalable/apps/ai.storyteller.photypeset.svg"
+cargo build --locked --release -p pho-typeset -p pho-typeset-cli
+install -Dm755 target/release/pho-typeset "$stage/usr/bin/pho-typeset"
+install -Dm755 target/release/pho-typeset-cli "$stage/usr/bin/pho-typeset-cli"
+strip "$stage/usr/bin/pho-typeset" "$stage/usr/bin/pho-typeset-cli"
+install -Dm644 packaging/linux/ai.storyteller.pho-typeset.desktop "$stage/usr/share/applications/ai.storyteller.pho-typeset.desktop"
+desktop-file-validate "$stage/usr/share/applications/ai.storyteller.pho-typeset.desktop"
+install -Dm644 assets/brand/PHOTypeset-AppIcon.svg "$stage/usr/share/icons/hicolor/scalable/apps/ai.storyteller.pho-typeset.svg"
 for file in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md; do
-  install -Dm644 "$file" "$stage/usr/share/doc/photypeset/$file"
+  install -Dm644 "$file" "$stage/usr/share/doc/pho-typeset/$file"
 done
-python3 -I scripts/third-party-licenses.py "$stage/usr/share/doc/photypeset/THIRD-PARTY-LICENSES.txt"
+python3 -I scripts/third-party-licenses.py "$stage/usr/share/doc/pho-typeset/THIRD-PARTY-LICENSES.txt"
 # Compute ABI dependencies from the actual binaries instead of guessing library versions.
 mkdir -p "$stage/debian" "$stage/DEBIAN"
-printf 'Source: photypeset\nSection: editors\nPriority: optional\nMaintainer: PHO Typeset contributors <noreply@users.noreply.github.com>\n\nPackage: photypeset\nArchitecture: any\nDescription: Local-first LaTeX and Typst editor\n' > "$stage/debian/control"
-deps=$(cd "$stage" && dpkg-shlibdeps -O -eusr/bin/photypeset -eusr/bin/photypeset-cli | sed -n 's/^shlibs:Depends=//p')
+printf 'Source: pho-typeset\nSection: editors\nPriority: optional\nMaintainer: PHO Typeset contributors <noreply@users.noreply.github.com>\n\nPackage: pho-typeset\nArchitecture: any\nDescription: Local-first LaTeX and Typst editor\n' > "$stage/debian/control"
+deps=$(cd "$stage" && dpkg-shlibdeps -O -eusr/bin/pho-typeset -eusr/bin/pho-typeset-cli | sed -n 's/^shlibs:Depends=//p')
 [ -n "$deps" ] || { echo 'Could not determine runtime dependencies' >&2; exit 1; }
 cat > "$stage/DEBIAN/control" <<EOF
-Package: photypeset
+Package: pho-typeset
 Version: $version
 Architecture: $arch
 Section: editors
 Priority: optional
 Maintainer: PHO Typeset contributors <noreply@users.noreply.github.com>
-Homepage: https://github.com/NCQH/photypeset
+Homepage: https://github.com/pho-suite/pho
 Depends: $deps, curl, ca-certificates, libegl1, libgl1, libx11-6, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libwayland-client0
 Recommends: xdg-desktop-portal
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
@@ -47,7 +47,7 @@ Description: Local-first LaTeX and Typst editor
  Use Help > Install compilers to install missing compilers on request.
 EOF
 rm -r "$stage/debian"
-package="$out/photypeset_${version}_${arch}.deb"
+package="$out/pho-typeset_${version}_${arch}.deb"
 dpkg-deb --root-owner-group --build "$stage" "$package"
 (cd "$out" && sha256sum "$(basename "$package")" > "$(basename "$package").sha256")
 printf '\nPackage: %s\n' "$package"

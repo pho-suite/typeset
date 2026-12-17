@@ -3,7 +3,7 @@
 //! The model may change prose. It must not change numbers, math, citation keys or labels; the app
 //! checks that locally before offering an Apply button.
 
-use photypeset_project::FileKind;
+use pho_typeset_project::FileKind;
 
 pub(crate) const MAX_SELECTION: usize = 4000;
 const MAX_PROTECTED: usize = 40;

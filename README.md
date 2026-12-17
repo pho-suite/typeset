@@ -56,13 +56,13 @@ Rust 1.98 or newer (including Windows dependencies for native filename compariso
 Building needs a local TeX distribution and/or `typst` 0.8+; tests do not.
 
 ```sh
-cargo run -p photypeset                      # dashboard
-cargo run -p photypeset -- --sample          # open the bundled sample
-cargo run -p photypeset -- path/to/project   # or a folder / main file
+cargo run -p pho-typeset                      # dashboard
+cargo run -p pho-typeset -- --sample          # open the bundled sample
+cargo run -p pho-typeset -- path/to/project   # or a folder / main file
 
-cargo run -p photypeset-cli -- build sample/hello --trust-project [--timeout SECONDS] [--json]
-cargo run -p photypeset-cli -- diagnose sample/hello
-cargo run -p photypeset-cli -- bib sample/bibliography
+cargo run -p pho-typeset-cli -- build sample/hello --trust-project [--timeout SECONDS] [--json]
+cargo run -p pho-typeset-cli -- diagnose sample/hello
+cargo run -p pho-typeset-cli -- bib sample/bibliography
 ```
 
 Only build projects you trust: approval is not a sandbox, and TeX or Typst can read and write files
@@ -76,7 +76,7 @@ checksums are written to `target/packages/`. The package contains the desktop ap
 and icon, but no TeX/Typst distribution; install missing compilers through **Help → Install
 compilers…** after opening the app.
 
-Install the generated package with `sudo apt install ./target/packages/photypeset_0.1.0_amd64.deb`.
+Install the generated package with `sudo apt install ./target/packages/pho-typeset_0.1.0_amd64.deb`.
 Runtime library dependencies are computed with `dpkg-shlibdeps`. A package built on Ubuntu 24.04
 is not guaranteed to run on older distributions; build on the oldest distribution you support.
 The installed app's Sample shortcut writes a per-user embedded copy; the source checkout is not
@@ -86,8 +86,8 @@ required.
 
 Run `./scripts/package-windows.ps1` in PowerShell 7 on Windows with the Rust MSVC toolchain and
 Visual Studio C++ build tools installed. The portable x64 ZIP and checksum are written to
-`target/packages/`. Extract the whole ZIP, then launch `photypeset.exe`; the CLI is
-`photypeset-cli.exe`. Install Microsoft's Visual C++ 2015–2022 x64 runtime if needed.
+`target/packages/`. Extract the whole ZIP, then launch `pho-typeset.exe`; the CLI is
+`pho-typeset-cli.exe`. Install Microsoft's Visual C++ 2015–2022 x64 runtime if needed.
 The preview is unsigned and may trigger SmartScreen. Windows process cancellation uses
 `taskkill /T` for compiler and Git jobs to stop their child processes too.
 

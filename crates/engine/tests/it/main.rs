@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use photypeset_engine::{BuildStatus, Session};
+use pho_typeset_engine::{BuildStatus, Session};
 
 #[test]
 fn sample_project_builds_and_produces_synctex() {
@@ -16,7 +16,7 @@ fn sample_project_builds_and_produces_synctex() {
 
     let copy = tempfile::tempdir().expect("temporary sample directory");
     fs::create_dir(copy.path().join("sections")).unwrap();
-    for file in ["main.tex", "photypeset.toml", "sections/method.tex"] {
+    for file in ["main.tex", "pho-typeset.toml", "sections/method.tex"] {
         fs::copy(sample.join(file), copy.path().join(file)).unwrap();
     }
     let mut session = Session::new();
@@ -59,7 +59,7 @@ fn typst_import_error_keeps_the_last_good_pdf_and_rebuilds_after_a_fix() {
     let root = session.project().unwrap().root();
     assert!(
         session.diagnostics().iter().any(|diagnostic| {
-            diagnostic.severity == photypeset_log::Severity::Error
+            diagnostic.severity == pho_typeset_log::Severity::Error
                 && diagnostic.absolute_file(root).as_deref() == Some(root.join("introduction.typ").as_path())
                 && diagnostic.line == Some(2)
                 && diagnostic.column.is_some()
@@ -136,7 +136,7 @@ fn bibliography_loads_and_a_citation_can_be_inserted() {
     let mut session = Session::new();
     session.open_project(&sample).expect("bibliography sample opens");
     assert_eq!(session.bibliography().entry_count(), 2);
-    assert!(session.bibliography().find("photypeset2026").is_some());
+    assert!(session.bibliography().find("pho-typeset2026").is_some());
 
     let before = session.active_document().expect("main document").text.clone();
     let result =

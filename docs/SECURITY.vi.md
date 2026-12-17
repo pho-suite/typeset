@@ -48,7 +48,7 @@
 ## 4. Abuse case theo bề mặt (phải có test âm tính khi động vào)
 
 - **Project/IO**: tên có `..`/đường dẫn tuyệt đối; symlink trỏ ra ngoài; file bị thay bằng symlink
-  hoặc FIFO sau scan; file lớn lên giữa metadata và đọc; `photypeset.toml` là symlink; main bị
+  hoặc FIFO sau scan; file lớn lên giữa metadata và đọc; `pho-typeset.toml` là symlink; main bị
   xoá/đổi tên; ZIP có entry `../`, trùng tên khác hoa/thường, tên thiết bị Windows.
 - **Build/cancel**: cancel/timeout khi tiến trình con (latexmk → pdflatex, tlmgr → perl) đang chạy;
   đường dẫn không có `/bin/kill`; publish thất bại khi PDF đang mở; SyncTeX/PDF không khớp phiên bản.

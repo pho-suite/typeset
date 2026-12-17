@@ -45,7 +45,7 @@ raw_controls       none.rs                    global_theme_preference_buttons
 RULES
 # Translations nobody asks for: every key of the Vietnamese catalogue must appear in the source
 # (as written, or with its backslashes and quotes escaped in a Rust string).
-catalogue=crates/ui-egui/i18n/vi/photypeset.tsv
+catalogue=crates/ui-egui/i18n/vi/pho-typeset.tsv
 unused=$(grep -v '^@' "$catalogue" | cut -f2 | while IFS= read -r key; do
   [ -z "$key" ] && continue
   escaped=$(printf '%s' "$key" | sed 's/\\/\\\\/g; s/"/\\"/g')

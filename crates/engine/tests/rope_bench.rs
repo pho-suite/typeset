@@ -46,7 +46,7 @@ fn rope_edits_match_the_string_oracle() {
     }
 }
 
-/// `cargo test --release -p photypeset-engine --test rope_bench -- --ignored --nocapture`
+/// `cargo test --release -p pho-typeset-engine --test rope_bench -- --ignored --nocapture`
 #[test]
 #[ignore = "timing report, not a check"]
 fn rope_and_string_edit_cost() {

@@ -151,16 +151,16 @@ fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBoo
             Ok(Some(status)) => break status,
             Ok(None) => {}
             Err(error) => {
-                photypeset_build::stop_child(&mut child);
+                pho_typeset_build::stop_child(&mut child);
                 return Err(format!("git: {error}"));
             }
         }
         if cancel.load(Ordering::Relaxed) {
-            photypeset_build::stop_child(&mut child);
+            pho_typeset_build::stop_child(&mut child);
             return Err("the Git operation was cancelled".into());
         }
         if started.elapsed() >= timeout {
-            photypeset_build::stop_child(&mut child);
+            pho_typeset_build::stop_child(&mut child);
             return Err(format!("the Git operation timed out after {} seconds", timeout.as_secs()));
         }
         std::thread::sleep(std::time::Duration::from_millis(50));

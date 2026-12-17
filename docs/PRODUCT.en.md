@@ -12,7 +12,7 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
 
 - a project is a folder on disk; no account, no upload;
 - builds use **already installed** TeX Live / MiKTeX / MacTeX or `typst`, run as external processes;
-  if the machine lacks them, **Help → Install compilers…** (or `photypeset-cli setup`) downloads
+  if the machine lacks them, **Help → Install compilers…** (or `pho-typeset-cli setup`) downloads
   official Typst or TinyTeX into the user's folder after confirmation
   ([TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md));
 - a native Rust app (egui fork + `craft-ui`) following PHO principles.
@@ -37,7 +37,7 @@ No separate document model, no TeX page typesetting (see UI-PLAN, phase V).
 
 | Area | What it does | Known limits |
 |---|---|---|
-| Project | Main-file detection (`photypeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; download source `.zip` (without build output) | One app instance (locked registry) |
+| Project | Main-file detection (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; download source `.zip` (without build output) | One app instance (locked registry) |
 | Editing | LaTeX/Typst syntax colours, line numbers, tabs, project-wide outline, breadcrumbs, go to definition (`F12`), completion for commands/environments/citations/labels/files, equation preview on hover, Insert snippets, math symbol table, formatting toolbar (`Ctrl+B`, `Ctrl+I`), command palette `Ctrl+K`, Vim keys for the Code editor (Normal/Insert/Visual, registers, macros, `/` `?` search; View → Vim keys, `--vim` or `TYPESETCRAFT_VIM`), Visual mode: edit source in place, formatted headings/lists/references, preamble/equations/tables/figures folded into blocks (equations typeset by TeX after approving compiling; PNG/JPEG/PDF figures); Insert → Figure/Table/Equation designer builds LaTeX/Typst source for a figure, table (booktabs, paste CSV/TSV) and equation (with TeX preview) | 5,000-line file: typing ~3.5 ms/frame (median), p95 ~5 ms, not yet within the 4 ms budget (UI-PLAN P2b) |
 | Search | Find/Replace in file (`Ctrl+F`, `Ctrl+Shift+F`), find in project (`Ctrl+Shift+G`) using unsaved buffers too; replace across the project with preview/confirm (regex supported) | ≤ 500 results / 64 MiB; regex compile budget 10 MiB |
 | Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with labels, diff and restore | Edits after the last checkpoint cannot be recovered |
@@ -49,7 +49,7 @@ No separate document model, no TeX page typesetting (see UI-PLAN, phase V).
 | Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
 | AI (off by default) | Explain a problem; fix grammar or make a selection concise; always preview the request and press Send | See [AI-PLAN.en.md](AI-PLAN.en.md) |
 | Other | Word count; review comments (reply, suggestion, export/import); local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
-| CLI | `photypeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
+| CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
 
 ## 4. Not there yet (possible later)
 

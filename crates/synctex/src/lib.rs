@@ -507,7 +507,7 @@ Postamble:
         assert_eq!(index.page_count(), 1);
 
         let path = std::env::temp_dir().join(format!(
-            "photypeset-synctex-{}-{}.gz",
+            "pho-typeset-synctex-{}-{}.gz",
             std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));

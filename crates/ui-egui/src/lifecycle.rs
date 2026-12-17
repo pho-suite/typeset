@@ -27,10 +27,10 @@ impl PhoTypesetApp {
                 .canonicalize()
                 .ok()
                 .and_then(|canonical| self.store.as_ref()?.list().iter().find(|record| record.root == canonical)?.main.clone())
-                .filter(|main| photypeset_project::Project::open_with_main(root, Some(main)).is_ok());
-            match photypeset_project::Project::open_with_main(root, remembered.as_deref()) {
-                Err(photypeset_project::ProjectError::AmbiguousMain(_)) => {
-                    match photypeset_project::main_candidates(root) {
+                .filter(|main| pho_typeset_project::Project::open_with_main(root, Some(main)).is_ok());
+            match pho_typeset_project::Project::open_with_main(root, remembered.as_deref()) {
+                Err(pho_typeset_project::ProjectError::AmbiguousMain(_)) => {
+                    match pho_typeset_project::main_candidates(root) {
                         Ok(files) if files.is_empty() => {
                             self.notify_error(i18n::t("The main candidates changed; open the project again."));
                         }
@@ -103,12 +103,12 @@ impl PhoTypesetApp {
                         return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", main.display())));
                     }
                     let mut staged = tempfile::Builder::new()
-                        .prefix(".photypeset-stage-")
+                        .prefix(".pho-typeset-stage-")
                         .suffix(if name.ends_with(".typ") { ".typ" } else { ".tex" })
                         .tempfile_in(&root)?;
                     staged.write_all(template_kind.content().as_bytes())?;
                     staged.as_file().sync_all()?;
-                    let project = photypeset_project::Project::open_with_main(&root, Some(staged.path()))
+                    let project = pho_typeset_project::Project::open_with_main(&root, Some(staged.path()))
                         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()))?;
                     if project.files().len() >= 4000 {
                         return Err(std::io::Error::other("new main would exceed the project scan file limit"));
@@ -125,7 +125,7 @@ impl PhoTypesetApp {
                         let path = root.join(relative);
                         let parent = path.parent().unwrap_or(&root);
                         std::fs::create_dir_all(parent)?;
-                        let mut staged = tempfile::Builder::new().prefix(".photypeset-stage-").suffix(".tex").tempfile_in(parent)?;
+                        let mut staged = tempfile::Builder::new().prefix(".pho-typeset-stage-").suffix(".tex").tempfile_in(parent)?;
                         staged.write_all(body.as_bytes())?;
                         staged.as_file().sync_all()?;
                         staged.persist_noclobber(&path).map_err(|error| error.error)?;

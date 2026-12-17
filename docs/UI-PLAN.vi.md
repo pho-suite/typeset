@@ -38,13 +38,13 @@ Diễn biến chi tiết từng phase, số đo và lỗi đã gặp ở §10.
 ### Baseline và bằng chứng đã xác thực
 
 - Baseline thực thi: `bf2998b16e7581e17b35a409057b516ac07a5390`, tag
-  [`v0.1.0-preview.2`](https://github.com/NCQH/photypeset/releases/tag/v0.1.0-preview.2).
+  [`v0.1.0-preview.2`](https://github.com/pho-suite/pho/releases/tag/v0.1.0-preview.2).
   **Đã publish**, không còn “đang packaging/chưa publish” như snapshot trong báo cáo đầu vào.
-- [Release run 47686045502](https://github.com/NCQH/photypeset/actions/runs/47686045502):
+- [Release run 47686045502](https://github.com/pho-suite/pho/actions/runs/47686045502):
   Ubuntu 24.04, Windows 2022, macOS 15 và publish đều thành công, dùng Rust 1.98.0.
   Asset: Linux amd64 `.deb`, Windows x64 `.zip`, macOS **arm64** `.zip` cùng SHA-256;
   macOS ad-hoc signed, chưa notarized, **không** có universal/Intel package.
-- [CI 47686045491](https://github.com/NCQH/photypeset/actions/runs/47686045491) xanh tại cùng
+- [CI 47686045491](https://github.com/pho-suite/pho/actions/runs/47686045491) xanh tại cùng
   commit: `scripts/ui-check.sh` chạy fmt, clippy, workspace tests và snapshot Linux với
   `REQUIRE_SNAPSHOTS=1`. Release native chạy test **engine/project/bib** và package/CLI smoke;
   không suy diễn thành đã chạy UI snapshot hoặc thử GUI thủ công trên Windows/macOS.
@@ -105,7 +105,7 @@ merge, commit, push hay phát hành.
    detection hiện có, không viết parser/detection thứ hai.
 4. **P1c — Main selector và persistence có giới hạn.** Set Main / Reset to Project Default,
    hiển thị nguồn lựa chọn (explicit/remembered/config/detection), validate extension và
-   confinement; không âm thầm ghi `photypeset.toml`. Sau đó mới restore tab/active/caret/
+   confinement; không âm thầm ghi `pho-typeset.toml`. Sau đó mới restore tab/active/caret/
    scroll/layout/PDF page+zoom với schema version, validate file mất/đổi và checkpoint bounded.
    Không persist trust, AI keys hoặc settings tạm. Recovery draft vẫn là lớp riêng; không
    ghi đè nguồn khi restore workspace và không thay thế xử lý external conflict.
@@ -371,10 +371,10 @@ trước polish:
     regression (bỏ qua khi filesystem không có creation time). Snapshot v1 bị coi là invalid
     nên người dùng hiện tại mất một lần restore layout — chỉ layout/caret, không mất source;
     đã ghi giới hạn fallback trong code.
-12. **P2 — Linux packaging CI.** Build/extract `.deb`, `photypeset-cli --version`,
+12. **P2 — Linux packaging CI.** Build/extract `.deb`, `pho-typeset-cli --version`,
     `desktop-file-validate`; nâng action Node 24 (checkout/upload-artifact/cache).
     **Increment local (2026-12-10):** `ci.yml` thêm job `package-linux` build `.deb` bằng
-    script hiện có, extract rồi chạy binary `photypeset-cli --version`, validate desktop
+    script hiện có, extract rồi chạy binary `pho-typeset-cli --version`, validate desktop
     entry từ gói và upload artifact; workflow dùng `actions/checkout@v7`,
     `actions/upload-artifact@v7` (major mới nhất tra registry), `Swatinem/rust-cache@v2`.
     YAML parse đạt; **chưa chạy trên GitHub Actions** vì chưa push, cần CI thật xác nhận action
@@ -431,7 +431,7 @@ hoặc cell có `&` chưa escape, `\\`, xuống dòng, brace lệch; một trans
 engine/UI. Chưa escape tự động dữ liệu thô.
 
 **TC08 live preview v1 (2026-12-12):** dialog Equation designer hiện bản xem trước ngay dưới ô
-công thức: debounce 400 ms, chạy nền qua `photypeset_build::render_math` trong thư mục tạm
+công thức: debounce 400 ms, chạy nền qua `pho-typeset_build::render_math` trong thư mục tạm
 (standalone + amsmath/amssymb/mathtools + macro một dòng lấy từ preamble của main file), huỷ lượt
 cũ khi công thức đổi, không sửa source và không gọi TC05. Chỉ chạy khi project đã được duyệt
 compile; chưa duyệt thì dialog hiện hint. Lỗi compile hiện nguyên văn. Hạn chế: package khác
@@ -817,7 +817,7 @@ citation và entry. **Unopened files (2026-12-15):** `bib.rename.preview` quét 
 chưa mở (đọc project files, không mở tab); `bib.rename.apply` mở các file đó thành buffer dirty
 (không đổi tab active), đưa vào cùng transaction/undo; disk chỉ đổi khi Save. Có test preview
 liệt kê `extra.tex`, apply đổi cả `main.tex`/`extra.tex`/`.bib` và undo 3 edit. **Duplicate DOI
-(2026-12-15):** `photypeset-bib` gom DOI (bỏ prefix doi.org/`doi:`, không phân biệt hoa thường)
+(2026-12-15):** `pho-typeset-bib` gom DOI (bỏ prefix doi.org/`doi:`, không phân biệt hoa thường)
 và thêm issue cảnh báo `duplicate DOI … (also in file:line)` vào Bibliography issues; DOI preview
 sau Crossref fetch có `duplicate_of` để dialog cảnh báo “This DOI is already in the bibliography as
 {key}”. Duplicate citation key vẫn được báo từ trước. Có test bib + engine.
@@ -902,7 +902,7 @@ preview khi xong; thay job hoặc đóng app tự cancel job cũ (stale result b
 channel và Drop cancel job.
 
 **TC14 separate presenter window (2026-12-15):** Present mở viewport riêng fullscreen
-(`ViewportId` cố định “photypeset-presenter”, title “Presenter”); cửa sổ chính giữ nguyên editor,
+(`ViewportId` cố định “pho-typeset-presenter”, title “Presenter”); cửa sổ chính giữ nguyên editor,
 `PdfPane::present` vẽ đúng trang hiện tại fit màn hình, xếp texture theo scale riêng, hiện overlay
 `index/count` góc phải và notes strip dưới; phím mũi tên/Page/Space/Home/End/Esc và nút đóng cửa sổ
 presenter đều điều khiển/đóng trình chiếu; Escape ở cửa sổ chính vẫn dừng. Có test viewport id +
@@ -962,13 +962,13 @@ branch”, confirmation riêng nêu rõ remote/branch; engine `git.delete_remote
 fetch/push. Có test git/engine với bare remote. OAuth vẫn ngoài scope.
 **TC17 diagnostics tool (2026-12-12):** thêm tool `diagnostics` đọc `main.log`/`.blg` của lần
 build gần nhất và trả diagnostic đã parse; không tự build, không ghi gì. Có test MCP.
-**TC17 write v1 (2026-12-14):** `photypeset-cli mcp --allow-write` mới bật hai tool
+**TC17 write v1 (2026-12-14):** `pho-typeset-cli mcp --allow-write` mới bật hai tool
 `preview_write` (diff bounded + token hash của path/current/new, không ghi) và `apply_write`
 (chỉ ghi khi token khớp nội dung hiện tại, ≤1 MiB, atomic temp+rename, từ chối path tuyệt
 đối/`..`/backslash/symlink hoặc parent ngoài project). Mặc định vẫn read-only, không tool build/
 shell/network; audit vẫn chỉ tên tool. Có test read-only 4 tool → 6, preview/apply, stale token
 và traversal. Chưa build tool, chưa GUI.
-**TC17 build tool opt-in (2026-12-14):** `photypeset-cli mcp --allow-build --trust-project`
+**TC17 build tool opt-in (2026-12-14):** `pho-typeset-cli mcp --allow-build --trust-project`
 mới thêm tool `build`; gọi phải có `confirm:true` (thiếu thì không build gì), rồi chạy qua
 `Session::execute("build.run", trusted)` tái dùng scheduler/trust gate của engine và chờ
 poll tới khi xong; mặc định tool không xuất hiện và không tự build. Có test opt-in/trust/confirm.
@@ -982,13 +982,13 @@ không ghi đè. Có test binary/directory/symlink/expected mismatch/new file.
 root `file://` client cung cấp (fail closed tới khi có trả lời), và hỏi lại khi có
 `notifications/roots/list_changed`; path percent-decode, URI không phải `file://` bị bỏ. CLI
 append audit `tool=<name>` (kèm timestamp, không query/source) vào
-`<state>/photypeset/mcp-audit.log`; stderr vẫn như cũ. Có test roots đổi từ ngoài vào trong
+`<state>/pho-typeset/mcp-audit.log`; stderr vẫn như cũ. Có test roots đổi từ ngoài vào trong
 và test file audit không chứa query/nội dung.
 **TC17 audit rotation (2026-12-15):** trước khi mở, nếu `mcp-audit.log` ≥ 1 MiB thì đổi tên thành
 `mcp-audit.log.1` (xoá bản `.1` cũ, giữ một backup) rồi mở file mới; nếu rename lỗi thì vẫn append
 để không mất audit. Có test file vượt ngưỡng tạo backup và log mới chỉ chứa call mới.
 **TC17 GUI (2026-12-15):** Help → “MCP server…” mở dialog hiện lệnh
-`photypeset-cli mcp <project-folder>` (quote path có space), nút Copy command, giải thích mặc
+`pho-typeset-cli mcp <project-folder>` (quote path có space), nút Copy command, giải thích mặc
 định read-only và flags `--allow-write`/`--allow-build --trust-project`; hiện đường dẫn
 `mcp-audit.log` và 50 dòng audit gần nhất (đọc tối đa 64 KiB tail). Có test helper command/tail.
 **TC17 permission/audit v1 (2026-12-13):** mỗi `tools/call` ghi stderr đúng tên tool (không query,
@@ -997,14 +997,14 @@ trong `list_files` (scanner không theo symlink) và test query quá dài bị t
 chưa có write/build tool, roots client-provided, GUI hay audit file bền vững (đã bổ sung ở các mục
 TC17 sau).
 
-**TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `photypeset-cli mcp <project>`
+**TC17 MCP read-only v1 (2026-12-11):** crate `crates/mcp` + `pho-typeset-cli mcp <project>`
 phục vụ JSON-RPC newline-delimited: `initialize`/`ping`/`tools/list`/`tools/call` với ba tool
 read-only `project_info`, `list_files`, `search` (literal, 200 hit cap). Không tool ghi/shell/
 network, không credential; unknown method/tool trả JSON-RPC error, notification không phản hồi.
 Có test handler + smoke CLI. Ở bước này chưa write/build tools, chưa permission roots/audit log,
 chưa tích hợp GUI (đã bổ sung ở các mục TC17 sau).
 
-**TC04 retex-lsp adapter (2026-12-12):** `photypeset-tex` trả thêm `symbols` record khi build
+**TC04 retex-lsp adapter (2026-12-12):** `pho-typeset-tex` trả thêm `symbols` record khi build
 (worker option `symbols`); engine giữ record của lần build retex thành công và dựng
 `provider::Provider` (I/O-free server, initialize/didOpen/didChange full-text, feed record) theo
 path + hash symbols. `semantic.hover` fallback sang provider khi index local trả null, trả
@@ -1062,10 +1062,10 @@ hơn mới kết luận. **Chưa đo:** worker persistent, cancellation/concurre
 memory tách từng compile.
 
 **TC05 CLI slice (2026-12-12, Linux):** dependency `retex = "=2.10.4"` (no default features) đã
-vào workspace qua `crates/tex`, và `photypeset-cli retex <project> --trust-project` chạy worker
+vào workspace qua `crates/tex`, và `pho-typeset-cli retex <project> --trust-project` chạy worker
 process từ chính binary (`worker_entry` đầu `main`). Sandbox **Landlock full**, downloads
 `Never`, shell-escape tắt, timeout/cancel qua `BuildHandle`; diagnostic retex map sang
-`photypeset-log`. Đo trên `sample/hello` (TeX Live 2023): build **0.4–0.6 s**, PDF **143,826 B**,
+`pho-typeset-log`. Đo trên `sample/hello` (TeX Live 2023): build **0.4–0.6 s**, PDF **143,826 B**,
 `.synctex.gz` **3,501 B** (gzip hợp lệ), chỉ một warning TL 2023 ngoài danh sách hỗ trợ; PDF chỉ
 ghi khi không có Error, log luôn ghi. **`.retex` trong project (2026-12-15):** scanner bỏ tường minh `.retex` (dù đã là thư
 mục ẩn), `ignore_build_artifacts` thêm `.retex/` vào `.gitignore` cùng artifact TeX; export ZIP vốn
@@ -1457,7 +1457,7 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   thành lưới, hàng đầu đậm. Danh sách thụt theo cấp, dấu đổi theo cấp (• ◦ ▪), danh sách đánh số
   dùng 1. / a. / i.; dòng chỉ có lệnh cấu trúc (`\begin{itemize}`, `\centering`) không chiếm chỗ.
   `\ref`/`\cite` và `\label` là chip; `\input` là chip "→ đường dẫn". Ảnh xem lại:
-  `cargo test -p photypeset-ui-egui visual_picture -- --ignored` với `VISUAL_PICTURE=…png`.
+  `cargo test -p pho-typeset-ui-egui visual_picture -- --ignored` với `VISUAL_PICTURE=…png`.
   Chưa: chú thích `figure` (caption) gắn với ảnh, bảng có `\multicolumn`, thử IME thật trong khối.
 - V4: toolbar (B, I, H, …) trong Visual áp vào vùng chọn như Code; IME và undo như Code.
   **V4 xong (2026-11-29):** đã đúng sẵn qua đường lệnh chung (session → line editor nhận sửa đổi
@@ -1533,7 +1533,7 @@ giảm; tăng thì script fail, giảm thì script nhắc hạ baseline. Mục t
 | `.size(<số>)`, `.small()` trên `RichText` | `theme.rs`, `fonts.rs` |
 | `TextEdit::singleline`, `ComboBox::`, `egui::Checkbox`, `egui::Slider` (`raw_inputs`, baseline 1) | `components.rs`, `widgets.rs` |
 | `Color32::from_*` | `theme.rs` (đã có) |
-| Dòng dịch không ai dùng: mọi khoá trong `i18n/vi/photypeset.tsv` phải có trong mã nguồn | toàn bộ (thêm 2026-11-29) |
+| Dòng dịch không ai dùng: mọi khoá trong `i18n/vi/pho-typeset.tsv` phải có trong mã nguồn | toàn bộ (thêm 2026-11-29) |
 
 ## 9. Ngoài phạm vi
 

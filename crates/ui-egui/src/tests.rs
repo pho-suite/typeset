@@ -15,7 +15,7 @@ fn the_sample_opens_from_a_writable_copy() {
     let sample = sample_dir().expect("sample copy");
     assert!(sample.join("main.tex").is_file());
     assert!(sample.join("sections/method.tex").is_file());
-    assert!(sample.join("photypeset.toml").is_file());
+    assert!(sample.join("pho-typeset.toml").is_file());
     // A corrected sample reaches installs that seeded an older copy.
     let main = std::fs::read_to_string(sample.join("main.tex")).unwrap();
     assert_eq!(main.matches("\\section{Result}").count(), 1);
@@ -71,11 +71,11 @@ fn library_remembers_selected_main_without_persisting_trust() {
     std::fs::write(dir.path().join("main.tex"), "Main").unwrap();
     std::fs::write(dir.path().join("paper.tex"), "Paper").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().to_path_buf(), Some("paper.tex".into()), false));
     drop(app);
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().to_path_buf(), None, false));
     assert_eq!(app.session.project().unwrap().main_relative(), "paper.tex");
     assert!(!app.build_trusted);
@@ -88,10 +88,10 @@ fn selecting_current_main_remembers_override_without_reopening_session() {
     for name in ["a.tex", "b.tex"] {
         std::fs::write(dir.path().join(name), "source").unwrap();
     }
-    let config = dir.path().join("photypeset.toml");
+    let config = dir.path().join("pho-typeset.toml");
     std::fs::write(&config, "main = 'a.tex'\n").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().into(), None, false));
     app.session.execute("file.insert", &serde_json::json!({"text":"dirty"})).unwrap();
     app.build_trusted = true;
@@ -102,7 +102,7 @@ fn selecting_current_main_remembers_override_without_reopening_session() {
     drop(app);
     std::fs::write(config, "main = 'b.tex'\n").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().into(), None, false));
     assert_eq!(app.session.project().unwrap().main_relative(), "a.tex");
 }
@@ -119,7 +119,7 @@ fn new_project_conflicts_and_invalid_config_leave_files_untouched() {
     assert!(app.session.project().is_none());
     assert_eq!(std::fs::read_to_string(&main).unwrap(), "sentinel");
     std::fs::remove_file(&main).unwrap();
-    std::fs::write(dir.path().join("photypeset.toml"), "[invalid").unwrap();
+    std::fs::write(dir.path().join("pho-typeset.toml"), "[invalid").unwrap();
     app.finish_release(&ctx, Release::NewProject(dir.path().to_path_buf(), TemplateKind::Article), false);
     assert!(!main.exists());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -368,9 +368,9 @@ fn background_template_render_polls_results_and_cancels_when_dropped() {
 
 #[test]
 fn mcp_dialog_helpers_build_command_and_read_audit_tail() {
-    assert_eq!(crate::editor::mcp_command(Some("/tmp/proj")), "photypeset-cli mcp /tmp/proj");
-    assert_eq!(crate::editor::mcp_command(Some("/tmp/a b")), "photypeset-cli mcp \"/tmp/a b\"");
-    assert_eq!(crate::editor::mcp_command(None), "photypeset-cli mcp <project-folder>");
+    assert_eq!(crate::editor::mcp_command(Some("/tmp/proj")), "pho-typeset-cli mcp /tmp/proj");
+    assert_eq!(crate::editor::mcp_command(Some("/tmp/a b")), "pho-typeset-cli mcp \"/tmp/a b\"");
+    assert_eq!(crate::editor::mcp_command(None), "pho-typeset-cli mcp <project-folder>");
     let dir = tempfile::tempdir().unwrap();
     let audit = dir.path().join("mcp-audit.log");
     let body: String = (0..60).map(|index| format!("{index} tool=search\n")).collect();
@@ -712,10 +712,10 @@ fn automatic_main_does_not_override_changed_config_and_stale_override_falls_back
     for name in ["main.tex", "paper.tex"] {
         std::fs::write(dir.path().join(name), "source").unwrap();
     }
-    let config = dir.path().join("photypeset.toml");
+    let config = dir.path().join("pho-typeset.toml");
     std::fs::write(&config, "main = 'main.tex'\n").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().to_path_buf(), None, false));
     assert!(app.store.as_ref().unwrap().list()[0].main.is_none());
     std::fs::write(&config, "main = 'paper.tex'\n").unwrap();
@@ -733,7 +733,7 @@ fn renamed_explicit_main_is_persisted_in_library() {
     let library = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("main.tex"), "source").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(dir.path().to_path_buf(), Some("main.tex".into()), false));
     app.apply_file_action(FileActionState {
         action: FileAction::Rename,
@@ -1012,7 +1012,7 @@ fn returning_to_editor_preserves_buffers_when_config_changes_or_main_disappears(
     let text = app.session.active_document().unwrap().text.clone();
     let revision = app.session.revision();
     for config in ["invalid = [", "main = \"alternate.tex\"\n"] {
-        std::fs::write(root.path().join("photypeset.toml"), config).unwrap();
+        std::fs::write(root.path().join("pho-typeset.toml"), config).unwrap();
         app.screen = Screen::Dashboard;
         app.return_to_editor();
         assert_eq!(app.screen, Screen::Editor);
@@ -1304,7 +1304,7 @@ fn pdf_at_400_percent_respects_the_texture_size_limit() {
 /// Prints what whole app frames cost at 5k, 50k and 100k lines: idle, typing and scrolling.
 /// `TYPESETCRAFT_PERF_LINES=5000,50000` picks sizes; `TYPESETCRAFT_PERF_GATE=1` fails when typing
 /// p95 exceeds the 4 ms budget (run in release, as the plan's gate requires).
-/// `cargo test --release -p photypeset-ui-egui editor_frame_timing -- --ignored --nocapture`
+/// `cargo test --release -p pho-typeset-ui-egui editor_frame_timing -- --ignored --nocapture`
 #[test]
 #[ignore = "timing report, not a check"]
 fn editor_frame_timing() {
@@ -1719,7 +1719,7 @@ fn sample_copy() -> tempfile::TempDir {
     let sample = sample_dir().unwrap();
     let copy = tempfile::tempdir().unwrap();
     std::fs::create_dir(copy.path().join("sections")).unwrap();
-    for file in ["main.tex", "photypeset.toml", "sections/method.tex"] {
+    for file in ["main.tex", "pho-typeset.toml", "sections/method.tex"] {
         std::fs::copy(sample.join(file), copy.path().join(file)).unwrap();
     }
     copy
@@ -1728,7 +1728,7 @@ fn sample_copy() -> tempfile::TempDir {
 /// End to end with the local TeX install: skipped when no TeX engine is present.
 #[test]
 fn equation_preview_renders_the_formula_under_the_cursor() {
-    if photypeset_build::Toolchain::detect().pdflatex.is_none() {
+    if pho_typeset_build::Toolchain::detect().pdflatex.is_none() {
         return;
     }
     let ctx = crate::fonts::test_context();
@@ -2064,9 +2064,9 @@ fn main_selector_reset_uses_live_project_default_without_persisting_trust() {
     for name in ["main.tex", "paper.tex"] {
         std::fs::write(root.path().join(name), "source").unwrap();
     }
-    std::fs::write(root.path().join("photypeset.toml"), "main = 'main.tex'\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = 'main.tex'\n").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     assert!(app.open_project(root.path().to_path_buf(), Some("paper.tex".into()), false));
     app.open_main_selector();
     assert!(app.host_has_dialog(dialogs::MAIN_SELECTOR));
@@ -2085,7 +2085,7 @@ fn main_reset_cancel_keeps_remembered_override_and_dirty_buffer() {
         std::fs::write(root.path().join(name), "source").unwrap();
     }
     let mut app = PhoTypesetApp::empty();
-    app.store = Some(photypeset_project::ProjectStore::open(library.path()).unwrap());
+    app.store = Some(pho_typeset_project::ProjectStore::open(library.path()).unwrap());
     app.open_project(root.path().to_path_buf(), Some("paper.tex".into()), false);
     app.session.execute("file.insert", &serde_json::json!({"text":"dirty"})).unwrap();
     let ctx = host_context();
@@ -2235,7 +2235,7 @@ fn same_root_config_change_requires_switch_guard() {
     for name in ["a.tex", "b.tex"] {
         std::fs::write(root.path().join(name), "source").unwrap();
     }
-    let config = root.path().join("photypeset.toml");
+    let config = root.path().join("pho-typeset.toml");
     std::fs::write(&config, "main = 'a.tex'\n").unwrap();
     let mut app = PhoTypesetApp::empty();
     let ctx = host_context();
@@ -2373,7 +2373,7 @@ fn tab_restore_consumes_saved_viewport_with_caret_in_one_frame() {
 fn pdf_fingerprint_sees_sources_added_outside_the_app() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\documentclass{article}").unwrap();
-    let project = photypeset_project::Project::open(root.path()).unwrap();
+    let project = pho_typeset_project::Project::open(root.path()).unwrap();
     let before = crate::pdf_pane::pdf_fingerprint(&project);
     std::fs::write(root.path().join("extra.tex"), "\\section{Added later}").unwrap();
     let after = crate::pdf_pane::pdf_fingerprint(&project);
@@ -2659,7 +2659,7 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     // Other inputs count, while the published artifact (here under output_dir) never does.
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "main").unwrap();
-    std::fs::write(root.path().join("photypeset.toml"), "output_dir = 'out'\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "output_dir = 'out'\n").unwrap();
     std::fs::write(root.path().join(".latexmkrc"), "a").unwrap();
     std::fs::create_dir(root.path().join("out")).unwrap();
     std::fs::write(root.path().join("out/main.pdf"), "old").unwrap();
@@ -2780,7 +2780,7 @@ fn resuming_the_same_project_refreshes_files_added_outside() {
     std::fs::write(root.path().join("added.tex"), "added").unwrap();
     app.request_release(&ctx, Release::Open { root: root.path().into(), main: None });
     assert!(app.session.project().unwrap().files().iter().any(|file| file.relative == "added.tex"));
-    std::fs::write(root.path().join("photypeset.toml"), "shell_escape = true\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "shell_escape = true\n").unwrap();
     app.request_release(&ctx, Release::Open { root: root.path().into(), main: None });
     assert!(app.session.project().unwrap().config().shell_escape);
 }
@@ -2791,7 +2791,7 @@ fn explicit_main_with_no_open_tabs_still_switches() {
     for name in ["a.tex", "b.tex"] {
         std::fs::write(root.path().join(name), "source").unwrap();
     }
-    std::fs::write(root.path().join("photypeset.toml"), "main = 'a.tex'\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = 'a.tex'\n").unwrap();
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();
     app.open_project(root.path().into(), None, false);
@@ -3292,7 +3292,7 @@ fn doi_lookup_runs_off_the_ui_thread_and_fills_the_open_dialog() {
     let (release, gate) = std::sync::mpsc::channel::<()>();
     app.doi_fetch = Some(crate::bibliography::BibFetch::spawn(move || {
         let _ = gate.recv();
-        Err(photypeset_engine::EngineError::Io("Crossref request failed: offline".into()))
+        Err(pho_typeset_engine::EngineError::Io("Crossref request failed: offline".into()))
     }));
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
@@ -3427,7 +3427,7 @@ fn native_close_with_unsaved_changes_focuses_cancel_and_escape_keeps_buffer() {
 
 /// Renders Visual mode with its pictures (a formula compiled by TeX, a PNG figure, a table and a
 /// nested list) to `$VISUAL_PICTURE` (a `.png` path), for a person to look at.
-/// `VISUAL_PICTURE=/tmp/visual.png cargo test -p photypeset-ui-egui visual_picture -- --ignored`
+/// `VISUAL_PICTURE=/tmp/visual.png cargo test -p pho-typeset-ui-egui visual_picture -- --ignored`
 #[test]
 #[ignore = "writes a picture for review"]
 fn visual_picture() {
@@ -3701,7 +3701,7 @@ fn pdf_text_is_read_and_selected_by_keyboard() {
 
 /// Renders the app right after Ctrl/⌘ K, to `$PALETTE_PICTURE`, for a person to check that the
 /// palette's field shows the keyboard focus ring.
-/// `PALETTE_PICTURE=/tmp/palette.png cargo test -p photypeset-ui-egui palette_picture -- --ignored`
+/// `PALETTE_PICTURE=/tmp/palette.png cargo test -p pho-typeset-ui-egui palette_picture -- --ignored`
 #[test]
 #[ignore = "writes a picture for review"]
 fn palette_picture() {
@@ -3749,7 +3749,7 @@ fn setup_rows() -> Vec<crate::setup_view::SetupRow> {
                 download_bytes: Some(17_462_992),
                 installed_bytes_estimate: 56_000_000,
                 sha256: Some("a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c".into()),
-                destination: "/home/user/.local/share/photypeset/tools/typst".into(),
+                destination: "/home/user/.local/share/pho-typeset/tools/typst".into(),
                 licence: "Apache-2.0".into(),
             }),
             unavailable: None,
@@ -3797,7 +3797,7 @@ fn install_compilers_lists_then_confirms_with_the_exact_download() {
     for expected in [
         "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c",
         "17.5 MB",
-        "/home/user/.local/share/photypeset/tools/typst",
+        "/home/user/.local/share/pho-typeset/tools/typst",
         "Apache-2.0",
         "Download and install",
     ] {

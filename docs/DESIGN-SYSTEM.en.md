@@ -16,7 +16,7 @@ keyboard and accessibility. Planned work is in [UI-PLAN.vi.md](UI-PLAN.vi.md).
 5. **Both themes** light/dark are always checked together.
 6. **Never copy** code, logos, colours or assets from Overleaf/TexCraft; learn layout only.
 7. **Strings** go through `i18n::t`/`i18n::tf`; add the Vietnamese row to
-   `crates/ui-egui/i18n/vi/photypeset.tsv`; missing rows show English.
+   `crates/ui-egui/i18n/vi/pho-typeset.tsv`; missing rows show English.
 
 ## 2. Colour (`theme::Tokens`)
 
@@ -116,7 +116,7 @@ Every size is a multiple of the **4 px grid** (`theme::size::UNIT`). Bars keep f
 
 The component ("kit") set is in `components.rs`; every screen uses only the kit and the navigation
 widgets in `widgets.rs`. See them all, in every state, in both themes:
-`cargo run -p photypeset -- --gallery` (`gallery.rs`, a developer screen, not translated).
+`cargo run -p pho-typeset -- --gallery` (`gallery.rs`, a developer screen, not translated).
 
 | Kit (`components::`) | Source | Used for |
 |---|---|---|

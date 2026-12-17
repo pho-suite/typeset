@@ -4335,17 +4335,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset"
+name = "pho-typeset"
 version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
- "photypeset-tex",
- "photypeset-ui-egui",
+ "pho-typeset-tex",
+ "pho-typeset-ui-egui",
 ]
 
 [[package]]
-name = "photypeset-bib"
+name = "pho-typeset-bib"
 version = "0.1.0"
 dependencies = [
  "rustix 1.1.6",
@@ -4354,43 +4354,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-build"
+name = "pho-typeset-build"
 version = "0.1.0"
 dependencies = [
- "photypeset-project",
+ "pho-typeset-project",
  "tempfile",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "photypeset-cli"
+name = "pho-typeset-cli"
 version = "0.1.0"
 dependencies = [
  "ctrlc",
- "photypeset-bib",
- "photypeset-build",
- "photypeset-engine",
- "photypeset-log",
- "photypeset-mcp",
- "photypeset-project",
- "photypeset-setup",
- "photypeset-tex",
+ "pho-typeset-bib",
+ "pho-typeset-build",
+ "pho-typeset-engine",
+ "pho-typeset-log",
+ "pho-typeset-mcp",
+ "pho-typeset-project",
+ "pho-typeset-setup",
+ "pho-typeset-tex",
  "serde_json",
 ]
 
 [[package]]
-name = "photypeset-engine"
+name = "pho-typeset-engine"
 version = "0.1.0"
 dependencies = [
  "diffy",
  "flate2",
- "photypeset-bib",
- "photypeset-build",
- "photypeset-log",
- "photypeset-project",
- "photypeset-setup",
- "photypeset-synctex",
- "photypeset-tex",
+ "pho-typeset-bib",
+ "pho-typeset-build",
+ "pho-typeset-log",
+ "pho-typeset-project",
+ "pho-typeset-setup",
+ "pho-typeset-synctex",
+ "pho-typeset-tex",
  "regex",
  "renamore",
  "retex-lsp",
@@ -4405,7 +4405,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-log"
+name = "pho-typeset-log"
 version = "0.1.0"
 dependencies = [
  "regex",
@@ -4413,21 +4413,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-mcp"
+name = "pho-typeset-mcp"
 version = "0.1.0"
 dependencies = [
  "diffy",
- "photypeset-build",
- "photypeset-engine",
- "photypeset-log",
- "photypeset-project",
+ "pho-typeset-build",
+ "pho-typeset-engine",
+ "pho-typeset-log",
+ "pho-typeset-project",
  "rustix 1.1.6",
  "serde_json",
  "tempfile",
 ]
 
 [[package]]
-name = "photypeset-project"
+name = "pho-typeset-project"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -4438,12 +4438,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-setup"
+name = "pho-typeset-setup"
 version = "0.1.0"
 dependencies = [
  "lzma-rust2",
- "photypeset-build",
- "photypeset-project",
+ "pho-typeset-build",
+ "pho-typeset-project",
  "serde_json",
  "sha2",
  "tar",
@@ -4452,7 +4452,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-synctex"
+name = "pho-typeset-synctex"
 version = "0.1.0"
 dependencies = [
  "flate2",
@@ -4460,17 +4460,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "photypeset-tex"
+name = "pho-typeset-tex"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "photypeset-log",
+ "pho-typeset-log",
  "retex",
  "serde_json",
 ]
 
 [[package]]
-name = "photypeset-ui-egui"
+name = "pho-typeset-ui-egui"
 version = "0.1.0"
 dependencies = [
  "craft-behavior",
@@ -4488,12 +4488,12 @@ dependencies = [
  "image",
  "kurbo",
  "page_validation",
- "photypeset-bib",
- "photypeset-build",
- "photypeset-engine",
- "photypeset-log",
- "photypeset-project",
- "photypeset-synctex",
+ "pho-typeset-bib",
+ "pho-typeset-build",
+ "pho-typeset-engine",
+ "pho-typeset-log",
+ "pho-typeset-project",
+ "pho-typeset-synctex",
  "regex",
  "rfd",
  "rustix 1.1.6",

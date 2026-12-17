@@ -66,10 +66,10 @@ jobs:
         run: ./scripts/package-linux.sh
       - name: Verify the packaged CLI and desktop entry
         run: |
-          deb=$(ls target/packages/photypeset_*_*.deb | head -1)
+          deb=$(ls target/packages/pho-typeset_*_*.deb | head -1)
           stage=$(mktemp -d)
           dpkg-deb -x "$deb" "$stage"
-          "$stage/usr/bin/photypeset-cli" --version
+          "$stage/usr/bin/pho-typeset-cli" --version
           desktop-file-validate "$stage/usr/share/applications/"*.desktop
       - uses: actions/upload-artifact@v7
         with:

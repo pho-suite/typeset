@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{EngineError, Result};
-use photypeset_project::{FileKind, MAX_FILE_BYTES, Project};
+use pho_typeset_project::{FileKind, MAX_FILE_BYTES, Project};
 use serde::{Deserialize, Serialize};
 
 // ponytail: literal, non-overlapping matches; add a syntax index if project search needs richer queries.
@@ -82,7 +82,7 @@ pub(crate) fn start(mut project: Project, buffers: BTreeMap<PathBuf, String>, qu
     let (tx, report) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = cancel.clone();
-    std::thread::Builder::new().name("photypeset-search".into()).spawn(move || {
+    std::thread::Builder::new().name("pho-typeset-search".into()).spawn(move || {
         let output = scan(&mut project, buffers, &query, &stop);
         let _ = tx.send(output);
     })?;

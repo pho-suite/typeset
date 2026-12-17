@@ -64,10 +64,10 @@ use editor::format_menu;
 use egui::{Align, Align2, FontId, Frame, Id, Layout, Margin, RichText, ScrollArea, TextEdit, TextStyle, Ui, pos2, vec2};
 use pdf::PdfPane;
 use pho_ui::contract::Entry;
-use photypeset_bib::IssueSeverity;
-use photypeset_engine::{BuildStatus, Session};
-use photypeset_log::Severity;
-use photypeset_project::{Engine, FileKind, Project, ProjectStore};
+use pho_typeset_bib::IssueSeverity;
+use pho_typeset_engine::{BuildStatus, Session};
+use pho_typeset_log::Severity;
+use pho_typeset_project::{Engine, FileKind, Project, ProjectStore};
 use tree::{TreePlaces, show_tree};
 
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}
@@ -805,7 +805,7 @@ pub struct PhoTypesetApp {
 /// Installs the craft-ui runtime, fonts, style tokens and window hooks once, before the first pass.
 fn install_pho_runtime(ctx: &egui::Context) {
     let spec = pho_ui::runtime::InstallSpec::new(pho_host::target::ShellInfo::default(), Arc::new(pho_window::system::SystemWindows))
-        .app_id("ai.storyteller.photypeset");
+        .app_id("ai.storyteller.pho-typeset");
     if let Err(error) = pho_ui::install(ctx, spec) {
         eprintln!("craft-ui runtime was not installed: {error}");
     }
@@ -1317,7 +1317,7 @@ impl PhoTypesetApp {
         } else {
             i18n::t("Automatic detection")
         };
-        let candidates = match photypeset_project::source_files(&root) {
+        let candidates = match pho_typeset_project::source_files(&root) {
             Ok(files) => files.into_iter().map(|file| PathBuf::from(file.relative)).collect(),
             Err(error) => {
                 self.notify_error(error.to_string());
@@ -1376,7 +1376,7 @@ impl PhoTypesetApp {
         let target = match Project::open_with_main(&root, chosen) {
             Ok(project) => project,
             // A source added outside made detection ambiguous; the open project keeps its main.
-            Err(photypeset_project::ProjectError::AmbiguousMain(_)) if chosen.is_none() => {
+            Err(pho_typeset_project::ProjectError::AmbiguousMain(_)) if chosen.is_none() => {
                 let Ok(project) = Project::open_with_main(&root, Some(active.main())) else { return false };
                 project
             }
@@ -1871,12 +1871,12 @@ impl PhoTypesetApp {
             Err(error) => {
                 // A missing compiler opens Install compilers on what this project needs.
                 let missing = match &error {
-                    photypeset_engine::EngineError::Build(photypeset_build::BuildError::NoTypst) => Some("typst"),
-                    photypeset_engine::EngineError::Build(photypeset_build::BuildError::NoEngine) => Some("tinytex"),
+                    pho_typeset_engine::EngineError::Build(pho_typeset_build::BuildError::NoTypst) => Some("typst"),
+                    pho_typeset_engine::EngineError::Build(pho_typeset_build::BuildError::NoEngine) => Some("tinytex"),
                     _ => None,
                 };
                 let message = match &error {
-                    photypeset_engine::EngineError::Io(message) if message == "wait until the cancelled compiler install finishes stopping" => {
+                    pho_typeset_engine::EngineError::Io(message) if message == "wait until the cancelled compiler install finishes stopping" => {
                         i18n::t("Wait until the cancelled compiler install finishes stopping.").to_string()
                     }
                     _ => error.to_string(),
@@ -2010,7 +2010,7 @@ impl PhoTypesetApp {
             entries.push(
                 Entry::new(BuildPick::Draft, i18n::t("Draft mode (skip images)"))
                     .checked(self.draft_mode)
-                    .enabled(photypeset_build::BuildOptions::draft_supported(engine)),
+                    .enabled(pho_typeset_build::BuildOptions::draft_supported(engine)),
             );
             entries.push(Entry::new(BuildPick::HaltOnError, i18n::t("Stop on first error")).checked(self.halt_on_error));
             if has_project {
@@ -2070,7 +2070,7 @@ impl PhoTypesetApp {
     /// The open project's record in the project library, by its id.
     fn project_record_id(&self) -> Option<String> {
         let root = self.session.project()?.root().to_path_buf();
-        photypeset_project::project_id(root).ok()
+        pho_typeset_project::project_id(root).ok()
     }
 
     /// The title the project library gives the open project, which Rename project changes.
@@ -2079,8 +2079,8 @@ impl PhoTypesetApp {
         self.store.as_ref()?.get(&id).map(|record| record.title.clone())
     }
 
-    fn build_options(&self) -> photypeset_build::BuildOptions {
-        photypeset_build::BuildOptions { halt_on_error: self.halt_on_error, draft: self.draft_mode }
+    fn build_options(&self) -> pho_typeset_build::BuildOptions {
+        pho_typeset_build::BuildOptions { halt_on_error: self.halt_on_error, draft: self.draft_mode }
     }
 
     fn open_project_search(&mut self) {
@@ -2237,7 +2237,7 @@ fn recovery_directory() -> Option<PathBuf> {
     // Tests run the whole app; they keep their settings and drafts in a directory of their own
     // instead of the user's (a light-theme snapshot used to switch the user's saved theme).
     if cfg!(test) {
-        return Some(std::env::temp_dir().join(format!("photypeset-tests-{}", std::process::id())).join("photypeset/recovery"));
+        return Some(std::env::temp_dir().join(format!("pho-typeset-tests-{}", std::process::id())).join("pho-typeset/recovery"));
     }
     let absolute = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
     let base = if cfg!(windows) {
@@ -2247,7 +2247,7 @@ fn recovery_directory() -> Option<PathBuf> {
     } else {
         absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
     };
-    base.map(|base| base.join("photypeset/recovery"))
+    base.map(|base| base.join("pho-typeset/recovery"))
 }
 
 fn library_directory() -> Option<PathBuf> {
@@ -2260,7 +2260,7 @@ fn sample_dir() -> Option<PathBuf> {
     const FILES: [(&str, &str); 3] = [
         ("main.tex", include_str!("../../../sample/hello/main.tex")),
         ("sections/method.tex", include_str!("../../../sample/hello/sections/method.tex")),
-        ("photypeset.toml", include_str!("../../../sample/hello/photypeset.toml")),
+        ("pho-typeset.toml", include_str!("../../../sample/hello/pho-typeset.toml")),
     ];
     // The content hash names the folder, so a corrected sample reaches installs that seeded an
     // older one, while a copy the user edited is left alone.
@@ -2306,7 +2306,7 @@ fn sample_dir() -> Option<PathBuf> {
         {
             return Some(base.clone());
         }
-        let root = tempfile::Builder::new().prefix("photypeset-sample-").tempdir().ok()?.keep();
+        let root = tempfile::Builder::new().prefix("pho-typeset-sample-").tempdir().ok()?.keep();
         let base = seed(root)?;
         *slot = Some(base.clone());
         Some(base)

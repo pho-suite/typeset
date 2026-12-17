@@ -6,7 +6,7 @@
 Linux x86_64; macOS có dòng manifest nhưng chưa thử; Windows chưa làm. Khi máy không có `typst`
 hoặc không có TeX, PHO Typeset có thể tải bản phát hành chính thức về thư mục của người dùng, sau
 khi người dùng xem và xác nhận. Code: `crates/setup`, lệnh `toolchain.setup.*` trong `crates/engine`,
-dialog **Install compilers** trong `crates/ui-egui/src/setup_view.rs`, `photypeset-cli setup`.
+dialog **Install compilers** trong `crates/ui-egui/src/setup_view.rs`, `pho-typeset-cli setup`.
 
 ## 1. Ranh giới bất biến
 
@@ -61,18 +61,18 @@ và `digest` từ GitHub để người review so. Không có chế độ “b�
 
 | | Typst | TinyTeX |
 |---|---|---|
-| Linux | `$XDG_DATA_HOME/photypeset/tools/typst/` (mặc định `~/.local/share/…`) | `~/.TinyTeX` |
-| macOS | `~/Library/Application Support/photypeset/tools/typst/` | `~/.TinyTeX` |
-| Windows (chưa làm) | `%LOCALAPPDATA%\photypeset\tools\typst\` | `%LOCALAPPDATA%\photypeset\tools\TinyTeX` |
+| Linux | `$XDG_DATA_HOME/pho-typeset/tools/typst/` (mặc định `~/.local/share/…`) | `~/.TinyTeX` |
+| macOS | `~/Library/Application Support/pho-typeset/tools/typst/` | `~/.TinyTeX` |
+| Windows (chưa làm) | `%LOCALAPPDATA%\pho-typeset\tools\typst\` | `%LOCALAPPDATA%\pho-typeset\tools\TinyTeX` |
 
 - `find_program` (`crates/build`) tìm theo thứ tự: `PATH`, thư mục hệ thống, rồi thư mục Typst ở
   trên và `~/.TinyTeX/bin/<nền tảng>`. Bản người dùng tự cài luôn thắng bản PHO Typeset tải.
 - Khi build LaTeX, thư mục của chương trình được chọn đứng đầu `PATH` của tiến trình con, để
   `latexmk` gọi pdfLaTeX/biber của **cùng** bản phân phối, kể cả khi bản đó không nằm trên `PATH`.
-- Cài **nguyên tử**: tải và giải nén vào `.photypeset-setup-*` cạnh thư mục đích rồi `rename`.
+- Cài **nguyên tử**: tải và giải nén vào `.pho-typeset-setup-*` cạnh thư mục đích rồi `rename`.
   Huỷ hay lỗi thì xoá thư mục tạm; đích không bao giờ dở dang. Kiểm tra sau cài thất bại thì xoá bản
   mới và trả lại bản cũ.
-- Mỗi lần cài ghi `photypeset-install.json` (thành phần, phiên bản, URL, SHA-256, thời điểm). Chỉ
+- Mỗi lần cài ghi `pho-typeset-install.json` (thành phần, phiên bản, URL, SHA-256, thời điểm). Chỉ
   thư mục có tệp này mới được cài đè. Gỡ: xoá thư mục.
 
 ## 5. Tải và giải nén an toàn
@@ -111,7 +111,7 @@ và `digest` từ GitHub để người review so. Không có chế độ “b�
 - Test: `install_compilers_lists_then_confirms_with_the_exact_download`,
   `install_progress_is_announced`, snapshot `setup-list-dark`, `setup-confirm-light`.
 
-**CLI** `photypeset-cli setup`:
+**CLI** `pho-typeset-cli setup`:
 
 - `setup` — Typst / TeX / biber: đã cài ở đâu, hoặc lệnh để cài, hoặc lý do. Không tải.
 - `setup typst|tinytex|biber` — in thông tin xác nhận rồi hỏi `[y/N]`; `--yes` để bỏ câu hỏi; không có
@@ -119,16 +119,16 @@ và `digest` từ GitHub để người review so. Không có chế độ “b�
 
 ## 7. Kiểm thử
 
-- Không cần mạng (`cargo test -p photypeset-setup`): máy chủ HTTP trên `127.0.0.1`; cài thành công
+- Không cần mạng (`cargo test -p pho-typeset-setup`): máy chủ HTTP trên `127.0.0.1`; cài thành công
   và cài đè bản của mình; từ chối thư mục lạ; sai checksum (không giải nén gì); thiếu/thừa byte; huỷ
   giữa lúc tải (dừng < 3 s, không để lại gì); cổng đóng → offline; 404; URL `http` lạ; kiểm tra sau
   cài thất bại; archive độc (`..`, tuyệt đối, symlink ra ngoài, symlink `a/..`, hardlink ra ngoài,
   FIFO); symlink và hardlink nội bộ kiểu TinyTeX; vượt giới hạn dung lượng; `plan` cho từng tình huống.
 - Thật (chạy tay, cần mạng ≈ 100 MB):
-  `TYPESETCRAFT_SETUP_DIR=<thư mục trống> cargo test -p photypeset-setup --test real_install -- --ignored --nocapture`
+  `TYPESETCRAFT_SETUP_DIR=<thư mục trống> cargo test -p pho-typeset-setup --test real_install -- --ignored --nocapture`
   cài TinyTeX-1 vào `<thư mục>/.TinyTeX`, build `sample/hello` và `sample/bibliography`, thêm biber
   rồi build một tài liệu BibLaTeX — chỉ bằng TinyTeX. Đã qua ngày 2026-11-29. Typst đã cài thật bằng
-  `photypeset-cli setup typst --yes` và build được `sample/typst`.
+  `pho-typeset-cli setup typst --yes` và build được `sample/typst`.
 
 ## 8. Nền tảng
 

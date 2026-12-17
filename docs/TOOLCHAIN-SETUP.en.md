@@ -6,7 +6,7 @@
 Linux x86_64; macOS has manifest entries but is untested; Windows not done. When a machine lacks
 `typst` or TeX, PHO Typeset can download the official release into the user's folder after the user
 reviews and confirms. Code: `crates/setup`, commands `toolchain.setup.*` in `crates/engine`, the
-**Install compilers** dialog in `crates/ui-egui/src/setup_view.rs`, `photypeset-cli setup`.
+**Install compilers** dialog in `crates/ui-egui/src/setup_view.rs`, `pho-typeset-cli setup`.
 
 ## 1. Immutable boundaries
 
@@ -65,19 +65,19 @@ that reads checksums at runtime.
 
 | | Typst | TinyTeX |
 |---|---|---|
-| Linux | `$XDG_DATA_HOME/photypeset/tools/typst/` (default `~/.local/share/…`) | `~/.TinyTeX` |
-| macOS | `~/Library/Application Support/photypeset/tools/typst/` | `~/.TinyTeX` |
-| Windows (not done) | `%LOCALAPPDATA%\photypeset\tools\typst\` | `%LOCALAPPDATA%\photypeset\tools\TinyTeX` |
+| Linux | `$XDG_DATA_HOME/pho-typeset/tools/typst/` (default `~/.local/share/…`) | `~/.TinyTeX` |
+| macOS | `~/Library/Application Support/pho-typeset/tools/typst/` | `~/.TinyTeX` |
+| Windows (not done) | `%LOCALAPPDATA%\pho-typeset\tools\typst\` | `%LOCALAPPDATA%\pho-typeset\tools\TinyTeX` |
 
 - `find_program` (`crates/build`) searches in order: `PATH`, system folders, then the Typst folder
   above and `~/.TinyTeX/bin/<platform>`. A user-installed copy always wins over the one PHO Typeset
   downloaded.
 - When building LaTeX, the selected program's folder goes first in the child process's `PATH`, so
   `latexmk` calls pdfLaTeX/biber from the **same** distribution even when it is not on `PATH`.
-- **Atomic** install: download and unpack into `.photypeset-setup-*` next to the destination, then
+- **Atomic** install: download and unpack into `.pho-typeset-setup-*` next to the destination, then
   `rename`. Cancel or error deletes the temp folder; the destination is never half-written. If the
   post-install check fails, the new copy is deleted and the old one restored.
-- Each install writes `photypeset-install.json` (component, version, URL, SHA-256, timestamp). Only
+- Each install writes `pho-typeset-install.json` (component, version, URL, SHA-256, timestamp). Only
   a folder with this file may be overwritten. Uninstall: delete the folder.
 
 ## 5. Safe download and unpack
@@ -121,7 +121,7 @@ that reads checksums at runtime.
 - Tests: `install_compilers_lists_then_confirms_with_the_exact_download`,
   `install_progress_is_announced`, snapshots `setup-list-dark`, `setup-confirm-light`.
 
-**CLI** `photypeset-cli setup`:
+**CLI** `pho-typeset-cli setup`:
 
 - `setup` — Typst / TeX / biber: where installed, or the command to install, or the reason. Does not
   download.
@@ -131,17 +131,17 @@ that reads checksums at runtime.
 
 ## 7. Testing
 
-- No network needed (`cargo test -p photypeset-setup`): HTTP server on `127.0.0.1`; install succeeds
+- No network needed (`cargo test -p pho-typeset-setup`): HTTP server on `127.0.0.1`; install succeeds
   and overwrites its own copy; refuses a foreign folder; wrong checksum (nothing unpacked);
   missing/extra bytes; cancel during download (stops < 3 s, leaves nothing); closed port → offline;
   404; unexpected `http` URL; post-install check failure; hostile archive (`..`, absolute, symlink
   outside, `a/..` symlink, hardlink outside, FIFO); internal symlinks and hardlinks as in TinyTeX;
   over size limits; `plan` for each situation.
 - Real (manual, needs network ≈ 100 MB):
-  `TYPESETCRAFT_SETUP_DIR=<empty folder> cargo test -p photypeset-setup --test real_install -- --ignored --nocapture`
+  `TYPESETCRAFT_SETUP_DIR=<empty folder> cargo test -p pho-typeset-setup --test real_install -- --ignored --nocapture`
   installs TinyTeX-1 into `<folder>/.TinyTeX`, builds `sample/hello` and `sample/bibliography`, adds
   biber and builds a BibLaTeX document — using TinyTeX alone. Passed on 2026-11-29. Typst was
-  installed for real with `photypeset-cli setup typst --yes` and built `sample/typst`.
+  installed for real with `pho-typeset-cli setup typst --yes` and built `sample/typst`.
 
 ## 8. Platforms
 

@@ -17,7 +17,7 @@ use std::{
 };
 
 use egui::{ColorImage, TextureHandle, TextureId, TextureOptions, Vec2};
-use photypeset_build::Toolchain;
+use pho_typeset_build::Toolchain;
 
 /// A picture a folded block can show.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -201,7 +201,7 @@ impl Assets {
             self.known.remove(&old);
             self.stamps.remove(&old);
         }
-        let texture = ctx.load_texture("photypeset-visual", image, TextureOptions::LINEAR);
+        let texture = ctx.load_texture("pho-typeset-visual", image, TextureOptions::LINEAR);
         let size = texture.size_vec2() / ctx.pixels_per_point();
         self.ready.pictures.insert(asset.clone(), (texture.id(), size));
         self.textures.push_back((asset, texture));
@@ -281,7 +281,7 @@ impl Assets {
                 let (toolchain, macros) = start();
                 let formula = formula.clone();
                 std::thread::spawn(move || {
-                    let result = photypeset_build::render_math(&toolchain, &formula, &macros, &flag)
+                    let result = pho_typeset_build::render_math(&toolchain, &formula, &macros, &flag)
                         .map_err(|error| error.to_string())
                         .and_then(|pdf| pdf.ok_or_else(|| "cancelled".to_owned()))
                         .and_then(|bytes| crate::math_preview::rasterize_at(&bytes, 1.4 * pixels))

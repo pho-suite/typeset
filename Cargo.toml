@@ -1,27 +1,27 @@
 [workspace]
 resolver = "3"
 members = ["apps/*", "crates/*"]
-default-members = ["apps/photypeset", "apps/photypeset-cli"]
+default-members = ["apps/pho-typeset", "apps/pho-typeset-cli"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.98"
-repository = "https://github.com/NCQH/photypeset"
+repository = "https://github.com/pho-suite/pho"
 
 [workspace.dependencies]
 # internal
-photypeset-project = { path = "crates/project" }
-photypeset-log = { path = "crates/log" }
-photypeset-synctex = { path = "crates/synctex" }
-photypeset-bib = { path = "crates/bib" }
-photypeset-build = { path = "crates/build" }
-photypeset-setup = { path = "crates/setup" }
-photypeset-mcp = { path = "crates/mcp" }
-photypeset-tex = { path = "crates/tex" }
-photypeset-engine = { path = "crates/engine" }
-photypeset-ui-egui = { path = "crates/ui-egui" }
+pho-typeset-project = { path = "crates/project" }
+pho-typeset-log = { path = "crates/log" }
+pho-typeset-synctex = { path = "crates/synctex" }
+pho-typeset-bib = { path = "crates/bib" }
+pho-typeset-build = { path = "crates/build" }
+pho-typeset-setup = { path = "crates/setup" }
+pho-typeset-mcp = { path = "crates/mcp" }
+pho-typeset-tex = { path = "crates/tex" }
+pho-typeset-engine = { path = "crates/engine" }
+pho-typeset-ui-egui = { path = "crates/ui-egui" }
 
 # formats and utilities
 serde = { version = "1", features = ["derive"] }

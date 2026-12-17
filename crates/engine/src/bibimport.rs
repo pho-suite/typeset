@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::doi::{self, Entry};
 
 pub fn import_file(path: &Path, existing: &[String]) -> Result<Vec<Entry>, String> {
-    let bytes = photypeset_bib::read_regular_file(path, MAX_IMPORT_BYTES as usize).map_err(|error| error.to_string())?;
+    let bytes = pho_typeset_bib::read_regular_file(path, MAX_IMPORT_BYTES as usize).map_err(|error| error.to_string())?;
     let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
     match extension.as_str() {
@@ -177,7 +177,7 @@ mod tests {
         let entry = &entries[0].entry;
         assert_eq!(entry.matches("  doi = ").count(), 1);
         assert_eq!(entry.matches("  url = ").count(), 1);
-        let parsed = photypeset_bib::parse(entry);
+        let parsed = pho_typeset_bib::parse(entry);
         assert_eq!(parsed.entries[0].field("doi"), Some("10.1000/a_b"));
         assert_eq!(parsed.entries[0].field("url"), Some("https://example.test/a%20b?q=x_y"));
     }

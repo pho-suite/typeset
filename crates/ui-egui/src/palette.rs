@@ -61,7 +61,7 @@ impl Command {
     ];
 
     /// Stable dotted id for shortcuts, menus and UI JSON callers. Engine-backed ids
-    /// match `photypeset_engine::commands()`; UI-only ids use the `ui.` namespace.
+    /// match `pho_typeset_engine::commands()`; UI-only ids use the `ui.` namespace.
     pub(crate) fn id(self) -> &'static str {
         match self {
             Command::Compile => "build.run",
@@ -193,7 +193,7 @@ impl Palette {
         let mut picked = None;
         let mut close = false;
         let tokens = theme::tokens_ctx(ctx);
-        let area = egui::Area::new(egui::Id::unique("photypeset-palette"))
+        let area = egui::Area::new(egui::Id::unique("pho-typeset-palette"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, theme::size::TOP_BAR + theme::spacing::XXL))
             .show(ctx, |ui| {
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn engine_backed_palette_ids_exist_in_the_engine_catalog() {
-        let engine: Vec<&str> = photypeset_engine::commands().iter().map(|(id, _)| *id).collect();
+        let engine: Vec<&str> = pho_typeset_engine::commands().iter().map(|(id, _)| *id).collect();
         for command in Command::ALL {
             let id = command.id();
             assert!(id.starts_with("ui.") || engine.contains(&id), "palette id `{id}` is neither UI-namespaced nor an engine command");

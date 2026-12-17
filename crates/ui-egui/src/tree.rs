@@ -9,7 +9,7 @@ impl PhoTypesetApp {
         if hovering && self.session.project().is_some() {
             let tokens = theme::tokens_ctx(ctx);
             let screen = ctx.content_rect();
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("photypeset-drop")));
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("pho-typeset-drop")));
             painter.rect_filled(screen, 0.0, tokens.frame.gamma_multiply(0.85));
             painter.rect_stroke(screen.shrink(12.0), 12.0, egui::Stroke::new(2.0, tokens.accent), egui::StrokeKind::Inside);
             painter.text(

@@ -1,4 +1,4 @@
-use photypeset_project::FileKind;
+use pho_typeset_project::FileKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetKind {

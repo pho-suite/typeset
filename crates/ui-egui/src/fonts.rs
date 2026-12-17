@@ -75,7 +75,7 @@ pub(crate) fn install(ctx: &egui::Context) {
 pub(crate) fn test_context() -> egui::Context {
     let ctx = egui::Context::default();
     let spec = pho_ui::runtime::InstallSpec::new(pho_host::target::ShellInfo::default(), std::sync::Arc::new(pho_window::system::NoWindows))
-        .app_id("ai.storyteller.photypeset.test");
+        .app_id("ai.storyteller.pho-typeset.test");
     if let Err(error) = pho_ui::install(&ctx, spec) {
         eprintln!("test craft-ui runtime: {error}");
     }

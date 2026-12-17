@@ -423,7 +423,7 @@
 	Editor	Trình soạn thảo
 	Editor font size	Cỡ chữ trình soạn thảo
 	Interface language	Ngôn ngữ giao diện
-	LaTeX engine for this window; Project default follows photypeset.toml	Engine LaTeX cho cửa sổ này; Mặc định dự án theo photypeset.toml
+	LaTeX engine for this window; Project default follows pho-typeset.toml	Engine LaTeX cho cửa sổ này; Mặc định dự án theo pho-typeset.toml
 	Light	Sáng
 	Light, dark, or follow the system	Sáng, tối hoặc theo hệ thống
 	Menus and messages; missing translations show in English	Menu và thông báo; chỗ chưa dịch hiện tiếng Anh

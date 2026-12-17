@@ -15,7 +15,7 @@ use std::{
 
 use egui::{ColorImage, TextureHandle, TextureOptions};
 use pho_pdf::raster::{self, Options, RenderCache};
-use photypeset_build::Toolchain;
+use pho_typeset_build::Toolchain;
 
 const ENVIRONMENTS: [&str; 10] =
     ["equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*", "displaymath", "eqnarray"];
@@ -307,7 +307,7 @@ impl MathPreview {
         let (toolchain, macros) = start();
         let body = key.clone();
         self.run_job(ctx, key, move |flag, pixels| {
-            photypeset_build::render_math(&toolchain, &body, &macros, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
+            pho_typeset_build::render_math(&toolchain, &body, &macros, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
                 Some(bytes) => rasterize(&bytes, pixels).map(Some),
                 None => Ok(None),
             })
@@ -341,7 +341,7 @@ impl MathPreview {
         };
         let body = key.clone();
         self.run_job(ctx, key, move |flag, pixels| {
-            photypeset_build::render_typst_math(&toolchain, &body, &preamble, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
+            pho_typeset_build::render_typst_math(&toolchain, &body, &preamble, &flag).map_err(|error| error.to_string()).and_then(|pdf| match pdf {
                 Some(bytes) => rasterize(&bytes, pixels).map(Some),
                 None => Ok(None),
             })
@@ -375,7 +375,7 @@ impl MathPreview {
                 let key = job.key.clone();
                 self.job = None;
                 self.shown = match result {
-                    Ok(Some(image)) => Some((key, Ok(ctx.load_texture("photypeset-math-preview", image, TextureOptions::LINEAR)))),
+                    Ok(Some(image)) => Some((key, Ok(ctx.load_texture("pho-typeset-math-preview", image, TextureOptions::LINEAR)))),
                     Ok(None) => None,
                     Err(error) => Some((key, Err(error))),
                 };
@@ -389,7 +389,7 @@ impl MathPreview {
     pub(crate) fn show(&self, ctx: &egui::Context, anchor: egui::Pos2) {
         let Some((_, result)) = &self.shown else { return };
         let tokens = crate::theme::tokens_ctx(ctx);
-        egui::Area::new(egui::Id::unique("photypeset-math-preview")).order(egui::Order::Tooltip).fixed_pos(anchor).interactable(false).show(
+        egui::Area::new(egui::Id::unique("pho-typeset-math-preview")).order(egui::Order::Tooltip).fixed_pos(anchor).interactable(false).show(
             ctx,
             |ui| match result {
                 Ok(texture) => {
@@ -423,7 +423,7 @@ impl MathPreview {
 /// A one-line note in the same place as the preview, for when it cannot run yet.
 pub(crate) fn show_hint(ctx: &egui::Context, anchor: egui::Pos2, text: &str) {
     let tokens = crate::theme::tokens_ctx(ctx);
-    egui::Area::new(egui::Id::unique("photypeset-math-hint")).order(egui::Order::Tooltip).fixed_pos(anchor).interactable(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique("pho-typeset-math-hint")).order(egui::Order::Tooltip).fixed_pos(anchor).interactable(false).show(ctx, |ui| {
         egui::Frame::new()
             .fill(tokens.raised)
             .stroke(egui::Stroke::new(1.0, tokens.text_muted))

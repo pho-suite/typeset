@@ -52,7 +52,7 @@ written by a human or an agent. The threat model and abuse cases are in
 - Required gates: `./scripts/ui-check.sh` (raw colours, UI ratchet, i18n, fmt, clippy `-D warnings`,
   `cargo test --workspace`), `python3 -I scripts/check-msrv.py`, `cargo deny check`.
 - `./scripts/security-check.sh` bundles the steps above for CI and agents.
-- Touching build/CLI: also run `photypeset-cli build/diagnose/bib sample/*` when the machine has
+- Touching build/CLI: also run `pho-typeset-cli build/diagnose/bib sample/*` when the machine has
   TeX/Typst.
 - Fuzzing/property tests for parsers and a coverage floor for R2 crates are future work (not yet on
   in CI).

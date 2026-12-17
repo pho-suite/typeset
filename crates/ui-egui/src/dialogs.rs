@@ -2662,14 +2662,14 @@ pub(crate) struct Preferences {
     pub auto_compile: bool,
     pub halt_on_error: bool,
     pub draft: bool,
-    pub engine: Option<photypeset_project::Engine>,
+    pub engine: Option<pho_typeset_project::Engine>,
     pub typst: bool,
     pub spell_language: Option<String>,
     pub spell_languages: Vec<String>,
     /// What "Default" means: aspell's own language, when it said.
     pub spell_default: Option<String>,
-    /// What "Project default" means: the engine photypeset.toml names, else Latexmk.
-    pub project_engine: photypeset_project::Engine,
+    /// What "Project default" means: the engine pho-typeset.toml names, else Latexmk.
+    pub project_engine: pho_typeset_project::Engine,
     pub theme: crate::settings::ThemeChoice,
     pub language: String,
     pub languages: Vec<(String, String)>,
@@ -2710,7 +2710,7 @@ fn field_row(ui: &mut Ui, title: &str, description: &str, control: impl FnOnce(&
 }
 
 fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
-    use photypeset_project::Engine;
+    use pho_typeset_project::Engine;
     match prefs.tab {
         SettingsTab::Editor => {
             toggle_row(ui, &mut prefs.autosave, t("Autosave"), t("Save edited files after a short pause"), true);
@@ -2749,7 +2749,7 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
                     ui.label(t("Typst"));
                 });
             } else {
-                field_row(ui, t("Compiler"), t("LaTeX engine for this window; Project default follows photypeset.toml"), |ui| {
+                field_row(ui, t("Compiler"), t("LaTeX engine for this window; Project default follows pho-typeset.toml"), |ui| {
                     let engine_name = crate::i18n::t(prefs.project_engine.label());
                     let default = tf("Project default ({engine})", &[("engine", engine_name.trim_end_matches(" (recommended)"))]);
                     let mut engines = vec![Entry::new(None, default)];
@@ -2764,7 +2764,7 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
             }
             toggle_row(ui, &mut prefs.auto_compile, t("Auto compile"), t("Compile after each save, including autosave"), true);
             let latex = !prefs.typst;
-            let draft_ok = latex && prefs.engine.is_none_or(photypeset_build::BuildOptions::draft_supported);
+            let draft_ok = latex && prefs.engine.is_none_or(pho_typeset_build::BuildOptions::draft_supported);
             toggle_row(
                 ui,
                 &mut prefs.draft,
