@@ -912,3 +912,19 @@
 	LaTeX and Typst sources	Tệp nguồn LaTeX và Typst
 	PDF	PDF
 	Images	Hình ảnh
+	AI multi-file edit	Chỉnh sửa nhiều tệp bằng AI
+	AI multi-file edit…	Chỉnh sửa nhiều tệp bằng AI…
+	Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. Keys come from the environment and are never stored.	Chỉ gửi các tệp được chọn bên dưới và yêu cầu của bạn tới nhà cung cấp bạn đã chọn. Mô hình trả về các đề xuất chỉnh sửa; chưa có gì được áp dụng, lưu hay build cho tới khi bạn xem lại và duyệt từng thay đổi. Khoá lấy từ biến môi trường và không bao giờ được lưu.
+	Files to send	Tệp sẽ gửi
+	No LaTeX or Typst source files found in this project.	Không tìm thấy tệp nguồn LaTeX hoặc Typst nào trong dự án này.
+	Instruction	Yêu cầu
+	Describe the change you want across these files	Mô tả thay đổi bạn muốn trên các tệp này
+	Preview request	Xem trước yêu cầu
+	Sends only the checked files and your instruction to the provider you chose. Nothing is applied, saved or built until you approve the proposed changes.	Chỉ gửi các tệp được chọn và yêu cầu của bạn tới nhà cung cấp bạn đã chọn. Chưa có gì được áp dụng, lưu hay build cho tới khi bạn duyệt các thay đổi đề xuất.
+	The AI proposed no changes for these files.	AI không đề xuất thay đổi nào cho các tệp này.
+	Review each proposed change. Only checked changes are applied, as unsaved edits you can Undo.	Xem lại từng thay đổi đề xuất. Chỉ các thay đổi được chọn mới được áp dụng, dưới dạng chỉnh sửa chưa lưu có thể Hoàn tác.
+	Apply selected changes	Áp dụng các thay đổi đã chọn
+	Applied {count} change(s) in {files} to the editor buffers. Nothing is saved until you save.	Đã áp dụng {count} thay đổi trong {files} vào bộ đệm trình soạn thảo. Chưa có gì được lưu cho tới khi bạn lưu.
+	Undo changes	Hoàn tác thay đổi
+	Undid the AI changes.	Đã hoàn tác các thay đổi của AI.
+	This project has no LaTeX or Typst source files.	Dự án này không có tệp nguồn LaTeX hoặc Typst.

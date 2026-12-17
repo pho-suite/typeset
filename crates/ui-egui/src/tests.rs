@@ -1902,6 +1902,91 @@ fn rewrite_selection_shows_the_exact_request_before_sending() {
 }
 
 #[test]
+fn ai_agent_dialog_selects_files_and_previews_before_sending() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.open_ai_agent();
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let nodes: Vec<_> = first.nodes.iter().chain(&second.nodes).collect();
+    let labels: Vec<_> = nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some("AI multi-file edit")));
+    assert!(labels.iter().any(|label| label.contains("Files to send")));
+    assert!(labels.iter().any(|label| label.contains("Instruction")));
+    assert!(labels.iter().any(|label| label.contains("Preview request")));
+    assert!(labels.iter().any(|label| label.contains("main.tex")));
+    assert!(!labels.iter().any(|label| label.contains("This exact request will be sent")));
+
+    app.dialogs.open(dialogs::AppDialog::AiAgent {
+        session: AgentSession {
+            prompt: "Fix both files".into(),
+            files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
+            stage: AgentStage::Preview {
+                content: "Instruction: Fix both files\n\nFiles:\n--- main.tex (LaTeX) ---\nhi".into(),
+                provider: "Anthropic".into(),
+                model: "claude-opus-5-5".into(),
+            },
+        },
+        focus: true,
+    });
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("This exact request will be sent")));
+    assert!(labels.iter().any(|label| label.contains("Send request")));
+    assert!(labels.iter().any(|label| label.contains("Back")));
+}
+
+#[test]
+fn ai_agent_result_lists_changes_for_approval() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.dialogs.open(dialogs::AppDialog::AiAgent {
+        session: AgentSession {
+            prompt: "Fix".into(),
+            files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
+            stage: AgentStage::Result {
+                summary: "Two small edits".into(),
+                edits: vec![
+                    AgentEditRow {
+                        file: "main.tex".into(),
+                        old: "old".into(),
+                        new: "new".into(),
+                        reason: "clearer".into(),
+                        diff: "--- original\n+++ modified\n@@ -1 +1 @@\n-old\n+new\n".into(),
+                        selected: true,
+                    },
+                    AgentEditRow {
+                        file: "sections/method.tex".into(),
+                        old: "a".into(),
+                        new: "b".into(),
+                        reason: "".into(),
+                        diff: "@@ -1 +1 @@\n-a\n+b\n".into(),
+                        selected: false,
+                    },
+                ],
+                error: None,
+            },
+        },
+        focus: true,
+    });
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("Two small edits")));
+    assert!(labels.iter().any(|label| label.contains("main.tex — clearer")));
+    assert!(labels.iter().any(|label| label.contains("Apply selected changes")));
+}
+
+#[test]
 fn a_selection_offers_the_two_rewrite_actions() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();

@@ -1144,6 +1144,88 @@ impl PhoTypesetApp {
                     }
                 }
             },
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
+                dialogs::AgentAction::Preview(mut session) => {
+                    let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
+                    match self.session.execute("ai.agent.preview", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
+                        Ok(value) => {
+                            session.stage = AgentStage::Preview {
+                                content: value["content"].as_str().unwrap_or("").to_string(),
+                                provider: value["provider"].as_str().unwrap_or("the configured provider").to_string(),
+                                model: value["model"].as_str().unwrap_or("").to_string(),
+                            };
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                        Err(error) => {
+                            session.stage = AgentStage::Error(error.to_string());
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                    }
+                }
+                dialogs::AgentAction::Send(mut session) => {
+                    let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
+                    match self.session.execute("ai.agent.run", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
+                        Ok(_) => {
+                            session.stage = AgentStage::Running;
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                        Err(error) => {
+                            session.stage = AgentStage::Error(error.to_string());
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                    }
+                }
+                dialogs::AgentAction::Back(mut session) => {
+                    session.stage = AgentStage::Compose;
+                    self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                }
+                dialogs::AgentAction::Cancel => {
+                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                }
+                dialogs::AgentAction::Apply { mut session, edits } => {
+                    let payload: Vec<serde_json::Value> =
+                        edits.iter().map(|edit| serde_json::json!({ "file": edit.file, "old": edit.old, "new": edit.new })).collect();
+                    match self.session.execute("ai.agent.apply", &serde_json::json!({ "edits": payload })) {
+                        Ok(value) => {
+                            let paths: Vec<PathBuf> =
+                                value["paths"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(PathBuf::from)).collect();
+                            for path in &paths {
+                                self.reset_editor_after_disk_change(ctx, path.clone());
+                            }
+                            self.relocate_comment_anchors(&paths);
+                            let files: Vec<String> =
+                                value["files"].as_array().into_iter().flatten().filter_map(|file| file.as_str().map(str::to_owned)).collect();
+                            session.stage = AgentStage::Applied { files, count: value["applied"].as_u64().unwrap_or(0) as usize };
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                        Err(error) => {
+                            let message = error.to_string();
+                            if let AgentStage::Result { error: slot, .. } = &mut session.stage {
+                                *slot = Some(message);
+                            } else {
+                                session.stage = AgentStage::Error(message);
+                            }
+                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        }
+                    }
+                }
+                dialogs::AgentAction::Undo(session) => {
+                    let files = if let AgentStage::Applied { files, .. } = &session.stage { files.clone() } else { Vec::new() };
+                    match self.session.execute("edit.undo_transaction", &serde_json::json!({})) {
+                        Ok(_) => {
+                            if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
+                                let paths: Vec<PathBuf> = files.iter().map(|file| root.join(file)).collect();
+                                for path in &paths {
+                                    self.reset_editor_after_disk_change(ctx, path.clone());
+                                }
+                                self.relocate_comment_anchors(&paths);
+                            }
+                            self.notify(i18n::t("Undid the AI changes."));
+                        }
+                        Err(error) => self.notify_error(error.to_string()),
+                    }
+                }
+            },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(action)) => {
                 let Some(help) = self.diagnostic_help.clone() else { return };
                 match action {
@@ -1221,6 +1303,9 @@ impl PhoTypesetApp {
                 Some(dialogs::REWRITE) => {
                     let _ = self.session.execute("editor.rewrite.cancel", &serde_json::json!({}));
                     self.rewrite = None;
+                }
+                Some(dialogs::AI_AGENT) => {
+                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                 }
                 Some(dialogs::DIAGNOSTIC) => {
                     let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));
