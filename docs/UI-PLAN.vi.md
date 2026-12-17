@@ -1,3 +1,5 @@
+**Tiếng Việt:** [UI-PLAN.vi.md](UI-PLAN.vi.md) · **English:** [UI-PLAN.en.md](UI-PLAN.en.md)
+
 # Kế hoạch UI PHO Typeset
 
 **Cập nhật:** 2026-12-17. **Phạm vi:** giao diện, hiệu năng giao diện và workflow project

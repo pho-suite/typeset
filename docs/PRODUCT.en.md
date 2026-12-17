@@ -1,0 +1,65 @@
+# PHO Typeset product
+
+**Tiếng Việt:** [PRODUCT.vi.md](PRODUCT.vi.md)
+
+**Updated:** 2026-12-17. **Status:** personal prototype, works, tested. This file says what PHO
+Typeset *is*, *what it can do today* and *what it deliberately does not do*. The UI plan is in
+[UI-PLAN.vi.md](UI-PLAN.vi.md); architecture is in [ARCHITECTURE.en.md](ARCHITECTURE.en.md).
+
+## 1. Positioning
+
+A **local, single-user** LaTeX and Typst editor with an experience close to Overleaf, except:
+
+- a project is a folder on disk; no account, no upload;
+- builds use **already installed** TeX Live / MiKTeX / MacTeX or `typst`, run as external processes;
+  if the machine lacks them, **Help → Install compilers…** (or `photypeset-cli setup`) downloads
+  official Typst or TinyTeX into the user's folder after confirmation
+  ([TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md));
+- a native Rust app (egui fork + `craft-ui`) following PHO principles.
+
+**Out of scope (decided):** real-time collaboration, cloud/shared history, track changes,
+bundling or linking the TeX/Typst compilers, TexLab.
+
+**In scope since 2026-11-28:** **Visual** mode like Overleaf (Code | Visual switch). Visual edits the
+source itself: lines outside the caret are drawn formatted, the line being edited shows raw source.
+No separate document model, no TeX page typesetting (see UI-PLAN, phase V).
+
+## 2. Two screens
+
+1. **Dashboard** — project list (search, sort, tags), Templates, Workspace, Archive, Trash; create a
+   LaTeX/Typst project, open a folder, open a sample. Templates offers 8 templates (article, report,
+   letter, book, Beamer slides, Typst note/report/letter) with previews. The registry is metadata
+   only: archive/trash/removing from the list never deletes files.
+2. **Editor** — left rail, side panel (file tree + outline, project search, bibliography), file tabs,
+   formatting toolbar, Code or Visual editor, PDF pane, status bar.
+
+## 3. Features that exist
+
+| Area | What it does | Known limits |
+|---|---|---|
+| Project | Main-file detection (`photypeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; download source `.zip` (without build output) | One app instance (locked registry) |
+| Editing | LaTeX/Typst syntax colours, line numbers, tabs, project-wide outline, breadcrumbs, go to definition (`F12`), completion for commands/environments/citations/labels/files, equation preview on hover, Insert snippets, math symbol table, formatting toolbar (`Ctrl+B`, `Ctrl+I`), command palette `Ctrl+K`, Vim keys for the Code editor (Normal/Insert/Visual, registers, macros, `/` `?` search; View → Vim keys, `--vim` or `TYPESETCRAFT_VIM`), Visual mode: edit source in place, formatted headings/lists/references, preamble/equations/tables/figures folded into blocks (equations typeset by TeX after approving compiling; PNG/JPEG/PDF figures); Insert → Figure/Table/Equation designer builds LaTeX/Typst source for a figure, table (booktabs, paste CSV/TSV) and equation (with TeX preview) | 5,000-line file: typing ~3.5 ms/frame (median), p95 ~5 ms, not yet within the 4 ms budget (UI-PLAN P2b) |
+| Search | Find/Replace in file (`Ctrl+F`, `Ctrl+Shift+F`), find in project (`Ctrl+Shift+G`) using unsaved buffers too; replace across the project with preview/confirm (regex supported) | ≤ 500 results / 64 MiB; regex compile budget 10 MiB |
+| Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with labels, diff and restore | Edits after the last checkpoint cannot be recovered |
+| Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |
+| Present | View → Present opens a separate fullscreen window for the current PDF (editor stays in the main window); arrows/PageUp/PageDown/Space change pages, Home/End jump to first/last, Esc exits; with Beamer, reads `\note{…}` of the frame through SyncTeX and shows an overlay counter (e.g. 2/4) when a page has several overlays | Needs a compiled PDF; notes/overlays need LaTeX SyncTeX |
+| Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
+| PDF | Rendered with `craft-pdf`/hayro, 1:1 pixel crispness; zoom, fit width, page, thumbnails, invert colours, text search, select text across pages by mouse or keyboard and copy, export a copy; SyncTeX forward/inverse (LaTeX); line-by-line text for screen readers; rule-based PDF/A-2b/2u/3b/1b & PDF/UA-1 check (not certification) | A PDF without a text layer cannot be searched or read |
+| Bibliography | Read `.bib`, check duplicates/missing fields, edit title/author/year/venue, insert `\cite`; import DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | No direct arXiv/Mendeley API |
+| Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
+| AI (off by default) | Explain a problem; fix grammar or make a selection concise; always preview the request and press Send | See [AI-PLAN.en.md](AI-PLAN.en.md) |
+| Other | Word count; review comments (reply, suggestion, export/import); local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
+| CLI | `photypeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
+
+## 4. Not there yet (possible later)
+
+- A larger template gallery.
+- Spelling with `craft-proof` instead of `aspell`; AI through the shared AI layer (`craft-ai-core`).
+- Advanced printing, track changes.
+
+## 5. Quality criteria
+
+- No data loss: every write is atomic; no UI action deletes user files without confirmation.
+- Every control is keyboard usable and has an AccessKit name; both themes meet contrast (tested).
+- Nothing is sent over the network unless the user reviews it and presses send.
+- Performance follows the budgets in [UI-PLAN.vi.md](UI-PLAN.vi.md) §5.

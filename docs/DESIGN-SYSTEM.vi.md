@@ -1,6 +1,8 @@
 # Design system PHO Typeset
 
-**Cập nhật:** 2026-11-29. Quy tắc bắt buộc cho mọi UI: màu, kích thước, chữ, icon, widget, bàn
+**English:** [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md)
+
+**Cập nhật:** 2026-12-17. Quy tắc bắt buộc cho mọi UI: màu, kích thước, chữ, icon, widget, bàn
 phím và accessibility. Việc sẽ làm ở [UI-PLAN.vi.md](UI-PLAN.vi.md).
 
 ## 1. Nguyên tắc
@@ -68,10 +70,10 @@ Mọi kích thước là bội của **lưới 4 px** (`theme::size::UNIT`). Tha
 | `SIDE_PANEL` / `PDF_PANE` | 248 / 480 | Chiều rộng mặc định, kéo được |
 | `PAD` | 8 | Đệm ngang trong panel/toolbar |
 
-- **Spacing** (`theme::spacing`): 2, 4, 8, 12, 16, 24. Item spacing mặc định (8, 6).
-- **Radius** (`theme::radius`): `SM 4` vật nhỏ, `MD 6` control, `CONTAINER 8` pane/card/bảng,
-  `FLOATING 8` menu/popup/toast, `DIALOG 12`. Góc của widget egui (nút, menu, cửa sổ) đặt trong
-  `theme::install`.
+- **Spacing** (`theme::spacing`): 4, 8, 12, 16, 24, 32. Item spacing mặc định (8, 6).
+- **Radius** (`theme::radius`): `SM 4` vật nhỏ, `MD 4` control, `CONTAINER 8` card/bảng, `PANE 6`
+  pane của shell (rail + file panel, editor, PDF), `FLOATING 8` menu/popup/toast, `DIALOG 12`,
+  `PILL 99` badge trạng thái. Góc của widget egui (nút, menu, cửa sổ) đặt trong `theme::install`.
 - **Độ nổi** (`theme::elevation`): chỉ hai bóng — `floating` (y 4, blur 12) cho menu/popup/toast,
   `dialog` (y 12, blur 32). Card và pane không có bóng.
 - **Chuyển động** (`theme::motion`): `FAST 0.1 s` hover/nhấn, `MEDIUM 0.12 s` mở menu/thư mục
@@ -98,7 +100,7 @@ Mọi kích thước là bội của **lưới 4 px** (`theme::size::UNIT`). Tha
 
 ## 4. Icon
 
-- **Material Symbols Outlined** (Apache-2.0), 44 SVG trong `crates/ui-egui/icons/material/`, đăng ký
+- **Material Symbols Outlined** (Apache-2.0), 45 SVG trong `crates/ui-egui/icons/material/`, đăng ký
   thành app icon set của craft-ui với tiền tố `ms_` (`icons::install`). Nguồn ghi ở `ATTRIBUTION.md`.
 - `icons.rs` đặt tên theo nghĩa (`FILE`, `FOLDER`, `BUILD`, `SEARCH`…); test
   `every_icon_exists_in_the_craft_ui_set` chặn tên sai.
@@ -137,6 +139,8 @@ Bộ component ("kit") ở `components.rs`; mọi màn hình chỉ dùng kit và
 | `chip` | tự vẽ (egui) | Gợi ý lệnh khi gõ; focus theo id egui |
 | `brand_mark` | tự vẽ từ token | Logo "T", ô vuông 24 px |
 | `menu_item`, `menu_item_key`, `menu_check`, `menu_radio`, `menu_separator`, `menu_heading`, `chord` | tự vẽ từ token | Mọi hàng trong menu: nhãn, cột dấu tick/chấm, phím tắt theo nền tảng (`chord("S")` = Ctrl+S / ⌘S); role MenuItem/MenuItemCheckBox/MenuItemRadio |
+
+Kit còn có `button_icon`, `multiline_field`, `wordmark`, `brand_mark_on`, `theme_menu`, `source_snapshot` và `menu_for` trong `components.rs`.
 
 | Điều hướng (`widgets::`) | Dùng cho |
 |---|---|

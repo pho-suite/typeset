@@ -1,5 +1,7 @@
 # Mô hình mối đe dọa và bất biến bảo mật
 
+**English:** [SECURITY.en.md](SECURITY.en.md)
+
 **Cập nhật:** 2026-12-17. Threat model của PHO Typeset, các bất biến phải giữ và nhóm abuse case
 để test. Quy trình làm việc ở [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md); báo lỗi bảo mật ở
 [`SECURITY.md`](../SECURITY.md) (tiếng Anh). Kiến trúc và luồng dữ liệu ở

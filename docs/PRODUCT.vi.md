@@ -1,5 +1,7 @@
 # Sản phẩm PHO Typeset
 
+**English:** [PRODUCT.en.md](PRODUCT.en.md)
+
 **Cập nhật:** 2026-12-17. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
 PHO Typeset *là gì*, *làm được gì hôm nay* và *cố ý không làm gì*. Kế hoạch giao diện ở
 [UI-PLAN.vi.md](UI-PLAN.vi.md); kiến trúc ở [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
@@ -24,8 +26,9 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 ## 2. Hai màn hình
 
 1. **Dashboard** — danh sách project (tìm, sắp xếp, tag), Templates, Workspace, Archive, Trash;
-   tạo project LaTeX/Typst, mở thư mục, mở sample. Registry chỉ là metadata: archive/trash/xoá
-   khỏi danh sách không bao giờ xoá file.
+   tạo project LaTeX/Typst, mở thư mục, mở sample. Templates có 8 mẫu (article, report, letter,
+   book, Beamer slides, Typst note/report/letter), có xem trước. Registry chỉ là metadata:
+   archive/trash/xoá khỏi danh sách không bao giờ xoá file.
 2. **Editor** — rail trái, side panel (cây file + outline, tìm trong project, bibliography), tab
    file, toolbar định dạng, editor Code hoặc Visual, pane PDF, status bar.
 
@@ -34,10 +37,11 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 | Nhóm | Có gì | Giới hạn đã biết |
 |---|---|---|
 | Project | Phát hiện file main (`photypeset.toml` → `--main` → `main.tex`/`main.typ` → duy nhất); tạo/đổi tên/xoá/nhập file; kéo thả file vào; đổi tên project; tải mã nguồn `.zip` (bỏ output build) | Một instance app (registry có khoá) |
-| Soạn thảo | Tô màu LaTeX/Typst, số dòng, tab, outline toàn project, breadcrumbs, đi tới định nghĩa (`F12`), gợi ý lệnh/môi trường/citation/label/file, xem trước công thức khi rê chuột, snippet Insert, bảng ký hiệu toán, toolbar định dạng (`Ctrl+B`, `Ctrl+I`), bảng lệnh `Ctrl+K`, chế độ Visual: sửa nguồn tại chỗ, tiêu đề/danh sách/tham chiếu định dạng, preamble/công thức/bảng/hình gập thành khối (công thức dựng bằng TeX sau khi cho phép biên dịch; hình PNG/JPEG/PDF) | File 5.000 dòng: gõ ~3,5 ms/frame (median), p95 ~5 ms, chưa đạt ngân sách 4 ms (UI-PLAN P2b) |
+| Soạn thảo | Tô màu LaTeX/Typst, số dòng, tab, outline toàn project, breadcrumbs, đi tới định nghĩa (`F12`), gợi ý lệnh/môi trường/citation/label/file, xem trước công thức khi rê chuột, snippet Insert, bảng ký hiệu toán, toolbar định dạng (`Ctrl+B`, `Ctrl+I`), bảng lệnh `Ctrl+K`, phím Vim cho editor Code (Normal/Insert/Visual, thanh ghi, macro, tìm `/` `?`; View → Vim keys, `--vim` hoặc `TYPESETCRAFT_VIM`), chế độ Visual: sửa nguồn tại chỗ, tiêu đề/danh sách/tham chiếu định dạng, preamble/công thức/bảng/hình gập thành khối (công thức dựng bằng TeX sau khi cho phép biên dịch; hình PNG/JPEG/PDF); Insert → Figure/Table/Equation designer dựng mã LaTeX/Typst cho hình, bảng (booktabs, dán CSV/TSV) và công thức (có xem trước TeX) | File 5.000 dòng: gõ ~3,5 ms/frame (median), p95 ~5 ms, chưa đạt ngân sách 4 ms (UI-PLAN P2b) |
 | Tìm kiếm | Find/Replace trong file (`Ctrl+F`, `Ctrl+Shift+F`), tìm trong project (`Ctrl+Shift+G`) dùng cả buffer chưa lưu; replace toàn project có xem trước/xác nhận (hỗ trợ regex) | ≤ 500 kết quả / 64 MiB; regex có ngân sách biên dịch 10 MiB |
-| Lưu và an toàn dữ liệu | Autosave 1,5 s (tắt được), ghi atomic, từ chối ghi đè khi file trên đĩa đã đổi, bản nháp khôi phục sau crash, lịch sử snapshot (≤ 50/project) có nhãn, diff và khôi phục | Sửa sau checkpoint cuối không khôi phục được |
-| Biên dịch | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; chạy nền, dừng được; giữ PDF tốt gần nhất; biên dịch khi lưu (tuỳ chọn); phải xác nhận tin cậy project trước lần biên dịch đầu; `-shell-escape` tắt trừ khi project tin cậy và bật; log thô tìm được; retex thử nghiệm opt-in trên Unix và hiển thị trạng thái sandbox | Typst có thể tải package qua mạng; retex không có trên Windows |
+| Lưu và an toàn dữ liệu | Autosave 1,5 s (tắt được), ghi atomic, từ chối ghi đè khi file trên đĩa đã đổi, bản nháp khôi phục sau crash, lịch sử snapshot (≤ 50 snapshot không nhãn; snapshot có nhãn không bị dọn) có nhãn, diff và khôi phục | Sửa sau checkpoint cuối không khôi phục được |
+| Biên dịch | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; chạy nền, dừng được; giữ PDF tốt gần nhất; biên dịch khi lưu (tuỳ chọn); phải xác nhận tin cậy project trước lần biên dịch đầu; `-shell-escape` tắt trừ khi project tin cậy và bật; log thô tìm được; chế độ nháp (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` cho latexmk); retex thử nghiệm opt-in trên Unix và hiển thị trạng thái sandbox | Typst có thể tải package qua mạng; retex không có trên Windows; chế độ nháp chỉ có tác dụng với latexmk |
+| Trình chiếu | View → Present mở cửa sổ toàn màn hình riêng cho PDF hiện tại (editor vẫn ở cửa sổ chính); mũi tên/PageUp/PageDown/Space đổi trang, Home/End tới đầu/cuối, Esc thoát; với Beamer đọc `\note{…}` của frame qua SyncTeX và hiện số overlay (ví dụ 2/4) khi trang có nhiều overlay | Cần PDF đã biên dịch; chú thích/overlay cần SyncTeX LaTeX |
 | Problems & Submission check | Log TeX/BibTeX/Typst thành lỗi/cảnh báo bấm được; giải thích cục bộ, sửa một dòng khi chắc chắn; preflight kiểm tra citation/ref/hình, grammar cục bộ và metadata/font PDF | Phân tích log theo heuristics; grammar chỉ bắt mẫu phổ biến |
 | PDF | Render bằng `craft-pdf`/hayro, nét 1:1 pixel; zoom, fit width, trang, thumbnails, đảo màu, tìm chữ, chọn chữ qua nhiều trang bằng chuột hoặc bàn phím và copy, xuất bản sao; SyncTeX xuôi/ngược (LaTeX); chữ từng dòng cho trình đọc màn hình; kiểm tra PDF/A-2b/2u/3b/1b & PDF/UA-1 theo luật (không phải chứng nhận) | PDF không có lớp chữ thì không tìm hay đọc được |
 | Bibliography | Đọc `.bib`, kiểm tra trùng/thiếu trường, sửa title/author/year/venue, chèn `\cite`; nhập DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | Không API arXiv/Mendeley trực tiếp |

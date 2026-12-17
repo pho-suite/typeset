@@ -1,5 +1,7 @@
 # Thư viện nền trong PHO Typeset
 
+**English:** [LIBRARIES.en.md](LIBRARIES.en.md)
+
 **Cập nhật:** 2026-12-17. Những gì đang dùng từ `storytold/craft-libs` và egui fork, những gì có
 thể dùng sau, và điều kiện.
 
@@ -7,16 +9,20 @@ thể dùng sau, và điều kiện.
 
 | Thành phần (bí danh) | Rev | Dùng cho |
 |---|---|---|
-| `egui`/`eframe`/`winit` (fork storytold) | egui `b977090` | Nền UI; **không** thêm egui/eframe từ crates.io |
+| `egui`/`eframe` (fork storytold) | `b977090` | Nền UI; **không** thêm egui/eframe từ crates.io |
+| `winit` (fork storytold) | `a517b38` | Cửa sổ |
 | `pho-ui` (package `craft-ui`) | craft-libs `39c7c75` | Runtime, nút, badge, `IconButton`, `DialogHost`, `paint_icon`, app icon set |
 | `pho-theme` (package `craft-theme`) | `39c7c75` | Token màu (`theme.rs` đọc theme mặc định của bộ theme) |
 | `pho-i18n`, `pho-i18n-build` (package `craft-i18n`, `craft-i18n-build`) | `39c7c75` | Catalog tiếng Anh/tiếng Việt |
 | `pho-behavior`, `pho-host`, `pho-window` (package `craft-*`) | `39c7c75` | `IconId`, host, cửa sổ |
+| `pho-svg` (package `craft-svg`, feature `draw`) | craft-libs `39c7c75` | Dựng icon cửa sổ/taskbar từ SVG |
 | `pho-pdf` (package `craft-pdf`) | craft-libs `39c7c75` | Render và trích chữ PDF (hayro); bản vá `hayro`/`vello` nằm trong workspace |
 
 Trong `Cargo.toml` của workspace, crate upstream `craft-*` được đặt bí danh thành `pho-*`
 (`pho-ui = { package = "craft-ui", ... }`) để mã dùng `pho_*`; tên package gốc vẫn giữ trong
 `Cargo.lock`, `NOTICE` và `ATTRIBUTION.md`.
+
+Các dependency ghim khác trong workspace: `retex` `=2.10.4` (backend thử nghiệm), `page_validation` `=0.14.1` (kiểm PDF/A, PDF/UA), `diffy` `0.4` (merge ba nhánh), `ropey` `1.6` (chỉ test của engine), `ctrlc` `3.5` (CLI).
 
 Mọi crate craft-libs ở cùng một rev từ 2026-11-29 (trước đó `craft-pdf` ở `33be356`); đã kiểm
 tra bằng toàn bộ test, build mẫu qua CLI và ảnh chụp khung PDF. Dời rev là một thay đổi riêng.

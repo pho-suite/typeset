@@ -1,5 +1,7 @@
 # AI trong PHO Typeset
 
+**English:** [AI-PLAN.en.md](AI-PLAN.en.md)
+
 **Cập nhật:** 2026-11-28. Ranh giới và trạng thái của tính năng AI. PHO Typeset dùng đầy đủ mà
 không cần AI; mọi phần AI **tắt mặc định**.
 

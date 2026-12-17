@@ -48,7 +48,7 @@ version history all run on your machine. Native Rust, built on the storytold egu
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
 Not included: real-time collaboration, cloud sync, track changes, and a full visual WYSIWYG editor.
-Details and limits: [docs/PRODUCT.vi.md](docs/PRODUCT.vi.md).
+Details and limits: [docs/PRODUCT.en.md](docs/PRODUCT.en.md).
 
 ## Run it
 
@@ -105,8 +105,8 @@ page and its build run for the tag you download, or build from `main` when verif
 ```
 
 CI runs the same checks; the process and agent rules are in
-[docs/SECURE-SDLC.vi.md](docs/SECURE-SDLC.vi.md) and the threat model in
-[docs/SECURITY.vi.md](docs/SECURITY.vi.md). Report vulnerabilities per [SECURITY.md](SECURITY.md). Start with [docs/README.md](docs/README.md); project rules for agents are
+[docs/SECURE-SDLC.en.md](docs/SECURE-SDLC.en.md) and the threat model in
+[docs/SECURITY.en.md](docs/SECURITY.en.md). Report vulnerabilities per [SECURITY.md](SECURITY.md). Start with [docs/README.md](docs/README.md); project rules for agents are
 in [CLAUDE.md](CLAUDE.md).
 
 ## License

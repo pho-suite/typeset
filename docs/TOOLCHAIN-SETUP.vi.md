@@ -1,5 +1,7 @@
 # Cài trình biên dịch còn thiếu (Typst, TinyTeX, biber)
 
+**English:** [TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md)
+
 **Cập nhật:** 2026-11-29. **Trạng thái:** đã làm cho Linux (x86_64, aarch64), đã thử cài thật trên
 Linux x86_64; macOS có dòng manifest nhưng chưa thử; Windows chưa làm. Khi máy không có `typst`
 hoặc không có TeX, PHO Typeset có thể tải bản phát hành chính thức về thư mục của người dùng, sau

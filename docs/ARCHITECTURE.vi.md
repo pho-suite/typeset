@@ -1,5 +1,7 @@
 # Kiến trúc PHO Typeset
 
+**English:** [ARCHITECTURE.en.md](ARCHITECTURE.en.md)
+
 **Cập nhật:** 2026-12-17. Crate, luồng dữ liệu, lưu trữ, bảo mật và các quyết định kiến trúc.
 Phạm vi sản phẩm ở [PRODUCT.vi.md](PRODUCT.vi.md); quy tắc giao diện ở
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md); thư viện nền ở [LIBRARIES.vi.md](LIBRARIES.vi.md).
@@ -33,14 +35,24 @@ crates/
              opt-in preview/apply write và build cần xác nhận, roots fail-closed, audit tên tool
   engine/    Session, document, lệnh, lịch build, recovery, history, outline, tìm kiếm,
              gợi ý, chính tả, AI, nhập DOI/Zotero/RIS/CSL, nén zip
-  ui-egui/   lib.rs (trạng thái app) + shell, editor, line_editor, visual, visual_assets, pdf_pane, pdf,
-             app_dialogs, ai_flow, thumbnails,
-             bibliography, tree, dashboard, dialogs, theme/icon/widget/components, i18n
+  ui-egui/   lib.rs (trạng thái app) + shell, editor, line_editor (editor Code mặc định), visual,
+             visual_assets, pdf_pane, pdf, pdf_text, app_dialogs, ai_flow, thumbnails, bibliography,
+             comments_store, snippets_store, completion, components, dashboard, designers, dialogs,
+             diff, fonts, format, gallery, highlight, history_view, i18n, icons, lifecycle,
+             math_preview, palette, perf, project_flow, project_search, search, settings,
+             setup_view, snapshots, text_index, theme, tree, widgets, workspace, tests
 ```
 
-Phụ thuộc một chiều: `ui-egui → engine → {project, build, setup, log, bib, synctex}`, `setup → build`;
-`mcp → project`; `photypeset-tex → log + retex`. `engine` không biết gì về UI; CLI dùng chung
-`engine` và là nơi duy nhất gọi `photypeset-tex` hiện nay.
+Trong `Cargo.toml`, các crate upstream `craft-*` đặt bí danh `pho-*` (`pho-ui = { package =
+"craft-ui", ... }`, `pho-pdf`, `pho-svg`, ...), nên mã dùng `pho_*`.
+
+Phụ thuộc một chiều: `ui-egui → engine + {project, build, log, synctex, bib, page_validation,
+pho-*}`; `engine → {project, build, setup, log, bib, synctex, tex, diffy}`; `setup → build`;
+`mcp → {project, build, engine, log, diffy}`; `photypeset-tex → log + retex`; app desktop
+(`apps/photypeset`) `→ ui-egui + tex`; CLI `→ project, build, setup, engine, log, bib, mcp, tex`.
+`engine` không biết gì về UI; CLI và app desktop dùng chung `engine`. `photypeset-tex` không chỉ
+do CLI gọi: engine giữ worker retex và gọi nó khi build, còn app desktop và CLI chỉ cài
+`worker_entry` ở đầu `main` để tiến trình worker chạy lại chính binary đó.
 
 ## 3. Luồng chính
 
@@ -83,13 +95,17 @@ thumbnail (trần 160) → canvas, tìm, chọn chữ, highlight SyncTeX.
 ### 3.5. Lệnh
 
 UI và CLI gọi `Session::execute(id, params)` cho thao tác project/file/build/bib/history/AI. Các id
-hiện có theo nhóm: `project.*` (open, info, file, outline, search, export_zip), `file.*` (open,
-save, save_all, close, insert, autosave, autosave_except), `editor.*` (find, replace,
-replace_all, replace_range, complete, completions, definition, rewrite), `edit.*` (undo
-transaction, last_delta), `build.*` (run, cancel, log), `diagnostic.*` (explain, ai), `bib.*`,
-`git.*` (status, commit, branch, fetch/push), `history.*`, `recovery.*`, `spell.*`, `tables.*`,
-`slides.*`, `semantic.*`, `view.sync_forward|sync_inverse`, `document.stats`, `ai.*`. Gõ phím
-vào buffer chưa đi qua lệnh.
+hiện có theo nhóm: `project.*` (open, info, file, outline, search, preflight,
+replace_preview/apply, export_zip, import_zip), `file.*` (open, save, save_all, close, close_all,
+insert, autosave, autosave_except, compare_disk, external_status, take_disk, keep_mine,
+save_conflict_copy, merge_preview/apply, reload_clean), `project.file.*` (create, import, rename,
+delete), `editor.*` (find, replace, replace_all, replace_range, complete, completions, definition,
+rewrite.{preview,explain,poll,cancel,check,apply}), `edit.*` (undo_transaction, last_delta),
+`build.*` (run, cancel), `diagnostic.*` (explain, ai.*), `bib.*`, `git.*` (status, init, commit,
+branch, fetch/push/delete_remote_branch, network.poll/cancel), `history.*`, `recovery.*`,
+`spell.*`, `tables.*`, `slides.*` (notes, overlays), `headings.*` (list, rename), `math.update`,
+`graphics.*` (list, update), `semantic.*` (hover, definition, references), `toolchain.setup.*`,
+`view.sync_forward|sync_inverse`, `document.stats`, `ai.*`. Gõ phím vào buffer chưa đi qua lệnh.
 
 ## 4. Lưu trữ
 
@@ -99,7 +115,7 @@ vào buffer chưa đi qua lệnh.
 | Cấu hình project | `photypeset.toml` | xem §3.1 |
 | Registry dashboard | `<state>/photypeset/projects.json` | 0600, có khoá, ≤ 2 MiB |
 | Bản nháp khôi phục | `<state>/photypeset/recovery/<hash>/` | 0700, mỗi bản ≤ 64 MiB |
-| Lịch sử | `<state>/photypeset/history/<hash>/` | ≤ 50 snapshot, ≤ 64 MiB |
+| Lịch sử | `<state>/photypeset/history/<hash>/` | ≤ 50 snapshot không nhãn (snapshot có nhãn không bao giờ bị dọn), ≤ 64 MiB |
 | Từ điển chính tả | `<state>/photypeset/spell-ignore.txt` | 0600 |
 | Cài đặt UI | `<state>/photypeset/ui.json` | theme, ngôn ngữ, layout, autosave, font… |
 | Cài đặt/khoá AI | chỉ trong bộ nhớ | khoá từ env |
@@ -140,10 +156,12 @@ vào buffer chưa đi qua lệnh.
 
 ## 8. Nợ kỹ thuật
 
-- `ui-egui/src/lib.rs` còn ~1.570 dòng (trạng thái app, vòng đời project, lệnh). Đã tách, không
+- `ui-egui/src/lib.rs` còn ~2.314 dòng (trạng thái app, vòng đời project, lệnh). Đã tách, không
   đổi hành vi: `shell.rs`, `editor.rs`, `pdf_pane.rs`, `bibliography.rs`, `tree.rs`, `tests.rs`,
-  `app_dialogs.rs` (xác nhận, máy chủ hộp thoại, Settings) và `ai_flow.rs` (viết lại vùng chọn, giải
-  thích lỗi). `thumbnails.rs` làm ảnh trang 1 cho dashboard.
+  `app_dialogs.rs` (xác nhận, máy chủ hộp thoại, Settings), `ai_flow.rs` (viết lại vùng chọn, giải
+  thích lỗi), `lifecycle.rs`, `project_flow.rs`, `settings.rs`, `workspace.rs`, `designers.rs`,
+  `math_preview.rs`, `gallery.rs`, `perf.rs`, `comments_store.rs`, `snippets_store.rs`,
+  `project_search.rs`, `text_index.rs`, `line_editor.rs` và `thumbnails.rs`.
 - Editor là một `TextEdit` egui trên galley ghép từ từng dòng (`highlight::Cache::line_galley`):
   một phím chỉ tô màu và layout lại dòng bị sửa. Frame gõ với 5.000 dòng: median ~3,5 ms, p95
   ~5 ms; phần còn lại là `TextEdit` chép cả buffer mỗi phím (UI-PLAN P2b). Spike

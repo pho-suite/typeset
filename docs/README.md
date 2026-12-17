@@ -1,21 +1,22 @@
 # PHO Typeset documentation
 
 **Updated:** 2026-12-17. Every document here describes the code as it is today. Docs are in
-Vietnamese except this map and the naming record.
+Vietnamese and English: each topic below has a `.vi.md` and `.en.md` pair. The naming record and
+the UI reviews are not translated.
 
-| Document | Read it for |
-|---|---|
-| [PRODUCT.vi.md](PRODUCT.vi.md) | What the app is, what works today, what is out of scope |
-| [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md) | Crates, data flow, storage, commands, security, decisions, tech debt |
-| [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) | Colour layers, sizes, type, icons, widgets, layout, shortcuts, UI checklist |
-| [UI-PLAN.vi.md](UI-PLAN.vi.md) | UI plan: verified Preview 2 baseline, Preview 3 lifecycle/UX (§1.1) and the Preview 4 backlog from the 10/12 review (§1.2), phases P0–P8 and V, performance budget, guards |
-| [LIBRARIES.vi.md](LIBRARIES.vi.md) | Libraries in use, pinned revisions, candidates, cloud |
-| [SECURITY.vi.md](SECURITY.vi.md) | Threat model, security invariants and abuse cases |
-| [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
-| [AI-PLAN.vi.md](AI-PLAN.vi.md) | AI boundaries, what exists (A0–A2), what comes later |
-| [TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md) | Installing Typst, TinyTeX and biber when a machine lacks them: sources, checksums, folders, UI and CLI |
-| [feature-names.md](feature-names.md) | Display name and trademark check |
-| [reviews/](reviews/) | UI reviews by agy and Codex: screens and kit (2026-11-28), P8 and Visual (2026-11-29); what was done about them is in UI-PLAN |
+| Document | Tiếng Việt | English | Read it for |
+|---|---|---|---|
+| Product | [PRODUCT.vi.md](PRODUCT.vi.md) | [PRODUCT.en.md](PRODUCT.en.md) | What the app is, what works today, what is out of scope |
+| Architecture | [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md) | [ARCHITECTURE.en.md](ARCHITECTURE.en.md) | Crates, data flow, storage, commands, security, decisions, tech debt |
+| Design system | [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) | [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) | Colour layers, sizes, type, icons, widgets, layout, shortcuts, UI checklist |
+| UI plan | [UI-PLAN.vi.md](UI-PLAN.vi.md) | [UI-PLAN.en.md](UI-PLAN.en.md) | UI plan: verified Preview 2 baseline, Preview 3 lifecycle/UX (§1.1) and the Preview 4 backlog from the 10/12 review (§1.2), phases P0–P8 and V, performance budget, guards |
+| Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
+| Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
+| Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
+| AI plan | [AI-PLAN.vi.md](AI-PLAN.vi.md) | [AI-PLAN.en.md](AI-PLAN.en.md) | AI boundaries, what exists (A0–A2), what comes later |
+| Toolchain setup | [TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md) | [TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md) | Installing Typst, TinyTeX and biber when a machine lacks them: sources, checksums, folders, UI and CLI |
+| Feature names | [feature-names.md](feature-names.md) | — | Display name and trademark check |
+| UI reviews | [reviews/](reviews/) | — | UI reviews by agy and Codex: screens and kit (2026-11-28), P8 and Visual (2026-11-29); what was done about them is in UI-PLAN |
 
 Security reporting policy: [`SECURITY.md`](../SECURITY.md) (English).
 
@@ -29,3 +30,4 @@ Screenshots: [dashboard](images/dashboard.png), [editor](images/editor.png),
   instead of copying.
 - Update the "Updated" date and the facts when the code changes. Delete a document when it stops
   being true rather than keeping it as history.
+- Keep the Vietnamese and English versions in step; add both language links at the top of each pair.

@@ -1,0 +1,99 @@
+# Threat model and security invariants
+
+**Tiếng Việt:** [SECURITY.vi.md](SECURITY.vi.md)
+
+**Updated:** 2026-12-17. PHO Typeset's threat model, invariants to preserve and abuse-case groups
+to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report security bugs per
+[`SECURITY.md`](../SECURITY.md). Architecture and data flow are in
+[ARCHITECTURE.en.md](ARCHITECTURE.en.md).
+
+## 1. Assumptions
+
+- The user runs the app on their own machine; data is local-first, no accounts, no server.
+- Projects, opened files, imported files (`.bib`, logs, SyncTeX, comments, templates, CSV, ZIP), AI
+  responses and MCP requests from external clients are all **untrusted data**.
+- TeX/Typst/biber are external programs: once the user has approved trust and pressed build, they
+  can read/write files and Typst may use the network. Approval is not a sandbox.
+- Code-writing (AI) agents are untrusted contributors: least privilege, every change goes through
+  mechanical gates and human approval.
+
+## 2. Threat surfaces
+
+| Surface | Main threats | Required controls |
+|---|---|---|
+| File/project (`crates/project`, `engine`, `ui-egui` stores) | path traversal, symlinks, FIFOs, TOCTOU, overwriting outside the project, data loss | one containment helper (canonicalize + reject symlinks), atomic write, size cap, re-check before rename, no blocking reads on the UI thread |
+| External processes (`crates/build`, `setup`, `tex`) | argument/command injection, cancel not killing the process tree, tampered downloads | process group + kill whole group, separate argv (no shell), SHA-256/size pinned in the manifest, entry-by-entry tar unpack, atomic install, retex sandbox (Landlock), `-shell-escape` only when trusted + opted in |
+| Untrusted input parsers (`log`, `bib`, `synctex`, `tex_lexer`, `zipread`, `comments_store`, `tables`, `completion`) | UTF-8 boundary panics, mixed byte/char offsets, loops, zip slip, duplicate names on case-insensitive FS | offsets with explicit units, return `Result` instead of panicking, size/entry/depth caps, negative tests + fuzzing |
+| MCP (`crates/mcp`) | writing files outside the project, stale token, build permission, roots, audit log growth/spoofing | read-only by default, `--allow-write` needs preview + atomically re-checked token, `--allow-build` **and** `--trust-project` for the `build` tool, `confirm=true`, fail-closed roots, audit log escaping + rotation |
+| Opt-in AI (`engine/ai.rs`, `ui-egui/ai_flow.rs`) | leaking keys/content, config injection, applying a wrong edit | keys only from env, never stored/logged, curl `-q` + 0600 config, strip env key, send only after preview + Send, A1 never applies, A2 checks numbers/math/citations/labels before Apply |
+| Git (`engine/git.rs`, `ui-egui`) | credentials in output, unintended commands | remote redaction, fetch/push/delete remote branch always confirmed, no stored credentials |
+| UI/a11y | trapped focus, untranslated strings, lost drafts | AccessKit tests, `ui-check.sh`, i18n check, local recovery drafts, never delete files without confirmation |
+| Supply chain | forbidden licences (GPL/LGPL/AGPL), drifting revs, CVEs | craft-libs/egui/winit revs pinned, `deny.toml` + `cargo deny check` in CI, `scripts/third-party-licenses.py`, pin changes are separate PRs |
+
+## 3. Invariants
+
+1. No `unsafe` (`unsafe_code = "forbid"` at workspace and crate level).
+2. Never store/log secrets; AI keys only from environment variables.
+3. Never delete user data by itself: archive/trash are metadata; delete/overwrite needs confirmation;
+   every file write is atomic; if a file on disk changed externally, refuse to overwrite
+   (`SourceChanged`).
+4. Every path from untrusted data must stay inside the project root after canonicalization, and a
+   symlink is never treated as a project file.
+5. Network only when the user asks and has seen the request (DOI, Zotero, AI, Git, compiler
+   downloads).
+6. Every child process runs in its own process group; Cancel/timeout kills the whole group.
+7. Every input is bounded (file ≤ 8 MiB, search/response/AI/import/audit log have caps).
+8. No GPL/LGPL/AGPL in code read/linked (dual-licensed with an MIT/Apache branch is allowed).
+9. Never bundle/link TeX Live, MiKTeX, MacTeX or Typst; TexLab is not used.
+10. UI behaviour changes must pass the `scripts/ui-check.sh` ratchet and have i18n strings.
+
+## 4. Abuse cases by surface (negative tests required when touching them)
+
+- **Project/IO**: names with `..`/absolute paths; symlinks pointing outside; a file replaced by a
+  symlink or FIFO after the scan; a file growing between metadata read and open; `photypeset.toml`
+  is a symlink; main deleted/renamed; ZIP with `../` entries, names differing only in case, Windows
+  device names.
+- **Build/cancel**: cancel/timeout while a child process (latexmk → pdflatex, tlmgr → perl) is
+  running; a path with no `/bin/kill`; publish failing while the PDF is open; SyncTeX/PDF version
+  mismatch.
+- **Setup**: destination folder created by someone else during download; wrong checksum/size;
+  archive with escaping entries; failure while replacing an old install; cancel during
+  download/unpack; decoy file with a marker-like name.
+- **MCP**: missing root/updated roots; `--allow-build` without `--trust-project`; `confirm=false`;
+  stale token after the file changed; file > 1 MiB or growing during write; tool name with a
+  newline; audit log over 1 MiB; huge response id.
+- **AI**: missing key; `http` base URL other than localhost; control char/newline in URL; cancel
+  mid-request; selection changing between preview and apply; A2 changing numbers/math (`align*`,
+  `equation*`, `\vref`, `\nameref`) and citations/labels.
+- **Parsers**: multi-byte UTF-8 before/after e.g. completion or citation; malformed table `\\[`, a
+  missing `\n`; log with `Warning:` inside a source line, biber `WARN -`; `.bib` with missing `}`,
+  `@string`, `@booklet`; SyncTeX missing records or records after Content; comment import with a
+  `file` outside the project.
+- **Git**: URL with `@` in the password; switching branch while files are modified/deleted.
+- **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
+
+## 5. Known gaps to improve (from the 2026-12-17 review)
+
+The items below do not yet meet the invariants in §3 and need a regression test when fixed:
+
+- `completion::reference` returns a char offset but `Session::complete` uses a byte offset; adds 1
+  byte instead of `len_utf8()` when slicing after a non-ASCII space
+  (`crates/engine/src/completion.rs`).
+- Comment import does not check containment (`crates/ui-egui/src/app_dialogs.rs`,
+  `comments_store.rs`); `Project::contains` compares lexically only; `open_file` only checks when
+  there is a recovery draft.
+- A2 protected tokens miss math environments with `*` and other reference commands (`rewrite.rs`).
+- The confirmation dialog keeps focus on Cancel every frame (`crates/ui-egui/src/dialogs.rs`).
+- `tables::delete_row` deletes to the next `\n` and can swallow `\end{tabular}`.
+- `setup::install_archive` does not re-check the destination just before replacing; rollback
+  swallows errors.
+- `build::stop_child` fallback kills only the leader when `/bin/kill` is missing; retex writes the
+  PDF non-atomically.
+- MCP: audit log only rotates on open, tool name is not escaped, the `build` tool is exposed
+  without `--trust-project`, `apply_write` fallback has a TOCTOU on filesystems without
+  `RENAME_EXCHANGE`.
+- `project`: `main` is stale after delete/rename; symlinked config is read; `main.typ` comparison is
+  case-sensitive.
+- `history`: labelled snapshots are not pruned; `delete_file` drops dirty buffers; `recovery`
+  duplicate paths.
+- i18n: `relative_time` and engine errors are still English; `check-i18n.py` only checks literals.

@@ -1,5 +1,7 @@
 # Quy trình Secure SDLC và AgentDLC
 
+**English:** [SECURE-SDLC.en.md](SECURE-SDLC.en.md)
+
 **Cập nhật:** 2026-12-17. Cách PHO Typeset đảm bảo chất lượng và bảo mật cho mọi thay đổi, dù do
 người hay agent viết. Threat model và abuse case ở [SECURITY.vi.md](SECURITY.vi.md).
 
