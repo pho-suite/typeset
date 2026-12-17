@@ -1221,6 +1221,14 @@ impl AppDialog {
                         }
                         if edits.is_empty() {
                             ui.label(t("The AI proposed no changes for these files."));
+                            let close = crate::components::button(ui, t("Close"), crate::components::Kind::Primary);
+                            if *focus {
+                                close.request_focus();
+                                *focus = false;
+                            }
+                            if close.clicked() {
+                                cancelled = true;
+                            }
                         } else {
                             ui.label(
                                 egui::RichText::new(t(

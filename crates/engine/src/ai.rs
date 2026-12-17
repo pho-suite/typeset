@@ -219,6 +219,9 @@ pub(crate) fn parse_agent_plan(reply: &str) -> std::result::Result<AgentPlan, St
         let old =
             item.get("old").and_then(Value::as_str).filter(|old| !old.is_empty()).ok_or_else(|| format!("edit {} has no old text", index + 1))?;
         let new = item.get("new").and_then(Value::as_str).ok_or_else(|| format!("edit {} has no new text", index + 1))?;
+        if old == new {
+            continue;
+        }
         if old.chars().count() > AGENT_MAX_EDIT_CHARS || new.chars().count() > AGENT_MAX_EDIT_CHARS {
             return Err(format!("edit {} is too large", index + 1));
         }
@@ -558,6 +561,10 @@ mod tests {
         assert_eq!(plan.summary, "Fixes section");
         assert_eq!(plan.edits[0].file, "sections/a.tex");
         assert_eq!(plan.edits[0].old, "old");
+        let no_op = r#"{"summary":"No-op","edits":[{"file":"a.tex","old":"same","new":"same"},{"file":"a.tex","old":"a","new":"b"}]}"#;
+        let plan = parse_agent_plan(no_op).unwrap();
+        assert_eq!(plan.edits.len(), 1);
+        assert_eq!(plan.edits[0].old, "a");
         assert!(parse_agent_plan("not json").is_err());
         assert!(parse_agent_plan(r#"{"edits":[{"file":"a.tex","old":"","new":"x"}]}"#).is_err());
         assert!(parse_agent_plan(r#"{"edits":[{"file":"a.tex","old":"x"}]}"#).is_err());
