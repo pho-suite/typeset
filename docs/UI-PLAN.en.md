@@ -37,13 +37,13 @@ Per-phase details, measurements and issues encountered are in §10.
 ### Baseline and verified evidence
 
 - Execution baseline: `bf2998b16e7581e17b35a409057b516ac07a5390`, tag
-  [`v0.1.0-preview.2`](https://github.com/pho-suite/pho/releases/tag/v0.1.0-preview.2).
+  [`v0.1.0-preview.2`](https://github.com/pho-suite/typeset/releases/tag/v0.1.0-preview.2).
   **Already published**, no longer "packaging/unpublished" like the snapshot in the input report.
-- [Release run 47686045502](https://github.com/pho-suite/pho/actions/runs/47686045502):
+- [Release run 47686045502](https://github.com/pho-suite/typeset/actions/runs/47686045502):
   Ubuntu 24.04, Windows 2022, macOS 15 and publish all succeeded, using Rust 1.98.0.
   Assets: Linux amd64 `.deb`, Windows x64 `.zip`, macOS **arm64** `.zip` with SHA-256;
   macOS ad-hoc signed, not notarized, **no** universal/Intel package.
-- [CI 47686045491](https://github.com/pho-suite/pho/actions/runs/47686045491) green at the same
+- [CI 47686045491](https://github.com/pho-suite/typeset/actions/runs/47686045491) green at the same
   commit: `scripts/ui-check.sh` runs fmt, clippy, workspace tests and Linux snapshots with
   `REQUIRE_SNAPSHOTS=1`. Native release runs **engine/project/bib** tests and package/CLI smoke;
   this does not imply UI snapshots ran or manual GUI testing on Windows/macOS happened.

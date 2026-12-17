@@ -37,7 +37,7 @@ Architecture: $arch
 Section: editors
 Priority: optional
 Maintainer: PHO Typeset contributors <noreply@users.noreply.github.com>
-Homepage: https://github.com/pho-suite/pho
+Homepage: https://github.com/pho-suite/typeset
 Depends: $deps, curl, ca-certificates, libegl1, libgl1, libx11-6, libxcursor1, libxi6, libxrandr2, libxkbcommon0, libwayland-client0
 Recommends: xdg-desktop-portal
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)

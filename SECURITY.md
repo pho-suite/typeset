@@ -7,7 +7,7 @@ TinyTeX / biber releases after you confirm. It has no server and no account.
 ## Reporting a vulnerability
 
 Report privately through GitHub Security Advisories:
-<https://github.com/pho-suite/pho/security/advisories/new>
+<https://github.com/pho-suite/typeset/security/advisories/new>
 
 Do not open a public issue for a vulnerability. Please include:
 

@@ -38,13 +38,13 @@ Diễn biến chi tiết từng phase, số đo và lỗi đã gặp ở §10.
 ### Baseline và bằng chứng đã xác thực
 
 - Baseline thực thi: `bf2998b16e7581e17b35a409057b516ac07a5390`, tag
-  [`v0.1.0-preview.2`](https://github.com/pho-suite/pho/releases/tag/v0.1.0-preview.2).
+  [`v0.1.0-preview.2`](https://github.com/pho-suite/typeset/releases/tag/v0.1.0-preview.2).
   **Đã publish**, không còn “đang packaging/chưa publish” như snapshot trong báo cáo đầu vào.
-- [Release run 47686045502](https://github.com/pho-suite/pho/actions/runs/47686045502):
+- [Release run 47686045502](https://github.com/pho-suite/typeset/actions/runs/47686045502):
   Ubuntu 24.04, Windows 2022, macOS 15 và publish đều thành công, dùng Rust 1.98.0.
   Asset: Linux amd64 `.deb`, Windows x64 `.zip`, macOS **arm64** `.zip` cùng SHA-256;
   macOS ad-hoc signed, chưa notarized, **không** có universal/Intel package.
-- [CI 47686045491](https://github.com/pho-suite/pho/actions/runs/47686045491) xanh tại cùng
+- [CI 47686045491](https://github.com/pho-suite/typeset/actions/runs/47686045491) xanh tại cùng
   commit: `scripts/ui-check.sh` chạy fmt, clippy, workspace tests và snapshot Linux với
   `REQUIRE_SNAPSHOTS=1`. Release native chạy test **engine/project/bib** và package/CLI smoke;
   không suy diễn thành đã chạy UI snapshot hoặc thử GUI thủ công trên Windows/macOS.
