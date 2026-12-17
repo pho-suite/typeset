@@ -862,7 +862,7 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
         if let Some(env) = begin.filter(|env| VERBATIM.contains(env)) {
             // Literal text up to its end: shown as written, never read as structure.
             let close = format!("\\end{{{env}}}");
-            let end = (line + 1..lines.len()).find(|&end| lines[end].contains(&close)).unwrap_or(lines.len() - 1);
+            let end = (line..lines.len()).find(|&end| lines[end].contains(&close)).unwrap_or(lines.len() - 1);
             for info in &mut scan.lines[line..=end] {
                 info.verbatim = true;
             }
@@ -1127,6 +1127,9 @@ mod tests {
         assert!(folds("\\begin{verbatim}\n\\begin{equation}\nx=1\n\\end{equation}\n\\end{verbatim}").is_empty());
         assert!(scan_latex("\\verb|\\begin{document}| text").folds.is_empty());
         assert!(scan_latex("\\begin{verbatim}\n\\item x\n\\end{verbatim}").lines[1].verbatim);
+        let one_line = scan_latex("\\begin{verbatim}\\item x\\end{verbatim}");
+        assert!(one_line.lines[0].verbatim);
+        assert!(one_line.folds.is_empty());
         // Nested tables close at the outer end.
         let nested = folds("\\begin{tabular}{c}\n\\begin{tabular}{c}\ninner\n\\end{tabular}\n\\end{tabular}");
         assert_eq!(nested.len(), 1);

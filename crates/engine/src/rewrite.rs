@@ -132,7 +132,7 @@ fn latex_tokens(text: &str, out: &mut Vec<String>) -> std::result::Result<(), St
             out.push(text[i..end].to_string());
             i = end;
         } else if let Some(after) = rest.strip_prefix("\\begin{") {
-            let Some(close) = after.find('}') else { break };
+            let Some(close) = after.find('}') else { return Err("the selection has an unterminated \\begin{".into()) };
             let environment = &after[..close];
             let end_marker = format!("\\end{{{environment}}}");
             if MATH_ENVIRONMENTS.contains(&environment) {
@@ -261,5 +261,11 @@ mod tests {
     fn preview_is_bounded_and_cleans_code_fences() {
         assert!(preview(FileKind::Tex, "grammar", &"x".repeat(MAX_SELECTION + 1)).is_err());
         assert_eq!(clean("```latex\nHello.\n```"), "Hello.");
+    }
+
+    #[test]
+    fn an_unterminated_begin_fails_the_analysis_instead_of_stopping_early() {
+        assert!(preview(FileKind::Tex, "grammar", "\\begin{equation}").is_err());
+        assert!(violations("\\begin{", "\\begin{", FileKind::Tex).is_err());
     }
 }

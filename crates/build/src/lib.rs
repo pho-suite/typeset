@@ -659,13 +659,26 @@ fn publish(root: &Path, staged: &Path, dest: &Path) -> Result<(), BuildError> {
 }
 
 fn publish_text(root: &Path, dest: &Path, text: &str) -> Result<(), BuildError> {
+    publish_bytes(root, dest, text.as_bytes())
+}
+
+/// Creates the folder for an artifact inside the project and rechecks it.
+pub fn prepare_output_dir(root: &Path, artifact: &Path) -> Result<(), BuildError> {
+    let dir = artifact.parent().ok_or_else(|| BuildError::InvalidPath(artifact.to_path_buf()))?;
+    fs::create_dir_all(dir).map_err(|source| BuildError::OutputDir { path: dir.display().to_string(), source })?;
+    check_path(root, dir, true)
+}
+
+/// Rechecks that `dest` is a safe artifact path inside the project, then writes `bytes` through
+/// a temporary file in the same folder and renames it into place.
+pub fn publish_bytes(root: &Path, dest: &Path, bytes: &[u8]) -> Result<(), BuildError> {
     use io::Write;
 
     check_path(root, dest, false)?;
     let write = || -> io::Result<()> {
         let parent = dest.parent().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing artifact directory"))?;
         let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(text.as_bytes())?;
+        temp.write_all(bytes)?;
         temp.persist(dest)?;
         Ok(())
     };
@@ -1279,6 +1292,20 @@ mod tests {
         assert!(trusted.args.iter().any(|arg| arg == "-shell-escape"));
         assert!(trusted.args.iter().any(|arg| arg == "-halt-on-error"));
         assert!(!trusted.args.iter().any(|arg| arg == "-norc"));
+    }
+
+    #[test]
+    fn artifact_publication_creates_the_output_folder_and_replaces_atomically() {
+        let (dir, project) = project();
+        let root = project.root();
+        let pdf = dir.path().join("out/nested/main.pdf");
+        prepare_output_dir(root, &pdf).unwrap();
+        publish_bytes(root, &pdf, b"first").unwrap();
+        publish_bytes(root, &pdf, b"second").unwrap();
+        assert_eq!(fs::read(&pdf).unwrap(), b"second");
+        let outside = tempfile::tempdir().unwrap();
+        assert!(matches!(publish_bytes(root, &outside.path().join("escape.pdf"), b"x"), Err(BuildError::InvalidPath(_))));
+        assert!(!outside.path().join("escape.pdf").exists());
     }
 
     #[cfg(unix)]

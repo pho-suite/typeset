@@ -1047,7 +1047,8 @@ impl Session {
         }
         let parent = path.parent().ok_or_else(|| EngineError::Io("the bibliography has no parent folder".into()))?;
         let metadata = fs::metadata(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        let mut temp = tempfile::Builder::new().prefix(".pho-typeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+        let mut temp =
+            tempfile::Builder::new().prefix(".pho-typeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
         std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
@@ -1118,8 +1119,16 @@ impl Session {
             self.create_file(&relative, "")?;
         }
         let path = self.project_file(&relative, false)?;
+        let addition = format!("\n{}\n", entry.trim_end());
+        if let Some(index) = self.documents.iter().position(|document| document.path == path) {
+            let before = self.documents[index].text.clone();
+            let after = format!("{before}{addition}");
+            self.apply_transaction(vec![BufferEdit { path: path.clone(), before, after }])?;
+            return Ok(json!({ "path": path, "relative": relative, "key": key, "dirty": true }));
+        }
+        use std::io::Write as _;
         let mut file = fs::OpenOptions::new().append(true).open(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        write!(file, "\n{}\n", entry.trim_end()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        file.write_all(addition.as_bytes()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         self.refresh_bibliography();
         Ok(json!({ "path": path, "relative": relative, "key": key }))
     }
@@ -1582,7 +1591,7 @@ impl Session {
         if disk != theirs {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
-        self.write_dirty_document(index)?;
+        self.write_dirty_document(index, Some(theirs))?;
         self.capture_history();
         Ok(true)
     }
@@ -1610,15 +1619,16 @@ impl Session {
 
     /// Saves one document and takes a history snapshot (an explicit save, as Ctrl+S).
     pub fn save_document(&mut self, index: usize) -> Result<()> {
-        if self.write_dirty_document(index)? {
+        if self.write_dirty_document(index, None)? {
             self.capture_history();
         }
         self.checkpoint_recovery()
     }
 
     /// Writes document `index` if it has unsaved changes. Returns whether it did; the history
-    /// snapshot is the caller's.
-    fn write_dirty_document(&mut self, index: usize) -> Result<bool> {
+    /// snapshot is the caller's. `expected` accepts a disk snapshot the caller already verified
+    /// (conflict resolution), even when it differs from both the buffer and its original.
+    fn write_dirty_document(&mut self, index: usize, expected: Option<&str>) -> Result<bool> {
         let refresh_bib =
             self.documents.get(index).is_some_and(|document| document.path.extension().and_then(|extension| extension.to_str()) == Some("bib"));
         let document = self.documents.get_mut(index).ok_or(EngineError::NoProject)?;
@@ -1629,7 +1639,7 @@ impl Session {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
         let current = self.project.as_ref().ok_or(EngineError::NoProject)?.read_text(&document.path)?;
-        if current != document.original && current != document.text {
+        if current != document.original && current != document.text && expected != Some(current.as_str()) {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
         write_document_checked(document, &current).map_err(|failure| match failure {
@@ -1804,7 +1814,7 @@ impl Session {
             if excluded.contains(&self.documents[index].path) {
                 continue;
             }
-            match self.write_dirty_document(index) {
+            match self.write_dirty_document(index, None) {
                 Ok(written) => saved += usize::from(written),
                 Err(error) => {
                     result = Err(error);
@@ -2307,6 +2317,11 @@ impl Session {
                         document.dirty = was_dirty;
                     }
                     return Err(EngineError::Io("the file changed while applying the merge; preview again".into()));
+                }
+                // The merged buffer is now based on the disk snapshot the user saw, so a save
+                // writes it and a later merge preview uses it as the common ancestor.
+                if let Some(document) = self.documents.iter_mut().find(|document| document.path == path) {
+                    document.original.clone_from(&disk);
                 }
                 Ok(json!({ "changed": true, "revision": self.revision }))
             }
@@ -4215,26 +4230,33 @@ fn run_retex_build(
     let duration = started.elapsed();
 
     let mut diagnostics = outcome.diagnostics;
-    if !outcome.log.is_empty()
-        && let Err(error) = fs::write(&plan.log_path, &outcome.log)
+    let mut write_failed = false;
+    if let Err(error) = pho_typeset_build::prepare_output_dir(&plan.root, &plan.pdf_path) {
+        diagnostics.push(Diagnostic::error(error.to_string()));
+        write_failed = true;
+    } else if !outcome.log.is_empty()
+        && let Err(error) = pho_typeset_build::publish_bytes(&plan.root, &plan.log_path, outcome.log.as_bytes())
     {
-        diagnostics.push(Diagnostic::error(format!("{}: {error}", plan.log_path.display())));
+        diagnostics.push(Diagnostic::error(error.to_string()));
+        write_failed = true;
     }
-    let mut success = !outcome.cancelled && outcome.pdf.is_some() && diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error);
+    let mut success =
+        !write_failed && !outcome.cancelled && outcome.pdf.is_some() && diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error);
     let mut synctex = None;
     if success && let Some(pdf) = &outcome.pdf {
-        if let Err(error) = fs::write(&plan.pdf_path, pdf) {
-            diagnostics.push(Diagnostic::error(format!("{}: {error}", plan.pdf_path.display())));
+        if let Err(error) = pho_typeset_build::publish_bytes(&plan.root, &plan.pdf_path, pdf) {
+            diagnostics.push(Diagnostic::error(error.to_string()));
             success = false;
         } else if let Some(bytes) = &outcome.synctex {
-            match pho_typeset_tex::gzip(bytes).and_then(|gz| fs::write(&plan.synctex_path, gz).map_err(|error| error.to_string())) {
-                Ok(()) => match load_synctex(&plan.synctex_path, &plan.root) {
-                    Ok(index) => synctex = Some(index),
-                    Err(error) => diagnostics.push(synctex_warning(error)),
+            match pho_typeset_tex::gzip(bytes) {
+                Ok(gz) => match pho_typeset_build::publish_bytes(&plan.root, &plan.synctex_path, &gz) {
+                    Ok(()) => match load_synctex(&plan.synctex_path, &plan.root) {
+                        Ok(index) => synctex = Some(index),
+                        Err(error) => diagnostics.push(synctex_warning(error)),
+                    },
+                    Err(error) => diagnostics.push(Diagnostic::error(error.to_string())),
                 },
-                Err(error) => {
-                    diagnostics.push(Diagnostic::error(format!("{}: {error}", plan.synctex_path.display())));
-                }
+                Err(error) => diagnostics.push(Diagnostic::error(error.to_string())),
             }
         }
     }
@@ -4511,6 +4533,37 @@ mod tests {
         assert_eq!(fs::read_to_string(&main).unwrap(), "mine external");
         assert!(session.execute("file.save_conflict_copy", &json!({})).is_err());
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn keep_mine_writes_over_an_external_change_that_differs_from_the_original() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "original").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"text":"mine "})).unwrap();
+        fs::write(&main, "external").unwrap();
+        assert_eq!(session.execute("file.keep_mine", &json!({"theirs":"external"})).unwrap()["changed"], true);
+        assert_eq!(fs::read_to_string(&main).unwrap(), "mine original");
+        assert!(!session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn a_merged_buffer_saves_over_the_disk_snapshot_the_user_merged_against() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "1\n2\n3\n4\n5\n6\n7\n8\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.active_document_mut().unwrap().text = "1\nTWO\n3\n4\n5\n6\n7\n8\n".into();
+        session.active_document_mut().unwrap().dirty = true;
+        fs::write(&main, "1\n2\n3\n4\n5\n6\nSEVEN\n8\n").unwrap();
+        let token = session.execute("file.merge_preview", &json!({})).unwrap()["token"].as_u64().unwrap();
+        assert_eq!(session.execute("file.merge_apply", &json!({ "token": token })).unwrap()["changed"], true);
+        session.save_active().unwrap();
+        assert_eq!(fs::read_to_string(&main).unwrap(), "1\nTWO\n3\n4\n5\n6\nSEVEN\n8\n");
+        assert!(!session.active_document().unwrap().dirty);
     }
 
     #[test]
@@ -4819,7 +4872,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "document").unwrap();
         let project = Project::open(root.path()).unwrap();
-        let toolchain = Toolchain { latexmk: Some(pho_typeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
+        let toolchain =
+            Toolchain { latexmk: Some(pho_typeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
         let plan = pho_typeset_build::plan(&project, &toolchain, None).unwrap();
         let (_tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -5037,6 +5091,25 @@ mod tests {
         assert!(fs::read_to_string(root.path().join("references.bib")).unwrap().contains("smith2024"));
         assert!(session.bibliography().citation_keys().contains(&"smith2024"));
         assert!(session.execute("bib.add_entry", &json!({ "entry": entry, "key": "smith2024" })).is_err());
+    }
+
+    #[test]
+    fn adding_a_bibliography_entry_updates_an_open_buffer_without_touching_disk() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
+        let bib = root.path().join("references.bib");
+        fs::write(&bib, "@misc{existing, title = {Old}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib).unwrap();
+        let entry = "@misc{newkey, title = {New}}";
+        let value = session.execute("bib.add_entry", &json!({ "entry": entry, "key": "newkey" })).unwrap();
+        assert_eq!(value["dirty"], true);
+        let document = session.active_document().unwrap();
+        assert!(document.dirty && document.text.contains("newkey"));
+        assert!(!fs::read_to_string(&bib).unwrap().contains("newkey"));
+        assert!(session.bibliography().citation_keys().contains(&"newkey"));
+        assert!(session.execute("bib.add_entry", &json!({ "entry": entry, "key": "newkey" })).is_err());
     }
 
     #[test]

@@ -79,8 +79,9 @@ pub fn check(text: &str, kind: FileKind, language: Option<&str>) -> Result<Vec<I
     Ok(parse(&String::from_utf8_lossy(&output.stdout), text))
 }
 
-/// Parse the `aspell -a` protocol. Groups are separated by blank lines and follow the non-empty
-/// input lines; offsets inside a group are character offsets in that source line.
+/// Parse the `aspell -a` protocol. Blank lines separate groups, each a run of issues from one
+/// source line; groups are matched to source lines in order, skipping lines aspell ignored.
+/// Offsets inside a group are character offsets in that source line.
 pub fn parse(output: &str, text: &str) -> Vec<Issue> {
     let mut lines = Vec::new();
     let mut start = 0usize;
@@ -90,30 +91,48 @@ pub fn parse(output: &str, text: &str) -> Vec<Issue> {
         }
         start += line.chars().count() + 1;
     }
-    let mut issues = Vec::new();
-    let mut cursor = 0usize;
-    for raw in output.lines().filter(|line| line.starts_with("& ") || line.starts_with("# ")) {
-        if issues.len() >= MAX_ISSUES {
-            break;
-        }
-        let Some((word, column, suggestions)) = parse_item(raw) else { continue };
-        let Some((line_index, line_number, line_start, source)) = find_line(&lines, &mut cursor, &word, column) else { continue };
-        let start_byte = source.char_indices().nth(column).map(|(index, _)| index).unwrap_or(source.len());
-        let end_byte =
-            source[start_byte..].char_indices().find_map(|(index, ch)| (!word_char(ch)).then_some(start_byte + index)).unwrap_or(source.len());
-        let source_word = &source[start_byte..end_byte];
-        if source_word.is_empty() {
+    let mut groups: Vec<Vec<&str>> = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    for raw in output.lines() {
+        if raw.starts_with("@(#)") {
             continue;
         }
-        issues.push(Issue {
-            word: source_word.to_string(),
-            line: line_number as u32 + 1,
-            column: column as u32 + 1,
-            start: line_start + column,
-            end: line_start + column + source_word.chars().count(),
-            suggestions,
-        });
-        cursor = line_index;
+        if raw.is_empty() {
+            groups.push(std::mem::take(&mut current));
+        } else if raw.starts_with("& ") || raw.starts_with("# ") {
+            current.push(raw);
+        }
+    }
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    let mut issues = Vec::new();
+    let mut cursor = 0usize;
+    for items in groups.iter().filter(|items| !items.is_empty()) {
+        let parsed: Vec<(String, usize, Vec<String>)> = items.iter().filter_map(|raw| parse_item(raw)).collect();
+        let Some((word, column, _)) = parsed.first() else { continue };
+        let Some((line_index, line_number, line_start, source)) = find_line(&lines, &mut cursor, word.as_str(), *column) else { continue };
+        cursor = line_index + 1;
+        for (_word, column, suggestions) in parsed {
+            if issues.len() >= MAX_ISSUES {
+                break;
+            }
+            let Some(start_byte) = source.char_indices().nth(column).map(|(index, _)| index) else { continue };
+            let end_byte =
+                source[start_byte..].char_indices().find_map(|(index, ch)| (!word_char(ch)).then_some(start_byte + index)).unwrap_or(source.len());
+            let source_word = &source[start_byte..end_byte];
+            if source_word.is_empty() {
+                continue;
+            }
+            issues.push(Issue {
+                word: source_word.to_string(),
+                line: line_number as u32 + 1,
+                column: column as u32 + 1,
+                start: line_start + column,
+                end: line_start + column + source_word.chars().count(),
+                suggestions,
+            });
+        }
     }
     issues
 }
@@ -194,6 +213,15 @@ mod tests {
         let issues = parse(output, text);
         assert_eq!(issues.len(), 1);
         assert_eq!((issues[0].line, issues[0].word.as_str()), (4, "Wrld"));
+    }
+
+    #[test]
+    fn duplicate_lines_report_their_own_line_numbers() {
+        let text = "wrld one\nwrld one\n";
+        let output = "@(#) test\n& wrld 46 0: world\n\n& wrld 46 0: world\n\n";
+        let issues = parse(output, text);
+        assert_eq!(issues.iter().map(|issue| issue.line).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(issues[1].start, 9);
     }
 
     #[test]
