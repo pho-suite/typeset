@@ -148,7 +148,7 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                 return None;
             }
             let segment = &line[brace + 1..];
-            let cut = segment.rfind(|c: char| c == ',' || c.is_whitespace()).map_or(0, |index| index + 1);
+            let cut = segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
             let prefix = segment[cut..].trim_start();
             let prefix_len = prefix.chars().count();
             Some(Reference {
@@ -340,6 +340,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn reference_prefix_after_a_multibyte_separator_does_not_panic() {
+        let text = "\\cite{smith\u{a0}jo";
+        let found = reference(text, text.chars().count(), FileKind::Tex).unwrap();
+        assert_eq!(found.prefix, "jo");
+        assert_eq!(found.range, 12..14);
+    }
 
     #[test]
     fn finds_user_definitions_without_matching_prose() {

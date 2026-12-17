@@ -51,8 +51,9 @@ fn fix(diagnostic: &Diagnostic, text: &str, line: &str) -> Option<(usize, String
         (start, name.to_string())
     } else if lower.contains("undefined control sequence") {
         let context = diagnostic.context.as_deref().unwrap_or(line);
-        let (start, name) = command(context)?;
-        if !line.contains(&name) || completion::tex_names().contains(&name.as_str()) || defined(text, &name) {
+        let (_, name) = command(context)?;
+        let (start, found) = command(line)?;
+        if found != name || completion::tex_names().contains(&name.as_str()) || defined(text, &name) {
             return None;
         }
         (start, name)
@@ -160,6 +161,15 @@ mod tests {
         assert_eq!(value["suggestion"]["start"], 1);
         let defined = "\\newcommand{\\sectoin}[1]{#1}\n\\sectoin{Intro}\n";
         assert!(explain(&diagnostic("Undefined control sequence.", 1, Some("\\sectoin{Intro}")), defined)["suggestion"].is_null());
+    }
+
+    #[test]
+    fn suggestion_offset_accounts_for_indentation_when_context_is_trimmed() {
+        let text = "  \\sectoin{Intro}\n";
+        let value = explain(&diagnostic("Undefined control sequence.", 1, Some("\\sectoin{Intro}")), text);
+        assert_eq!(value["suggestion"]["before"], "sectoin");
+        assert_eq!(value["suggestion"]["after"], "section");
+        assert_eq!(value["suggestion"]["start"], 3);
     }
 
     #[test]

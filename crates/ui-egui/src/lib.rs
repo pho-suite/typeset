@@ -63,11 +63,11 @@ use std::{
 use editor::format_menu;
 use egui::{Align, Align2, FontId, Frame, Id, Layout, Margin, RichText, ScrollArea, TextEdit, TextStyle, Ui, pos2, vec2};
 use pdf::PdfPane;
-use pho_ui::contract::Entry;
 use pho_typeset_bib::IssueSeverity;
 use pho_typeset_engine::{BuildStatus, Session};
 use pho_typeset_log::Severity;
 use pho_typeset_project::{Engine, FileKind, Project, ProjectStore};
+use pho_ui::contract::Entry;
 use tree::{TreePlaces, show_tree};
 
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}

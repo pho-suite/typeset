@@ -302,6 +302,11 @@ fn build(args: Args) -> Result<Outcome, String> {
     })
 }
 
+/// The selected main file relative to the project root, for the retex session.
+fn retex_main(project: &Project) -> PathBuf {
+    project.main().strip_prefix(project.root()).unwrap_or(project.main()).to_path_buf()
+}
+
 /// Compiles with the experimental in-process engine (retex). Not the default: it needs the
 /// worker sandbox and the machine's TeX Live, and still asks for `--trust-project`.
 fn retex(args: Args) -> Result<Outcome, String> {
@@ -316,8 +321,9 @@ fn retex(args: Args) -> Result<Outcome, String> {
     }
     let artifacts = pho_typeset_build::artifact_paths(&project).map_err(|error| error.to_string())?;
     let root = project.root().to_path_buf();
+    let main = retex_main(&project);
     let mut session = Session::new();
-    session.open_project(&root).map_err(|error| error.to_string())?;
+    session.open_project_with_main(&root, Some(&main)).map_err(|error| error.to_string())?;
     let cancel = Arc::new(AtomicBool::new(false));
     let interrupted = Arc::new(AtomicBool::new(false));
     {
@@ -640,5 +646,17 @@ mod tests {
         assert!(args(&["diagnose", "proj", "--main", "main.tex", "--json"]).is_ok());
         assert!(args(&["bib", "proj", "--json"]).is_ok());
         assert!(args(&["mcp", "proj", "--allow-write", "--allow-build", "--trust-project"]).is_ok());
+    }
+
+    #[test]
+    fn retex_uses_the_selected_main_file() {
+        let dir = std::env::temp_dir().join(format!("pho-typeset-cli-retex-main-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("first.tex"), "\\documentclass{article}\n").unwrap();
+        std::fs::write(dir.join("second.tex"), "\\documentclass{article}\n").unwrap();
+        let project = Project::open_with_main(&dir, Some(Path::new("second.tex"))).unwrap();
+        assert_eq!(retex_main(&project), PathBuf::from("second.tex"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

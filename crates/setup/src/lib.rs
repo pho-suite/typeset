@@ -489,7 +489,21 @@ fn run_tool(program: &Path, args: &[String], cancel: &AtomicBool, failure: fn(St
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|error| failure(format!("could not run {}: {error}", program.display())))?;
+    let mut child = {
+        // Another thread's child can hold the freshly unpacked program open briefly between fork
+        // and exec, making this spawn fail with `ETXTBSY`; retry until that child has exec'd.
+        let mut attempts = 0;
+        loop {
+            match command.spawn() {
+                Ok(child) => break child,
+                Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy && attempts < 20 => {
+                    attempts += 1;
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => return Err(failure(format!("could not run {}: {error}", program.display()))),
+            }
+        }
+    };
     let status = loop {
         if cancel.load(Ordering::Relaxed) {
             pho_typeset_build::stop_child(&mut child);

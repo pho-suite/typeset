@@ -962,6 +962,12 @@ impl LineEditor {
         at + chars.peek().map_or(rest.len(), |(byte, _)| *byte)
     }
 
+    /// The word under a double-click at `at`, without crossing the space before it.
+    fn click_word(text: &str, at: usize) -> std::ops::Range<usize> {
+        let end = Self::word_right(text, at);
+        Self::word_left(text, end)..end
+    }
+
     /// Rectangular selections between two byte offsets, one per line at equal character columns.
     fn column_ranges(text: &str, anchor: usize, current: usize) -> Vec<Range<usize>> {
         let anchor = anchor.min(text.len());
@@ -1127,7 +1133,8 @@ impl LineEditor {
                 let bytes = index.line_bytes(index.line_of_byte(hit));
                 (self.anchor, self.cursor) = (bytes.start, (bytes.end + 1).min(text.len()));
             } else if response.double_clicked() {
-                (self.anchor, self.cursor) = (Self::word_left(text, hit.min(Self::word_right(text, hit))), Self::word_right(text, hit));
+                let range = Self::click_word(text, hit);
+                (self.anchor, self.cursor) = (range.start, range.end);
             } else if alt && pressed {
                 response.request_focus();
                 self.column_anchor = Some(hit);
@@ -1523,7 +1530,14 @@ impl LineEditor {
                                     caret = Some(at);
                                 }
                                 (None, '0') => caret = Some(bytes.start),
-                                (None, '$') => caret = Some(bytes.end),
+                                (None, '$') => {
+                                    let last = if bytes.end > bytes.start {
+                                        text[..bytes.end].char_indices().next_back().map_or(bytes.start, |(byte, _)| byte)
+                                    } else {
+                                        bytes.start
+                                    };
+                                    caret = Some(last);
+                                }
                                 (None, 'w') => caret = Some(run('w', self.cursor, count)),
                                 (None, 'b') => caret = Some(run('b', self.cursor, count)),
                                 (None, 'x') => {
@@ -2389,6 +2403,23 @@ mod tests {
         rig.key(Key::Escape, NONE);
         assert_eq!(rig.editor.vim_mode(), Some("NORMAL"));
         assert_eq!(rig.text, "three");
+    }
+
+    #[test]
+    fn double_click_selects_the_word_under_the_pointer() {
+        assert_eq!(LineEditor::click_word("one two", 4), 4..7);
+        assert_eq!(LineEditor::click_word("one two", 5), 4..7);
+        assert_eq!(LineEditor::click_word("two", 0), 0..3);
+    }
+
+    #[test]
+    fn vim_dollar_puts_the_cursor_on_the_last_character() {
+        let mut rig = Rig::new("one\ntwo\n");
+        rig.vim = true;
+        rig.place(0);
+        rig.frame(vec![]);
+        rig.frame(vec![Event::Text("$".into())]);
+        assert_eq!(rig.cursor().0, 2);
     }
 
     #[test]

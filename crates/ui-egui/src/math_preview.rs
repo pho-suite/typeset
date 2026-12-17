@@ -290,6 +290,7 @@ impl MathPreview {
             return;
         };
         self.poll(ctx);
+        self.cancel_stale(&key);
         if self.shown.as_ref().is_some_and(|(shown, _)| *shown == key) || self.job.as_ref().is_some_and(|job| job.key == key) {
             return;
         }
@@ -321,6 +322,7 @@ impl MathPreview {
             return;
         };
         self.poll(ctx);
+        self.cancel_stale(&key);
         if self.shown.as_ref().is_some_and(|(shown, _)| *shown == key) || self.job.as_ref().is_some_and(|job| job.key == key) {
             return;
         }
@@ -346,6 +348,21 @@ impl MathPreview {
                 None => Ok(None),
             })
         });
+    }
+
+    /// Drops a preview, pending request or job that belongs to a different formula.
+    fn cancel_stale(&mut self, key: &str) {
+        if self.shown.as_ref().is_some_and(|(shown, _)| shown != key) {
+            self.shown = None;
+        }
+        if self.wanted.as_ref().is_some_and(|(wanted, _)| wanted != key) {
+            self.wanted = None;
+        }
+        if self.job.as_ref().is_some_and(|job| job.key != key)
+            && let Some(job) = self.job.take()
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
     }
 
     fn run_job(
@@ -496,6 +513,24 @@ mod tests {
         assert_eq!(at("\\[ a \\] after |", "|"), None);
         assert_eq!(at("empty $ | $ here", "|"), None);
         assert_eq!(at("para $x\n\n|y$", "|"), None);
+    }
+
+    #[test]
+    fn a_changed_formula_drops_the_stale_preview_and_cancels_its_job() {
+        let (_tx, rx) = channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut preview = MathPreview {
+            shown: Some(("a".into(), Err("old".into()))),
+            job: Some(Job { key: "a".into(), cancel: cancel.clone(), rx }),
+            wanted: Some(("a".into(), Instant::now())),
+        };
+        preview.cancel_stale("a");
+        assert!(preview.shown().is_some());
+        preview.cancel_stale("b");
+        assert!(preview.shown().is_none());
+        assert!(preview.job.is_none());
+        assert!(preview.wanted.is_none());
+        assert!(cancel.load(Ordering::Relaxed));
     }
 
     #[test]

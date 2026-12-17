@@ -594,6 +594,14 @@ impl Parser<'_> {
             if ch == '@' {
                 return;
             }
+            if ch == '%' {
+                while let Some(ch) = self.bump() {
+                    if ch == '\n' {
+                        break;
+                    }
+                }
+                continue;
+            }
             self.bump();
         }
     }
@@ -839,6 +847,14 @@ mod tests {
         assert_eq!(parsed.entries[0].year(), Some("2024"));
         assert!(parsed.entries[0].start_line > 1);
         assert_eq!(parsed.strings.get("jan").map(String::as_str), Some("January"));
+    }
+
+    #[test]
+    fn percent_comment_lines_are_not_parsed_as_entries() {
+        let parsed = parse("% @article{ghost, title = {Not real}}\n@misc{real, title = {Yes}, year = {2026}}\n");
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].key, "real");
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     }
 
     #[test]
