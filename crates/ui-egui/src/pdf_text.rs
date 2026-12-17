@@ -3,6 +3,7 @@
 //! The glyphs come from the same `hayro` interpreter that renders the page. Positions are in
 //! page points with the origin at the top-left, so the preview can map them with its zoom.
 
+use kurbo::{Affine, BezPath, Point, Shape};
 use pho_pdf::{
     interpret::{
         BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache, InterpreterSettings, Paint, PathDrawMode, RectExt, SoftMask,
@@ -11,7 +12,6 @@ use pho_pdf::{
     interpret_page,
     syntax::Pdf,
 };
-use kurbo::{Affine, BezPath, Point, Shape};
 
 const MAX_GLYPHS: usize = 200_000;
 

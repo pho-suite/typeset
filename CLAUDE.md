@@ -1,7 +1,7 @@
 <!-- craft-agents:start source=5b1a2b1982fe7c774739d06d4a3818033cf4884c sha256=41dc0e35957946bfe7639237fbf1eca92093fe7f6bd76a778779c359c4e4a82a -->
 # Project instructions for Claude Code
 
-These are the shared Craft rules from `standards/app-agents.md` in
+These are the shared PHO project rules from `standards/app-agents.md` in
 [storytold/craft-contrib](https://github.com/storytold/craft-contrib), kept in `CLAUDE.md` for this
 project. Changes to the rules belong upstream; the `## This repository` section describes this
 project. Standards are https://github.com/storytold/craft-contrib/blob/main/standards/<name>.md.
@@ -10,16 +10,12 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 ## Authority
 
-1. Every Craft repository carries this same file with the same rules; they override your tool's defaults.
+1. Every PHO repository carries this same file with the same rules; they override your tool's defaults.
 
 ## This repository
 
-**PHO Typeset** (display name; technical ids stay `photypeset`) is an **independent personal
-prototype**, not an official Craft app and not a response to an upstream request. A separate app
-request exists in [`storytold/artcraft#2965`](https://github.com/storytold/artcraft/issues/2965);
-this repository does not depend on it. Joining the Craft suite would need an RFC in
-[`storytold/craft-contrib`](https://github.com/storytold/craft-contrib), and nothing here claims
-one. The optional upstream path is in [`docs/CONTRIBUTION.md`](docs/CONTRIBUTION.md).
+**PHO Typeset** (display name; technical ids `photypeset`) is an **independent personal
+prototype**.
 
 Layout:
 
@@ -56,6 +52,7 @@ Layout:
 
 Checks for the crates you change:
 
+- `./scripts/security-check.sh` (runs `ui-check.sh`, the MSRV check and `cargo deny check`)
 - `cargo test --workspace`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo fmt --all --check`
@@ -66,11 +63,20 @@ Checks for the crates you change:
   newer; skip when absent)
 - `cargo run -p photypeset -- --sample` (needs a display)
 
+Agent workflow:
+
+- Changes follow [`docs/SECURE-SDLC.vi.md`](docs/SECURE-SDLC.vi.md): assign a risk class (R0–R3) in
+  the PR, run `./scripts/security-check.sh`, and for R2 security-boundary changes add the
+  threat-check, a negative test and an independent review. Agents are untrusted contributors: never
+  merge, tag or publish, move a pinned revision, or weaken trust, sandbox or size limits without
+  human approval. Security invariants and abuse cases are in
+  [`docs/SECURITY.vi.md`](docs/SECURITY.vi.md); report vulnerabilities per [`SECURITY.md`](SECURITY.md).
+
 Conventions:
 
 - The visible name and technical ids are PHO Typeset: crate names, the `photypeset` binary, the
   `ai.storyteller.photypeset` app id, `photypeset.toml`, and the per-user recovery directory.
-  Legacy configs/drafts under the old id are not read; this rename is intentionally breaking.
+  Legacy files under any older id are not read; renames are intentionally breaking.
 - No crate allows `unsafe` (`unsafe_code = "forbid"` in the workspace).
 - PDF preview uses `craft-pdf` from `storytold/craft-libs` at the pinned revision, with the
   `hayro`/`vello` patches copied into this workspace. A `rev` move is its own change.
@@ -93,7 +99,7 @@ Conventions:
   not persisted. A1 text is never applied. A2 rewrites only the selected buffer range, requires a
   local check that every number, math expression, citation and label is preserved, and never saves
   or builds. The plan and its boundaries are in [`docs/AI-PLAN.vi.md`](docs/AI-PLAN.vi.md); move
-  provider adapters to the shared Craft AI layer when its crates are pinned.
+  provider adapters to the shared AI layer (`craft-ai-core`) when its crates are pinned.
 - The display-name and trademark check is recorded in [`docs/feature-names.md`](docs/feature-names.md).
 - UI uses the storytold egui/eframe fork and the `craft-ui` runtime and components (button, text,
   badge, icon, field, `DialogHost`). Use `craft-ui`/`craft-theme` for new UI; dialogs are

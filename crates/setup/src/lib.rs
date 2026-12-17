@@ -20,9 +20,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use photypeset_build::Toolchain;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use photypeset_build::Toolchain;
 
 pub use manifest::{Release, TINYTEX_VERSION, TYPST_VERSION};
 

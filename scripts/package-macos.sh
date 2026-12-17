@@ -10,7 +10,7 @@ mkdir -p "$out"
 stage=$(mktemp -d "$out/macos.XXXXXX")
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 cargo build --locked --release -p photypeset -p photypeset-cli
-app="$stage/PHO Typeset.app/Contents"
+app="$stage/PHOTypeset.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cp target/release/photypeset "$app/MacOS/"
 cp target/release/photypeset-cli "$stage/"
@@ -30,12 +30,12 @@ cat > "$app/Info.plist" <<EOF
 </dict></plist>
 EOF
 plutil -lint "$app/Info.plist"
-codesign --force --deep --sign - "$stage/PHO Typeset.app"
+codesign --force --deep --sign - "$stage/PHOTypeset.app"
 "$stage/photypeset-cli" version
 "$stage/photypeset-cli" setup --help
 cat > "$stage/README-macOS.txt" <<EOF
 PHO Typeset macOS $arch preview
-Copy PHO Typeset.app into Applications. This preview is ad-hoc signed, not Developer ID signed
+Copy PHOTypeset.app into Applications. This preview is ad-hoc signed, not Developer ID signed
 or notarized; Gatekeeper may block launch. Only approve it if you trust this download.
 The standalone CLI is photypeset-cli. No TeX or Typst is bundled.
 The Sample shortcut writes an embedded per-user copy; the source checkout is not required.

@@ -2,8 +2,8 @@
 //! design can be looked at, screenshotted in both themes and compared in one place. It edits
 //! only its own sample state, never a project. Developer-only: its strings are not translated.
 
-use pho_ui::contract::Entry;
 use egui::{RichText, ScrollArea, Ui};
+use pho_ui::contract::Entry;
 
 use crate::components::{self as kit, Density, Kind, Tone};
 use crate::{fonts, icons, theme, widgets};

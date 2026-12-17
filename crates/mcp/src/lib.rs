@@ -9,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde_json::{Value, json};
 use photypeset_project::Project;
+use serde_json::{Value, json};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 /// Long queries are pointless for a literal search and make a client mistake expensive.

@@ -5,11 +5,11 @@
 //! focus ring while focused. Each is one focusable widget with an AccessKit role and name, so
 //! Tab reaches it and Enter or Space activates it.
 
+use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, TextStyle, Ui, WidgetText, pos2, vec2};
 use pho_behavior::IconId;
 use pho_ui::primitives::{IconSpec, paint_icon};
 use pho_ui::runtime::env::Direction;
 use pho_ui::style::DataColor;
-use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, TextStyle, Ui, WidgetText, pos2, vec2};
 
 use crate::theme::{self, Tokens, radius, size, spacing};
 

@@ -38,6 +38,9 @@ jobs:
           # Without a renderer the snapshot tests fail here instead of skipping.
           REQUIRE_SNAPSHOTS: "1"
         run: ./scripts/ui-check.sh
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
       # A changed snapshot leaves `<name>.new.png` beside its baseline: download, review, and run
       # `UPDATE_SNAPSHOTS=1` (or copy the image over) if the change is intended.
       - name: Upload changed snapshots

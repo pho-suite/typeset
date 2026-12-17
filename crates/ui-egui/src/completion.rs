@@ -3,8 +3,8 @@ use egui::{
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
-use serde_json::json;
 use photypeset_engine::{EngineError, Session};
+use serde_json::json;
 
 #[derive(Default)]
 pub(crate) struct Suggestions {

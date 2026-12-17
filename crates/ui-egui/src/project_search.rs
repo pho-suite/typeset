@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use egui::{ScrollArea, Ui};
-use serde_json::json;
 use photypeset_engine::{SearchReport, Session};
+use serde_json::json;
 
 #[derive(Default)]
 pub(crate) struct ProjectSearch {

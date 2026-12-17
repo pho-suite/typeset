@@ -1,33 +1,33 @@
 # Feature and product names
 
-**Updated:** 2026-11-28. This file records the naming check from
+**Updated:** 2026-12-17. This file records the naming check from
 [`standards/naming.md`](https://github.com/storytold/craft-contrib/blob/main/standards/naming.md)
 for names this project uses. It is a record of a check, not legal advice.
 
 ## PHO Typeset (display name)
 
-- **Date:** 2026-11-27
-- **Decision:** use **PHO Typeset** as the product name and technical id: the `photypeset` crate
-  names and binary, the `ai.storyteller.photypeset` app id, `photypeset.toml`, and the per-user
-  recovery directory. This is a breaking rename from the original technical ids.
+- **Date:** 2026-12-17
+- **Decision:** use **PHO Typeset** as the display name and `photypeset` as the technical id:
+  **PHO** = Productivity – Human-AI Collaboration – Openness, **Typeset** = the app. Technical ids:
+  crate names, the `photypeset` / `photypeset-cli` binaries, the `ai.storyteller.photypeset` app
+  id, `photypeset.toml`, the window title and the per-user state/recovery directories. This is a
+  breaking rename of configs, drafts and package names; legacy `photypeset` files are not read.
 - **Why:** "Typeset" is an ordinary descriptive verb for what the app does with both LaTeX and
-  Typst, so the name does not privilege one format or use either format's name in the product
-  label. Format names remain in compatibility statements ("opens LaTeX and Typst projects").
-- **Rejected alternatives:** `LaTeXCraft` (names one format and one product), `TypTexCraft`
-  (names two products, easy to misread as "type text", hard to pronounce and dictate),
-  `ManuscriptCraft` (close to WordCraft's word-processing meaning).
+  Typst, so the name does not privilege one format. "PHO" states the three principles of the
+  project. Format names remain in compatibility statements ("opens LaTeX and Typst projects").
+- **Rejected alternatives:** `LaTeXCraft` / `TypTexCraft` / `ManuscriptCraft` (name one format, two
+  products, or a different product category).
 
 ### Search performed
 
-- Exact-phrase web search for "PHO Typeset" on 2026-11-27: no exact-match software product found.
-- The component word "Typeset" is used by unrelated products: Typeset.com / SamCart (design and
-  content platform), typeset.us (web typography), and typeset.im (a LaTeX editor, the closest
-  adjacency). "Typecraft" is a different compound used by a typography tool.
-- **Open before a public release or an upstream RFC:** owner trademark lists, USPTO / EUIPO
-  eSearch / TMview, and the WIPO Global Brand Database, for "PHO Typeset" and obvious variants.
-  Until those are recorded with findings, do not present the name as cleared.
-- **Where used:** window title, About, welcome screen, README, docs, CLI help, samples,
-  attribution and notices.
+- **Not yet performed for "PHO Typeset".** "PHO" is a common word and abbreviation, so a collision
+  is likely; do not present the name as cleared.
+- **Open before a public release:** exact-phrase web search for "PHO Typeset" and "PHO"; owner
+  trademark lists, USPTO / EUIPO eSearch / TMview and the WIPO Global Brand Database for both
+  marks; and a check that upstream `craft-*` package names from `storytold/craft-libs` appear only
+  as dependency aliases and attribution (`NOTICE`, `ATTRIBUTION.md`).
+- **Where used:** window title, About, welcome screen, README, docs, CLI help, samples, packaging
+  metadata, attribution and notices.
 
 ## Format names
 

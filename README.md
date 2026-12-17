@@ -6,11 +6,7 @@
   </picture>
 </h1>
 
-> **Independent prototype.** PHO Typeset is a personal project. It is not an official Craft app
-> and was not built in response to an upstream request. A separate
-> [app request](https://github.com/storytold/artcraft/issues/2965) exists; this repository does not
-> depend on it. Joining the Craft suite would need an RFC in
-> [storytold/craft-contrib](https://github.com/storytold/craft-contrib), and nothing here claims one.
+> **Independent prototype.** PHO Typeset is a personal project. It is not an official app.
 
 A local-first LaTeX and Typst editor: projects are folders on your disk, builds use the TeX
 distribution or `typst` you already have, and the PDF preview, SyncTeX, bibliography tools and
@@ -104,13 +100,17 @@ page and its build run for the tag you download, or build from `main` when verif
 ## Develop
 
 ```sh
-./scripts/ui-check.sh   # colour/i18n guards, UI ratchet, fmt, clippy -D warnings, tests
+./scripts/ui-check.sh     # colour/i18n guards, UI ratchet, fmt, clippy -D warnings, tests
+./scripts/security-check.sh  # the above plus MSRV check and cargo deny (licences, advisories, sources)
 ```
 
-CI runs the same script. Start with [docs/README.md](docs/README.md); project rules for agents are
+CI runs the same checks; the process and agent rules are in
+[docs/SECURE-SDLC.vi.md](docs/SECURE-SDLC.vi.md) and the threat model in
+[docs/SECURITY.vi.md](docs/SECURITY.vi.md). Report vulnerabilities per [SECURITY.md](SECURITY.md). Start with [docs/README.md](docs/README.md); project rules for agents are
 in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
 MIT or Apache-2.0, at your option. Third-party assets are listed in
-[ATTRIBUTION.md](ATTRIBUTION.md). Craft and ArtCraft names and logos belong to their owners.
+[ATTRIBUTION.md](ATTRIBUTION.md). Third-party names and logos (including Craft and ArtCraft)
+belong to their owners.

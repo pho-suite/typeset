@@ -1,18 +1,22 @@
-# Thư viện Craft trong PHO Typeset
+# Thư viện nền trong PHO Typeset
 
-**Cập nhật:** 2026-11-29. Những gì đang dùng từ `storytold/craft-libs` và egui fork, những gì có
+**Cập nhật:** 2026-12-17. Những gì đang dùng từ `storytold/craft-libs` và egui fork, những gì có
 thể dùng sau, và điều kiện.
 
 ## 1. Đang dùng (pin trong `Cargo.toml` của workspace)
 
-| Thành phần | Rev | Dùng cho |
+| Thành phần (bí danh) | Rev | Dùng cho |
 |---|---|---|
 | `egui`/`eframe`/`winit` (fork storytold) | egui `b977090` | Nền UI; **không** thêm egui/eframe từ crates.io |
-| `craft-ui` | craft-libs `39c7c75` | Runtime, nút, badge, `IconButton`, `DialogHost`, `paint_icon`, app icon set |
-| `craft-theme` | `39c7c75` | Token màu (`theme.rs` đọc theme mặc định của suite) |
-| `craft-i18n`, `craft-i18n-build` | `39c7c75` | Catalog tiếng Anh/tiếng Việt |
-| `craft-behavior`, `craft-host`, `craft-window` | `39c7c75` | `IconId`, host, cửa sổ |
-| `craft-pdf` | craft-libs `39c7c75` | Render và trích chữ PDF (hayro); bản vá `hayro`/`vello` nằm trong workspace |
+| `pho-ui` (package `craft-ui`) | craft-libs `39c7c75` | Runtime, nút, badge, `IconButton`, `DialogHost`, `paint_icon`, app icon set |
+| `pho-theme` (package `craft-theme`) | `39c7c75` | Token màu (`theme.rs` đọc theme mặc định của bộ theme) |
+| `pho-i18n`, `pho-i18n-build` (package `craft-i18n`, `craft-i18n-build`) | `39c7c75` | Catalog tiếng Anh/tiếng Việt |
+| `pho-behavior`, `pho-host`, `pho-window` (package `craft-*`) | `39c7c75` | `IconId`, host, cửa sổ |
+| `pho-pdf` (package `craft-pdf`) | craft-libs `39c7c75` | Render và trích chữ PDF (hayro); bản vá `hayro`/`vello` nằm trong workspace |
+
+Trong `Cargo.toml` của workspace, crate upstream `craft-*` được đặt bí danh thành `pho-*`
+(`pho-ui = { package = "craft-ui", ... }`) để mã dùng `pho_*`; tên package gốc vẫn giữ trong
+`Cargo.lock`, `NOTICE` và `ATTRIBUTION.md`.
 
 Mọi crate craft-libs ở cùng một rev từ 2026-11-29 (trước đó `craft-pdf` ở `33be356`); đã kiểm
 tra bằng toàn bộ test, build mẫu qua CLI và ảnh chụp khung PDF. Dời rev là một thay đổi riêng.
@@ -32,7 +36,7 @@ tra bằng toàn bộ test, build mẫu qua CLI và ảnh chụp khung PDF. Dờ
 
 ## 3. Cloud — không dùng
 
-craft-libs có `craft-cloud` (hợp đồng), `craft-cloud-local`, `craft-cloud-ui`,
+`craft-libs` có `craft-cloud` (hợp đồng), `craft-cloud-local`, `craft-cloud-ui`,
 `craft-suite-account`, `craft-esign`. Không crate nào được pin. PHO Typeset là local-first, một
 người dùng; dùng cloud cần provider thật, tài khoản và quyết định phạm vi mới. Nếu một ngày mở lại:
 spike `craft-cloud` + `craft-cloud-local` trên thư mục cục bộ trước, provider thật sau.

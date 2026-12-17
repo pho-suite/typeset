@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use pho_pdf::raster::{self, Options, RenderCache};
 use egui::{ColorImage, TextureHandle, TextureOptions};
+use pho_pdf::raster::{self, Options, RenderCache};
 use photypeset_build::Toolchain;
 
 const ENVIRONMENTS: [&str; 10] =

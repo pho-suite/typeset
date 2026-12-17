@@ -4,9 +4,9 @@
 //! Static dialogs (about, shortcuts) only report Cancel. Dialogs that still borrow the session
 //! directly remain on the egui modal host until their state is moved here.
 
+use egui::Ui;
 use pho_ui::contract::{Bind, Entry, ShowContainer as _};
 use pho_ui::dialog::{Dialog, DialogId, DialogResult, StackDialog, dialog_id};
-use egui::Ui;
 
 use crate::i18n::{t, tf};
 
@@ -2594,7 +2594,7 @@ impl AppDialog {
                 ui.add_space(crate::theme::spacing::SM);
                 ui.label(t("A local-first LaTeX authoring environment for researchers, students and engineers."));
                 ui.add_space(crate::theme::spacing::SM);
-                ui.label(t("Status: prototype. Not yet an official Craft app."));
+                ui.label(t("Status: prototype."));
                 ui.label(t("Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled."));
                 ui.label(t("PDF preview uses the shared craft-pdf / hayro stack."));
                 ui.add_space(crate::theme::spacing::SM);

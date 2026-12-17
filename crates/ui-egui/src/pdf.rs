@@ -7,13 +7,13 @@ use std::{
 };
 
 use crate::pdf_text::{self, PageText};
-use pho_pdf::{
-    open_slice,
-    raster::{self, Options, RenderCache},
-};
 use egui::{
     Align, Align2, Color32, ColorImage, FontId, Key, Layout, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2,
     emath::GuiRounding as _, pos2, vec2,
+};
+use pho_pdf::{
+    open_slice,
+    raster::{self, Options, RenderCache},
 };
 
 const MAX_PAGE_TEXTURES: usize = 24;

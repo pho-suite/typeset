@@ -10,13 +10,13 @@ use std::{
     time::Duration,
 };
 
-use serde_json::json;
 use photypeset_bib::{Bibliography, IssueSeverity};
 use photypeset_build::Toolchain;
 use photypeset_engine::build_diagnostics;
 use photypeset_log::{Diagnostic, Severity};
 use photypeset_project::{Engine, FileKind, Project};
 use photypeset_setup::{Component, Machine, SetupError, Stage};
+use serde_json::json;
 
 struct Args {
     command: String,

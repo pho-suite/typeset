@@ -40,6 +40,9 @@ jobs:
         env:
           REQUIRE_SNAPSHOTS: "1"
         run: ./scripts/ui-check.sh
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
 
   package:
     needs: gate
@@ -98,7 +101,7 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]] || { echo 'Invalid preview tag'; exit 1; }
           cat > notes.md <<'EOF'
-          Independent personal prototype, not an official Craft app.
+          Independent personal prototype.
 
           - Linux amd64: Ubuntu/Pop!_OS 24.04 (glibc 2.39) or newer; install the .deb with apt.
           - macOS: native runner architecture ZIP containing an ad-hoc signed .app and CLI, not Developer ID signed or notarized. Gatekeeper may block launch; approve only if you trust this download. Not a universal binary.

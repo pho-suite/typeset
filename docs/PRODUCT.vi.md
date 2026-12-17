@@ -12,7 +12,7 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
 - build bằng TeX Live / MiKTeX / MacTeX hoặc `typst` **đã cài sẵn**, chạy như process ngoài; máy
   thiếu thì **Help → Install compilers…** (hoặc `photypeset-cli setup`) tải Typst hoặc TinyTeX
   chính thức vào thư mục người dùng sau khi xác nhận ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md));
-- app Rust native (egui fork + `craft-ui`), giao diện theo hệ Craft.
+- app Rust native (egui fork + `craft-ui`), giao diện theo nguyên tắc PHO.
 
 **Ngoài phạm vi (đã chốt):** cộng tác realtime, cloud/lịch sử dùng chung, track changes,
 đóng gói hay link trình biên dịch TeX/Typst, TexLab.
@@ -49,7 +49,7 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 ## 4. Chưa có (có thể làm sau)
 
 - Template gallery lớn hơn.
-- Chính tả bằng `craft-proof` thay `aspell`; AI qua lớp Craft AI dùng chung.
+- Chính tả bằng `craft-proof` thay `aspell`; AI qua lớp AI dùng chung (`craft-ai-core`).
 - In ấn nâng cao, track changes.
 
 ## 5. Tiêu chí chất lượng

@@ -1,0 +1,20 @@
+# Security-sensitive paths need the maintainer's review (see docs/SECURE-SDLC.vi.md).
+* @NCQH
+
+/crates/setup/ @NCQH
+/crates/mcp/ @NCQH
+/crates/tex/ @NCQH
+/crates/build/ @NCQH
+/crates/project/ @NCQH
+/crates/ui-egui/src/comments_store.rs @NCQH
+/crates/ui-egui/src/snippets_store.rs @NCQH
+/crates/ui-egui/src/settings.rs @NCQH
+/crates/ui-egui/src/workspace.rs @NCQH
+/.github/ @NCQH
+/scripts/ @NCQH
+/Cargo.toml @NCQH
+/Cargo.lock @NCQH
+/deny.toml @NCQH
+/SECURITY.md @NCQH
+/docs/SECURITY.vi.md @NCQH
+/docs/SECURE-SDLC.vi.md @NCQH

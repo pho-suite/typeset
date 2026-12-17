@@ -1239,8 +1239,8 @@ impl PhoTypesetApp {
 #[cfg(test)]
 mod review_regressions {
     use super::*;
-    use pho_ui::dialog::{DialogResult, dialog_id};
     use eframe::App;
+    use pho_ui::dialog::{DialogResult, dialog_id};
 
     fn context() -> egui::Context {
         let ctx = crate::fonts::test_context();

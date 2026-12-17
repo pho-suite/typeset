@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::{EngineError, Result};
-use serde::{Deserialize, Serialize};
 use photypeset_project::{FileKind, MAX_FILE_BYTES, Project};
+use serde::{Deserialize, Serialize};
 
 // ponytail: literal, non-overlapping matches; add a syntax index if project search needs richer queries.
 pub(crate) fn find(text: &str, query: &str, cursor: usize, backward: bool) -> Option<Range<usize>> {

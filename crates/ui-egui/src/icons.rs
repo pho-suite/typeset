@@ -3,10 +3,10 @@
 //! The constants are icon names, not font glyphs. Buttons and rows show them through `craft-ui`;
 //! there is no icon font to install.
 
+use egui::Ui;
 use pho_behavior::IconId;
 use pho_ui::buttons::{ButtonOutput, IconButton};
 use pho_ui::contract::{Props as _, Show as _};
-use egui::Ui;
 
 // Files and documents.
 pub const FILE: &str = "ms_description";
@@ -335,7 +335,7 @@ mod tests {
     ];
 
     #[test]
-    fn every_icon_exists_in_the_craft_ui_set() {
+    fn every_icon_exists_in_the_pho_ui_set() {
         install();
         for name in ALL {
             assert!(pho_ui::primitives::has_icon(&IconId::new(name)), "{name} is not a craft-ui icon");

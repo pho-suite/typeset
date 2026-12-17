@@ -60,15 +60,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use pho_ui::contract::Entry;
 use editor::format_menu;
 use egui::{Align, Align2, FontId, Frame, Id, Layout, Margin, RichText, ScrollArea, TextEdit, TextStyle, Ui, pos2, vec2};
 use pdf::PdfPane;
-use tree::{TreePlaces, show_tree};
+use pho_ui::contract::Entry;
 use photypeset_bib::IssueSeverity;
 use photypeset_engine::{BuildStatus, Session};
 use photypeset_log::Severity;
 use photypeset_project::{Engine, FileKind, Project, ProjectStore};
+use tree::{TreePlaces, show_tree};
 
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}
 \usepackage{amsmath}

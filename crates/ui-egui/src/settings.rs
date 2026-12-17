@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
 use photypeset_project::Engine;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -38,4 +38,4 @@ Không làm: chat đọc cả project, AI chạy lệnh, sửa nhiều file, t�
 
 Mặc định không có request mạng; huỷ và đổi project an toàn; từ chối bản sửa cũ/ngoài vùng/quá
 lớn; Undo đúng; không build hay lưu ngầm. Đánh giá chất lượng chỉ trên tài liệu mẫu tự tạo. Khi pin
-được `craft-ai-core`, chuyển adapter sang lớp AI chung của Craft ([CRAFT.vi.md](CRAFT.vi.md)).
+được `craft-ai-core`, chuyển adapter sang lớp AI dùng chung (`craft-ai-core`, xem [LIBRARIES.vi.md](LIBRARIES.vi.md)).

@@ -8,8 +8,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-use serde::Serialize;
 use photypeset_project::FileKind;
+use serde::Serialize;
 
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_ISSUES: usize = 200;

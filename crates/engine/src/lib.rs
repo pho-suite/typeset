@@ -17,12 +17,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde_json::{Value, json};
 use photypeset_bib::Bibliography;
 use photypeset_build::{BuildError, BuildOutcome, BuildPlan, Toolchain};
 use photypeset_log::{Diagnostic, Severity};
 use photypeset_project::{Engine, FileKind, Project, ProjectError};
 use photypeset_synctex::{ForwardPoint, InversePoint, SyncIndex, SyncResult};
+use serde_json::{Value, json};
 
 mod ai;
 pub mod archive;
@@ -1047,8 +1047,7 @@ impl Session {
         }
         let parent = path.parent().ok_or_else(|| EngineError::Io("the bibliography has no parent folder".into()))?;
         let metadata = fs::metadata(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        let mut temp =
-            tempfile::Builder::new().prefix(".photypeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+        let mut temp = tempfile::Builder::new().prefix(".photypeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
         std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
@@ -4820,8 +4819,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "document").unwrap();
         let project = Project::open(root.path()).unwrap();
-        let toolchain =
-            Toolchain { latexmk: Some(photypeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
+        let toolchain = Toolchain { latexmk: Some(photypeset_build::Tool { path: "unused".into(), version: String::new() }), ..Toolchain::default() };
         let plan = photypeset_build::plan(&project, &toolchain, None).unwrap();
         let (_tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));

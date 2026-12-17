@@ -5,13 +5,13 @@
 //! The few surfaces craft-ui has no component for (card, empty state, skeleton, section title)
 //! are drawn here from `theme` tokens. Nothing in a screen sets its own colour, radius or size.
 
+use egui::{Response, Ui};
 use pho_behavior::{IconId, Value};
 use pho_theme::ControlSize;
 use pho_theme::variant::Tone as ThemeTone;
 use pho_ui::buttons::ButtonOutput;
 use pho_ui::contract::{Bind, Entry, Props as _, Show as _};
 use pho_ui::style::Variant;
-use egui::{Response, Ui};
 
 use crate::theme;
 
@@ -119,8 +119,8 @@ pub fn brand_mark_on(ui: &mut Ui, background: egui::Color32) {
     }
 }
 
-/// The mark at `side` px beside the name, as the horizontal wordmark sets it: "Typeset" bold,
-/// "Craft" regular. Text, not the SVG's own `<text>`, so it uses the bundled Inter.
+/// The mark at `side` px beside the name, as the horizontal wordmark sets it: "PHO" bold,
+/// "Typeset" regular. Text, not the SVG's own `<text>`, so it uses the bundled Inter.
 pub fn wordmark(ui: &mut Ui, side: f32, background: egui::Color32) {
     let tokens = theme::tokens(ui);
     ui.horizontal(|ui| {
@@ -128,10 +128,11 @@ pub fn wordmark(ui: &mut Ui, side: f32, background: egui::Color32) {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "PHO Typeset"));
         crate::icons::paint_mark(ui.painter(), rect, crate::icons::MarkColors::brand(ui, background));
         ui.spacing_mut().item_spacing.x = 0.0;
-        // The heading style is already semibold; "Craft" takes the regular face at its size.
+        // The heading style is already semibold; "Typeset" takes the regular face at its size.
         let size = egui::TextStyle::Heading.resolve(ui.style()).size;
-        ui.label(egui::RichText::new("Typeset").text_style(egui::TextStyle::Heading).color(tokens.text_primary));
-        ui.label(egui::RichText::new("Craft").font(egui::FontId::proportional(size)).color(tokens.text_primary));
+        ui.label(egui::RichText::new("PHO").text_style(egui::TextStyle::Heading).color(tokens.text_primary));
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Typeset").font(egui::FontId::proportional(size)).color(tokens.text_primary));
     });
 }
 

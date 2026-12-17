@@ -1,5 +1,5 @@
-use serde_json::{Value, json};
 use photypeset_log::Diagnostic;
+use serde_json::{Value, json};
 
 use crate::completion;
 

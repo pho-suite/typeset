@@ -13,8 +13,8 @@ use std::{
     time::Duration,
 };
 
-use serde_json::{Value, json};
 use photypeset_log::Diagnostic;
+use serde_json::{Value, json};
 
 pub(crate) const EXPLANATION_SYSTEM: &str = "You explain compiler errors in LaTeX or Typst to the author of a document. \
 Answer in plain prose: likely cause, what to check next, and one or two concrete steps. Do not \

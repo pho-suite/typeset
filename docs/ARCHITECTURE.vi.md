@@ -2,7 +2,7 @@
 
 **Cập nhật:** 2026-12-17. Crate, luồng dữ liệu, lưu trữ, bảo mật và các quyết định kiến trúc.
 Phạm vi sản phẩm ở [PRODUCT.vi.md](PRODUCT.vi.md); quy tắc giao diện ở
-[DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md); thư viện Craft ở [CRAFT.vi.md](CRAFT.vi.md).
+[DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md); thư viện nền ở [LIBRARIES.vi.md](LIBRARIES.vi.md).
 
 ## 1. Nguyên tắc
 
@@ -133,8 +133,8 @@ vào buffer chưa đi qua lệnh.
 | A2 | `ProjectStore` chỉ giữ metadata | Archive/trash an toàn |
 | A3 | Lịch sử là snapshot cục bộ | Đơn giản, không cần git/cloud |
 | A4 | UI trên egui fork + `craft-ui`; editor và canvas PDF tự vẽ | craft-ui không có editor LaTeX hay canvas PDF |
-| A5 | PDF bằng `craft-pdf`/hayro | Cùng hệ Craft; trích chữ không cần công cụ ngoài |
-| A6 | AI opt-in qua `curl`, adapter trong app | Không gửi mặc định; chuyển sang Craft AI khi pin được |
+| A5 | PDF bằng `craft-pdf`/hayro | Cùng bộ thư viện craft-libs; trích chữ không cần công cụ ngoài |
+| A6 | AI opt-in qua `curl`, adapter trong app | Không gửi mặc định; chuyển sang lớp AI dùng chung (`craft-ai-core`) khi pin được |
 | A8 | Tải Typst/TinyTeX bản chính thức theo yêu cầu, SHA-256 ghim trong mã | Máy thiếu trình biên dịch vẫn build được mà không đóng gói chúng |
 | A7 | Không cloud/realtime; Visual là mã nguồn được trang trí, không phải mô hình tài liệu riêng | Phạm vi chốt 2026-11-27, Visual thêm 2026-11-28 |
 

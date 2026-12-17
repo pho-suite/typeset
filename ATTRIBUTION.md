@@ -9,7 +9,7 @@ provenance is recorded here in the same change that adds the asset.
 | `sample/bibliography/main.tex`, `sample/bibliography/references.bib` | Original bibliography sample with fictional entries | PHO Typeset contributors | MIT OR Apache-2.0 |
 | `sample/typst/main.typ`, `sample/typst/introduction.typ` | A Field Note, a two-file Typst sample | PHO Typeset contributors, written for this prototype without external assets | MIT OR Apache-2.0 |
 | `LICENSE-MIT`, `LICENSE-APACHE` | Standard licence texts | SPDX / the respective licence authors | MIT / Apache-2.0 |
-| `docs/*.md`, `rfcs/0000-photypeset.md` | Original project documents | PHO Typeset contributors | MIT OR Apache-2.0 |
+| `docs/*.md` | Original project documents | PHO Typeset contributors | MIT OR Apache-2.0 |
 | `docs/images/dashboard.png`, `docs/images/editor.png`, `docs/images/visual.png` | Screenshots of this prototype (2026-11-29) | PHO Typeset contributors | MIT OR Apache-2.0 |
 | `crates/ui-egui/assets/fonts/Inter-Regular.otf`, `Inter-Medium.otf`, `Inter-SemiBold.otf` | Inter interface faces, copied from Debian `fonts-inter` (`/usr/share/fonts/opentype/inter/`) | Rasmus Andersson | SIL Open Font License 1.1 (`Inter-OFL.txt`) |
 | `crates/ui-egui/assets/fonts/JetBrainsMono-Regular.ttf`, `JetBrainsMono-Bold.ttf` | Code font for the editor and raw log, unmodified from release v2.304 (`JetBrainsMono-2.304.zip`, SHA-256 `6f6376c6…7bbf`, <https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304>), fetched 2026-11-28 | The JetBrains Mono Project Authors | SIL Open Font License 1.1 (`JetBrainsMono-OFL.txt`) |

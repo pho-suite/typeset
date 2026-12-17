@@ -36,13 +36,13 @@ Diễn biến chi tiết từng phase, số đo và lỗi đã gặp ở §10.
 ### Baseline và bằng chứng đã xác thực
 
 - Baseline thực thi: `bf2998b16e7581e17b35a409057b516ac07a5390`, tag
-  [`v0.1.0-preview.2`](https://github.com/NCQH/typesetcraft/releases/tag/v0.1.0-preview.2).
+  [`v0.1.0-preview.2`](https://github.com/NCQH/photypeset/releases/tag/v0.1.0-preview.2).
   **Đã publish**, không còn “đang packaging/chưa publish” như snapshot trong báo cáo đầu vào.
-- [Release run 47686045502](https://github.com/NCQH/typesetcraft/actions/runs/47686045502):
+- [Release run 47686045502](https://github.com/NCQH/photypeset/actions/runs/47686045502):
   Ubuntu 24.04, Windows 2022, macOS 15 và publish đều thành công, dùng Rust 1.98.0.
   Asset: Linux amd64 `.deb`, Windows x64 `.zip`, macOS **arm64** `.zip` cùng SHA-256;
   macOS ad-hoc signed, chưa notarized, **không** có universal/Intel package.
-- [CI 47686045491](https://github.com/NCQH/typesetcraft/actions/runs/47686045491) xanh tại cùng
+- [CI 47686045491](https://github.com/NCQH/photypeset/actions/runs/47686045491) xanh tại cùng
   commit: `scripts/ui-check.sh` chạy fmt, clippy, workspace tests và snapshot Linux với
   `REQUIRE_SNAPSHOTS=1`. Release native chạy test **engine/project/bib** và package/CLI smoke;
   không suy diễn thành đã chạy UI snapshot hoặc thử GUI thủ công trên Windows/macOS.
@@ -508,7 +508,7 @@ của HEAD này; chưa xác minh trạng thái remote trong lần cập nhật.
   tại revision cụ thể. Không đọc/link source GPL/LGPL/AGPL; không dùng TexLab. Chưa rõ license
   thì dừng ở metadata/tài liệu; chạy process ngoài không miễn trừ quy định này.
 - Compiler vẫn là process ngoài; không bundle/link TeX distribution hoặc Typst. Không đổi
-  pinned Craft/egui revision trong feature này; nâng revision là thay đổi riêng.
+  pinned craft-libs/egui revision trong feature này; nâng revision là thay đổi riêng.
 - UI mới dùng `craft-ui`/`craft-theme`, `AppDialog`, `i18n::t` + bản dịch Việt và checklist
   keyboard/focus/AccessKit/live-region/contrast. Asset mới phải có license và `ATTRIBUTION.md`.
 - AI off-by-default; giữ exact request preview và explicit Send theo `AI-PLAN.vi.md`.
