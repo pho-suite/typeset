@@ -38,6 +38,7 @@ mod outline;
 mod preflight;
 mod provider;
 mod recovery;
+mod references;
 mod rewrite;
 mod search;
 mod setup;
@@ -1346,6 +1347,32 @@ impl Session {
                 value["duplicate_of"] = Value::String(duplicate);
             }
             Ok(value)
+        }
+    }
+
+    pub fn discover_preview(&self, source: &str, query: &str) -> Result<Value> {
+        let source = references::validate_source(source).map_err(EngineError::Io)?;
+        let query = references::validate_query(query).map_err(EngineError::Io)?;
+        let url = references::url(source, &query).map_err(EngineError::Io)?;
+        Ok(json!({ "source": source, "query": query, "url": url }))
+    }
+
+    pub fn discover_fetch(&self, source: &str, query: &str) -> Result<Value> {
+        self.discover_fetch_job(source, query)()
+    }
+
+    /// A reference-discovery search as a job for a worker thread; the project's keys and DOIs are
+    /// captured now so duplicate detection stays local.
+    pub fn discover_fetch_job(&self, source: &str, query: &str) -> impl FnOnce() -> Result<Value> + Send + 'static {
+        let source = source.to_string();
+        let query = query.to_string();
+        let bibliography = self.live_bibliography();
+        let existing: Vec<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
+        let duplicate_dois: Vec<(String, String)> =
+            bibliography.entries().filter_map(|(_, entry)| Some((pho_typeset_bib::normalize_doi(entry.field("doi")?)?, entry.key.clone()))).collect();
+        move || {
+            let (url, items) = references::search(&source, &query, &existing, &duplicate_dois).map_err(EngineError::Io)?;
+            Ok(json!({ "source": source, "query": query, "url": url, "items": items }))
         }
     }
 
@@ -2672,6 +2699,16 @@ impl Session {
             "bib.doi.fetch" => {
                 let doi = string_param(params, "doi")?;
                 self.doi_fetch(&doi)
+            }
+            "bib.discover.preview" => {
+                let source = string_param(params, "source")?;
+                let query = string_param(params, "query")?;
+                self.discover_preview(&source, &query)
+            }
+            "bib.discover.fetch" => {
+                let source = string_param(params, "source")?;
+                let query = string_param(params, "query")?;
+                self.discover_fetch(&source, &query)
             }
             "bib.update_entry" => {
                 let key = string_param(params, "key")?;
@@ -4717,6 +4754,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("bib.usage", "Citation Usage"),
         ("bib.doi.preview", "Preview DOI Import"),
         ("bib.doi.fetch", "Fetch DOI Metadata"),
+        ("bib.discover.preview", "Preview Reference Search Request"),
+        ("bib.discover.fetch", "Search References"),
         ("bib.add_entry", "Add Bibliography Entry"),
         ("bib.zotero.list", "Import from Zotero"),
         ("bib.import.file", "Import a RIS or CSL-JSON Bibliography"),
@@ -5582,6 +5621,19 @@ mod tests {
                 .execute("editor.replace_range", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good }))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn reference_discovery_previews_urls_and_validates_input() {
+        let mut session = Session::new();
+        let preview = session.execute("bib.discover.preview", &json!({ "source": "openalex", "query": "graph neural networks" })).unwrap();
+        assert_eq!(preview["url"], "https://api.openalex.org/works?search=graph%20neural%20networks&per-page=5");
+        let doi = session.execute("bib.discover.preview", &json!({ "source": "openalex", "query": "10.1000/xyz" })).unwrap();
+        assert_eq!(doi["url"], "https://api.openalex.org/works/https://doi.org/10.1000/xyz");
+        let arxiv = session.execute("bib.discover.preview", &json!({ "source": "arxiv", "query": "arXiv:2401.12345" })).unwrap();
+        assert_eq!(arxiv["url"], "https://export.arxiv.org/api/query?id_list=2401.12345&max_results=5");
+        assert!(session.execute("bib.discover.preview", &json!({ "source": "unknown", "query": "x" })).is_err());
+        assert!(session.execute("bib.discover.preview", &json!({ "source": "dblp", "query": "  " })).is_err());
     }
 
     #[test]

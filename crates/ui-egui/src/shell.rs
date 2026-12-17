@@ -171,6 +171,10 @@ impl PhoTypesetApp {
                             ui.close();
                         }
                     }
+                    if components::menu_item(ui, i18n::t("Find references…"), self.session.project().is_some()).clicked() {
+                        self.open_discover();
+                        ui.close();
+                    }
                     if components::menu_item(ui, i18n::t("Import DOI…"), self.session.project().is_some()).clicked() {
                         self.doi_open = true;
                         self.doi_focus = true;
@@ -1072,6 +1076,7 @@ impl PhoTypesetApp {
             self.show_palette(ui.ctx());
             self.show_spelling(ui.ctx());
             self.show_doi_window(ui.ctx());
+            self.show_discover_window(ui.ctx());
             self.show_zotero_window(ui.ctx());
             self.show_bib_import_window(ui.ctx());
             self.show_bib_editor(ui.ctx());

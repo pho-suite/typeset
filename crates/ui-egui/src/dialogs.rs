@@ -27,6 +27,7 @@ pub(crate) const CITE: &str = "cite";
 pub(crate) const BIB_IMPORT: &str = "bib-import";
 pub(crate) const ZOTERO: &str = "zotero";
 pub(crate) const DOI: &str = "doi";
+pub(crate) const DISCOVER: &str = "discover";
 pub(crate) const FILE_ACTION: &str = "file-action";
 pub(crate) const BIB_EDIT: &str = "bib-edit";
 pub(crate) const REWRITE: &str = "rewrite";
@@ -217,6 +218,15 @@ pub(crate) enum AppDialog {
         busy: bool,
         focus: bool,
     },
+    Discover {
+        source: String,
+        query: String,
+        url: Option<String>,
+        items: Vec<crate::DiscoveryItem>,
+        error: Option<String>,
+        busy: bool,
+        focus: bool,
+    },
     FileAction {
         state: FileActionState,
     },
@@ -312,6 +322,7 @@ impl AppDialog {
             AppDialog::BibImport { .. } => BIB_IMPORT,
             AppDialog::Zotero { .. } => ZOTERO,
             AppDialog::Doi { .. } => DOI,
+            AppDialog::Discover { .. } => DISCOVER,
             AppDialog::FileAction { .. } => FILE_ACTION,
             AppDialog::BibEdit { .. } => BIB_EDIT,
             AppDialog::Rewrite { .. } => REWRITE,
@@ -356,6 +367,7 @@ impl AppDialog {
             AppDialog::BibImport { .. } => t("Import bibliography").to_owned(),
             AppDialog::Zotero { .. } => t("Import from Zotero").to_owned(),
             AppDialog::Doi { .. } => t("Import DOI").to_owned(),
+            AppDialog::Discover { .. } => t("Search references").to_owned(),
             AppDialog::FileAction { state } => match state.action {
                 FileAction::New => t("New file").to_owned(),
                 FileAction::Rename => t("Rename file").to_owned(),
@@ -455,6 +467,8 @@ pub(crate) enum AppDialogResult {
     Zotero(usize),
     DoiFetch(String),
     DoiAdd,
+    DiscoverFetch(String, String),
+    DiscoverAdd(usize),
     FileSubmit(FileActionState),
     BibSave(BibEditState),
     Rewrite(RewriteAction),
@@ -584,6 +598,7 @@ impl AppDialogResult {
             AppDialogResult::BibImport(_) => BIB_IMPORT,
             AppDialogResult::ZoteroFetch | AppDialogResult::Zotero(_) => ZOTERO,
             AppDialogResult::DoiFetch(_) | AppDialogResult::DoiAdd => DOI,
+            AppDialogResult::DiscoverFetch(..) | AppDialogResult::DiscoverAdd(_) => DISCOVER,
             AppDialogResult::FileSubmit(_) => FILE_ACTION,
             AppDialogResult::BibSave(_) => BIB_EDIT,
             AppDialogResult::Rewrite(_) => REWRITE,
@@ -1063,6 +1078,110 @@ impl AppDialog {
                         result = Some(AppDialogResult::DoiAdd);
                     }
                 });
+            }
+            AppDialog::Discover { source, query, url, items, error, busy, focus } => {
+                ui.set_max_width(640.0);
+                ui.label(
+                    egui::RichText::new(t(
+                        "Searches OpenAlex, DBLP or arXiv only after Search. Only the source and query are sent; no project file is sent.",
+                    ))
+                    .small()
+                    .weak(),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(t("Source"));
+                    let entries = [
+                        Entry::new("openalex".to_string(), t("OpenAlex").to_owned()),
+                        Entry::new("dblp".to_string(), t("DBLP").to_owned()),
+                        Entry::new("arxiv".to_string(), t("arXiv").to_owned()),
+                    ];
+                    crate::components::select(ui, t("Source"), source, &entries);
+                });
+                ui.label(t("Search query"));
+                crate::components::field(
+                    ui,
+                    t("Search query"),
+                    query,
+                    crate::components::FieldOptions {
+                        width: Some(480.0),
+                        mono: true,
+                        focus: std::mem::take(focus),
+                        placeholder: Some(t("Title, author, DOI or arXiv ID")),
+                        ..Default::default()
+                    },
+                );
+                if let Some(url) = url {
+                    ui.label(egui::RichText::new(crate::i18n::tf("Will request {url}", &[("url", &url.to_string())])).small().weak());
+                }
+                if let Some(error) = error {
+                    let response = ui.colored_label(crate::theme::error(ui), error);
+                    ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                }
+                if !items.is_empty() {
+                    crate::theme::divider(ui);
+                    egui::ScrollArea::vertical().id_salt("discover-items").max_height(360.0).show(ui, |ui| {
+                        for (index, item) in items.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(crate::fonts::semibold(&item.title).strong());
+                                if crate::components::button_with(
+                                    ui,
+                                    t("Add"),
+                                    crate::components::Kind::Secondary,
+                                    None,
+                                    crate::components::Density::Compact,
+                                    !*busy,
+                                )
+                                .clicked()
+                                {
+                                    result = Some(AppDialogResult::DiscoverAdd(index));
+                                }
+                            });
+                            let meta = [item.authors.as_str(), item.year.as_str(), item.venue.as_str()]
+                                .into_iter()
+                                .filter(|part| !part.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" · ");
+                            if !meta.is_empty() {
+                                ui.label(egui::RichText::new(meta).small().weak());
+                            }
+                            let ids = [item.key.as_str(), item.source.as_str(), item.doi.as_str()]
+                                .into_iter()
+                                .filter(|part| !part.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" · ");
+                            ui.label(egui::RichText::new(ids).small().weak());
+                            if let Some(existing) = &item.duplicate_of {
+                                ui.label(
+                                    egui::RichText::new(tf("This DOI is already in the bibliography as {key}.", &[("key", existing)]))
+                                        .small()
+                                        .color(crate::theme::warning(ui)),
+                                );
+                            }
+                            crate::theme::divider(ui);
+                        }
+                    });
+                }
+                ui.horizontal_wrapped(|ui| {
+                    let search = crate::components::button_with(
+                        ui,
+                        t("Search"),
+                        crate::components::Kind::Primary,
+                        None,
+                        crate::components::Density::Regular,
+                        !*busy && !query.trim().is_empty(),
+                    );
+                    if *focus {
+                        search.request_focus();
+                        *focus = false;
+                    }
+                    if search.clicked() {
+                        result = Some(AppDialogResult::DiscoverFetch(source.clone(), query.clone()));
+                    }
+                    if *busy {
+                        ui.label(egui::RichText::new(t("Searching references…")).small().weak());
+                    }
+                });
+                *focus = false;
             }
             AppDialog::FileAction { state } => {
                 ui.set_max_width(440.0);
