@@ -16,6 +16,18 @@ use crate::{
 };
 
 pub(crate) const TEMPLATE: &str = "template";
+
+fn suggestion_diff(original: &str, replacement: &str) -> String {
+    crate::diff::lines(original, replacement)
+        .into_iter()
+        .map(|line| match line.change {
+            crate::diff::Change::Same => format!("  {}", line.text),
+            crate::diff::Change::Added => format!("+ {}", line.text),
+            crate::diff::Change::Removed => format!("- {}", line.text),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 pub(crate) const NEW_PROJECT: &str = "new-project";
 pub(crate) const MAIN_RESOLVER: &str = "main-resolver";
 pub(crate) const MAIN_SELECTOR: &str = "main-selector";
@@ -32,6 +44,7 @@ pub(crate) const FILE_ACTION: &str = "file-action";
 pub(crate) const BIB_EDIT: &str = "bib-edit";
 pub(crate) const REWRITE: &str = "rewrite";
 pub(crate) const AI_AGENT: &str = "ai-agent";
+pub(crate) const SUGGEST_EDIT: &str = "suggest-edit";
 pub(crate) const DIAGNOSTIC: &str = "diagnostic";
 pub(crate) const SPELLING: &str = "spelling";
 pub(crate) const SETTINGS: &str = "settings";
@@ -241,6 +254,15 @@ pub(crate) enum AppDialog {
         session: crate::AgentSession,
         focus: bool,
     },
+    SuggestEdit {
+        file: String,
+        start: usize,
+        end: usize,
+        original: String,
+        replacement: String,
+        note: String,
+        focus: bool,
+    },
     Diagnostic {
         help: DiagnosticHelp,
         ai: AiState,
@@ -327,6 +349,7 @@ impl AppDialog {
             AppDialog::BibEdit { .. } => BIB_EDIT,
             AppDialog::Rewrite { .. } => REWRITE,
             AppDialog::AiAgent { .. } => AI_AGENT,
+            AppDialog::SuggestEdit { .. } => SUGGEST_EDIT,
             AppDialog::Diagnostic { .. } => DIAGNOSTIC,
             AppDialog::Spelling { .. } => SPELLING,
             AppDialog::Settings { .. } => SETTINGS,
@@ -376,6 +399,7 @@ impl AppDialog {
             AppDialog::BibEdit { .. } => t("Edit bibliography entry").to_owned(),
             AppDialog::Rewrite { .. } => t("Rewrite selection").to_owned(),
             AppDialog::AiAgent { .. } => t("AI multi-file edit").to_owned(),
+            AppDialog::SuggestEdit { .. } => t("Suggest edit").to_owned(),
             AppDialog::Diagnostic { .. } => t("Problem explanation").to_owned(),
             AppDialog::Spelling { .. } => t("Spelling").to_owned(),
             AppDialog::Settings { .. } => t("Settings").to_owned(),
@@ -473,6 +497,7 @@ pub(crate) enum AppDialogResult {
     BibSave(BibEditState),
     Rewrite(RewriteAction),
     AiAgent(AgentAction),
+    AddSuggestion { file: String, start: usize, end: usize, original: String, replacement: String, note: String },
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
     Settings(Box<Preferences>),
@@ -527,6 +552,7 @@ pub(crate) enum AgentAction {
     Back(crate::AgentSession),
     Cancel,
     Apply { session: crate::AgentSession, edits: Vec<crate::AgentEditRow> },
+    Suggest(Vec<crate::AgentEditRow>),
     Undo(crate::AgentSession),
 }
 
@@ -603,6 +629,7 @@ impl AppDialogResult {
             AppDialogResult::BibSave(_) => BIB_EDIT,
             AppDialogResult::Rewrite(_) => REWRITE,
             AppDialogResult::AiAgent(_) => AI_AGENT,
+            AppDialogResult::AddSuggestion { .. } => SUGGEST_EDIT,
             AppDialogResult::Diagnostic(_) => DIAGNOSTIC,
             AppDialogResult::Spelling(_) => SPELLING,
             AppDialogResult::Settings(_) => SETTINGS,
@@ -1331,6 +1358,7 @@ impl AppDialog {
                 } else if matches!(session.stage, crate::AgentStage::Result { .. }) {
                     let mut chosen = Vec::new();
                     let mut apply_clicked = false;
+                    let mut suggest_clicked = false;
                     if let crate::AgentStage::Result { summary, edits, error } = &mut session.stage {
                         if !summary.is_empty() {
                             ui.label(egui::RichText::new(summary.as_str()).small().weak());
@@ -1386,10 +1414,17 @@ impl AppDialog {
                                 cancelled = true;
                             }
                             apply_clicked = apply.clicked() && ready;
+                            if !chosen.is_empty()
+                                && crate::components::button(ui, t("Add selected as suggestions"), crate::components::Kind::Secondary).clicked()
+                            {
+                                suggest_clicked = true;
+                            }
                         }
                     }
                     if apply_clicked {
                         result = Some(AppDialogResult::AiAgent(AgentAction::Apply { session: session.clone(), edits: chosen }));
+                    } else if suggest_clicked {
+                        result = Some(AppDialogResult::AiAgent(AgentAction::Suggest(chosen)));
                     }
                 } else if let crate::AgentStage::Error(error) = &session.stage {
                     ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
@@ -1495,14 +1530,19 @@ impl AppDialog {
                             );
                         });
                         if violations.is_empty() {
-                            let apply = crate::components::button(ui, t("Apply rewrite"), crate::components::Kind::Primary);
-                            if *focus {
-                                apply.request_focus();
-                                *focus = false;
-                            }
-                            if apply.clicked() {
-                                result = Some(AppDialogResult::Rewrite(RewriteAction::Apply));
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                let apply = crate::components::button(ui, t("Apply rewrite"), crate::components::Kind::Primary);
+                                if *focus {
+                                    apply.request_focus();
+                                    *focus = false;
+                                }
+                                if apply.clicked() {
+                                    result = Some(AppDialogResult::Rewrite(RewriteAction::Apply));
+                                }
+                                if crate::components::button(ui, t("Add as suggestion"), crate::components::Kind::Secondary).clicked() {
+                                    result = Some(AppDialogResult::Rewrite(RewriteAction::Suggest));
+                                }
+                            });
                         } else {
                             let warning = ui
                                 .label(egui::RichText::new(t("Not applied: the rewrite changed protected content.")).color(crate::theme::error(ui)));
@@ -1525,6 +1565,54 @@ impl AppDialog {
                     }
                 }
                 *focus = false;
+            }
+            AppDialog::SuggestEdit { file, start, end, original, replacement, note, focus } => {
+                ui.set_max_width(560.0);
+                ui.label(
+                    egui::RichText::new(t(
+                        "Creates a suggestion for the selected text. The file does not change until you accept the suggestion in Comments.",
+                    ))
+                    .small()
+                    .weak(),
+                );
+                ui.label(egui::RichText::new(format!("{file} · {}–{}", *start + 1, *end)).small().weak());
+                ui.label(crate::fonts::semibold(t("Original")).strong());
+                egui::ScrollArea::vertical().id_salt("suggest-original").max_height(100.0).show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(original.as_str()).text_style(crate::fonts::code_small())).selectable(true).wrap());
+                });
+                ui.label(crate::fonts::semibold(t("Suggested replacement")).strong());
+                crate::components::multiline_field(ui, t("Suggested replacement"), replacement, t("Write the replacement text"), 4);
+                ui.label(crate::fonts::semibold(t("Note (optional)")).strong());
+                crate::components::multiline_field(ui, t("Note (optional)"), note, t("Add a note for reviewers"), 2);
+                crate::theme::divider(ui);
+                ui.label(crate::fonts::semibold(t("Diff")).strong());
+                egui::ScrollArea::vertical().id_salt("suggest-diff").max_height(160.0).show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(suggestion_diff(original, replacement)).text_style(crate::fonts::code_small()))
+                            .selectable(true)
+                            .wrap(),
+                    );
+                });
+                let ready = replacement != original;
+                let (cancel, save) =
+                    crate::components::dialog_footer(ui, t("Cancel"), t("Save suggestion"), crate::components::Confirm::Primary, ready);
+                if *focus {
+                    save.request_focus();
+                    *focus = false;
+                }
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if save.clicked() && ready {
+                    result = Some(AppDialogResult::AddSuggestion {
+                        file: file.clone(),
+                        start: *start,
+                        end: *end,
+                        original: original.clone(),
+                        replacement: replacement.clone(),
+                        note: note.clone(),
+                    });
+                }
             }
             AppDialog::Diagnostic { help, ai, focus } => {
                 ui.set_max_width(460.0);
@@ -2831,6 +2919,18 @@ impl AppDialog {
                         suggestion,
                         crate::components::FieldOptions { mono: true, fill: true, ..Default::default() },
                     );
+                    if let Some(current) = &list[index].suggestion {
+                        ui.label(crate::fonts::semibold(t("Diff")).strong());
+                        egui::ScrollArea::vertical().id_salt("comment-suggestion-diff").max_height(120.0).show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(suggestion_diff(&list[index].quote, current)).text_style(crate::fonts::code_small()),
+                                )
+                                .selectable(true)
+                                .wrap(),
+                            );
+                        });
+                    }
                     ui.horizontal(|ui| {
                         if crate::components::button(ui, t("Save suggestion"), crate::components::Kind::Secondary).clicked() {
                             let value = suggestion.trim();

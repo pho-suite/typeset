@@ -16,8 +16,8 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
   chính thức vào thư mục người dùng sau khi xác nhận ([TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md));
 - app Rust native (egui fork + `craft-ui`), giao diện theo nguyên tắc PHO.
 
-**Ngoài phạm vi (đã chốt):** cộng tác realtime, cloud/lịch sử dùng chung, track changes,
-đóng gói hay link trình biên dịch TeX/Typst, TexLab.
+**Ngoài phạm vi (đã chốt):** cộng tác realtime, cloud/lịch sử dùng chung, tự động theo dõi mọi phím
+  gõ, đóng gói hay link trình biên dịch TeX/Typst, TexLab.
 
 **Trong phạm vi từ 2026-11-28:** chế độ **Visual** như Overleaf (công tắc Code | Visual). Visual sửa
 chính mã nguồn: dòng không có con trỏ vẽ đã định dạng, dòng đang sửa hiện mã thô. Không có mô hình
@@ -47,14 +47,14 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 | Bibliography | Đọc `.bib`, kiểm tra trùng/thiếu trường, sửa title/author/year/venue, chèn `\cite`; tìm tài liệu trên OpenAlex/DBLP/arXiv; nhập DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | Không có API Mendeley |
 | Chính tả | Qua `aspell` cục bộ (tuỳ chọn), từ điển người dùng | Grammar nâng cao chưa có (chỉ mẫu preflight cục bộ); ≤ 1 MiB |
 | AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; chỉnh sửa nhiều tệp nguồn được chọn với duyệt diff từng thay đổi và Undo; luôn xem trước request và bấm Send | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
-| Khác | Đếm từ; comments review (reply, suggestion, export/import); Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
+| Khác | Đếm từ; comments review (reply, suggestion, export/import); chế độ đề xuất từ vùng chọn hoặc kết quả AI với diff trực tiếp và Chấp nhận/Bỏ; Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
 
 ## 4. Chưa có (có thể làm sau)
 
 - Template gallery lớn hơn.
 - Chính tả bằng `craft-proof` thay `aspell`; AI qua lớp AI dùng chung (`craft-ai-core`).
-- In ấn nâng cao, track changes.
+- In ấn nâng cao.
 
 ## 5. Tiêu chí chất lượng
 

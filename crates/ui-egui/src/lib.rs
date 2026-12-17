@@ -416,6 +416,7 @@ enum RewriteAction {
     Send,
     Cancel,
     Apply,
+    Suggest,
 }
 
 #[derive(Clone, Default)]

@@ -36,9 +36,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
   explicit approval before a project's first build, `-shell-escape` off by default.
 - **Bibliography:** read and check `.bib` files, edit entries, search OpenAlex, DBLP or arXiv and
   insert references, import a DOI (Crossref), from a running Zotero, or from RIS/CSL-JSON files.
-- **Review & submission tools:** anchored review comments with threaded replies, suggestions and
-  export/import; Submission check with local grammar findings, PDF metadata/fonts and an opt-in
-  rule-based PDF/A-2b/2u/3b/1b and PDF/UA-1 validator.
+- **Review & submission tools:** anchored review comments with threaded replies, suggestion-mode
+  edits with live diff and Accept/Reject, and export/import; Submission check with local grammar
+  findings, PDF metadata/fonts and an opt-in rule-based PDF/A-2b/2u/3b/1b and PDF/UA-1 validator.
 - **Git (local):** status, history, diff/staged views, commit, branch switching/creation/deletion,
   ignore build artifacts, and explicitly confirmed fetch/push/remote-branch deletion; no stored
   credentials. **MCP server:** read-only over stdio by default, with opt-in preview/apply write and
@@ -48,7 +48,8 @@ version history all run on your machine. Native Rust, built on the storytold egu
   showing the exact request. Keys come from environment variables and are never stored.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
-Not included: real-time collaboration, cloud sync, track changes, and a full visual WYSIWYG editor.
+Not included: real-time collaboration, cloud sync, automatic tracking of every keystroke, and a full
+visual WYSIWYG editor.
 Details and limits: [docs/PRODUCT.en.md](docs/PRODUCT.en.md).
 
 ## Run it
