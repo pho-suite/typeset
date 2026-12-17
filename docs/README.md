@@ -1,8 +1,8 @@
 # PHO Typeset documentation
 
 **Updated:** 2026-12-17. Every document here describes the code as it is today. Docs are in
-Vietnamese and English: each topic below has a `.vi.md` and `.en.md` pair. The naming record and
-the UI reviews are not translated.
+Vietnamese and English: each topic below has a `.vi.md` and `.en.md` pair. The naming record is
+not translated.
 
 | Document | Tiếng Việt | English | Read it for |
 |---|---|---|---|
@@ -16,7 +16,6 @@ the UI reviews are not translated.
 | AI plan | [AI-PLAN.vi.md](AI-PLAN.vi.md) | [AI-PLAN.en.md](AI-PLAN.en.md) | AI boundaries, what exists (A0–A2), what comes later |
 | Toolchain setup | [TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md) | [TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md) | Installing Typst, TinyTeX and biber when a machine lacks them: sources, checksums, folders, UI and CLI |
 | Feature names | [feature-names.md](feature-names.md) | — | Display name and trademark check |
-| UI reviews | [reviews/](reviews/) | — | UI reviews by agy and Codex: screens and kit (2026-11-28), P8 and Visual (2026-11-29); what was done about them is in UI-PLAN |
 
 Security reporting policy: [`SECURITY.md`](../SECURITY.md) (English).
 

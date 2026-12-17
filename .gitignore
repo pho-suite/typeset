@@ -34,3 +34,5 @@
 /plan
 .DS_Store
 crates/ui-egui/tests/snapshots/*.new.png
+
+/docs/reviews/
