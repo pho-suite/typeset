@@ -789,7 +789,19 @@ fn spawn_captured(command: &mut Command) -> io::Result<(Child, File, File)> {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    Ok((command.spawn()?, stdout, stderr))
+    // Another thread's child can briefly hold the program open between fork and exec, making this
+    // spawn fail with `ETXTBSY`; retry until that child has exec'd.
+    let mut attempts = 0;
+    loop {
+        match command.spawn() {
+            Ok(child) => return Ok((child, stdout, stderr)),
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy && attempts < 20 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn wait_for(child: &mut Child, stop: impl Fn() -> bool, outputs: &[&File]) -> io::Result<Option<std::process::ExitStatus>> {
