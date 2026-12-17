@@ -928,3 +928,13 @@
 	Undo changes	Hoàn tác thay đổi
 	Undid the AI changes.	Đã hoàn tác các thay đổi của AI.
 	This project has no LaTeX or Typst source files.	Dự án này không có tệp nguồn LaTeX hoặc Typst.
+	Find references…	Tìm tài liệu tham khảo…
+	Searches OpenAlex, DBLP or arXiv only after Search. Only the source and query are sent; no project file is sent.	Chỉ tìm trên OpenAlex, DBLP hoặc arXiv sau khi bấm Tìm kiếm. Chỉ nguồn và từ khoá được gửi; không gửi tệp dự án nào.
+	Source	Nguồn
+	OpenAlex	OpenAlex
+	DBLP	DBLP
+	arXiv	arXiv
+	Search query	Từ khoá tìm kiếm
+	Title, author, DOI or arXiv ID	Tiêu đề, tác giả, DOI hoặc arXiv ID
+	Searching references…	Đang tìm tài liệu tham khảo…
+	Search references	Tìm tài liệu tham khảo

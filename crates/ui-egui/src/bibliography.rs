@@ -129,6 +129,10 @@ impl PhoTypesetApp {
         ui.label(i18n::t("Sort bibliography"));
         components::select(ui, i18n::t("Sort bibliography"), &mut sort, &entries);
         self.bib_sort = sort.min(3) as u8;
+        if components::button_with(ui, i18n::t("Find references…"), components::Kind::Secondary, None, components::Density::Compact, true).clicked()
+        {
+            self.open_discover();
+        }
         match self.bib_sort {
             1 => rows.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0))),
             2 => rows.sort_by(|a, b| a.2.to_lowercase().cmp(&b.2.to_lowercase()).then_with(|| a.0.cmp(&b.0))),
@@ -368,6 +372,72 @@ impl PhoTypesetApp {
     }
 
     /// Starts the Zotero request on a worker thread; [`Self::poll_bib_fetch`] shows the result.
+    pub(crate) fn open_discover(&mut self) {
+        self.discover_open = true;
+        self.discover_focus = true;
+        self.discover_error = None;
+        self.discover_items.clear();
+        self.refresh_discover_preview();
+    }
+
+    pub(crate) fn refresh_discover_preview(&mut self) {
+        self.discover_url = None;
+        if self.discover_query.trim().is_empty() {
+            self.discover_error = None;
+            return;
+        }
+        match self.session.execute("bib.discover.preview", &serde_json::json!({ "source": self.discover_source, "query": self.discover_query })) {
+            Ok(value) => {
+                self.discover_url = value["url"].as_str().map(str::to_string);
+                self.discover_error = None;
+            }
+            Err(error) => {
+                self.discover_url = None;
+                self.discover_error = Some(error.to_string());
+            }
+        }
+    }
+
+    /// Starts the reference-discovery request on a worker thread.
+    pub(crate) fn fetch_discover(&mut self) {
+        if self.discover_fetch.is_some() {
+            return;
+        }
+        self.discover_items.clear();
+        self.discover_error = None;
+        self.discover_fetch = Some(BibFetch::spawn(self.session.discover_fetch_job(&self.discover_source, &self.discover_query)));
+        self.sync_bib_fetch_dialogs();
+    }
+
+    fn finish_discover(&mut self, result: Result<serde_json::Value, String>) {
+        match result {
+            Ok(value) => {
+                self.discover_url = value["url"].as_str().map(str::to_string);
+                self.discover_items = serde_json::from_value(value["items"].clone()).unwrap_or_default();
+                self.discover_error = None;
+            }
+            Err(error) => {
+                self.discover_items.clear();
+                self.discover_error = Some(error);
+            }
+        }
+    }
+
+    pub(crate) fn add_discover_item(&mut self, index: usize) {
+        let Some(item) = self.discover_items.get(index).cloned() else { return };
+        match self.session.execute("bib.add_entry", &serde_json::json!({ "entry": item.entry, "key": item.key })) {
+            Ok(value) => {
+                self.discover_items.remove(index);
+                self.refresh_bibliography();
+                self.notify(i18n::tf(
+                    "Added {key} to {file}",
+                    &[("key", &item.key), ("file", value["relative"].as_str().unwrap_or(i18n::t("the bibliography")))],
+                ));
+            }
+            Err(error) => self.discover_error = Some(error.to_string()),
+        }
+    }
+
     pub(crate) fn fetch_zotero(&mut self) {
         if self.zotero_fetch.is_some() {
             return;
@@ -403,11 +473,16 @@ impl PhoTypesetApp {
             self.finish_zotero(result);
             changed = true;
         }
+        if let Some(result) = self.discover_fetch.as_ref().and_then(BibFetch::finished) {
+            self.discover_fetch = None;
+            self.finish_discover(result);
+            changed = true;
+        }
         if changed {
             self.sync_bib_fetch_dialogs();
             ctx.request_repaint();
         }
-        if self.doi_fetch.is_some() || self.zotero_fetch.is_some() {
+        if self.doi_fetch.is_some() || self.zotero_fetch.is_some() || self.discover_fetch.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
     }
@@ -432,6 +507,15 @@ impl PhoTypesetApp {
             error.clone_from(&self.zotero_error);
             *busy = zotero_busy;
         }
+        let discover_busy = self.discover_fetch.is_some();
+        if let Some(dialogs::AppDialog::Discover { url, items, error, busy, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::DISCOVER))
+        {
+            url.clone_from(&self.discover_url);
+            items.clone_from(&self.discover_items);
+            error.clone_from(&self.discover_error);
+            *busy = discover_busy;
+        }
     }
 
     pub(crate) fn add_zotero_item(&mut self, index: usize) {
@@ -447,6 +531,42 @@ impl PhoTypesetApp {
             }
             Err(error) => self.zotero_error = Some(error.to_string()),
         }
+    }
+
+    pub(crate) fn show_discover_window(&mut self, _ctx: &egui::Context) {
+        if !self.discover_open {
+            return;
+        }
+        if self.host_has_dialog(dialogs::DISCOVER) {
+            let mut changed = false;
+            if let Some(dialogs::AppDialog::Discover { source, query, .. }) =
+                self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::DISCOVER))
+            {
+                if *source != self.discover_source {
+                    self.discover_source = source.clone();
+                    changed = true;
+                }
+                if *query != self.discover_query {
+                    self.discover_query = query.clone();
+                    changed = true;
+                }
+            }
+            if changed {
+                self.discover_items.clear();
+                self.refresh_discover_preview();
+            }
+            self.sync_bib_fetch_dialogs();
+            return;
+        }
+        self.dialogs.open(dialogs::AppDialog::Discover {
+            source: self.discover_source.clone(),
+            query: self.discover_query.clone(),
+            url: self.discover_url.clone(),
+            items: self.discover_items.clone(),
+            error: self.discover_error.clone(),
+            busy: self.discover_fetch.is_some(),
+            focus: self.discover_focus,
+        });
     }
 
     pub(crate) fn show_zotero_window(&mut self, _ctx: &egui::Context) {

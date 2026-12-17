@@ -456,6 +456,7 @@ impl PhoTypesetApp {
             || self.spell_open
             || self.doi_open
             || self.zotero_open
+            || self.discover_open
             || self.bib_import_open
             || self.bib_edit.is_some()
             || self.cite_open
@@ -787,6 +788,17 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DoiAdd) => {
                 self.add_doi();
                 self.doi_open = false;
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DiscoverFetch(source, query)) => {
+                self.discover_source = source;
+                self.discover_query = query;
+                self.refresh_discover_preview();
+                self.fetch_discover();
+                self.discover_open = true;
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DiscoverAdd(index)) => {
+                self.add_discover_item(index);
+                self.discover_open = true;
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::FileSubmit(state)) => self.apply_file_action(state),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::BibSave(state)) => {
@@ -1298,6 +1310,7 @@ impl PhoTypesetApp {
                 Some(dialogs::BIB_IMPORT) => self.bib_import_open = false,
                 Some(dialogs::ZOTERO) => self.zotero_open = false,
                 Some(dialogs::DOI) => self.doi_open = false,
+                Some(dialogs::DISCOVER) => self.discover_open = false,
                 Some(dialogs::FILE_ACTION) => self.file_action = None,
                 Some(dialogs::BIB_EDIT) => self.bib_edit = None,
                 Some(dialogs::REWRITE) => {

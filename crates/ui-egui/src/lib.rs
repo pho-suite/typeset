@@ -523,6 +523,24 @@ struct DoiPreview {
     duplicate_of: Option<String>,
 }
 
+#[derive(Clone, serde::Deserialize)]
+struct DiscoveryItem {
+    source: String,
+    key: String,
+    title: String,
+    #[serde(default)]
+    authors: String,
+    #[serde(default)]
+    year: String,
+    #[serde(default)]
+    venue: String,
+    #[serde(default)]
+    doi: String,
+    entry: String,
+    #[serde(default)]
+    duplicate_of: Option<String>,
+}
+
 #[derive(Clone)]
 struct BibEditState {
     key: String,
@@ -823,10 +841,19 @@ pub struct PhoTypesetApp {
     zotero_focus: bool,
     zotero_items: Vec<DoiPreview>,
     zotero_error: Option<String>,
+    discover_open: bool,
+    discover_focus: bool,
+    discover_source: String,
+    discover_query: String,
+    discover_url: Option<String>,
+    discover_items: Vec<DiscoveryItem>,
+    discover_error: Option<String>,
     /// The Crossref request running on a worker thread, if any.
     doi_fetch: Option<bibliography::BibFetch>,
     /// The Zotero request running on a worker thread, if any.
     zotero_fetch: Option<bibliography::BibFetch>,
+    /// The reference-discovery request running on a worker thread, if any.
+    discover_fetch: Option<bibliography::BibFetch>,
     bib_import_open: bool,
     bib_import_focus: bool,
     bib_import_items: Vec<DoiPreview>,
@@ -1044,8 +1071,16 @@ impl PhoTypesetApp {
             zotero_focus: false,
             zotero_items: Vec::new(),
             zotero_error: None,
+            discover_open: false,
+            discover_focus: false,
+            discover_source: "openalex".into(),
+            discover_query: String::new(),
+            discover_url: None,
+            discover_items: Vec::new(),
+            discover_error: None,
             doi_fetch: None,
             zotero_fetch: None,
+            discover_fetch: None,
             bib_import_open: false,
             bib_import_focus: false,
             bib_import_items: Vec::new(),

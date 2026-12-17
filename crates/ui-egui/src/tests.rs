@@ -1987,6 +1987,41 @@ fn ai_agent_result_lists_changes_for_approval() {
 }
 
 #[test]
+fn reference_discovery_shows_the_request_before_searching_and_lists_results() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.discover_open = true;
+    app.discover_focus = true;
+    app.discover_query = "graph neural".into();
+    app.refresh_discover_preview();
+    app.discover_items = vec![DiscoveryItem {
+        source: "openalex".into(),
+        key: "lovelace2024astudy".into(),
+        title: "A Study of Things".into(),
+        authors: "Ada Lovelace".into(),
+        year: "2024".into(),
+        venue: "Journal of Tests".into(),
+        doi: "10.1000/xyz".into(),
+        entry: "@article{lovelace2024astudy, title={A Study of Things}}".into(),
+        duplicate_of: Some("existing".into()),
+    }];
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let nodes: Vec<_> = first.nodes.iter().chain(&second.nodes).collect();
+    let labels: Vec<_> = nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some("Search references")));
+    assert!(labels.iter().any(|label| label.contains("Will request https://api.openalex.org/works?search=graph%20neural")));
+    assert!(labels.iter().any(|label| label.contains("A Study of Things")));
+    assert!(labels.iter().any(|label| label.contains("This DOI is already in the bibliography as existing.")));
+    assert!(labels.contains(&"Add"));
+    assert!(labels.contains(&"Search"));
+}
+
+#[test]
 fn a_selection_offers_the_two_rewrite_actions() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();
