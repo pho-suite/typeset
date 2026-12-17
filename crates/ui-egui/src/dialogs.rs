@@ -30,6 +30,7 @@ pub(crate) const DOI: &str = "doi";
 pub(crate) const FILE_ACTION: &str = "file-action";
 pub(crate) const BIB_EDIT: &str = "bib-edit";
 pub(crate) const REWRITE: &str = "rewrite";
+pub(crate) const AI_AGENT: &str = "ai-agent";
 pub(crate) const DIAGNOSTIC: &str = "diagnostic";
 pub(crate) const SPELLING: &str = "spelling";
 pub(crate) const SETTINGS: &str = "settings";
@@ -226,6 +227,10 @@ pub(crate) enum AppDialog {
         session: RewriteSession,
         focus: bool,
     },
+    AiAgent {
+        session: crate::AgentSession,
+        focus: bool,
+    },
     Diagnostic {
         help: DiagnosticHelp,
         ai: AiState,
@@ -310,6 +315,7 @@ impl AppDialog {
             AppDialog::FileAction { .. } => FILE_ACTION,
             AppDialog::BibEdit { .. } => BIB_EDIT,
             AppDialog::Rewrite { .. } => REWRITE,
+            AppDialog::AiAgent { .. } => AI_AGENT,
             AppDialog::Diagnostic { .. } => DIAGNOSTIC,
             AppDialog::Spelling { .. } => SPELLING,
             AppDialog::Settings { .. } => SETTINGS,
@@ -357,6 +363,7 @@ impl AppDialog {
             },
             AppDialog::BibEdit { .. } => t("Edit bibliography entry").to_owned(),
             AppDialog::Rewrite { .. } => t("Rewrite selection").to_owned(),
+            AppDialog::AiAgent { .. } => t("AI multi-file edit").to_owned(),
             AppDialog::Diagnostic { .. } => t("Problem explanation").to_owned(),
             AppDialog::Spelling { .. } => t("Spelling").to_owned(),
             AppDialog::Settings { .. } => t("Settings").to_owned(),
@@ -451,6 +458,7 @@ pub(crate) enum AppDialogResult {
     FileSubmit(FileActionState),
     BibSave(BibEditState),
     Rewrite(RewriteAction),
+    AiAgent(AgentAction),
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
     Settings(Box<Preferences>),
@@ -497,6 +505,15 @@ pub(crate) enum AppDialogResult {
     CommentImport(Vec<crate::comments_store::Comment>),
     PreviewTemplate(crate::TemplateKind),
     Setup(crate::setup_view::SetupAction),
+}
+
+pub(crate) enum AgentAction {
+    Preview(crate::AgentSession),
+    Send(crate::AgentSession),
+    Back(crate::AgentSession),
+    Cancel,
+    Apply { session: crate::AgentSession, edits: Vec<crate::AgentEditRow> },
+    Undo(crate::AgentSession),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -570,6 +587,7 @@ impl AppDialogResult {
             AppDialogResult::FileSubmit(_) => FILE_ACTION,
             AppDialogResult::BibSave(_) => BIB_EDIT,
             AppDialogResult::Rewrite(_) => REWRITE,
+            AppDialogResult::AiAgent(_) => AI_AGENT,
             AppDialogResult::Diagnostic(_) => DIAGNOSTIC,
             AppDialogResult::Spelling(_) => SPELLING,
             AppDialogResult::Settings(_) => SETTINGS,
@@ -1108,6 +1126,187 @@ impl AppDialog {
                 if save.clicked() {
                     result = Some(AppDialogResult::BibSave(state.clone()));
                 }
+            }
+            AppDialog::AiAgent { session, focus } => {
+                ui.set_max_width(620.0);
+                if matches!(session.stage, crate::AgentStage::Compose) {
+                    ui.label(
+                        egui::RichText::new(t("Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. Keys come from the environment and are never stored."))
+                            .small()
+                            .weak(),
+                    );
+                    ui.label(crate::fonts::semibold(t("Files to send")).strong());
+                    egui::ScrollArea::vertical().id_salt("ai-agent-files").max_height(150.0).show(ui, |ui| {
+                        if session.files.is_empty() {
+                            ui.label(t("No LaTeX or Typst source files found in this project."));
+                        }
+                        for file in &mut session.files {
+                            crate::components::checkbox(ui, &file.relative, &mut file.selected);
+                        }
+                    });
+                    ui.label(crate::fonts::semibold(t("Instruction")).strong());
+                    crate::components::multiline_field(
+                        ui,
+                        t("Instruction"),
+                        &mut session.prompt,
+                        t("Describe the change you want across these files"),
+                        4,
+                    );
+                    let ready = !session.prompt.trim().is_empty() && session.files.iter().any(|file| file.selected);
+                    let (cancel, preview) =
+                        crate::components::dialog_footer(ui, t("Cancel"), t("Preview request"), crate::components::Confirm::Primary, ready);
+                    if *focus {
+                        preview.request_focus();
+                        *focus = false;
+                    }
+                    if cancel.clicked() {
+                        cancelled = true;
+                    }
+                    if preview.clicked() && ready {
+                        result = Some(AppDialogResult::AiAgent(AgentAction::Preview(session.clone())));
+                    }
+                } else if let crate::AgentStage::Preview { content, provider, model } = &session.stage {
+                    ui.label(
+                        egui::RichText::new(t("Sends only the checked files and your instruction to the provider you chose. Nothing is applied, saved or built until you approve the proposed changes."))
+                            .small()
+                            .weak(),
+                    );
+                    ui.label(crate::i18n::tf(
+                        "Sends to {provider} ({model}). This exact request will be sent:",
+                        &[("provider", &provider.to_string()), ("model", &model.to_string())],
+                    ));
+                    egui::ScrollArea::vertical().id_salt("ai-agent-request").max_height(220.0).show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(content.as_str()).text_style(crate::fonts::code_small())).selectable(true).wrap(),
+                        );
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
+                        if *focus {
+                            send.request_focus();
+                            *focus = false;
+                        }
+                        if send.clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Send(session.clone())));
+                        }
+                        if crate::components::button(ui, t("Back"), crate::components::Kind::Ghost).clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Back(session.clone())));
+                        }
+                        if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                        }
+                    });
+                } else if matches!(session.stage, crate::AgentStage::Running) {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(t("Waiting for the provider…"));
+                        let cancel = crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost);
+                        if *focus {
+                            cancel.request_focus();
+                            *focus = false;
+                        }
+                        if cancel.clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                        }
+                    });
+                } else if matches!(session.stage, crate::AgentStage::Result { .. }) {
+                    let mut chosen = Vec::new();
+                    let mut apply_clicked = false;
+                    if let crate::AgentStage::Result { summary, edits, error } = &mut session.stage {
+                        if !summary.is_empty() {
+                            ui.label(egui::RichText::new(summary.as_str()).small().weak());
+                        }
+                        if let Some(error) = error {
+                            ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
+                        }
+                        if edits.is_empty() {
+                            ui.label(t("The AI proposed no changes for these files."));
+                            let close = crate::components::button(ui, t("Close"), crate::components::Kind::Primary);
+                            if *focus {
+                                close.request_focus();
+                                *focus = false;
+                            }
+                            if close.clicked() {
+                                cancelled = true;
+                            }
+                        } else {
+                            ui.label(
+                                egui::RichText::new(t(
+                                    "Review each proposed change. Only checked changes are applied, as unsaved edits you can Undo.",
+                                ))
+                                .small()
+                                .weak(),
+                            );
+                            egui::ScrollArea::vertical().id_salt("ai-agent-edits").max_height(300.0).show(ui, |ui| {
+                                for (index, edit) in edits.iter_mut().enumerate() {
+                                    let label = if edit.reason.is_empty() { edit.file.clone() } else { format!("{} — {}", edit.file, edit.reason) };
+                                    crate::components::checkbox(ui, &label, &mut edit.selected);
+                                    egui::ScrollArea::vertical().id_salt(("ai-agent-diff", index)).max_height(140.0).show(ui, |ui| {
+                                        ui.add(
+                                            egui::Label::new(egui::RichText::new(edit.diff.as_str()).text_style(crate::fonts::code_small()))
+                                                .selectable(true)
+                                                .wrap(),
+                                        );
+                                    });
+                                }
+                            });
+                            chosen = edits.iter().filter(|edit| edit.selected).cloned().collect();
+                            let ready = !chosen.is_empty();
+                            let (cancel, apply) = crate::components::dialog_footer(
+                                ui,
+                                t("Cancel"),
+                                t("Apply selected changes"),
+                                crate::components::Confirm::Primary,
+                                ready,
+                            );
+                            if *focus {
+                                apply.request_focus();
+                                *focus = false;
+                            }
+                            if cancel.clicked() {
+                                cancelled = true;
+                            }
+                            apply_clicked = apply.clicked() && ready;
+                        }
+                    }
+                    if apply_clicked {
+                        result = Some(AppDialogResult::AiAgent(AgentAction::Apply { session: session.clone(), edits: chosen }));
+                    }
+                } else if let crate::AgentStage::Error(error) = &session.stage {
+                    ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
+                    ui.horizontal_wrapped(|ui| {
+                        let back = crate::components::button(ui, t("Back"), crate::components::Kind::Ghost);
+                        if *focus {
+                            back.request_focus();
+                            *focus = false;
+                        }
+                        if back.clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Back(session.clone())));
+                        }
+                        if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                        }
+                    });
+                } else if let crate::AgentStage::Applied { files, count } = &session.stage {
+                    ui.label(crate::i18n::tf(
+                        "Applied {count} change(s) in {files} to the editor buffers. Nothing is saved until you save.",
+                        &[("count", &count.to_string()), ("files", &files.join(", "))],
+                    ));
+                    ui.horizontal_wrapped(|ui| {
+                        let undo = crate::components::button(ui, t("Undo changes"), crate::components::Kind::Secondary);
+                        if *focus {
+                            undo.request_focus();
+                            *focus = false;
+                        }
+                        if undo.clicked() {
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Undo(session.clone())));
+                        }
+                        if crate::components::button(ui, t("Close"), crate::components::Kind::Primary).clicked() {
+                            cancelled = true;
+                        }
+                    });
+                }
+                *focus = false;
             }
             AppDialog::Rewrite { session, focus } => {
                 ui.set_max_width(520.0);

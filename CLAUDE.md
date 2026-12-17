@@ -92,13 +92,16 @@ Conventions:
   the user saves.
 - AI features are off by default and no project content is sent without an explicit, informed
   confirmation. The Problems explanation and one-line rename suggestions are local and model-free.
-  The optional A1 explanation and A2 selection rewrite send one request through `curl` to the
-  provider chosen under Edit → AI Settings (Anthropic, OpenAI, Google Gemini, or an
-  OpenAI-compatible endpoint) only after an exact request preview and an explicit Send. Keys come
-  from the provider's environment variable and are never stored or logged; settings and keys are
-  not persisted. A1 text is never applied. A2 rewrites only the selected buffer range, requires a
-  local check that every number, math expression, citation and label is preserved, and never saves
-  or builds. The plan and its boundaries are in [`docs/AI-PLAN.vi.md`](docs/AI-PLAN.vi.md); move
+  The optional A1 explanation, A2 selection rewrite and A5 multi-file edit send one request
+  through `curl` to the provider chosen under Edit → AI Settings (Anthropic, OpenAI, Google
+  Gemini, or an OpenAI-compatible endpoint) only after an exact request preview and an explicit
+  Send. Keys come from the provider's environment variable and are never stored or logged;
+  settings and keys are not persisted. A1 text is never applied. A2 rewrites only the selected
+  buffer range, requires a local check that every number, math expression, citation and label is
+  preserved, and never saves or builds. A5 sends only the source files explicitly checked by the
+  user, validates proposed edits against that snapshot, applies only per-edit approved changes as
+  one unsaved transaction with Undo, and never saves or builds. The plan and its boundaries are in
+  [`docs/AI-PLAN.vi.md`](docs/AI-PLAN.vi.md); move
   provider adapters to the shared AI layer (`craft-ai-core`) when its crates are pinned.
 - The display-name and trademark check is recorded in [`docs/feature-names.md`](docs/feature-names.md).
 - UI uses the storytold egui/eframe fork and the `craft-ui` runtime and components (button, text,

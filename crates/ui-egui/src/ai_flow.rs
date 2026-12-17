@@ -3,7 +3,80 @@
 
 use super::*;
 
+fn agent_edit_rows(value: &serde_json::Value) -> Vec<AgentEditRow> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|edit| {
+            Some(AgentEditRow {
+                file: edit["file"].as_str()?.to_owned(),
+                old: edit["old"].as_str()?.to_owned(),
+                new: edit["new"].as_str()?.to_owned(),
+                reason: edit["reason"].as_str().unwrap_or("").to_owned(),
+                diff: edit["diff"].as_str().unwrap_or("").to_owned(),
+                selected: true,
+            })
+        })
+        .collect()
+}
+
 impl PhoTypesetApp {
+    pub(crate) fn open_ai_agent(&mut self) {
+        let active = self.session.active_document().map(|document| document.relative.clone());
+        match self.session.execute("ai.agent.files", &serde_json::json!({})) {
+            Ok(value) => {
+                let mut files: Vec<AgentFileChoice> = value["files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|file| Some(AgentFileChoice { relative: file["relative"].as_str()?.to_owned(), selected: false }))
+                    .collect();
+                if files.is_empty() {
+                    self.notify_error(i18n::t("This project has no LaTeX or Typst source files."));
+                    return;
+                }
+                if let Some(relative) = active.as_deref()
+                    && let Some(file) = files.iter_mut().find(|file| file.relative == relative)
+                {
+                    file.selected = true;
+                }
+                if !files.iter().any(|file| file.selected) {
+                    files[0].selected = true;
+                }
+                self.dialogs.open(dialogs::AppDialog::AiAgent {
+                    session: AgentSession { prompt: String::new(), files, stage: AgentStage::Compose },
+                    focus: true,
+                });
+            }
+            Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    pub(crate) fn poll_ai_agent(&mut self, ctx: &egui::Context) {
+        let running = matches!(
+            self.dialogs.get_mut::<dialogs::AppDialog>(),
+            Some(dialogs::AppDialog::AiAgent { session, .. }) if matches!(session.stage, AgentStage::Running)
+        );
+        if !running {
+            return;
+        }
+        let outcome = self.session.execute("ai.agent.poll", &serde_json::json!({}));
+        let Some(dialogs::AppDialog::AiAgent { session, .. }) = self.dialogs.get_mut::<dialogs::AppDialog>() else { return };
+        match outcome {
+            Ok(value) if value["running"] == true => ctx.request_repaint_after(Duration::from_millis(100)),
+            Ok(value) if value["error"].is_string() => {
+                session.stage = AgentStage::Error(value["error"].as_str().unwrap_or("the AI request failed").to_string());
+            }
+            Ok(value) => {
+                let summary = value["summary"].as_str().unwrap_or("").to_string();
+                let edits = agent_edit_rows(&value["edits"]);
+                session.stage = AgentStage::Result { summary, edits, error: None };
+            }
+            Err(error) => session.stage = AgentStage::Error(error.to_string()),
+        }
+    }
+
     pub(crate) fn begin_rewrite(&mut self, action: String, path: PathBuf, start: usize, end: usize) {
         if self.session.active_document().map(|document| &document.path) != Some(&path) {
             self.notify_error(i18n::t("The active file changed; select the text again"));

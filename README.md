@@ -43,8 +43,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
   ignore build artifacts, and explicitly confirmed fetch/push/remote-branch deletion; no stored
   credentials. **MCP server:** read-only over stdio by default, with opt-in preview/apply write and
   confirmed build tools.
-- **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, always
-  after showing the exact request. Keys come from environment variables and are never stored.
+- **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, or
+  propose edits across checked source files with per-change diff approval and Undo, always after
+  showing the exact request. Keys come from environment variables and are never stored.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
 Not included: real-time collaboration, cloud sync, track changes, and a full visual WYSIWYG editor.

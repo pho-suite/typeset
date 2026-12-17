@@ -216,6 +216,8 @@ pub struct Session {
     search_job: Option<search::SearchJob>,
     ai_job: Option<AiJob>,
     rewrite_job: Option<AiJob>,
+    agent_job: Option<AiJob>,
+    agent_sources: Vec<ai::AgentFile>,
     setup_job: Option<setup::SetupJob>,
     /// A cancelled install whose worker has not finished cleaning up yet.
     setup_stopping: Option<setup::SetupJob>,
@@ -272,6 +274,8 @@ impl Default for Session {
             search_job: None,
             ai_job: None,
             rewrite_job: None,
+            agent_job: None,
+            agent_sources: Vec::new(),
             setup_job: None,
             setup_stopping: None,
             ai: ai::Config::default(),
@@ -622,6 +626,255 @@ impl Session {
             .map_err(|error| EngineError::Io(error.to_string()))?;
         self.ai_job = Some(AiJob { rx, cancel });
         Ok(())
+    }
+
+    /// Source files the multi-file AI agent may be offered.
+    pub fn ai_agent_files(&self) -> Result<Value> {
+        let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+        let files: Vec<Value> = project
+            .files()
+            .iter()
+            .filter(|file| matches!(file.kind, FileKind::Tex | FileKind::Typst))
+            .map(|file| json!({ "relative": file.relative, "kind": if file.kind == FileKind::Typst { "typst" } else { "latex" } }))
+            .collect();
+        Ok(json!({ "files": files }))
+    }
+
+    fn agent_prompt(prompt: &str, cmd: &str) -> Result<String> {
+        let prompt = prompt.trim();
+        if prompt.is_empty() {
+            return Err(EngineError::BadParams { cmd: cmd.into(), message: "enter an instruction for the AI".into() });
+        }
+        if prompt.chars().count() > ai::AGENT_MAX_PROMPT_CHARS {
+            return Err(EngineError::BadParams {
+                cmd: cmd.into(),
+                message: format!("the instruction is longer than {} characters", ai::AGENT_MAX_PROMPT_CHARS),
+            });
+        }
+        Ok(prompt.to_string())
+    }
+
+    fn agent_sources(&self, files: &[String]) -> Result<Vec<ai::AgentFile>> {
+        if files.is_empty() {
+            return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: "select at least one source file".into() });
+        }
+        if files.len() > ai::AGENT_MAX_FILES {
+            return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: format!("select at most {} files", ai::AGENT_MAX_FILES) });
+        }
+        let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut total = 0usize;
+        let mut sources = Vec::with_capacity(files.len());
+        for relative in files {
+            if !seen.insert(relative.as_str()) {
+                return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: "select each file once".into() });
+            }
+            let file =
+                project.files().iter().find(|file| file.relative == *relative && matches!(file.kind, FileKind::Tex | FileKind::Typst)).ok_or_else(
+                    || EngineError::BadParams { cmd: "ai.agent".into(), message: "select LaTeX or Typst source files from this project".into() },
+                )?;
+            let path = self.project_file(relative, false)?;
+            if self.has_pending_draft(&path) {
+                return Err(EngineError::PendingRecovery);
+            }
+            let text = match self.documents.iter().find(|document| document.path == path) {
+                Some(document) => document.text.clone(),
+                None => project.read_text(&path).map_err(|error| EngineError::Io(error.to_string()))?,
+            };
+            let chars = text.chars().count();
+            if chars > ai::AGENT_MAX_FILE_CHARS {
+                return Err(EngineError::BadParams {
+                    cmd: "ai.agent".into(),
+                    message: format!("{} is longer than {} characters; select a smaller file", file.relative, ai::AGENT_MAX_FILE_CHARS),
+                });
+            }
+            total += chars;
+            if total > ai::AGENT_MAX_TOTAL_CHARS {
+                return Err(EngineError::BadParams {
+                    cmd: "ai.agent".into(),
+                    message: format!("the selected files exceed {} characters in total", ai::AGENT_MAX_TOTAL_CHARS),
+                });
+            }
+            sources.push(ai::AgentFile { relative: file.relative.clone(), kind: file.kind, text });
+        }
+        Ok(sources)
+    }
+
+    pub fn ai_agent_preview(&self, prompt: &str, files: &[String]) -> Result<Value> {
+        let prompt = Self::agent_prompt(prompt, "ai.agent.preview")?;
+        let sources = self.agent_sources(files)?;
+        let content = ai::agent_preview(&prompt, &sources);
+        Ok(json!({
+            "provider": self.ai.provider.label(),
+            "model": self.ai.model,
+            "content": content,
+            "files": sources.iter().map(|file| file.relative.clone()).collect::<Vec<_>>(),
+        }))
+    }
+
+    pub fn start_ai_agent(&mut self, prompt: &str, files: &[String]) -> Result<()> {
+        if self.ai.provider.requires_key() && self.ai.key().is_none() {
+            return Err(EngineError::Io(format!("{} is not set; set it in the environment to use AI multi-file edits", self.ai.key_hint())));
+        }
+        let prompt = Self::agent_prompt(prompt, "ai.agent.run")?;
+        let sources = self.agent_sources(files)?;
+        let payload = ai::agent_preview(&prompt, &sources);
+        let config = self.ai.clone();
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker = cancel.clone();
+        std::thread::Builder::new()
+            .name("pho-typeset-agent".into())
+            .spawn(move || {
+                let _ = tx.send(ai::request(&config, ai::AGENT_SYSTEM, &payload, &worker));
+            })
+            .map_err(|error| EngineError::Io(error.to_string()))?;
+        self.agent_sources = sources;
+        self.agent_job = Some(AiJob { rx, cancel });
+        Ok(())
+    }
+
+    fn validate_agent_plan(sources: &[ai::AgentFile], plan: ai::AgentPlan) -> std::result::Result<(String, Vec<Value>), String> {
+        let mut texts: std::collections::HashMap<&str, String> = sources.iter().map(|file| (file.relative.as_str(), file.text.clone())).collect();
+        let mut edits = Vec::with_capacity(plan.edits.len());
+        for edit in &plan.edits {
+            let relative = edit.file.as_str();
+            if relative.starts_with('/') || relative.split('/').any(|part| part == ".." || part == ".") {
+                return Err("the AI suggested an invalid file path".into());
+            }
+            let Some(text) = texts.get_mut(relative) else {
+                return Err(format!("the AI suggested an edit for a file that was not selected: {}", edit.file));
+            };
+            match text.matches(&edit.old).count() {
+                0 => return Err(format!("the suggested change for {} no longer matches the file", edit.file)),
+                1 => {}
+                _ => return Err(format!("the suggested change for {} matches more than once; ask for a more specific edit", edit.file)),
+            }
+            search::size_check(text, &edit.old, &edit.new, 1).map_err(|error| error.to_string())?;
+            *text = text.replacen(&edit.old, &edit.new, 1);
+            let diff = diffy::create_patch(&edit.old, &edit.new).to_string();
+            edits.push(json!({
+                "file": edit.file,
+                "old": edit.old,
+                "new": edit.new,
+                "reason": edit.reason,
+                "diff": diff,
+            }));
+        }
+        Ok((plan.summary, edits))
+    }
+
+    pub fn poll_ai_agent(&mut self) -> Result<Value> {
+        let Some(job) = self.agent_job.take() else { return Ok(json!({ "running": false })) };
+        match job.rx.try_recv() {
+            Ok(Ok(text)) => {
+                let sources = std::mem::take(&mut self.agent_sources);
+                match ai::parse_agent_plan(&text).and_then(|plan| Self::validate_agent_plan(&sources, plan)) {
+                    Ok((summary, edits)) => Ok(json!({ "running": false, "summary": summary, "edits": edits })),
+                    Err(error) => Ok(json!({ "running": false, "error": error })),
+                }
+            }
+            Ok(Err(error)) => {
+                self.agent_sources.clear();
+                Ok(json!({ "running": false, "error": error }))
+            }
+            Err(TryRecvError::Empty) => {
+                self.agent_job = Some(job);
+                Ok(json!({ "running": true }))
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.agent_sources.clear();
+                Ok(json!({ "running": false, "error": "the AI request stopped unexpectedly" }))
+            }
+        }
+    }
+
+    pub fn cancel_ai_agent(&mut self) {
+        self.agent_job = None;
+        self.agent_sources.clear();
+    }
+
+    /// Applies approved multi-file AI edits to the open buffers as one transaction; never saves.
+    pub fn apply_ai_agent(&mut self, edits: &[Value]) -> Result<Value> {
+        if edits.is_empty() {
+            return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "select at least one change to apply".into() });
+        }
+        if edits.len() > ai::AGENT_MAX_EDITS {
+            return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "too many changes to apply".into() });
+        }
+        let mut parsed = Vec::with_capacity(edits.len());
+        for edit in edits {
+            let file = string_param(edit, "file")?;
+            let old = string_param(edit, "old")?;
+            let new = string_param(edit, "new")?;
+            if old.is_empty() || old == new {
+                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "invalid change".into() });
+            }
+            if old.chars().count() > ai::AGENT_MAX_EDIT_CHARS || new.chars().count() > ai::AGENT_MAX_EDIT_CHARS {
+                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "a change is too large".into() });
+            }
+            if file.starts_with('/') || file.split('/').any(|part| part == ".." || part == ".") {
+                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "invalid file path".into() });
+            }
+            parsed.push((file, old, new));
+        }
+        let mut order: Vec<String> = Vec::new();
+        for (file, _, _) in &parsed {
+            if !order.contains(file) {
+                order.push(file.clone());
+            }
+        }
+        let previous_active = self.active;
+        let mut buffer_edits = Vec::new();
+        let mut relative_files = Vec::new();
+        for relative in order {
+            let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+            if !project.files().iter().any(|file| file.relative == relative && matches!(file.kind, FileKind::Tex | FileKind::Typst)) {
+                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "only project source files can be edited".into() });
+            }
+            let path = self.project_file(&relative, false)?;
+            if self.has_pending_draft(&path) {
+                return Err(EngineError::PendingRecovery);
+            }
+            if !self.documents.iter().any(|document| document.path == path) {
+                let text = project.read_text(&path).map_err(|error| EngineError::Io(error.to_string()))?;
+                self.documents.push(Document { path: path.clone(), relative: relative.clone(), original: text.clone(), text, dirty: false });
+            }
+            let before = self.documents.iter().find(|document| document.path == path).ok_or(EngineError::NoProject)?.text.clone();
+            let mut after = before.clone();
+            for (file, old, new) in &parsed {
+                if file != &relative {
+                    continue;
+                }
+                match after.matches(old).count() {
+                    0 => {
+                        return Err(EngineError::BadParams {
+                            cmd: "ai.agent.apply".into(),
+                            message: format!("the change for {} no longer matches the file; ask the AI again", relative),
+                        });
+                    }
+                    1 => {}
+                    _ => {
+                        return Err(EngineError::BadParams {
+                            cmd: "ai.agent.apply".into(),
+                            message: format!("the change for {} is ambiguous; ask the AI again", relative),
+                        });
+                    }
+                }
+                search::size_check(&after, old, new, 1)?;
+                after = after.replacen(old, new, 1);
+            }
+            buffer_edits.push(BufferEdit { path, before, after });
+            relative_files.push(relative);
+        }
+        let applied = parsed.len();
+        self.apply_transaction(buffer_edits)?;
+        self.active = previous_active;
+        let paths: Vec<String> = relative_files
+            .iter()
+            .filter_map(|relative| self.project.as_ref().map(|project| project.root().join(relative).to_string_lossy().into_owned()))
+            .collect();
+        Ok(json!({ "applied": applied, "files": relative_files, "paths": paths }))
     }
 
     pub fn project_outline(&mut self) -> Result<Value> {
@@ -1406,6 +1659,8 @@ impl Session {
         self.search_job = None;
         self.ai_job = None;
         self.rewrite_job = None;
+        self.agent_job = None;
+        self.agent_sources.clear();
         self.cancel_build();
         if let Some(job) = self.git_job.take() {
             job.cancel.store(true, Ordering::Relaxed);
@@ -3653,6 +3908,30 @@ impl Session {
                 let replacement = string_param(params, "replacement")?;
                 self.rewrite_apply(&path, start, end, &original, &replacement)
             }
+            "ai.agent.files" => self.ai_agent_files(),
+            "ai.agent.preview" => {
+                let prompt = string_param(params, "prompt")?;
+                let files = string_array(params, "files", id)?;
+                self.ai_agent_preview(&prompt, &files)
+            }
+            "ai.agent.run" => {
+                let prompt = string_param(params, "prompt")?;
+                let files = string_array(params, "files", id)?;
+                self.start_ai_agent(&prompt, &files)?;
+                Ok(json!({ "running": true }))
+            }
+            "ai.agent.poll" => self.poll_ai_agent(),
+            "ai.agent.cancel" => {
+                self.cancel_ai_agent();
+                Ok(json!({ "running": false }))
+            }
+            "ai.agent.apply" => {
+                let edits = params
+                    .get("edits")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: "missing `edits` list".into() })?;
+                self.apply_ai_agent(edits)
+            }
             "editor.definition" => {
                 let cursor = params
                     .get("cursor")
@@ -4053,6 +4332,14 @@ fn string_param(params: &Value, name: &str) -> Result<String> {
         .ok_or_else(|| EngineError::BadParams { cmd: "command".into(), message: format!("missing string parameter `{name}`") })
 }
 
+fn string_array(params: &Value, name: &str, cmd: &str) -> Result<Vec<String>> {
+    params
+        .get(name)
+        .and_then(Value::as_array)
+        .and_then(|values| values.iter().map(Value::as_str).map(|value| value.map(str::to_string)).collect::<Option<Vec<_>>>())
+        .ok_or_else(|| EngineError::BadParams { cmd: cmd.into(), message: format!("missing string list `{name}`") })
+}
+
 fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
     for finding in preflight::findings(text) {
         if let preflight::Finding::Citation { key, .. } = finding {
@@ -4448,6 +4735,12 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("diagnostic.ai.explain", "Ask AI to Explain a Problem"),
         ("diagnostic.ai.poll", "Read AI Explanation"),
         ("diagnostic.ai.cancel", "Cancel AI Explanation"),
+        ("ai.agent.files", "List Files for AI Multi-file Edit"),
+        ("ai.agent.preview", "Preview AI Multi-file Request"),
+        ("ai.agent.run", "Ask AI to Edit Selected Files"),
+        ("ai.agent.poll", "Read AI Multi-file Plan"),
+        ("ai.agent.cancel", "Cancel AI Multi-file Edit"),
+        ("ai.agent.apply", "Apply Approved AI Edits"),
         ("editor.completions", "Suggest Commands"),
         ("editor.complete", "Insert Suggested Command"),
         ("editor.find", "Find in Current File"),
@@ -5289,6 +5582,85 @@ mod tests {
                 .execute("editor.replace_range", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good }))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn ai_agent_previews_only_selected_source_files() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\nAlpha old.\n\\end{document}\n").unwrap();
+        fs::create_dir(root.path().join("sections")).unwrap();
+        fs::write(root.path().join("sections/method.tex"), "Beta old.\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let listed = session.execute("ai.agent.files", &json!({})).unwrap();
+        let relatives: Vec<&str> = listed["files"].as_array().unwrap().iter().filter_map(|file| file["relative"].as_str()).collect();
+        assert_eq!(relatives, ["main.tex", "sections/method.tex"]);
+        let preview = session.execute("ai.agent.preview", &json!({ "prompt": "Replace old", "files": ["sections/method.tex"] })).unwrap();
+        let content = preview["content"].as_str().unwrap();
+        assert!(content.contains("Replace old"));
+        assert!(content.contains("Beta old."));
+        assert!(!content.contains("Alpha old."));
+        assert!(session.execute("ai.agent.preview", &json!({ "prompt": "x", "files": ["pho-typeset.toml"] })).is_err());
+        assert!(session.execute("ai.agent.preview", &json!({ "prompt": "x", "files": [] })).is_err());
+        assert!(session.execute("ai.agent.preview", &json!({ "prompt": "  ", "files": ["main.tex"] })).is_err());
+    }
+
+    #[test]
+    fn ai_agent_polls_validated_edits_and_rejects_unselected_files() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "Alpha old.\n").unwrap();
+        fs::write(root.path().join("other.tex"), "Other old.\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let reply = r#"{"summary":"Replace","edits":[{"file":"main.tex","old":"Alpha old","new":"Alpha new","reason":"clearer"}]}"#;
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Ok(reply.to_string())).unwrap();
+        session.agent_job = Some(AiJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
+        session.agent_sources = session.agent_sources(&["main.tex".into()]).unwrap();
+        let polled = session.execute("ai.agent.poll", &json!({})).unwrap();
+        assert_eq!(polled["running"], false);
+        assert_eq!(polled["summary"], "Replace");
+        assert_eq!(polled["edits"][0]["file"], "main.tex");
+        assert!(polled["edits"][0]["diff"].as_str().unwrap().contains("Alpha new"));
+
+        let bad = r#"{"summary":"Escape","edits":[{"file":"other.tex","old":"Other old","new":"x"}]}"#;
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Ok(bad.to_string())).unwrap();
+        session.agent_job = Some(AiJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
+        session.agent_sources = session.agent_sources(&["main.tex".into()]).unwrap();
+        let polled = session.execute("ai.agent.poll", &json!({})).unwrap();
+        assert!(polled["error"].as_str().unwrap().contains("not selected"));
+    }
+
+    #[test]
+    fn ai_agent_applies_multiple_files_as_one_undoable_transaction() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let section = root.path().join("section.tex");
+        fs::write(&main, "Alpha old.\n").unwrap();
+        fs::write(&section, "Beta old.\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let edits = json!([
+            { "file": "main.tex", "old": "Alpha old", "new": "Alpha new" },
+            { "file": "section.tex", "old": "Beta old", "new": "Beta new" }
+        ]);
+        let applied = session.execute("ai.agent.apply", &json!({ "edits": edits })).unwrap();
+        assert_eq!(applied["applied"], 2);
+        assert_eq!(session.active_index(), Some(0));
+        let texts = |session: &Session| -> Vec<String> { session.documents().iter().map(|document| document.text.clone()).collect() };
+        assert_eq!(texts(&session), ["Alpha new.\n", "Beta new.\n"]);
+        assert!(session.documents().iter().all(|document| document.dirty));
+        assert_eq!(fs::read_to_string(&main).unwrap(), "Alpha old.\n");
+        assert_eq!(fs::read_to_string(&section).unwrap(), "Beta old.\n");
+        session.execute("edit.undo_transaction", &json!({})).unwrap();
+        assert_eq!(texts(&session), ["Alpha old.\n", "Beta old.\n"]);
+        assert_eq!(fs::read_to_string(&main).unwrap(), "Alpha old.\n");
+        assert!(session.execute("ai.agent.apply", &json!({ "edits": [{"file":"main.tex","old":"Missing","new":"x"}] })).is_err());
+        assert!(session.execute("ai.agent.apply", &json!({ "edits": [{"file":"pho-typeset.toml","old":"x","new":"y"}] })).is_err());
+        assert!(session.execute("ai.agent.apply", &json!({ "edits": [{"file":"../escape.tex","old":"x","new":"y"}] })).is_err());
+        assert!(session.execute("ai.agent.apply", &json!({ "edits": [] })).is_err());
     }
 
     #[test]

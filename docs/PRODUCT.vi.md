@@ -46,7 +46,7 @@ tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 | PDF | Render bằng `craft-pdf`/hayro, nét 1:1 pixel; zoom, fit width, trang, thumbnails, đảo màu, tìm chữ, chọn chữ qua nhiều trang bằng chuột hoặc bàn phím và copy, xuất bản sao; SyncTeX xuôi/ngược (LaTeX); chữ từng dòng cho trình đọc màn hình; kiểm tra PDF/A-2b/2u/3b/1b & PDF/UA-1 theo luật (không phải chứng nhận) | PDF không có lớp chữ thì không tìm hay đọc được |
 | Bibliography | Đọc `.bib`, kiểm tra trùng/thiếu trường, sửa title/author/year/venue, chèn `\cite`; nhập DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | Không API arXiv/Mendeley trực tiếp |
 | Chính tả | Qua `aspell` cục bộ (tuỳ chọn), từ điển người dùng | Grammar nâng cao chưa có (chỉ mẫu preflight cục bộ); ≤ 1 MiB |
-| AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; luôn xem trước request và bấm Send | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
+| AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; chỉnh sửa nhiều tệp nguồn được chọn với duyệt diff từng thay đổi và Undo; luôn xem trước request và bấm Send | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
 | Khác | Đếm từ; comments review (reply, suggestion, export/import); Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
 

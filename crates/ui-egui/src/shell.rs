@@ -146,6 +146,10 @@ impl PhoTypesetApp {
                     components::menu_separator(ui);
                     components::menu_check(ui, &mut self.autosave, i18n::t("Autosave"));
                     self.command_menu_item(ui, palette::Command::Settings);
+                    if components::menu_item(ui, i18n::t("AI multi-file edit…"), self.session.project().is_some()).clicked() {
+                        self.open_ai_agent();
+                        ui.close();
+                    }
                     if components::menu_item(ui, i18n::t("AI settings…"), true).clicked() {
                         self.open_settings(ui.ctx(), dialogs::SettingsTab::Ai);
                         ui.close();
@@ -797,6 +801,7 @@ impl PhoTypesetApp {
                 self.template_open = true;
                 self.template_focus = true;
             }
+            C::AiAgent => self.open_ai_agent(),
             C::Settings => self.open_settings(ctx, dialogs::SettingsTab::Editor),
             C::History => self.open_history(),
             C::WordCount => self.open_word_count(),
@@ -867,6 +872,7 @@ impl PhoTypesetApp {
             (C::ShowLog, "Show compile log", key("Shift+L"), project),
             (C::OpenProject, "Open project…", key("O"), true),
             (C::NewFromTemplate, "New from template…", None, true),
+            (C::AiAgent, "AI multi-file edit…", None, project),
             (C::Settings, "Settings…", None, true),
             (C::History, "History…", None, project),
             (C::WordCount, "Word count", None, document),
@@ -1072,6 +1078,7 @@ impl PhoTypesetApp {
             self.show_cite_window(ui.ctx());
             self.show_diagnostic_help(ui.ctx());
             self.show_rewrite(ui.ctx());
+            self.poll_ai_agent(ui.ctx());
             self.show_file_action(ui.ctx());
             self.show_setup(ui.ctx());
             // The modal layer also blocks background widgets for one pass after dismissal.

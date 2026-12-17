@@ -126,6 +126,39 @@ enum RewriteStage {
     Error(String),
 }
 
+#[derive(Clone)]
+struct AgentFileChoice {
+    relative: String,
+    selected: bool,
+}
+
+#[derive(Clone)]
+struct AgentEditRow {
+    file: String,
+    old: String,
+    new: String,
+    reason: String,
+    diff: String,
+    selected: bool,
+}
+
+#[derive(Clone)]
+enum AgentStage {
+    Compose,
+    Preview { content: String, provider: String, model: String },
+    Running,
+    Result { summary: String, edits: Vec<AgentEditRow>, error: Option<String> },
+    Error(String),
+    Applied { files: Vec<String>, count: usize },
+}
+
+#[derive(Clone)]
+struct AgentSession {
+    prompt: String,
+    files: Vec<AgentFileChoice>,
+    stage: AgentStage,
+}
+
 const TYPST_TEMPLATE: &str = "= Untitled\n\nStart writing here.\n";
 const LATEX_FIGURE: &str =
     "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=\\linewidth]{}\n  \\caption{}\n  \\label{fig:}\n\\end{figure}\n";
