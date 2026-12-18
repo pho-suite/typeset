@@ -19,6 +19,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
 
 - **Dashboard:** projects with search, tags, archive and trash (metadata only; files are never
   deleted), new LaTeX/Typst projects, open folder, sample.
+- **Multi-project workspace:** open up to 16 projects as tabs in one window; switching restores each
+  project's tabs, caret, layout and PDF view through its local workspace snapshot, prompting before
+  unsaved changes.
 - **Editor:** tabs, file tree and outline, syntax colours, completion for commands, environments,
   citations, labels and files, go to definition (`F12`), equation preview, find/replace, project
   search, formatting toolbar (`Ctrl+B`, `Ctrl+I`), word count, command palette (`Ctrl+K`).

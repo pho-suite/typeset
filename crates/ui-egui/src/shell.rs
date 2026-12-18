@@ -14,6 +14,52 @@ pub(crate) fn splitter_moved(ui: &Ui, salt: &str) -> bool {
 }
 
 impl PhoTypesetApp {
+    /// Project tabs appear below the menu bar when more than one project is open; single-project
+    /// windows keep the compact layout.
+    pub(crate) fn show_project_tabs(&mut self, ui: &mut Ui) {
+        if self.open_projects.len() < 2 {
+            return;
+        }
+        let active_root = self.session.project().map(|project| project.root().to_path_buf());
+        let active_dirty = self.any_dirty();
+        let projects = self.open_projects.clone();
+        let labels: Vec<String> = projects.iter().map(|project| self.project_tab_label(&project.root)).collect();
+        let mut switch = None;
+        let mut close = None;
+        egui::Panel::top("pho-typeset-projects").exact_size(theme::size::TAB_BAR).show_separator_line(false).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add_space(theme::size::PAD);
+                let full_width = ui.available_width();
+                ui.allocate_ui_with_layout(vec2(full_width, theme::size::TAB_BAR), Layout::left_to_right(Align::Center), |ui| {
+                    ScrollArea::horizontal().id_salt("project-tabs").max_height(theme::size::TAB_BAR).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for (index, project) in projects.iter().enumerate() {
+                                let selected = active_root.as_ref() == Some(&project.root);
+                                let close_label = i18n::tf("Close project {project}", &[("project", &labels[index])]);
+                                let response = widgets::editor_tab(ui, &labels[index], selected && active_dirty, selected, &close_label);
+                                if response.tab.clicked() {
+                                    switch = Some(index);
+                                }
+                                if response.close.clicked() {
+                                    close = Some(index);
+                                }
+                            }
+                        });
+                    });
+                });
+            });
+        });
+        if let Some(index) = switch
+            && let Some(project) = projects.get(index)
+        {
+            self.request_release(ui.ctx(), Release::Open { root: project.root.clone(), main: Some(project.main.clone()) });
+        }
+        if let Some(index) = close {
+            self.close_project_tab(ui.ctx(), index);
+        }
+    }
+
     pub(crate) fn show_top_bar(&mut self, ui: &mut Ui) {
         // No rule under the bar: a hairline the width of the window read as a stripe across the
         // background; the bar's colour already sets it apart from the panes below.
@@ -1042,6 +1088,7 @@ impl PhoTypesetApp {
             }
             ui.painter().rect_filled(ui.max_rect(), 0.0, theme::tokens(ui).frame);
             self.show_top_bar(ui);
+            self.show_project_tabs(ui);
             self.show_status_bar(ui);
             self.refresh_outline(ui.ctx());
             // The rail stays visible so its Files button can bring the hidden file panel back.
