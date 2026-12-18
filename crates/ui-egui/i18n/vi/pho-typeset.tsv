@@ -516,11 +516,12 @@
 	The model name the provider expects	Tên model mà nhà cung cấp dùng
 	Ends in /v1, for example http://localhost:11434/v1; plain http only for localhost	Kết thúc bằng /v1, ví dụ http://localhost:11434/v1; http thường chỉ cho localhost
 	the provider's key	khoá của nhà cung cấp
-	Key available from {env}	Đã có khoá từ {env}
+	Key available from {env}.	Đã có khoá từ {env}.
+	Key available from {env} and stored in the system keychain.	Đã có khoá từ {env} và lưu trong keychain hệ thống.
 	No key found. Set {env} in the environment before sending a request.	Không tìm thấy khoá. Đặt {env} trong biến môi trường trước khi gửi yêu cầu.
 	No key required. Set {env} if this endpoint needs one.	Không cần khoá. Đặt {env} nếu endpoint này yêu cầu.
 	API key	Khoá API
-	Read from the environment; never stored or logged	Đọc từ biến môi trường; không bao giờ được lưu hay ghi log
+	Read from the environment or the system keychain; never logged	Đọc từ biến môi trường hoặc keychain hệ thống; không bao giờ ghi log
 	Hide panel	Ẩn panel
 	Project search	Tìm trong dự án
 	Searching project…	Đang tìm trong dự án…
@@ -958,3 +959,7 @@
 	The suggested change for {file} no longer matches the file; ask the AI again	Đề xuất thay đổi cho {file} không còn khớp tệp; hãy hỏi lại AI
 	Select at least one change to add as a suggestion	Hãy chọn ít nhất một thay đổi để thêm làm đề xuất
 	That suggestion already exists.	Đề xuất đó đã tồn tại.
+	Key stored in the system keychain.	Khoá đã được lưu trong keychain hệ thống.
+	Remember key in system keychain	Ghi nhớ khoá trong keychain hệ thống
+	Forget stored key	Xoá khoá đã lưu
+	Removed the stored key from the system keychain.	Đã xoá khoá đã lưu khỏi keychain hệ thống.

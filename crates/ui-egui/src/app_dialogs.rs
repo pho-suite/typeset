@@ -556,7 +556,11 @@ impl PhoTypesetApp {
         }
         if let Some(ai) = prefs.ai {
             match self.session.execute("ai.configure", &serde_json::json!({ "provider": ai.provider, "model": ai.model, "baseUrl": ai.base_url })) {
-                Ok(value) => self.ai_settings = serde_json::from_value::<AiSettings>(value).ok(),
+                Ok(value) => {
+                    self.ai_config =
+                        Some(settings::StoredAi { provider: ai.provider.clone(), model: ai.model.clone(), base_url: ai.base_url.clone() });
+                    self.ai_settings = serde_json::from_value::<AiSettings>(value).ok();
+                }
                 Err(error) => {
                     self.notify_error(error.to_string());
                     return;
@@ -1346,6 +1350,28 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiKey(action)) => match action {
+                dialogs::AiKeyAction::Remember => match self.session.execute("ai.key.remember", &serde_json::json!({})) {
+                    Ok(value) => {
+                        self.ai_settings = serde_json::from_value(value).ok();
+                        if let Some(prefs) = self.settings_dialog.as_mut() {
+                            prefs.ai = self.ai_settings.clone();
+                        }
+                        self.notify(i18n::t("Key stored in the system keychain."));
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                },
+                dialogs::AiKeyAction::Forget => match self.session.execute("ai.key.forget", &serde_json::json!({})) {
+                    Ok(value) => {
+                        self.ai_settings = serde_json::from_value(value).ok();
+                        if let Some(prefs) = self.settings_dialog.as_mut() {
+                            prefs.ai = self.ai_settings.clone();
+                        }
+                        self.notify(i18n::t("Removed the stored key from the system keychain."));
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                },
+            },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(action)) => {
                 let Some(help) = self.diagnostic_help.clone() else { return };
                 match action {

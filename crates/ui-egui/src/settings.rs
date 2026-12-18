@@ -35,6 +35,16 @@ impl ThemeChoice {
     }
 }
 
+/// Non-secret AI connection choices; keys stay in the environment or OS keychain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredAi {
+    pub provider: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub base_url: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct UiSettings {
@@ -56,6 +66,8 @@ pub(crate) struct UiSettings {
     pub draft_mode: bool,
     /// Local grammar rule ids the user chose not to see.
     pub ignored_grammar_rules: Vec<String>,
+    /// Provider, model and base URL last configured; never a secret.
+    pub ai: Option<StoredAi>,
 }
 
 impl Default for UiSettings {
@@ -76,6 +88,7 @@ impl Default for UiSettings {
             halt_on_error: false,
             draft_mode: false,
             ignored_grammar_rules: Vec::new(),
+            ai: None,
         }
     }
 }
@@ -109,5 +122,18 @@ mod tests {
         std::fs::write(dir.join("ui.json"), "{ not json").unwrap();
         assert_eq!(load(&dir), UiSettings::default());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_connection_choices_roundtrip_without_secrets() {
+        let settings = UiSettings {
+            ai: Some(StoredAi { provider: "openai".into(), model: "gpt-5.2".into(), base_url: String::new() }),
+            ..UiSettings::default()
+        };
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.to_lowercase().contains("api_key"));
+        assert_eq!(serde_json::from_str::<UiSettings>(&text).unwrap(), settings);
+        let old = serde_json::from_str::<UiSettings>("{}").unwrap();
+        assert!(old.ai.is_none());
     }
 }

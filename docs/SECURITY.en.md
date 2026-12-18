@@ -25,7 +25,7 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 | External processes (`crates/build`, `setup`, `tex`) | argument/command injection, cancel not killing the process tree, tampered downloads | process group + kill whole group, separate argv (no shell), SHA-256/size pinned in the manifest, entry-by-entry tar unpack, atomic install, retex sandbox (Landlock), `-shell-escape` only when trusted + opted in |
 | Untrusted input parsers (`log`, `bib`, `synctex`, `tex_lexer`, `zipread`, `comments_store`, `tables`, `completion`) | UTF-8 boundary panics, mixed byte/char offsets, loops, zip slip, duplicate names on case-insensitive FS | offsets with explicit units, return `Result` instead of panicking, size/entry/depth caps, negative tests + fuzzing |
 | MCP (`crates/mcp`) | writing files outside the project, stale token, build permission, roots, audit log growth/spoofing | read-only by default, `--allow-write` needs preview + atomically re-checked token, `--allow-build` **and** `--trust-project` for the `build` tool, `confirm=true`, fail-closed roots, audit log escaping + rotation |
-| Opt-in AI (`engine/ai.rs`, `ui-egui/ai_flow.rs`) | leaking keys/content, config injection, applying a wrong edit | keys only from env, never stored/logged, curl `-q` + 0600 config, strip env key, send only after preview + Send, A1 never applies, A2 checks numbers/math/citations/labels before Apply |
+| Opt-in AI (`engine/ai.rs`, `ui-egui/ai_flow.rs`) | leaking keys/content, config injection, applying a wrong edit | keys from env or opt-in OS keychain, never stored in project/`ui.json`/logs, curl `-q` + 0600 config, strip env key, send only after preview + Send, A1 never applies, A2 checks numbers/math/citations/labels before Apply |
 | Git (`engine/git.rs`, `ui-egui`) | credentials in output, unintended commands | remote redaction, fetch/push/delete remote branch always confirmed, no stored credentials |
 | UI/a11y | trapped focus, untranslated strings, lost drafts | AccessKit tests, `ui-check.sh`, i18n check, local recovery drafts, never delete files without confirmation |
 | Supply chain | forbidden licences (GPL/LGPL/AGPL), drifting revs, CVEs | craft-libs/egui/winit revs pinned, `deny.toml` + `cargo deny check` in CI, `scripts/third-party-licenses.py`, pin changes are separate PRs |
@@ -33,7 +33,7 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 ## 3. Invariants
 
 1. No `unsafe` (`unsafe_code = "forbid"` at workspace and crate level).
-2. Never store/log secrets; AI keys only from environment variables.
+2. Never store/log secrets in project files, settings JSON or logs; AI keys come from environment variables or, after explicit opt-in, the OS keychain.
 3. Never delete user data by itself: archive/trash are metadata; delete/overwrite needs confirmation;
    every file write is atomic; if a file on disk changed externally, refuse to overwrite
    (`SourceChanged`).

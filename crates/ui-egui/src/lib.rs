@@ -396,8 +396,10 @@ struct AiProviderChoice {
     default_base: String,
     #[serde(rename = "keyEnv")]
     key_env: Option<String>,
-    #[serde(rename = "keySet")]
-    key_set: bool,
+    #[serde(rename = "keyEnvSet", default)]
+    key_env_set: bool,
+    #[serde(rename = "keyStored", default)]
+    key_stored: bool,
     #[serde(rename = "requiresKey")]
     requires_key: bool,
 }
@@ -778,6 +780,7 @@ pub struct PhoTypesetApp {
     rewrite: Option<RewriteSession>,
     rewrite_focus: bool,
     ai_settings: Option<AiSettings>,
+    ai_config: Option<settings::StoredAi>,
     autosave: bool,
     autosave_revision: u64,
     autosave_deadline: Option<Instant>,
@@ -905,11 +908,18 @@ impl PhoTypesetApp {
         app.draft_mode = loaded.draft_mode;
         app.ignored_grammar_rules = loaded.ignored_grammar_rules.clone();
         app.preferred_engine = loaded.engine;
+        app.ai_config = loaded.ai.clone();
         app.saved_settings = loaded;
         if let Some(directory) = recovery_directory() {
             app.session = Session::with_recovery(directory);
         } else {
             app.recovery_error = Some("No user state directory is available. Unsaved changes cannot be backed up.".into());
+        }
+        if let Some(ai) = &app.ai_config
+            && let Ok(value) =
+                app.session.execute("ai.configure", &serde_json::json!({ "provider": ai.provider, "model": ai.model, "baseUrl": ai.base_url }))
+        {
+            app.ai_settings = serde_json::from_value(value).ok();
         }
         match library_directory() {
             Some(base) => match ProjectStore::open(base) {
@@ -1018,6 +1028,7 @@ impl PhoTypesetApp {
             rewrite: None,
             rewrite_focus: false,
             ai_settings: None,
+            ai_config: None,
             autosave: true,
             autosave_revision: 0,
             autosave_deadline: None,
@@ -2054,6 +2065,7 @@ impl PhoTypesetApp {
             halt_on_error: self.halt_on_error,
             draft_mode: self.draft_mode,
             ignored_grammar_rules: self.ignored_grammar_rules.clone(),
+            ai: self.ai_config.clone(),
         };
         if current == self.saved_settings {
             return;

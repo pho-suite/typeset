@@ -127,12 +127,16 @@ impl Config {
         self.provider.key_envs().join(" or ")
     }
 
-    pub fn key(&self) -> Option<String> {
+    pub fn env_key(&self) -> Option<String> {
         self.provider.key_envs().iter().find_map(|name| std::env::var(name).ok().filter(|value| !value.trim().is_empty()))
     }
 
-    pub fn key_set(&self) -> bool {
-        self.key().is_some()
+    pub fn stored_key(&self) -> std::result::Result<Option<String>, String> {
+        keychain::get(self.provider)
+    }
+
+    pub fn key(&self) -> Option<String> {
+        self.env_key().or_else(|| self.stored_key().ok().flatten())
     }
 
     pub fn validate(&self) -> std::result::Result<(), String> {
@@ -231,6 +235,68 @@ pub(crate) fn parse_agent_plan(reply: &str) -> std::result::Result<AgentPlan, St
     Ok(AgentPlan { summary, edits })
 }
 
+pub(crate) fn stored_key(provider: Provider) -> std::result::Result<Option<String>, String> {
+    keychain::get(provider)
+}
+
+pub(crate) fn store_key(provider: Provider, key: &str) -> std::result::Result<(), String> {
+    safe_value(key)?;
+    keychain::set(provider, key)
+}
+
+pub(crate) fn delete_key(provider: Provider) -> std::result::Result<bool, String> {
+    keychain::delete(provider)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+mod keychain {
+    use super::Provider;
+
+    const SERVICE: &str = "ai.storyteller.pho-typeset";
+
+    fn entry(provider: Provider) -> std::result::Result<keyring::Entry, String> {
+        keyring::Entry::new(SERVICE, provider.id()).map_err(|error| format!("the system keychain is unavailable: {error}"))
+    }
+
+    pub(super) fn get(provider: Provider) -> std::result::Result<Option<String>, String> {
+        match entry(provider)?.get_password() {
+            Ok(key) if !key.trim().is_empty() => Ok(Some(key)),
+            Ok(_) => Ok(None),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(format!("could not read the API key from the system keychain: {error}")),
+        }
+    }
+
+    pub(super) fn set(provider: Provider, key: &str) -> std::result::Result<(), String> {
+        entry(provider)?.set_password(key).map_err(|error| format!("could not store the API key in the system keychain: {error}"))
+    }
+
+    pub(super) fn delete(provider: Provider) -> std::result::Result<bool, String> {
+        match entry(provider)?.delete_credential() {
+            Ok(()) => Ok(true),
+            Err(keyring::Error::NoEntry) => Ok(false),
+            Err(error) => Err(format!("could not remove the API key from the system keychain: {error}")),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+mod keychain {
+    use super::Provider;
+
+    pub(super) fn get(_provider: Provider) -> std::result::Result<Option<String>, String> {
+        Err("the system keychain is not supported on this platform".into())
+    }
+
+    pub(super) fn set(_provider: Provider, _key: &str) -> std::result::Result<(), String> {
+        Err("the system keychain is not supported on this platform".into())
+    }
+
+    pub(super) fn delete(_provider: Provider) -> std::result::Result<bool, String> {
+        Err("the system keychain is not supported on this platform".into())
+    }
+}
+
 pub(crate) fn preview(diagnostic: &Diagnostic, relative: &str, line_text: &str) -> String {
     let line = diagnostic.line.unwrap_or(1);
     let context = diagnostic.context.as_deref().unwrap_or("");
@@ -248,7 +314,7 @@ pub(crate) fn request(config: &Config, system: &str, payload: &str, cancel: &Ato
     config.validate()?;
     let key = config.key();
     if config.provider.requires_key() && key.is_none() {
-        return Err(format!("{} is not set; set it in the environment to use AI", config.key_hint()));
+        return Err(format!("{} is not set; set it in the environment or store it in the system keychain to use AI", config.key_hint()));
     }
     let request = build_request(config, system, payload, key.as_deref())?;
     let text = request_http(&request, cancel)?;
@@ -550,6 +616,14 @@ mod tests {
         assert!(parse(Provider::Anthropic, r#"{"stop_reason":"refusal","content":[]}"#).is_err());
         assert!(parse(Provider::OpenAi, r#"{"error":{"message":"bad key"}}"#).is_err());
         assert!(parse(Provider::Gemini, r#"{"promptFeedback":{"blockReason":"SAFETY"},"candidates":[]}"#).is_err());
+    }
+
+    #[test]
+    fn store_key_rejects_empty_or_unsafe_keys_before_touching_the_keychain() {
+        assert!(store_key(Provider::OpenAi, "").is_err());
+        assert!(store_key(Provider::OpenAi, "bad\nkey").is_err());
+        assert!(store_key(Provider::OpenAi, "bad\"key").is_err());
+        assert!(store_key(Provider::OpenAi, "bad\\key").is_err());
     }
 
     #[test]
