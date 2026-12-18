@@ -26,6 +26,8 @@ fn pdf_annotations_persist_and_open_the_note_dialog() {
     assert_eq!((saved[0].x, saved[0].y, saved[0].width, saved[0].height), (10.0, 20.0, 30.0, 30.0));
     assert_eq!(saved[0].text, "Check this figure");
     assert_eq!(app.pdf.annotations().len(), 1);
+    app.pdf.clear();
+    assert_eq!(app.pdf.annotations().len(), 1);
     assert!(app.add_pdf_annotation(1, [10.0, 20.0, 40.0, 50.0], "  ".into()).is_err());
 
     app.dialogs.open(dialogs::AppDialog::PdfAnnotation { page: 1, rect: [10.0, 20.0, 40.0, 50.0], text: String::new(), focus: true });

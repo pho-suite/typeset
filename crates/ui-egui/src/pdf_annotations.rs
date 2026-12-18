@@ -83,9 +83,20 @@ pub(crate) fn save(path: &Path, annotations: &[PdfAnnotation]) -> Result<(), Str
             if metadata.len() > MAX_BYTES {
                 return Err("refusing to overwrite an oversized PDF annotations file".into());
             }
-            let existing = fs::read(path).map_err(|error| format!("refusing to overwrite unreadable PDF annotations: {error}"))?;
-            if serde_json::from_slice::<Vec<PdfAnnotation>>(&existing).is_err() {
+            let opened = fs::File::open(path).map_err(|error| format!("refusing to overwrite unreadable PDF annotations: {error}"))?;
+            let mut existing = Vec::new();
+            opened
+                .take(MAX_BYTES + 1)
+                .read_to_end(&mut existing)
+                .map_err(|error| format!("refusing to overwrite unreadable PDF annotations: {error}"))?;
+            if existing.len() as u64 > MAX_BYTES {
+                return Err("refusing to overwrite an oversized PDF annotations file".into());
+            }
+            let Ok(existing) = serde_json::from_slice::<Vec<PdfAnnotation>>(&existing) else {
                 return Err("refusing to overwrite unreadable PDF annotations".into());
+            };
+            if existing.len() > MAX_ANNOTATIONS {
+                return Err("refusing to overwrite PDF annotations with too many entries".into());
             }
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}

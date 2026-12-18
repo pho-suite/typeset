@@ -228,7 +228,7 @@ impl PdfPane {
         self.current_page = 1;
         self.scroll_offset = 0.0;
         self.pending_offset = Some(0.0);
-        self.annotations.clear();
+        self.annotate = false;
         self.annotation_start = None;
         self.pending_annotation = None;
     }
@@ -1101,6 +1101,10 @@ impl PdfPane {
                             crate::theme::pdf_sync_stroke(ui),
                         );
                         let note = ui.interact(rect, response.id.with(("pdf-annotation", index)), Sense::hover());
+                        let label =
+                            crate::i18n::tf("Annotation {number}: {text}", &[("number", &(index + 1).to_string()), ("text", &annotation.text)]);
+                        note.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                        ui.ctx().register_accesskit_parent(note.id, response.id);
                         note.on_hover_text(&annotation.text);
                     }
                     if let Some((start_page, start)) = self.annotation_start
@@ -1108,6 +1112,8 @@ impl PdfPane {
                         && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
                     {
                         let end = screen_to_page(page_rect, self.zoom, pointer);
+                        let page_size = self.pages.get(page_index).copied().unwrap_or(vec2(1.0, 1.0));
+                        let end = vec2(end.x.clamp(0.0, page_size.x), end.y.clamp(0.0, page_size.y));
                         let rect = Rect::from_min_max(
                             page_to_screen(page_rect, self.zoom, vec2(start.x.min(end.x), start.y.min(end.y))),
                             page_to_screen(page_rect, self.zoom, vec2(start.x.max(end.x), start.y.max(end.y))),
