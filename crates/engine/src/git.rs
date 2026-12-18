@@ -124,6 +124,8 @@ pub fn remote_branches(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+const MAX_JOB_OUTPUT: u64 = 1024 * 1024;
+
 fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
     command_job(root, "git", args, cancel, timeout)
 }
@@ -179,13 +181,17 @@ fn command_job(
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let read = |mut file: std::fs::File| -> String {
-        let mut text = String::new();
-        let _ = file.seek(SeekFrom::Start(0)).and_then(|_| file.read_to_string(&mut text));
-        text
+    let read = |mut file: std::fs::File| -> Result<String, String> {
+        file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(MAX_JOB_OUTPUT + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        if bytes.len() as u64 > MAX_JOB_OUTPUT {
+            return Err(format!("command output exceeded the {} MiB limit", MAX_JOB_OUTPUT / (1024 * 1024)));
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     };
-    let stdout = read(stdout);
-    let stderr = read(stderr);
+    let stdout = read(stdout)?;
+    let stderr = read(stderr)?;
     if status.success() { Ok(stdout) } else { Err(stderr.trim().to_owned()) }
 }
 
@@ -251,7 +257,7 @@ fn normalize_forge(forge: &str, host: &str, output: &str) -> Result<Value, Strin
     let value: Value = serde_json::from_str(output).map_err(|_| "the forge CLI returned invalid JSON".to_string())?;
     let mut checks = Vec::new();
     let (number, title, url, state, review) = if forge == "github" {
-        for check in value["statusCheckRollup"].as_array().into_iter().flatten() {
+        for check in value["statusCheckRollup"].as_array().into_iter().flatten().take(20) {
             let name = check["name"].as_str().or_else(|| check["context"].as_str()).unwrap_or("check");
             let status = check["conclusion"]
                 .as_str()
@@ -649,5 +655,22 @@ mod tests {
         let preview = forge_preview(dir.path()).unwrap();
         assert_eq!(preview["supported"], false);
         assert!(preview["message"].as_str().unwrap().contains("No Git remote"));
+    }
+
+    #[test]
+    fn forge_normalization_caps_checks_at_twenty() {
+        let checks: Vec<_> = (0..25).map(|index| serde_json::json!({"name": format!("check-{index}"), "status": "SUCCESS"})).collect();
+        let output = serde_json::json!({"number": 1, "title": "Many checks", "statusCheckRollup": checks}).to_string();
+        let value = normalize_forge("github", "github.com", &output).unwrap();
+        assert_eq!(value["checks"].as_array().unwrap().len(), 20);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn command_job_bounds_large_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let error = command_job(dir.path(), "sh", &["-c", "head -c 2000000 /dev/zero"], &cancel, std::time::Duration::from_secs(5)).unwrap_err();
+        assert!(error.contains("output exceeded"), "{error}");
     }
 }
