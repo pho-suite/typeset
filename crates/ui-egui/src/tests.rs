@@ -3999,6 +3999,85 @@ fn wysiwyg_mode_edits_formatted_lines_without_touching_markup() {
     assert_eq!(app.session.active_document().unwrap().path, path);
 }
 
+/// WYSIWYG selections over several lines and IME preedit/commit keep hidden markup paired:
+/// replacing a heading plus the next line removes the selected newline and visible text only;
+/// if the selection starts before hidden formatting, IME replaces the visible characters in
+/// place; Cut removes displayed text but leaves the command braces.
+#[test]
+fn wysiwyg_multiline_selection_and_ime_keep_hidden_markup() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nHello \\textbf{world}\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let original = app.session.active_document().unwrap().text.clone();
+    let select = |app: &mut PhoTypesetApp, frames: &mut Frames, from: usize, to: usize| {
+        let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(to), egui::text::CCursor::new(from))));
+        state.store(&ctx, id);
+        ctx.memory_mut(|memory| memory.request_focus(id));
+        frames.step(app, vec![]);
+    };
+
+    // Select from the heading text through "Hello " on the next line, including their newline.
+    let heading_start = original[..original.find("Intro}").unwrap()].chars().count();
+    let hello_end = original[..original.find("\\textbf").unwrap()].chars().count();
+    select(&mut app, &mut frames, heading_start, hello_end);
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    let replaced = app.session.active_document().unwrap().text.clone();
+    assert!(replaced.contains("\\section{X}\\textbf{world}"), "{}", &replaced[..300]);
+    assert!(!replaced.contains("Intro") && !replaced.contains("Hello"), "{}", &replaced[..300]);
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, original);
+    app.undo_redo(&ctx, true);
+    frames.step(&mut app, vec![]);
+    assert!(app.session.active_document().unwrap().text.contains("\\section{X}\\textbf{world}"));
+
+    // Back to the original source: replacing a selected trailing newline removes the line break
+    // and inserts at the line end, keeping both lines' markup.
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    let newline = original[..original.find("Hello").unwrap()].chars().count() - 1;
+    select(&mut app, &mut frames, newline, newline + 1);
+    frames.step(&mut app, vec![egui::Event::Text(" ".into())]);
+    assert!(app.session.active_document().unwrap().text.contains("\\section{Intro} Hello \\textbf{world}"));
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, original);
+
+    // Drag-select "world" from before its hidden `\textbf{` to before the closing brace, then
+    // compose with IME preedit and commit.
+    let bold_start = original[..original.find("\\textbf").unwrap()].chars().count();
+    let bold_end = original[..original.find("\\textbf{world}").unwrap()].chars().count() + "\\textbf{world".chars().count();
+    select(&mut app, &mut frames, bold_start, bold_end);
+    frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::Preedit { text: "vie".into(), active_range_chars: None })]);
+    assert!(app.session.active_document().unwrap().text.contains("\\textbf{vie}"));
+    frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::Commit("việt".into()))]);
+    let composed = app.session.active_document().unwrap().text.clone();
+    assert!(composed.contains("\\textbf{việt}"), "{}", &composed[..300]);
+    assert!(!composed.contains("\\textbf{world"), "{}", &composed[..300]);
+
+    // Cut through the same hidden markup removes only the visible key, not the braces.
+    let text = app.session.active_document().unwrap().text.clone();
+    let start = text[..text.find("\\textbf").unwrap()].chars().count();
+    let end = text[..text.find("\\textbf{việt}").unwrap()].chars().count() + "\\textbf{việt".chars().count();
+    select(&mut app, &mut frames, start, end);
+    frames.step(&mut app, vec![egui::Event::Cut]);
+    let cut = app.session.active_document().unwrap().text.clone();
+    assert!(cut.contains("\\textbf{}"), "{}", &cut[..300]);
+    assert!(!cut.contains("việt"), "{}", &cut[..300]);
+}
+
 /// The folded preamble is a disclosure button of its own: named, collapsed, and pressing it (here
 /// through a screen reader) opens the preamble as source.
 #[test]

@@ -1495,10 +1495,12 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   tables support `\multicolumn` (merged cell, no inner vertical rules).
 
   **WYSIWYG (2026-12-18):** Code | Visual | WYSIWYG. WYSIWYG draws the caret's line formatted and
-  edits through `visual.rs` source spans/caret boundaries: typing, Backspace/Delete, arrows, Enter,
-  Paste and same-line selections keep hidden markup (including selections across formatting), list/ref
-  decorations stay in source, folds and `\maketitle` open raw. Tests
-  `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`.
+  edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME preedit/commit,
+  Backspace/Delete, arrows, Enter, Copy/Cut and single- or multi-line selections on semantic lines
+  keep hidden markup (including selections across formatting/newlines); list/ref decorations stay in
+  source, structural/folded lines and `\maketitle` open raw. Tests
+  `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`,
+  `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`.
 
 **P8, proposed order** (both reviewers noted or re-checked on screenshots):
 
