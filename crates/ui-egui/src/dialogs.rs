@@ -557,10 +557,10 @@ pub(crate) enum AgentAction {
     Undo(crate::AgentSession),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum AiKeyAction {
-    Remember,
-    Forget,
+    Remember(String),
+    Forget(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -3301,7 +3301,7 @@ fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) -> Option<AppDialogResult> 
             )
             .clicked()
             {
-                action = Some(AppDialogResult::AiKey(AiKeyAction::Remember));
+                action = Some(AppDialogResult::AiKey(AiKeyAction::Remember(provider.id.clone())));
             }
             if crate::components::button_with(
                 ui,
@@ -3313,7 +3313,7 @@ fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) -> Option<AppDialogResult> 
             )
             .clicked()
             {
-                action = Some(AppDialogResult::AiKey(AiKeyAction::Forget));
+                action = Some(AppDialogResult::AiKey(AiKeyAction::Forget(provider.id.clone())));
             }
         });
     }

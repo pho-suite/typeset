@@ -95,6 +95,10 @@ impl Provider {
         }
     }
 
+    pub fn env_key(self) -> Option<String> {
+        self.key_envs().iter().find_map(|name| std::env::var(name).ok().filter(|value| !value.trim().is_empty()))
+    }
+
     pub fn key_envs(self) -> &'static [&'static str] {
         match self {
             Self::Anthropic => &["ANTHROPIC_API_KEY"],
@@ -128,7 +132,7 @@ impl Config {
     }
 
     pub fn env_key(&self) -> Option<String> {
-        self.provider.key_envs().iter().find_map(|name| std::env::var(name).ok().filter(|value| !value.trim().is_empty()))
+        self.provider.env_key()
     }
 
     pub fn stored_key(&self) -> std::result::Result<Option<String>, String> {

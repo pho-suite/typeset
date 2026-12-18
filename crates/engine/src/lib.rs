@@ -602,18 +602,21 @@ impl Session {
         })
     }
 
-    /// Copies the current provider's environment key into the OS keychain after explicit opt-in.
-    pub fn remember_ai_key(&mut self) -> Result<Value> {
-        let key = self
-            .ai
-            .env_key()
-            .ok_or_else(|| EngineError::Io(format!("set {} in the environment first, then store it in the system keychain", self.ai.key_hint())))?;
-        ai::store_key(self.ai.provider, &key).map_err(EngineError::Io)?;
+    /// Copies one provider's environment key into the OS keychain after explicit opt-in.
+    pub fn remember_ai_key(&mut self, provider: &str) -> Result<Value> {
+        let provider = ai::Provider::parse(provider)
+            .ok_or_else(|| EngineError::BadParams { cmd: "ai.key.remember".into(), message: "unknown provider".into() })?;
+        let key = provider.env_key().ok_or_else(|| {
+            EngineError::Io(format!("set {} in the environment first, then store it in the system keychain", provider.key_envs().join(" or ")))
+        })?;
+        ai::store_key(provider, &key).map_err(EngineError::Io)?;
         Ok(self.ai_settings())
     }
 
-    pub fn forget_ai_key(&mut self) -> Result<Value> {
-        ai::delete_key(self.ai.provider).map_err(EngineError::Io)?;
+    pub fn forget_ai_key(&mut self, provider: &str) -> Result<Value> {
+        let provider = ai::Provider::parse(provider)
+            .ok_or_else(|| EngineError::BadParams { cmd: "ai.key.forget".into(), message: "unknown provider".into() })?;
+        ai::delete_key(provider).map_err(EngineError::Io)?;
         Ok(self.ai_settings())
     }
 
@@ -3901,8 +3904,14 @@ impl Session {
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 self.configure_ai(&provider, model, base_url)
             }
-            "ai.key.remember" => self.remember_ai_key(),
-            "ai.key.forget" => self.forget_ai_key(),
+            "ai.key.remember" => {
+                let provider = string_param(params, "provider")?;
+                self.remember_ai_key(&provider)
+            }
+            "ai.key.forget" => {
+                let provider = string_param(params, "provider")?;
+                self.forget_ai_key(&provider)
+            }
             "diagnostic.ai.preview" => {
                 let index = params
                     .get("index")
@@ -5764,6 +5773,9 @@ mod tests {
         assert!(
             session.execute("ai.configure", &json!({ "provider": "compatible", "model": "llama3.2", "baseUrl": "http://example.com/v1" })).is_err()
         );
+        assert!(session.execute("ai.key.remember", &json!({})).is_err());
+        assert!(session.execute("ai.key.remember", &json!({ "provider": "unknown" })).is_err());
+        assert!(session.execute("ai.key.forget", &json!({ "provider": "unknown" })).is_err());
         let openai = session.execute("ai.configure", &json!({ "provider": "openai", "model": "", "baseUrl": "" })).unwrap();
         assert_eq!(openai["model"], "gpt-5.2");
     }

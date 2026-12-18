@@ -1350,28 +1350,24 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error),
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiKey(action)) => match action {
-                dialogs::AiKeyAction::Remember => match self.session.execute("ai.key.remember", &serde_json::json!({})) {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiKey(action)) => {
+                let (command, provider, message) = match action {
+                    dialogs::AiKeyAction::Remember(provider) => ("ai.key.remember", provider, i18n::t("Key stored in the system keychain.")),
+                    dialogs::AiKeyAction::Forget(provider) => {
+                        ("ai.key.forget", provider, i18n::t("Removed the stored key from the system keychain."))
+                    }
+                };
+                match self.session.execute(command, &serde_json::json!({ "provider": provider })) {
                     Ok(value) => {
-                        self.ai_settings = serde_json::from_value(value).ok();
+                        self.ai_settings = serde_json::from_value(value.clone()).ok();
                         if let Some(prefs) = self.settings_dialog.as_mut() {
-                            prefs.ai = self.ai_settings.clone();
+                            merge_ai_key_status(&mut prefs.ai, &value);
                         }
-                        self.notify(i18n::t("Key stored in the system keychain."));
+                        self.notify(message);
                     }
                     Err(error) => self.notify_error(error.to_string()),
-                },
-                dialogs::AiKeyAction::Forget => match self.session.execute("ai.key.forget", &serde_json::json!({})) {
-                    Ok(value) => {
-                        self.ai_settings = serde_json::from_value(value).ok();
-                        if let Some(prefs) = self.settings_dialog.as_mut() {
-                            prefs.ai = self.ai_settings.clone();
-                        }
-                        self.notify(i18n::t("Removed the stored key from the system keychain."));
-                    }
-                    Err(error) => self.notify_error(error.to_string()),
-                },
-            },
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(action)) => {
                 let Some(help) = self.diagnostic_help.clone() else { return };
                 match action {
@@ -1464,6 +1460,18 @@ impl PhoTypesetApp {
                 _ => {}
             },
             _ => {}
+        }
+    }
+}
+
+pub(crate) fn merge_ai_key_status(prefs: &mut Option<AiSettings>, value: &serde_json::Value) {
+    let Some(ai) = prefs.as_mut() else { return };
+    let Some(providers) = value["providers"].as_array() else { return };
+    for entry in providers {
+        let Some(id) = entry["id"].as_str() else { continue };
+        if let Some(provider) = ai.providers.iter_mut().find(|provider| provider.id == id) {
+            provider.key_env_set = entry["keyEnvSet"].as_bool().unwrap_or(false);
+            provider.key_stored = entry["keyStored"].as_bool().unwrap_or(false);
         }
     }
 }
