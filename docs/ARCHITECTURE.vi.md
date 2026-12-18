@@ -62,7 +62,7 @@ Dashboard hoặc CLI → `Project::open` (tìm main, đọc `pho-typeset.toml`) 
 → mở file main, nạp outline/label/bibliography → `ProjectStore` cập nhật metadata.
 
 Thứ tự tìm main: `pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → file nguồn duy nhất.
-Khoá trong `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
+Khoá trong `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`, `typst-version`, `tex-version`. Các pin phiên bản tuỳ chọn được kiểm tra với trình biên dịch đã cài trước khi build; lệch phiên bản làm build thất bại kèm phiên bản yêu cầu và phiên bản phát hiện.
 
 ### 3.2. Soạn và lưu
 

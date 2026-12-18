@@ -108,6 +108,12 @@ pub struct ProjectConfig {
     /// Opt in to `-shell-escape`. Off by default.
     #[serde(alias = "shell_escape")]
     pub shell_escape: bool,
+    /// Exact Typst version required for this project, such as `0.15.1`.
+    #[serde(alias = "typst_version")]
+    pub typst_version: Option<String>,
+    /// Substring of the TeX engine's `--version` output required for this project.
+    #[serde(alias = "tex_version")]
+    pub tex_version: Option<String>,
 }
 
 impl ProjectConfig {
@@ -117,6 +123,14 @@ impl ProjectConfig {
 
     pub fn engine(&self) -> Option<Engine> {
         self.engine.as_deref().and_then(Engine::parse)
+    }
+
+    pub fn typst_version(&self) -> Option<&str> {
+        self.typst_version.as_deref().map(str::trim).filter(|version| !version.is_empty())
+    }
+
+    pub fn tex_version(&self) -> Option<&str> {
+        self.tex_version.as_deref().map(str::trim).filter(|version| !version.is_empty())
     }
 }
 
@@ -322,7 +336,33 @@ fn load_config(root: &Path) -> Result<ProjectConfig, ProjectError> {
     {
         return Err(ProjectError::Config { path: path.display().to_string(), message: format!("unknown engine `{value}`") });
     }
+    for (name, value) in
+        [("typst-version", config.typst_version.as_deref().map(str::trim)), ("tex-version", config.tex_version.as_deref().map(str::trim))]
+    {
+        if let Some(value) = value {
+            if value.is_empty() {
+                return Err(ProjectError::Config { path: path.display().to_string(), message: format!("`{name}` cannot be empty") });
+            }
+            if value.chars().count() > 120 || value.chars().any(char::is_control) {
+                return Err(ProjectError::Config {
+                    path: path.display().to_string(),
+                    message: format!("`{name}` must be at most 120 characters without control characters"),
+                });
+            }
+            if name == "typst-version" && !valid_typst_pin(value) {
+                return Err(ProjectError::Config {
+                    path: path.display().to_string(),
+                    message: format!("`typst-version` must look like `0.15.1` (got `{value}`)"),
+                });
+            }
+        }
+    }
     Ok(config)
+}
+
+fn valid_typst_pin(value: &str) -> bool {
+    let mut parts = value.split('.');
+    (0..3).all(|_| parts.next().is_some_and(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))) && parts.next().is_none()
 }
 
 fn validate_main(root: &Path, path: &Path) -> Result<PathBuf, ProjectError> {
@@ -695,6 +735,25 @@ mod tests {
         write(&root.join("chapter.tex"), "Only a chapter");
         let names: Vec<_> = main_candidates(root).unwrap().into_iter().map(|file| file.relative).collect();
         assert_eq!(names, ["a.tex", "b.tex"]);
+    }
+
+    #[test]
+    fn toolchain_version_pins_are_validated_and_exposed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(&root.join("main.tex"), "\\documentclass{article}\n\\begin{document}Hi\\end{document}\n");
+        write(&root.join("pho-typeset.toml"), "typst-version = '0.15.1'\ntex-version = 'TeX Live 2024'\n");
+        let project = Project::open(root).unwrap();
+        assert_eq!(project.config().typst_version(), Some("0.15.1"));
+        assert_eq!(project.config().tex_version(), Some("TeX Live 2024"));
+
+        for bad in ["typst-version = 'v0.15'\n", "typst-version = '0.15.1.2'\n", "typst-version = ''\n"] {
+            write(&root.join("pho-typeset.toml"), bad);
+            assert!(matches!(Project::open(root), Err(ProjectError::Config { .. })), "{bad:?}");
+        }
+        let long = format!("tex-version = '{}'\n", "x".repeat(121));
+        write(&root.join("pho-typeset.toml"), &long);
+        assert!(matches!(Project::open(root), Err(ProjectError::Config { .. })));
     }
 
     #[test]

@@ -30,8 +30,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
   once you approve compiling), tables and figures folded into blocks that open as source when the
   caret enters them. Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
-  processes, in the background, cancellable; the last good PDF is kept; problems are clickable and
-  explained locally; the raw log is searchable. An experimental in-process retex backend is
+  processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
+  `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
+  and explained locally; the raw log is searchable. An experimental in-process retex backend is
   available opt-in on Unix, with sandbox status shown before building.
 - **PDF:** zoom, thumbnails, colour inversion, text search and selection (mouse or keyboard), SyncTeX
   both ways (LaTeX), text exposed line by line to screen readers.

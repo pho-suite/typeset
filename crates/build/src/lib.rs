@@ -128,6 +128,8 @@ pub enum BuildError {
     NoTypst,
     #[error("Typst 0.8.0 or newer is required; detected version: {0}")]
     UnsupportedTypst(String),
+    #[error("the project pins {tool} {required}, but the installed version is {found}")]
+    ToolchainMismatch { tool: &'static str, required: String, found: String },
     #[error("the {engine} engine cannot compile {source_kind} documents")]
     EngineMismatch { engine: &'static str, source_kind: &'static str },
     #[error("shell-escape and extra-args require an explicitly trusted build")]
@@ -303,6 +305,24 @@ fn build_plan(
     let tool = toolchain.tool(engine).ok_or_else(missing)?;
     if typst && !typst_version(&tool.version).is_some_and(|version| version >= MIN_TYPST_VERSION) {
         return Err(BuildError::UnsupportedTypst(if tool.version.is_empty() { "unknown".into() } else { tool.version.clone() }));
+    }
+    if typst {
+        if let Some(required) = config.typst_version() {
+            let found = if tool.version.is_empty() { "unknown".to_string() } else { tool.version.clone() };
+            if typst_version(&tool.version) != parse_version_triplet(required) {
+                return Err(BuildError::ToolchainMismatch { tool: "Typst", required: required.to_string(), found });
+            }
+        }
+    } else if let Some(required) = config.tex_version() {
+        let tex_tool = match requested {
+            Some(Engine::XeLatex) => toolchain.xelatex.as_ref(),
+            Some(Engine::LuaLatex) => toolchain.lualatex.as_ref(),
+            _ => toolchain.pdflatex.as_ref(),
+        };
+        let found = tex_tool.map(|tool| tool.version.trim()).filter(|version| !version.is_empty()).unwrap_or("not installed");
+        if !found.to_ascii_lowercase().contains(&required.to_ascii_lowercase()) {
+            return Err(BuildError::ToolchainMismatch { tool: "TeX engine", required: required.to_string(), found: found.to_string() });
+        }
     }
 
     let cwd = project.root().to_path_buf();
@@ -991,10 +1011,14 @@ fn read_version(path: &Path, args: &[&str]) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn parse_version_triplet(version: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = version.trim().split('.');
+    let parsed = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    parts.next().is_none().then_some(parsed)
+}
+
 fn typst_version(line: &str) -> Option<(u32, u32, u32)> {
-    let mut version = line.strip_prefix("typst ")?.split_whitespace().next()?.split(['-', '+']).next()?.split('.');
-    let parsed = (version.next()?.parse().ok()?, version.next()?.parse().ok()?, version.next()?.parse().ok()?);
-    version.next().is_none().then_some(parsed)
+    parse_version_triplet(line.strip_prefix("typst ")?.split_whitespace().next()?.split(['-', '+']).next()?)
 }
 
 #[cfg(test)]
@@ -1292,6 +1316,32 @@ mod tests {
         assert!(compiled.args.iter().any(|arg| arg == "--diagnostic-format=short"));
         assert!(!compiled.args.iter().any(|arg| arg.starts_with("-synctex")));
         assert!(matches!(plan(&project, &tools, Some(Engine::Latexmk)), Err(BuildError::EngineMismatch { .. })));
+    }
+
+    #[test]
+    fn project_toolchain_version_pins_are_enforced() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("main.typ"), "Hello").unwrap();
+        fs::write(dir.path().join("pho-typeset.toml"), "typst-version = '0.15.1'\n").unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let tool = |version: &str| Toolchain { typst: Some(Tool { path: PathBuf::from("typst"), version: version.into() }), ..Default::default() };
+        assert!(plan(&project, &tool("typst 0.15.1 (abc)"), None).is_ok());
+        let error = plan(&project, &tool("typst 0.14.2 (abc)"), None).unwrap_err();
+        assert!(matches!(error, BuildError::ToolchainMismatch { tool: "Typst", .. }), "{error}");
+        assert!(error.to_string().contains("0.15.1") && error.to_string().contains("0.14.2"), "{error}");
+
+        let tex_dir = tempfile::tempdir().unwrap();
+        fs::write(tex_dir.path().join("main.tex"), "\\documentclass{article}").unwrap();
+        fs::write(tex_dir.path().join("pho-typeset.toml"), "tex-version = 'TeX Live 2024'\n").unwrap();
+        let tex_project = Project::open(tex_dir.path()).unwrap();
+        let tex_tools = |version: &str| Toolchain {
+            latexmk: Some(Tool { path: PathBuf::from("latexmk"), version: "Latexmk 4.80".into() }),
+            pdflatex: Some(Tool { path: PathBuf::from("pdflatex"), version: version.into() }),
+            ..Default::default()
+        };
+        assert!(plan(&tex_project, &tex_tools("pdfTeX 3.14 (TeX Live 2024)"), None).is_ok());
+        let error = plan(&tex_project, &tex_tools("pdfTeX 3.14 (TeX Live 2023)"), None).unwrap_err();
+        assert!(matches!(error, BuildError::ToolchainMismatch { tool: "TeX engine", .. }), "{error}");
     }
 
     #[test]
