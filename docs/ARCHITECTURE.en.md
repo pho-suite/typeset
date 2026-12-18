@@ -165,7 +165,7 @@ through commands.
 | A5 | PDF through `craft-pdf`/hayro | Same craft-libs set; text extraction needs no external tool |
 | A6 | Opt-in AI through `curl`, adapter in the app | Nothing sent by default; move to the shared AI layer (`craft-ai-core`) when it can be pinned |
 | A8 | Download official Typst/TinyTeX on request, SHA-256 pinned in code | Machines without a compiler can still build without bundling them |
-| A7 | No cloud/realtime; Visual is decorated source code, not a separate document model | Scope fixed 2026-11-27, Visual added 2026-11-28 |
+| A7 | No cloud/realtime; Visual/WYSIWYG are projections of source code, not a separate document model | Scope fixed 2026-11-27, Visual added 2026-11-28, WYSIWYG 2026-12-18 |
 
 ## 8. Technical debt
 

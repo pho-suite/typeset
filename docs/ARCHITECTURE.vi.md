@@ -152,7 +152,7 @@ branch, fetch/push/delete_remote_branch, network.poll/cancel), `history.*`, `rec
 | A5 | PDF bằng `craft-pdf`/hayro | Cùng bộ thư viện craft-libs; trích chữ không cần công cụ ngoài |
 | A6 | AI opt-in qua `curl`, adapter trong app | Không gửi mặc định; chuyển sang lớp AI dùng chung (`craft-ai-core`) khi pin được |
 | A8 | Tải Typst/TinyTeX bản chính thức theo yêu cầu, SHA-256 ghim trong mã | Máy thiếu trình biên dịch vẫn build được mà không đóng gói chúng |
-| A7 | Không cloud/realtime; Visual là mã nguồn được trang trí, không phải mô hình tài liệu riêng | Phạm vi chốt 2026-11-27, Visual thêm 2026-11-28 |
+| A7 | Không cloud/realtime; Visual/WYSIWYG là dạng chiếu của mã nguồn, không phải mô hình tài liệu riêng | Phạm vi chốt 2026-11-27, Visual thêm 2026-11-28, WYSIWYG 2026-12-18 |
 
 ## 8. Nợ kỹ thuật
 

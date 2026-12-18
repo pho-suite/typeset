@@ -749,7 +749,7 @@ impl PhoTypesetApp {
     pub(crate) fn undo_redo(&mut self, ctx: &egui::Context, redo: bool) {
         let Some(active) = self.session.active_index() else { return };
         let Some((_, editor)) = self.editor_id.clone() else { return };
-        let custom = if self.editor_mode == EditorMode::Visual { Some(&mut self.visual_editor) } else { self.line_editor.as_mut() };
+        let custom = if self.editor_mode.is_visual() { Some(&mut self.visual_editor) } else { self.line_editor.as_mut() };
         if let Some(line_editor) = custom {
             let Some(document) = self.session.document_mut(active) else { return };
             if line_editor.undo_redo(ctx, editor, &mut document.text, redo) {
@@ -979,9 +979,19 @@ impl PhoTypesetApp {
                     theme::vrule(ui);
                     // Code edits; Reading is the read-only formatted view. Laid out right to left, so
                     // the entries are listed in reading order and the control keeps it.
-                    let selected = usize::from(self.editor_mode == EditorMode::Visual);
-                    if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual")], selected) {
-                        self.editor_mode = if index == 1 { EditorMode::Visual } else { EditorMode::Source };
+                    let selected = match self.editor_mode {
+                        EditorMode::Source => 0,
+                        EditorMode::Visual => 1,
+                        EditorMode::Wysiwyg => 2,
+                    };
+                    if let Some(index) =
+                        widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual"), i18n::t("WYSIWYG")], selected)
+                    {
+                        self.editor_mode = match index {
+                            1 => EditorMode::Visual,
+                            2 => EditorMode::Wysiwyg,
+                            _ => EditorMode::Source,
+                        };
                     }
                     // The file and section path fills the space between the two groups.
                     if self.show_breadcrumbs {
@@ -1097,7 +1107,7 @@ impl PhoTypesetApp {
             {
                 self.notify_error(error.to_string());
             }
-            if self.editor_mode == EditorMode::Visual {
+            if self.editor_mode.is_visual() {
                 let errors: Vec<_> = self.visual_assets.errors().map(str::to_owned).collect();
                 if !errors.is_empty() {
                     ui.horizontal_wrapped(|ui| {
@@ -1169,11 +1179,12 @@ impl PhoTypesetApp {
                     let text_index = &mut self.text_index;
                     // `--line-editor`: the P2b spike in place of `TextEdit`.
                     // Visual always runs on the line editor; Code on it too with `--line-editor`.
-                    let visual = self.editor_mode == EditorMode::Visual;
+                    let visual = self.editor_mode.is_visual();
                     let editor = if visual { Some(&mut self.visual_editor) } else { self.line_editor.as_mut() };
                     if let Some(line_editor) = editor {
                         let options = line_editor::Options {
                             visual,
+                            wysiwyg: self.editor_mode == EditorMode::Wysiwyg,
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
@@ -1376,7 +1387,7 @@ impl PhoTypesetApp {
                 }
             }
             // Visual's pictures: formulas once builds are approved, figures from the main file's folder.
-            if self.editor_mode == EditorMode::Visual && !is_typst {
+            if self.editor_mode.is_visual() && !is_typst {
                 // Formulas are made again when the preamble's macros change.
                 let revision = self.session.revision();
                 if self.visual_math_key.is_none_or(|(seen, _)| seen != revision) {

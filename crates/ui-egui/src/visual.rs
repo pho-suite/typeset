@@ -27,10 +27,16 @@ pub(crate) struct Look<'a> {
 }
 
 /// A formatted line and, for each character it shows, the source byte it stands for; one more
-/// entry at the end holds the line's length.
+/// entry at the end holds the line's length. `caret` gives the source byte each visual caret
+/// boundary inserts at (so edits keep hidden markup); `spans` gives each displayed character's
+/// source range, or `None` for generated decoration (a bullet, brackets around a key).
 pub(crate) struct VisualLine {
     pub job: LayoutJob,
     pub map: Vec<usize>,
+    pub caret: Vec<usize>,
+    pub spans: Vec<Option<Range<usize>>>,
+    /// False for text that does not stand for editable source (`\maketitle`, folded blocks).
+    pub editable: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -61,13 +67,25 @@ struct Builder<'a> {
     look: &'a Look<'a>,
     job: LayoutJob,
     map: Vec<usize>,
+    caret: Vec<usize>,
+    spans: Vec<Option<Range<usize>>>,
+    editable: bool,
     run: String,
     style: Style,
 }
 
 impl<'a> Builder<'a> {
     fn new(look: &'a Look<'a>) -> Self {
-        Self { look, job: LayoutJob::default(), map: Vec::new(), run: String::new(), style: PLAIN }
+        Self {
+            look,
+            job: LayoutJob::default(),
+            map: Vec::new(),
+            caret: Vec::new(),
+            spans: Vec::new(),
+            editable: true,
+            run: String::new(),
+            style: PLAIN,
+        }
     }
 
     fn format(&self, style: Style) -> TextFormat {
@@ -100,22 +118,55 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Shows `ch` in `style`, standing for the source byte `at`.
-    fn push(&mut self, ch: char, at: usize, style: Style) {
+    fn run_char(&mut self, ch: char, style: Style) {
         if style != self.style {
             self.flush();
             self.style = style;
         }
         self.run.push(ch);
+    }
+
+    /// Shows `ch` in `style`, standing for the source byte `at`.
+    fn push(&mut self, ch: char, at: usize, style: Style) {
+        if self.caret.is_empty() {
+            self.caret.push(at);
+        }
+        self.run_char(ch, style);
         self.map.push(at);
+        self.spans.push(Some(at..at + ch.len_utf8()));
+        self.caret.push(at + ch.len_utf8());
+    }
+
+    /// Shows `ch` for a source token spanning `start..end` (an escaped character).
+    fn push_token(&mut self, ch: char, map_at: usize, start: usize, end: usize, style: Style) {
+        if self.caret.is_empty() {
+            self.caret.push(start);
+        }
+        self.run_char(ch, style);
+        self.map.push(map_at);
+        self.spans.push(Some(start..end));
+        self.caret.push(end);
+    }
+
+    /// Shows generated decoration (a bullet, caption label, brackets around a key): clicking
+    /// maps to `map_at`, the caret before the first decoration character to `before` when the
+    /// line starts there, and every boundary inside or after the decoration to `after`.
+    fn push_decoration(&mut self, text: &str, map_at: usize, before: usize, after: usize, style: Style) {
+        for ch in text.chars() {
+            if self.caret.is_empty() {
+                self.caret.push(before);
+            }
+            self.run_char(ch, style);
+            self.map.push(map_at);
+            self.spans.push(None);
+            self.caret.push(after);
+        }
     }
 
     /// Shows `text`, every character standing for the same source byte `at` (a bullet for
     /// `\item`, a bracket around a key).
     fn push_str(&mut self, text: &str, at: usize, style: Style) {
-        for ch in text.chars() {
-            self.push(ch, at, style);
-        }
+        self.push_decoration(text, at, at, at, style);
     }
 
     /// Shows `source[from..to]` as written, each character standing for its own byte.
@@ -133,7 +184,10 @@ impl<'a> Builder<'a> {
             self.job.append("", 0.0, format);
         }
         self.map.push(end);
-        VisualLine { job: self.job, map: self.map }
+        if self.caret.is_empty() {
+            self.caret.push(end);
+        }
+        VisualLine { job: self.job, map: self.map, caret: self.caret, spans: self.spans, editable: self.editable }
     }
 }
 
@@ -300,12 +354,14 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                         }
                     }
                     "%" | "&" | "_" | "#" | "$" | "{" | "}" => {
-                        out.push_str(name, at + 1, current);
+                        if let Some(shown) = name.chars().next() {
+                            out.push_token(shown, at + 1, at, end, current);
+                        }
                         at = end;
                     }
                     "\\" | "," | ";" | " " | "noindent" | "centering" | "par" | "newline" => {
                         if name == " " || name == "," {
-                            out.push(' ', at, current);
+                            out.push_token(' ', at, at, end, current);
                         }
                         at = end;
                     }
@@ -317,11 +373,9 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                             at = end;
                             continue;
                         }
-                        out.push_str(&item_marker(info), at, Style { color: Some(palette.command), ..current });
-                        at = end;
-                        if line[at..].starts_with(' ') {
-                            at += 1;
-                        }
+                        let marker_at = end + usize::from(line[end..].starts_with(' '));
+                        out.push_decoration(&item_marker(info), at, marker_at, marker_at, Style { color: Some(palette.command), ..current });
+                        at = marker_at;
                     }
                     "begin" | "end" => {
                         let group = simple_group(line, end);
@@ -371,13 +425,21 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                     }
                     "caption" if line[end..].starts_with('{') => {
                         // A caption reads as one: a quiet "Caption:" label, then its text in italic.
-                        out.push_str(&format!("{} ", crate::i18n::t("Caption:")), at, Style { color: Some(palette.gutter), scale: 0.9, ..current });
+                        let caption = end + 1;
+                        out.push_decoration(
+                            &format!("{} ", crate::i18n::t("Caption:")),
+                            at,
+                            caption,
+                            caption,
+                            Style { color: Some(palette.gutter), scale: 0.9, ..current },
+                        );
                         depth += 1;
                         stack.push((depth, Style { italic: true, ..current }));
-                        at = end + 1;
+                        at = caption;
                     }
                     "maketitle" if doc.title.is_some() => {
                         // The title block the command typesets: title, then author and date, quiet.
+                        out.editable = false;
                         let title = doc.title.as_deref().unwrap_or_default();
                         out.push_str(title, at, Style { scale: 1.7, bold: true, ..current });
                         for part in [doc.author.as_deref(), doc.date.as_deref()].into_iter().flatten().filter(|part| !part.is_empty()) {
@@ -391,7 +453,7 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                         match simple_group(line, end) {
                             Some((from, to)) => {
                                 let chip = Style { color: Some(look.accent), chip: Chip::Accent, ..current };
-                                out.push_str("\u{2192} ", at, chip);
+                                out.push_decoration("\u{2192} ", at, at, from, chip);
                                 out.push_source(line, from, to, chip);
                                 at = to + 1;
                             }
@@ -413,11 +475,13 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                                     Style { color: Some(look.accent), chip: Chip::Accent, ..current }
                                 };
                                 let (open, close) = if name == "label" { ("#", "") } else { ("[", "]") };
-                                out.push_str(open, at, key);
+                                out.push_decoration(open, at, at, from, key);
                                 for (offset, ch) in line[from..to].char_indices() {
                                     out.push(ch, from + offset, key);
                                 }
-                                out.push_str(close, to, key);
+                                if !close.is_empty() {
+                                    out.push_decoration(close, to, to, (to + 1).min(line.len()), key);
+                                }
                                 at = to + 1;
                             }
                             None => {
@@ -466,7 +530,7 @@ pub(crate) fn typst_line(line: &str, look: &Look) -> VisualLine {
     let mut at = 0;
     let trimmed = line.trim_start();
     let indent = line.len() - trimmed.len();
-    out.push_str(&line[..indent], 0, base);
+    out.push_source(line, 0, indent, base);
     at += indent;
     if let Some(level) = crate::highlight::typst_heading(line).map(|(level, _)| level) {
         base = Style {
@@ -480,7 +544,7 @@ pub(crate) fn typst_line(line: &str, look: &Look) -> VisualLine {
         };
         at += usize::from(level) + 1;
     } else if trimmed.starts_with("- ") || trimmed.starts_with("+ ") {
-        out.push_str("• ", at, Style { color: Some(palette.command), ..base });
+        out.push_decoration("• ", at, at + 2, at + 2, Style { color: Some(palette.command), ..base });
         at += 2;
     }
     let (mut bold, mut italic) = (false, false);
@@ -524,11 +588,11 @@ pub(crate) fn typst_line(line: &str, look: &Look) -> VisualLine {
                     .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | ':' | '.')))
                     .map_or(line.len(), |offset| at + 1 + offset);
                 let key = Style { color: Some(look.accent), ..style };
-                out.push('[', at, key);
+                out.push_decoration("[", at, at + 1, at + 1, key);
                 for (offset, ch) in line[at + 1..end].char_indices() {
                     out.push(ch, at + 1 + offset, key);
                 }
-                out.push(']', end, key);
+                out.push_decoration("]", end, end, end, key);
                 at = end;
             }
             _ => {
@@ -980,6 +1044,7 @@ pub(crate) fn fold_line(fold: &Fold, look: &Look, note: Option<&str>) -> VisualL
             out.push_str(&text, 0, Style { color: Some(palette.gutter), chip: Chip::Neutral, ..PLAIN });
         }
     }
+    out.editable = false;
     out.finish(0)
 }
 
@@ -1049,6 +1114,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn wysiwyg_caret_boundaries_keep_hidden_markup() {
+        let palette = Palette::from_visuals(&egui::Visuals::dark());
+        let look = look_with(&palette);
+        let info = LineInfo::default();
+        let doc = Scan::default();
+        let heading = latex_line("\\section{Intro}", &look, &info, &doc);
+        assert_eq!(heading.job.text, "Intro");
+        assert_eq!(heading.caret, vec![9, 10, 11, 12, 13, 14]);
+        assert_eq!(heading.spans[0], Some(9..10));
+        assert_eq!(heading.spans[4], Some(13..14));
+        assert!(heading.editable);
+
+        let bold = latex_line("Hi \\textbf{yo}", &look, &info, &doc);
+        assert_eq!(bold.job.text, "Hi yo");
+        assert_eq!(bold.caret, vec![0, 1, 2, 3, 12, 13]);
+        assert_eq!(bold.spans[3], Some(11..12));
+
+        let item = latex_line("\\item item", &look, &LineInfo { depth: 1, ..info }, &doc);
+        assert_eq!(item.job.text, "• item");
+        assert_eq!(item.spans[0], None);
+        assert_eq!(item.spans[1], None);
+        assert_eq!(item.spans[2], Some(6..7));
+        assert_eq!(item.caret[..3], [6, 6, 6]);
+        assert_eq!(item.caret[3], 7);
+
+        let title = latex_line("\\maketitle", &look, &info, &Scan { title: Some("T".into()), ..doc });
+        assert!(!title.editable);
+
+        let typst_heading = typst_line("= Intro", &look);
+        assert_eq!(typst_heading.job.text, "Intro");
+        assert_eq!(typst_heading.caret, vec![2, 3, 4, 5, 6, 7]);
+        assert_eq!(typst_heading.spans[0], Some(2..3));
+        let typst_item = typst_line("- item", &look);
+        assert_eq!(typst_item.job.text, "• item");
+        assert_eq!(typst_item.caret[..3], [2, 2, 2]);
+        assert_eq!(typst_item.spans[0], None);
+        assert_eq!(typst_item.spans[2], Some(2..3));
     }
 
     #[test]

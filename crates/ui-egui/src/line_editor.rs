@@ -98,6 +98,9 @@ pub(crate) struct Options<'a> {
     /// Visual mode: lines away from the caret drawn formatted (`visual.rs`), the caret's own line
     /// as source.
     pub visual: bool,
+    /// WYSIWYG mode: the caret's own line is drawn formatted too and edited through the displayed
+    /// characters, keeping hidden markup.
+    pub wysiwyg: bool,
     /// Pictures for Visual's folded formulas and figures that are ready.
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
@@ -111,14 +114,21 @@ pub(crate) struct Options<'a> {
 struct Slot {
     galley: Arc<Galley>,
     underlined: bool,
-    /// A formatted (Visual) line: the source byte, within the line, behind each character shown.
+    /// A formatted (Visual or WYSIWYG) line: the source byte, within the line, behind each
+    /// character shown.
     map: Option<Arc<Vec<usize>>>,
+    /// WYSIWYG editable formatted line: source byte for each visual caret boundary, and each
+    /// displayed character's source span (`None` for generated decoration).
+    caret: Option<Arc<Vec<usize>>>,
+    spans: Option<Arc<Vec<Option<Range<usize>>>>>,
     /// A folded line's height when it is not the galley's: 0 inside a closed fold, the block's
     /// height on its first line.
     height: Option<f32>,
     /// What a closed fold's first line paints in place of its galley.
     block: Option<Block>,
 }
+
+type SemanticLine = (Arc<Vec<usize>>, Arc<Vec<Option<Range<usize>>>>);
 
 /// A picture or a table drawn for a closed fold (Visual).
 #[derive(Clone)]
@@ -167,6 +177,7 @@ pub(crate) struct LineEditor {
     galleys: Vec<Option<Slot>>,
     /// Visual mode and the line drawn as source (the caret's).
     visual: bool,
+    wysiwyg: bool,
     raw_line: Option<usize>,
     /// Visual (LaTeX): the document's lists and folds, whether it matches the text, the fold the
     /// caret is in (drawn as source), the pictures asked for, and the picture generation drawn.
@@ -458,6 +469,7 @@ impl LineEditor {
             opts.palette.background.to_array(),
             opts.typst,
             opts.visual,
+            opts.wysiwyg,
             wrap_width.map(f32::to_bits),
             atlas,
             ctx.pixels_per_point().to_bits(),
@@ -467,6 +479,7 @@ impl LineEditor {
             self.after_preamble = true;
         }
         self.visual = opts.visual;
+        self.wysiwyg = opts.wysiwyg;
         if key != self.layout_key {
             self.layout_key = key;
             self.galleys.clear();
@@ -551,8 +564,15 @@ impl LineEditor {
         let width = self.wrap_width.unwrap_or(f32::INFINITY);
         if line != fold.lines.start {
             let galley = ctx.fonts_mut(|fonts| fonts.layout_job(LayoutJob::simple(String::new(), opts.font.clone(), opts.palette.text, width)));
-            self.galleys[line] =
-                Some(Slot { galley: galley.clone(), underlined: false, map: Some(Arc::new(vec![0])), height: Some(0.0), block: None });
+            self.galleys[line] = Some(Slot {
+                galley: galley.clone(),
+                underlined: false,
+                map: Some(Arc::new(vec![0])),
+                caret: None,
+                spans: None,
+                height: Some(0.0),
+                block: None,
+            });
             return galley;
         }
         let look = Self::look(ctx, opts);
@@ -590,7 +610,8 @@ impl LineEditor {
             Some(Block::Table { heights, .. }) => Some(heights.iter().sum::<f32>() + 2.0 * BLOCK_PAD),
             None => None,
         };
-        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined: false, map: Some(Arc::new(visual.map)), height, block });
+        self.galleys[line] =
+            Some(Slot { galley: galley.clone(), underlined: false, map: Some(Arc::new(visual.map)), caret: None, spans: None, height, block });
         galley
     }
 
@@ -654,6 +675,23 @@ impl LineEditor {
         Block::Table { cells, widths, heights }
     }
 
+    /// The source layout of a line (`start`, line text) with spelling underlines; returns the job
+    /// and whether it has underlines.
+    fn source_job(&self, source: &(usize, LayoutJob), opts: &Options) -> (LayoutJob, bool) {
+        let (start, job) = source;
+        let mut job = job.clone();
+        let end = start + job.text.len();
+        let first = self.spelling.partition_point(|range| range.end <= *start);
+        let ranges: Vec<Range<usize>> = self.spelling[first..]
+            .iter()
+            .take_while(|range| range.start < end)
+            .map(|range| range.start.max(*start) - *start..range.end.min(end) - *start)
+            .collect();
+        let underlined = !ranges.is_empty();
+        highlight::underline(&mut job, &ranges, opts.spelling_color);
+        (job, underlined)
+    }
+
     fn galley(&mut self, ctx: &egui::Context, cache: &highlight::Cache, line: usize, opts: &Options) -> Arc<Galley> {
         if let Some(slot) = &self.galleys[line] {
             return slot.galley.clone();
@@ -667,45 +705,55 @@ impl LineEditor {
         }
         let mut underlined = false;
         let mut map = None;
+        let mut caret = None;
+        let mut spans = None;
         let mut height = None;
         // In Visual, the caret's line and the open fold (the block being edited) are source.
+        // In WYSIWYG the caret's line is formatted too when its text maps back to source.
         let in_open_fold = self.open_fold.is_some_and(|fold| self.scan.folds[fold].lines.contains(&line));
-        let formatted = self.visual && self.raw_line != Some(line) && !in_open_fold;
-        let job = match cache.editor_line_job(line, self.wrap_width) {
-            Some((_, job)) if formatted => {
-                let look = Self::look(ctx, opts);
-                let mut visual = if opts.typst {
-                    crate::visual::typst_line(&job.text, &look)
-                } else {
-                    crate::visual::latex_line(&job.text, &look, &self.scan.info(line), &self.scan)
-                };
+        let active = self.raw_line == Some(line);
+        let formatted = self.visual && (!active || self.wysiwyg) && !in_open_fold;
+        let source = cache.editor_line_job(line, self.wrap_width);
+        let job = if let Some(source) = &source
+            && formatted
+        {
+            let look = Self::look(ctx, opts);
+            let mut visual = if opts.typst {
+                crate::visual::typst_line(&source.1.text, &look)
+            } else {
+                crate::visual::latex_line(&source.1.text, &look, &self.scan.info(line), &self.scan)
+            };
+            let semantic = self.wysiwyg && visual.editable && !(visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty());
+            if semantic || !self.wysiwyg || !active {
                 visual.job.wrap.max_width = self.wrap_width.unwrap_or(f32::INFINITY);
                 // A line of markup alone (`\begin{itemize}`, `\centering`) shows nothing and takes
                 // no room; a blank source line keeps its height, as a paragraph break.
-                if visual.job.text.trim().is_empty() && !job.text.trim().is_empty() {
+                if visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty() {
                     height = Some(0.0);
                 }
                 map = Some(Arc::new(visual.map));
+                if self.wysiwyg && semantic {
+                    caret = Some(Arc::new(visual.caret));
+                    spans = Some(Arc::new(visual.spans));
+                }
                 visual.job
-            }
-            Some((start, mut job)) => {
-                // The same underline as the classic editor: a stroke in the job's sections.
-                let end = start + job.text.len();
-                let first = self.spelling.partition_point(|range| range.end <= start);
-                let ranges: Vec<Range<usize>> = self.spelling[first..]
-                    .iter()
-                    .take_while(|range| range.start < end)
-                    .map(|range| range.start.max(start) - start..range.end.min(end) - start)
-                    .collect();
-                underlined = !ranges.is_empty();
-                highlight::underline(&mut job, &ranges, opts.spelling_color);
+            } else {
+                // WYSIWYG falls back to source for text that does not represent editable source
+                // (a generated title block, or markup-only lines).
+                let (job, underlined_now) = self.source_job(source, opts);
+                underlined = underlined_now;
                 job
             }
+        } else if let Some(source) = &source {
+            let (job, underlined_now) = self.source_job(source, opts);
+            underlined = underlined_now;
+            job
+        } else {
             // The empty line after a final `\n`.
-            None => LayoutJob::simple(String::new(), opts.font.clone(), opts.palette.text, self.wrap_width.unwrap_or(f32::INFINITY)),
+            LayoutJob::simple(String::new(), opts.font.clone(), opts.palette.text, self.wrap_width.unwrap_or(f32::INFINITY))
         };
         let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, height, block: None });
+        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, caret, spans, height, block: None });
         galley
     }
 
@@ -783,10 +831,210 @@ impl LineEditor {
     /// The source byte of galley column `column` in `line` (laid out first).
     fn byte_in_line(&self, text: &str, index: &TextIndex, line: usize, column: usize) -> usize {
         let bytes = index.line_bytes(line);
-        match self.galleys.get(line).and_then(Option::as_ref).and_then(|slot| slot.map.as_ref()) {
+        let slot = self.galleys.get(line).and_then(Option::as_ref);
+        if self.wysiwyg
+            && let Some(caret) = slot.and_then(|slot| slot.caret.as_ref())
+        {
+            return bytes.start + caret[column.min(caret.len() - 1)];
+        }
+        match slot.and_then(|slot| slot.map.as_ref()) {
             Some(map) => bytes.start + map[column.min(map.len() - 1)],
             None => bytes.start + byte_of_char(&text[bytes], column),
         }
+    }
+
+    /// A WYSIWYG line's caret boundaries and displayed characters' source spans, if `line` is
+    /// formatted and editable through those mappings.
+    fn semantic_line(&mut self, ctx: &egui::Context, cache: &highlight::Cache, line: usize, opts: &Options) -> Option<SemanticLine> {
+        if !self.wysiwyg || line >= self.galleys.len() {
+            return None;
+        }
+        self.galley(ctx, cache, line, opts);
+        let slot = self.galleys.get(line)?.as_ref()?;
+        Some((slot.caret.clone()?, slot.spans.clone()?))
+    }
+
+    /// The column of a source byte in a semantic caret boundary list.
+    fn semantic_column(caret: &[usize], offset: usize) -> usize {
+        caret.partition_point(|boundary| *boundary <= offset).saturating_sub(1).min(caret.len().saturating_sub(1))
+    }
+
+    /// Maps any source byte on a semantic WYSIWYG line to its canonical caret boundary byte.
+    fn semantic_byte(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options, byte: usize) -> usize {
+        if !self.wysiwyg {
+            return byte;
+        }
+        let line = index.line_of_byte(byte);
+        let bytes = index.line_bytes(line);
+        let Some((caret, _)) = self.semantic_line(ctx, cache, line, opts) else { return byte };
+        let offset = (byte.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
+        bytes.start + caret[Self::semantic_column(&caret, offset)]
+    }
+
+    /// Moves one displayed character left or right on a semantic line, skipping hidden markup.
+    /// `None` when the line is not edited through semantic mappings.
+    fn semantic_step(
+        &mut self,
+        ctx: &egui::Context,
+        text: &str,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        right: bool,
+    ) -> Option<usize> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let line = index.line_of_byte(self.cursor);
+        let bytes = index.line_bytes(line);
+        let (caret, _) = self.semantic_line(ctx, cache, line, opts)?;
+        let offset = (self.cursor.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
+        let col = Self::semantic_column(&caret, offset);
+        if right {
+            if let Some(next) = caret.iter().skip(col + 1).copied().find(|boundary| *boundary > offset) {
+                Some(bytes.start + next)
+            } else if line + 1 < index.line_count() {
+                let next = line + 1;
+                let next_bytes = index.line_bytes(next);
+                let start = match self.semantic_line(ctx, cache, next, opts) {
+                    Some((next_caret, _)) => next_bytes.start + next_caret.first().copied().unwrap_or(0),
+                    None => next_bytes.start,
+                };
+                Some(start)
+            } else {
+                Some(text.len())
+            }
+        } else if let Some(previous) = caret.iter().take(col).copied().rev().find(|boundary| *boundary < offset) {
+            Some(bytes.start + previous)
+        } else if line > 0 {
+            let previous = line - 1;
+            let prev_bytes = index.line_bytes(previous);
+            let end = match self.semantic_line(ctx, cache, previous, opts) {
+                Some((prev_caret, _)) => prev_bytes.start + prev_caret.last().copied().unwrap_or(prev_bytes.end - prev_bytes.start),
+                None => prev_bytes.end,
+            };
+            Some(end)
+        } else {
+            Some(0)
+        }
+    }
+
+    /// The visual start or end of the caret's semantic line; `None` when it is a source line.
+    fn semantic_home_end(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options, end: bool) -> Option<usize> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let line = index.line_of_byte(self.cursor);
+        let bytes = index.line_bytes(line);
+        let (caret, _) = self.semantic_line(ctx, cache, line, opts)?;
+        let boundary = if end { caret.last().copied()? } else { caret.first().copied()? };
+        Some(bytes.start + boundary)
+    }
+
+    /// The source range a Backspace or Delete removes on a WYSIWYG line for one empty caret:
+    /// `Some(Some(range))` deletes only a displayed character's source bytes, `Some(None)` keeps
+    /// hidden markup intact, and `None` falls back to raw line joining at a plain edge.
+    fn semantic_delete_char(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        at: usize,
+        backspace: bool,
+    ) -> Option<Option<Range<usize>>> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let line = index.line_of_byte(at);
+        let bytes = index.line_bytes(line);
+        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
+        let offset = (at.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
+        let col = Self::semantic_column(&caret, offset);
+        let span = if backspace {
+            if col == 0 {
+                return (at > bytes.start).then_some(None);
+            }
+            spans.get(col - 1).cloned().flatten()
+        } else {
+            if col >= spans.len() {
+                return (at < bytes.end).then_some(None);
+            }
+            spans.get(col).cloned().flatten()
+        };
+        Some(span.filter(|range| range.start < range.end).map(|range| bytes.start + range.start..bytes.start + range.end))
+    }
+
+    /// Replaces the visible selected characters on one WYSIWYG line with `insert`, keeping
+    /// hidden markup: a selection across `\textbf{...}` leaves a valid command. `None` when the
+    /// selection is plain (or spans lines), so the caller uses its raw path.
+    #[allow(clippy::too_many_arguments)]
+    fn semantic_replace(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        text: &mut String,
+        insert: &str,
+        typed: bool,
+    ) -> Option<bool> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let selected = self.selection();
+        if selected.is_empty() {
+            return None;
+        }
+        let line = index.line_of_byte(selected.start);
+        let bytes = index.line_bytes(line);
+        if selected.end > bytes.end {
+            return None;
+        }
+        let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
+        let relative = selected.start - bytes.start..selected.end - bytes.start;
+        let chosen: Vec<Range<usize>> =
+            spans.iter().filter_map(|span| span.as_ref()).filter(|span| span.start >= relative.start && span.end <= relative.end).cloned().collect();
+        if chosen.is_empty() {
+            return Some(false);
+        }
+        let first_start = chosen[0].start;
+        let last_end = chosen.last().map_or(first_start, |span| span.end);
+        let contiguous = chosen.windows(2).all(|pair| pair[0].end == pair[1].start);
+        if contiguous && first_start == relative.start && last_end == relative.end {
+            return None;
+        }
+        let line_start = bytes.start;
+        let line_end = bytes.end;
+        let mut new_line = text[line_start..line_end].to_owned();
+        for (position, span) in chosen.iter().enumerate().rev() {
+            new_line.replace_range(span.clone(), if position == 0 { insert } else { "" });
+        }
+        let cursor = line_start + (first_start + insert.len()).min(new_line.len());
+        let old_cursor = (self.cursor, self.anchor);
+        self.replace(text, line_start..line_end, &new_line, true, false);
+        if let Some(edit) = self.undo.last_mut() {
+            edit.before = old_cursor;
+            edit.after = (cursor, cursor);
+        }
+        self.cursor = cursor;
+        self.anchor = cursor;
+        self.typing = typed && !insert.contains('\n');
+        Some(true)
+    }
+
+    /// At the end of a WYSIWYG line, Enter starts a new line after the whole source line (after
+    /// a heading's closing brace), not inside hidden markup.
+    fn semantic_enter_range(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> Option<Range<usize>> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let line = index.line_of_byte(self.cursor);
+        let bytes = index.line_bytes(line);
+        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
+        let offset = (self.cursor.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
+        let col = Self::semantic_column(&caret, offset);
+        (col >= spans.len() && caret.last().copied() == Some(offset)).then_some(bytes.end..bytes.end)
     }
 
     /// With wrapping, lays out every line once to know where each starts.
@@ -1593,25 +1841,47 @@ impl LineEditor {
                     }
                     Event::Key { key: Key::Backspace | Key::Delete | Key::Enter | Key::Tab, pressed: true, .. } if self.vim && self.vim_normal => {}
                     Event::Text(typed) if !typed.is_empty() && !typed.chars().any(char::is_control) && self.preedit.is_none() => {
-                        let mut edits = vec![(self.selection(), typed.clone())];
-                        edits.extend(self.extras.iter().map(|range| (range.clone(), typed.clone())));
-                        mutated = self.replace_many(text, edits, true);
+                        let selected = self.selection();
+                        let semantic = (self.extras.is_empty() && !selected.is_empty())
+                            .then(|| self.semantic_replace(&ctx, cache, index, opts, text, typed, true))
+                            .flatten();
+                        if let Some(changed) = semantic {
+                            mutated = changed;
+                        } else {
+                            let mut edits = vec![(selected, typed.clone())];
+                            edits.extend(self.extras.iter().map(|range| (range.clone(), typed.clone())));
+                            mutated = self.replace_many(text, edits, true);
+                        }
                     }
                     Event::Paste(pasted) => {
                         let pasted = pasted.replace("\r\n", "\n");
-                        let mut edits = vec![(self.selection(), pasted.clone())];
-                        edits.extend(self.extras.iter().map(|range| (range.clone(), pasted.clone())));
-                        mutated = self.replace_many(text, edits, false);
+                        let selected = self.selection();
+                        let semantic = (self.extras.is_empty() && !selected.is_empty())
+                            .then(|| self.semantic_replace(&ctx, cache, index, opts, text, &pasted, false))
+                            .flatten();
+                        if let Some(changed) = semantic {
+                            mutated = changed;
+                        } else {
+                            let mut edits = vec![(selected, pasted.clone())];
+                            edits.extend(self.extras.iter().map(|range| (range.clone(), pasted.clone())));
+                            mutated = self.replace_many(text, edits, false);
+                        }
                     }
                     Event::Copy | Event::Cut => {
                         let selected = self.selection();
                         if !selected.is_empty() {
                             ctx.copy_text(text[selected.clone()].to_owned());
                             if matches!(event, Event::Cut) {
-                                self.replace(text, selected, "", true, false);
+                                let semantic =
+                                    self.extras.is_empty().then(|| self.semantic_replace(&ctx, cache, index, opts, text, "", false)).flatten();
+                                if let Some(changed) = semantic {
+                                    mutated = changed;
+                                } else {
+                                    self.replace(text, selected, "", true, false);
+                                    mutated = true;
+                                }
                                 self.extras.clear();
                                 self.multi_pattern = None;
-                                mutated = true;
                             }
                         }
                     }
@@ -1678,14 +1948,37 @@ impl LineEditor {
                                 moved = true;
                             }
                             Key::Enter if modifiers.is_none() || shift => {
-                                let mut edits = vec![(selected.clone(), "\n".to_owned())];
-                                edits.extend(self.extras.iter().map(|range| (range.clone(), "\n".to_owned())));
-                                mutated = self.replace_many(text, edits, false);
+                                let semantic: Option<bool> = if self.extras.is_empty() {
+                                    if selected.is_empty() {
+                                        self.semantic_enter_range(&ctx, cache, index, opts).map(|range| {
+                                            self.replace(text, range, "\n", true, false);
+                                            true
+                                        })
+                                    } else {
+                                        self.semantic_replace(&ctx, cache, index, opts, text, "\n", false)
+                                    }
+                                } else {
+                                    None
+                                };
+                                if let Some(changed) = semantic {
+                                    mutated = changed;
+                                } else {
+                                    let mut edits = vec![(selected.clone(), "\n".to_owned())];
+                                    edits.extend(self.extras.iter().map(|range| (range.clone(), "\n".to_owned())));
+                                    mutated = self.replace_many(text, edits, false);
+                                }
                             }
                             Key::Tab if modifiers.is_none() => {
-                                let mut edits = vec![(selected.clone(), "\t".to_owned())];
-                                edits.extend(self.extras.iter().map(|range| (range.clone(), "\t".to_owned())));
-                                mutated = self.replace_many(text, edits, true);
+                                let semantic = (self.extras.is_empty() && !selected.is_empty())
+                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, text, "\t", true))
+                                    .flatten();
+                                if let Some(changed) = semantic {
+                                    mutated = changed;
+                                } else {
+                                    let mut edits = vec![(selected.clone(), "\t".to_owned())];
+                                    edits.extend(self.extras.iter().map(|range| (range.clone(), "\t".to_owned())));
+                                    mutated = self.replace_many(text, edits, true);
+                                }
                             }
                             Key::Backspace | Key::Delete => {
                                 let mut selections = vec![selected.clone()];
@@ -1694,42 +1987,60 @@ impl LineEditor {
                                 let mut edits = Vec::new();
                                 for selection in selections {
                                     let caret = selection.start;
+                                    if !selection.is_empty()
+                                        && selection == selected
+                                        && self.extras.is_empty()
+                                        && let Some(changed) = self.semantic_replace(&ctx, cache, index, opts, text, "", false)
+                                    {
+                                        mutated |= changed;
+                                        continue;
+                                    }
                                     let range = if !selection.is_empty() {
-                                        selection
+                                        Some(selection)
+                                    } else if word_key(*modifiers) {
+                                        if backspace {
+                                            let start = Self::word_left(text, caret);
+                                            let start = self.semantic_byte(&ctx, cache, index, opts, start);
+                                            (start < caret).then_some(start..caret)
+                                        } else {
+                                            let end = Self::word_right(text, caret);
+                                            let end = self.semantic_byte(&ctx, cache, index, opts, end);
+                                            (end > caret).then_some(caret..end)
+                                        }
+                                    } else if let Some(semantic) = self.semantic_delete_char(&ctx, cache, index, opts, caret, backspace) {
+                                        semantic
                                     } else if backspace {
-                                        let start = if word_key(*modifiers) {
-                                            Self::word_left(text, caret)
-                                        } else {
-                                            caret - text[..caret].chars().next_back().map_or(0, char::len_utf8)
-                                        };
-                                        start..caret
+                                        let start = caret - text[..caret].chars().next_back().map_or(0, char::len_utf8);
+                                        Some(start..caret)
                                     } else {
-                                        let end = if word_key(*modifiers) {
-                                            Self::word_right(text, caret)
-                                        } else {
-                                            caret + text[caret..].chars().next().map_or(0, char::len_utf8)
-                                        };
-                                        caret..end
+                                        let end = caret + text[caret..].chars().next().map_or(0, char::len_utf8);
+                                        Some(caret..end)
                                     };
-                                    if !range.is_empty() {
+                                    if let Some(range) = range
+                                        && !range.is_empty()
+                                    {
                                         edits.push((range, String::new()));
                                     }
                                 }
                                 if !edits.is_empty() {
-                                    mutated = self.replace_many(text, edits, false);
+                                    mutated = self.replace_many(text, edits, false) || mutated;
                                 }
                             }
                             Key::ArrowLeft | Key::ArrowRight => {
                                 let right = *key == Key::ArrowRight;
-                                caret = Some(if !shift && !selected.is_empty() {
+                                let moved_to = if !shift && !selected.is_empty() {
                                     if right { selected.end } else { selected.start }
                                 } else if word_key(*modifiers) {
-                                    if right { Self::word_right(text, self.cursor) } else { Self::word_left(text, self.cursor) }
+                                    let raw = if right { Self::word_right(text, self.cursor) } else { Self::word_left(text, self.cursor) };
+                                    self.semantic_byte(&ctx, cache, index, opts, raw)
+                                } else if let Some(step) = self.semantic_step(&ctx, text, cache, index, opts, right) {
+                                    step
                                 } else if right {
                                     self.cursor + text[self.cursor..].chars().next().map_or(0, char::len_utf8)
                                 } else {
                                     self.cursor - text[..self.cursor].chars().next_back().map_or(0, char::len_utf8)
-                                });
+                                };
+                                caret = Some(moved_to);
                                 self.desired_x = None;
                             }
                             Key::ArrowUp | Key::ArrowDown => {
@@ -1740,12 +2051,15 @@ impl LineEditor {
                             }
                             Key::Home | Key::End => {
                                 let end = *key == Key::End;
-                                caret = Some(if modifiers.command {
+                                let moved_to = if modifiers.command {
                                     if end { text.len() } else { 0 }
+                                } else if let Some(position) = self.semantic_home_end(&ctx, cache, index, opts, end) {
+                                    position
                                 } else {
                                     let bytes = index.line_bytes(index.line_of_byte(self.cursor));
                                     if end { bytes.end } else { bytes.start }
-                                });
+                                };
+                                caret = Some(moved_to);
                                 self.desired_x = None;
                             }
                             Key::A if modifiers.command => {
@@ -2286,6 +2600,7 @@ mod tests {
                 spelling: &spelling,
                 spelling_color: egui::Color32::RED,
                 visual: self.visual,
+                wysiwyg: false,
                 pictures: None,
                 math_note: None,
                 vim: self.vim,
