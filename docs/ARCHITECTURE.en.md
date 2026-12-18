@@ -66,7 +66,7 @@ Dashboard or CLI → `Project::open` (find main, read `pho-typeset.toml`) → `S
 → open the main file, load outline/labels/bibliography → `ProjectStore` updates metadata.
 
 Main-file order: `pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source file.
-Keys in `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`.
+Keys in `pho-typeset.toml`: `main`, `engine`, `output-dir`, `extra-args`, `shell-escape`, `typst-version`, `tex-version`. The optional version pins are checked against the installed compiler before a build; a mismatch fails the build with the required and detected versions.
 
 ### 3.2. Editing and saving
 
