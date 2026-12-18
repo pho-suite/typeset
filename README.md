@@ -34,8 +34,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
   and explained locally; the raw log is searchable. An experimental in-process retex backend is
   available opt-in on Unix, with sandbox status shown before building.
-- **PDF:** zoom, thumbnails, colour inversion, text search and selection (mouse or keyboard), SyncTeX
-  both ways (LaTeX), text exposed line by line to screen readers.
+- **PDF:** zoom, thumbnails, colour inversion, text search and selection (mouse or keyboard),
+  local region annotations with notes, SyncTeX both ways (LaTeX), text exposed line by line to
+  screen readers.
 - **Safety:** autosave, atomic writes, crash-draft recovery, local snapshots with diff and restore,
   explicit approval before a project's first build, `-shell-escape` off by default.
 - **Bibliography:** read and check `.bib` files, edit entries, search OpenAlex, DBLP or arXiv and

@@ -11,6 +11,35 @@ fn host_context() -> egui::Context {
 }
 
 #[test]
+fn pdf_annotations_persist_and_open_the_note_dialog() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.add_pdf_annotation(1, [10.0, 20.0, 40.0, 50.0], "Check this figure".into()).unwrap();
+    let directory = crate::recovery_directory().unwrap();
+    let file = crate::pdf_annotations::path(&directory, root.path());
+    let saved = crate::pdf_annotations::load(&file).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].page, 1);
+    assert_eq!((saved[0].x, saved[0].y, saved[0].width, saved[0].height), (10.0, 20.0, 30.0, 30.0));
+    assert_eq!(saved[0].text, "Check this figure");
+    assert_eq!(app.pdf.annotations().len(), 1);
+    assert!(app.add_pdf_annotation(1, [10.0, 20.0, 40.0, 50.0], "  ".into()).is_err());
+
+    app.dialogs.open(dialogs::AppDialog::PdfAnnotation { page: 1, rect: [10.0, 20.0, 40.0, 50.0], text: String::new(), focus: true });
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("PDF annotation")));
+    assert!(labels.iter().any(|label| label.contains("Write a note for this region on the PDF.")));
+    assert!(labels.iter().any(|label| label.contains("Save annotation")));
+}
+
+#[test]
 fn git_dialog_shows_forge_preview_and_pull_request_status() {
     if std::process::Command::new("git").arg("--version").output().is_err() {
         return;

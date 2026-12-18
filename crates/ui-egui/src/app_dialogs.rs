@@ -1369,6 +1369,12 @@ impl PhoTypesetApp {
                     }
                 }
             },
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation { page, rect, text }) => {
+                match self.add_pdf_annotation(page, rect, text) {
+                    Ok(()) => self.notify(i18n::t("PDF annotation added")),
+                    Err(error) => self.notify_error(error),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion { file, start, end, original, replacement, note }) => {
                 let text = if note.trim().is_empty() { i18n::t("Suggested edit").to_string() } else { note.trim().to_string() };
                 let comment = crate::comments_store::Comment {

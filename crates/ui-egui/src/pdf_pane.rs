@@ -235,6 +235,9 @@ impl PhoTypesetApp {
             );
         }
         self.pdf.body(ui, !self.is_typst());
+        if let Some((page, rect)) = self.pdf.take_annotation_draft() {
+            self.dialogs.open(dialogs::AppDialog::PdfAnnotation { page, rect, text: String::new(), focus: true });
+        }
         if let Some((page, x, y)) = self.pdf.take_click()
             && self.sync_ready()
         {

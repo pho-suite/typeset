@@ -302,6 +302,44 @@ impl PhoTypesetApp {
         self.dialogs.open(dialogs::AppDialog::McpServer { command, audit_path: audit_path.map(|path| path.display().to_string()), audit_lines });
     }
 
+    pub(crate) fn load_pdf_annotations(&mut self) {
+        let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
+            self.pdf.set_annotations(Vec::new());
+            return;
+        };
+        let path = crate::pdf_annotations::path(&directory, &root);
+        match crate::pdf_annotations::load(&path) {
+            Ok(annotations) => self.pdf.set_annotations(annotations),
+            Err(error) => {
+                self.pdf.set_annotations(Vec::new());
+                self.notify_error(error);
+            }
+        }
+    }
+
+    pub(crate) fn add_pdf_annotation(&mut self, page: u32, rect: [f32; 4], text: String) -> std::result::Result<(), String> {
+        let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
+            return Err(i18n::t("The user settings folder is unavailable").to_string());
+        };
+        let path = crate::pdf_annotations::path(&directory, &root);
+        let annotation = crate::pdf_annotations::PdfAnnotation {
+            page,
+            x: rect[0],
+            y: rect[1],
+            width: rect[2] - rect[0],
+            height: rect[3] - rect[1],
+            text: text.trim().to_string(),
+        };
+        if !annotation.valid() {
+            return Err("the PDF annotation is empty or has an invalid region".into());
+        }
+        let mut annotations = self.pdf.annotations().to_vec();
+        annotations.push(annotation);
+        crate::pdf_annotations::save(&path, &annotations)?;
+        self.pdf.set_annotations(annotations);
+        Ok(())
+    }
+
     /// Opens the suggestion editor for the selected range of the active source file.
     pub(crate) fn open_suggest_edit(&mut self, path: PathBuf, start: usize, end: usize) {
         let Some(document) = self.session.active_document().filter(|document| document.path == path) else {
