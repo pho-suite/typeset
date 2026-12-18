@@ -976,3 +976,12 @@
 	No supported forge remote is configured.	Chưa cấu hình remote forge được hỗ trợ.
 	Stopping the forge request…	Đang dừng yêu cầu forge…
 	Uses the machine's {program} credentials; nothing is stored here.	Dùng thông tin đăng nhập {program} của máy; không lưu gì ở đây.
+	Annotate PDF	Chú thích PDF
+	Annotating PDF	Đang chú thích PDF
+	PDF annotation	Chú thích PDF
+	Annotation {number}: {text}	Chú thích {number}: {text}
+	Write a note for this region on the PDF.	Viết ghi chú cho vùng này trên PDF.
+	Note	Ghi chú
+	Write a note…	Viết ghi chú…
+	Save annotation	Lưu chú thích
+	PDF annotation added	Đã thêm chú thích PDF

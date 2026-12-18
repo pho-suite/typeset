@@ -6,6 +6,7 @@ use std::{
     thread,
 };
 
+use crate::pdf_annotations::PdfAnnotation;
 use crate::pdf_text::{self, PageText};
 use egui::{
     Align, Align2, Color32, ColorImage, FontId, Key, Layout, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2,
@@ -82,6 +83,10 @@ pub struct PdfPane {
     a11y_runs: HashMap<egui::accesskit::NodeId, (usize, usize)>,
     /// Last frame's page ids and rectangles, for keys handled before the pages are drawn.
     last_pages: (Vec<egui::Id>, Vec<Rect>),
+    annotations: Vec<PdfAnnotation>,
+    annotate: bool,
+    annotation_start: Option<(usize, Vec2)>,
+    pending_annotation: Option<(u32, [f32; 4])>,
 }
 
 #[derive(Clone, Debug)]
@@ -170,6 +175,10 @@ impl PdfPane {
             selection_drag: false,
             a11y_runs: HashMap::new(),
             last_pages: (Vec::new(), Vec::new()),
+            annotations: Vec::new(),
+            annotate: false,
+            annotation_start: None,
+            pending_annotation: None,
         }
     }
 
@@ -219,6 +228,9 @@ impl PdfPane {
         self.current_page = 1;
         self.scroll_offset = 0.0;
         self.pending_offset = Some(0.0);
+        self.annotate = false;
+        self.annotation_start = None;
+        self.pending_annotation = None;
     }
 
     pub(crate) fn workspace_view(&self) -> (usize, f32, bool) {
@@ -278,6 +290,28 @@ impl PdfPane {
 
     pub fn take_click(&mut self) -> Option<(u32, f32, f32)> {
         self.click.take()
+    }
+
+    pub fn set_annotations(&mut self, annotations: Vec<PdfAnnotation>) {
+        self.annotations = annotations;
+    }
+
+    pub fn annotations(&self) -> &[PdfAnnotation] {
+        &self.annotations
+    }
+
+    pub fn toggle_annotate(&mut self) {
+        self.annotate = !self.annotate;
+        self.annotation_start = None;
+        self.pending_annotation = None;
+        if self.annotate {
+            self.selection = None;
+            self.selection_drag = false;
+        }
+    }
+
+    pub fn take_annotation_draft(&mut self) -> Option<(u32, [f32; 4])> {
+        self.pending_annotation.take()
     }
 
     fn set_zoom(&mut self, zoom: f32) {
@@ -613,6 +647,13 @@ impl PdfPane {
                 if copy.clicked() {
                     ui.ctx().copy_text(text);
                 }
+            }
+            let annotate_label = if self.annotate { crate::i18n::t("Annotating PDF") } else { crate::i18n::t("Annotate PDF") };
+            let annotate_kind = if self.annotate { crate::components::Kind::Primary } else { crate::components::Kind::Secondary };
+            if crate::components::button_with(ui, annotate_label, annotate_kind, None, crate::components::Density::Compact, self.page_count() > 0)
+                .clicked()
+            {
+                self.toggle_annotate();
             }
             if self.loading {
                 crate::components::spinner(ui);
@@ -1044,9 +1085,54 @@ impl PdfPane {
                         ui.painter().circle_filled(position, 6.0, crate::theme::pdf_sync_fill(ui));
                         ui.painter().circle_stroke(position, 7.0, Stroke::new(1.5, crate::theme::pdf_sync_stroke(ui)));
                     }
+                    for (index, annotation) in self.annotations.iter().enumerate().filter(|(_, annotation)| annotation.page == page_index as u32 + 1)
+                    {
+                        let rect = Rect::from_min_max(
+                            page_to_screen(page_rect, self.zoom, vec2(annotation.x, annotation.y)),
+                            page_to_screen(page_rect, self.zoom, vec2(annotation.x + annotation.width, annotation.y + annotation.height)),
+                        );
+                        ui.painter().rect_filled(rect, 2.0, crate::theme::pdf_sync_fill(ui));
+                        ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.5, crate::theme::pdf_sync_stroke(ui)), StrokeKind::Inside);
+                        ui.painter().text(
+                            rect.left_top() + vec2(3.0, 2.0),
+                            Align2::LEFT_TOP,
+                            (index + 1).to_string(),
+                            FontId::proportional(crate::theme::text::MICRO),
+                            crate::theme::pdf_sync_stroke(ui),
+                        );
+                        let note = ui.interact(rect, response.id.with(("pdf-annotation", index)), Sense::hover());
+                        let label =
+                            crate::i18n::tf("Annotation {number}: {text}", &[("number", &(index + 1).to_string()), ("text", &annotation.text)]);
+                        note.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+                        ui.ctx().register_accesskit_parent(note.id, response.id);
+                        note.on_hover_text(&annotation.text);
+                    }
+                    if let Some((start_page, start)) = self.annotation_start
+                        && start_page == page_index
+                        && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
+                    {
+                        let end = screen_to_page(page_rect, self.zoom, pointer);
+                        let page_size = self.pages.get(page_index).copied().unwrap_or(vec2(1.0, 1.0));
+                        let end = vec2(end.x.clamp(0.0, page_size.x), end.y.clamp(0.0, page_size.y));
+                        let rect = Rect::from_min_max(
+                            page_to_screen(page_rect, self.zoom, vec2(start.x.min(end.x), start.y.min(end.y))),
+                            page_to_screen(page_rect, self.zoom, vec2(start.x.max(end.x), start.y.max(end.y))),
+                        );
+                        ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.5, crate::theme::pdf_sync_stroke(ui)), StrokeKind::Inside);
+                    }
                 }
 
-                if response.drag_started()
+                if self.annotate
+                    && response.drag_started()
+                    && let Some(pointer) = response.interact_pointer_pos()
+                    && page_rect.contains(pointer)
+                {
+                    self.annotation_start = Some((page_index, screen_to_page(page_rect, self.zoom, pointer)));
+                    self.selection = None;
+                    self.selection_drag = false;
+                }
+                if !self.annotate
+                    && response.drag_started()
                     && let Some(pointer) = response.interact_pointer_pos()
                     && page_rect.contains(pointer)
                     && let Some(glyph) = self.glyph_at(page_index, screen_to_page(page_rect, self.zoom, pointer))
@@ -1055,7 +1141,8 @@ impl PdfPane {
                     self.selection = Some(PdfSelection { anchor: point, focus: point, collapsed: false });
                     self.selection_drag = true;
                 }
-                if response.clicked()
+                if !self.annotate
+                    && response.clicked()
                     && let Some(pointer) = response.interact_pointer_pos()
                     && page_rect.contains(pointer)
                 {
@@ -1075,6 +1162,22 @@ impl PdfPane {
         });
         self.scroll_offset = output.state.clamped_offset().y;
         self.a11y_runs = runs;
+        if self.annotate {
+            if ui.input(|input| input.pointer.any_released())
+                && let Some((start_page, start)) = self.annotation_start.take()
+                && let (Some(page_rect), Some(pointer)) = (page_rects.get(start_page), ui.input(|input| input.pointer.interact_pos()))
+            {
+                let end = screen_to_page(*page_rect, self.zoom, pointer);
+                let page_size = self.pages.get(start_page).copied().unwrap_or(vec2(1.0, 1.0));
+                let (x0, x1) = (start.x.min(end.x).max(0.0), start.x.max(end.x).min(page_size.x));
+                let (y0, y1) = (start.y.min(end.y).max(0.0), start.y.max(end.y).min(page_size.y));
+                if x1 - x0 > 4.0 && y1 - y0 > 4.0 {
+                    self.pending_annotation = Some((start_page as u32 + 1, [x0, y0, x1, y1]));
+                }
+            }
+        } else {
+            self.annotation_start = None;
+        }
         self.last_pages = (page_ids, page_rects.clone());
         if self.selection_drag {
             if let Some(pointer) = ui.input(|input| input.pointer.interact_pos())

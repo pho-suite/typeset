@@ -45,6 +45,7 @@ pub(crate) const BIB_EDIT: &str = "bib-edit";
 pub(crate) const REWRITE: &str = "rewrite";
 pub(crate) const AI_AGENT: &str = "ai-agent";
 pub(crate) const SUGGEST_EDIT: &str = "suggest-edit";
+pub(crate) const PDF_ANNOTATION: &str = "pdf-annotation";
 pub(crate) const DIAGNOSTIC: &str = "diagnostic";
 pub(crate) const SPELLING: &str = "spelling";
 pub(crate) const SETTINGS: &str = "settings";
@@ -258,6 +259,12 @@ pub(crate) enum AppDialog {
         session: crate::AgentSession,
         focus: bool,
     },
+    PdfAnnotation {
+        page: u32,
+        rect: [f32; 4],
+        text: String,
+        focus: bool,
+    },
     SuggestEdit {
         file: String,
         start: usize,
@@ -354,6 +361,7 @@ impl AppDialog {
             AppDialog::Rewrite { .. } => REWRITE,
             AppDialog::AiAgent { .. } => AI_AGENT,
             AppDialog::SuggestEdit { .. } => SUGGEST_EDIT,
+            AppDialog::PdfAnnotation { .. } => PDF_ANNOTATION,
             AppDialog::Diagnostic { .. } => DIAGNOSTIC,
             AppDialog::Spelling { .. } => SPELLING,
             AppDialog::Settings { .. } => SETTINGS,
@@ -404,6 +412,7 @@ impl AppDialog {
             AppDialog::Rewrite { .. } => t("Rewrite selection").to_owned(),
             AppDialog::AiAgent { .. } => t("AI multi-file edit").to_owned(),
             AppDialog::SuggestEdit { .. } => t("Suggest edit").to_owned(),
+            AppDialog::PdfAnnotation { .. } => t("PDF annotation").to_owned(),
             AppDialog::Diagnostic { .. } => t("Problem explanation").to_owned(),
             AppDialog::Spelling { .. } => t("Spelling").to_owned(),
             AppDialog::Settings { .. } => t("Settings").to_owned(),
@@ -502,6 +511,7 @@ pub(crate) enum AppDialogResult {
     Rewrite(RewriteAction),
     AiAgent(AgentAction),
     AddSuggestion { file: String, start: usize, end: usize, original: String, replacement: String, note: String },
+    AddPdfAnnotation { page: u32, rect: [f32; 4], text: String },
     AiKey(AiKeyAction),
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
@@ -645,6 +655,7 @@ impl AppDialogResult {
             AppDialogResult::Rewrite(_) => REWRITE,
             AppDialogResult::AiAgent(_) => AI_AGENT,
             AppDialogResult::AddSuggestion { .. } => SUGGEST_EDIT,
+            AppDialogResult::AddPdfAnnotation { .. } => PDF_ANNOTATION,
             AppDialogResult::AiKey(_) => SETTINGS,
             AppDialogResult::Diagnostic(_) => DIAGNOSTIC,
             AppDialogResult::Spelling(_) => SPELLING,
@@ -1581,6 +1592,26 @@ impl AppDialog {
                     }
                 }
                 *focus = false;
+            }
+            AppDialog::PdfAnnotation { page, rect, text, focus } => {
+                ui.set_max_width(460.0);
+                ui.label(crate::i18n::tf("Page {page}", &[("page", &page.to_string())]));
+                ui.label(egui::RichText::new(t("Write a note for this region on the PDF.")).small().weak());
+                ui.label(crate::fonts::semibold(t("Note")).strong());
+                crate::components::multiline_field(ui, t("Note"), text, t("Write a note…"), 3);
+                let ready = !text.trim().is_empty();
+                let (cancel, save) =
+                    crate::components::dialog_footer(ui, t("Cancel"), t("Save annotation"), crate::components::Confirm::Primary, ready);
+                if *focus {
+                    save.request_focus();
+                    *focus = false;
+                }
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if save.clicked() && ready {
+                    result = Some(AppDialogResult::AddPdfAnnotation { page: *page, rect: *rect, text: text.trim().to_owned() });
+                }
             }
             AppDialog::SuggestEdit { file, start, end, original, replacement, note, focus } => {
                 ui.set_max_width(560.0);

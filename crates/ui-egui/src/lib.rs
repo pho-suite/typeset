@@ -29,6 +29,7 @@ mod line_editor;
 mod math_preview;
 mod palette;
 mod pdf;
+mod pdf_annotations;
 mod pdf_pane;
 mod pdf_text;
 mod perf;
@@ -1609,6 +1610,7 @@ impl PhoTypesetApp {
                 self.loaded_pdf = None;
                 self.pdf_build_fingerprint = None;
                 self.load_pdf();
+                self.load_pdf_annotations();
                 if let Some(project) = self.session.project() {
                     let warnings = project.warnings().len();
                     self.notify(i18n::tf("Opened {file}", &[("file", &project.main_relative().to_string())]));
