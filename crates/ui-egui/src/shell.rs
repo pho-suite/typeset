@@ -27,23 +27,25 @@ impl PhoTypesetApp {
         let mut switch = None;
         let mut close = None;
         egui::Panel::top("pho-typeset-projects").exact_size(theme::size::TAB_BAR).show_separator_line(false).show(ui, |ui| {
-            ui.add_space(theme::size::PAD);
-            let full_width = ui.available_width();
-            ui.allocate_ui_with_layout(vec2(full_width, theme::size::TAB_BAR), Layout::left_to_right(Align::Center), |ui| {
-                ScrollArea::horizontal().id_salt("project-tabs").max_height(theme::size::TAB_BAR).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        for (index, project) in projects.iter().enumerate() {
-                            let selected = active_root.as_ref() == Some(&project.root);
-                            let close_label = i18n::tf("Close project {project}", &[("project", &labels[index])]);
-                            let response = widgets::editor_tab(ui, &labels[index], selected && active_dirty, selected, &close_label);
-                            if response.tab.clicked() {
-                                switch = Some(index);
+            ui.horizontal(|ui| {
+                ui.add_space(theme::size::PAD);
+                let full_width = ui.available_width();
+                ui.allocate_ui_with_layout(vec2(full_width, theme::size::TAB_BAR), Layout::left_to_right(Align::Center), |ui| {
+                    ScrollArea::horizontal().id_salt("project-tabs").max_height(theme::size::TAB_BAR).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for (index, project) in projects.iter().enumerate() {
+                                let selected = active_root.as_ref() == Some(&project.root);
+                                let close_label = i18n::tf("Close project {project}", &[("project", &labels[index])]);
+                                let response = widgets::editor_tab(ui, &labels[index], selected && active_dirty, selected, &close_label);
+                                if response.tab.clicked() {
+                                    switch = Some(index);
+                                }
+                                if response.close.clicked() {
+                                    close = Some(index);
+                                }
                             }
-                            if response.close.clicked() {
-                                close = Some(index);
-                            }
-                        }
+                        });
                     });
                 });
             });
