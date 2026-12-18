@@ -25,10 +25,13 @@ version history all run on your machine. Native Rust, built on the storytold egu
 - **Editor:** tabs, file tree and outline, syntax colours, completion for commands, environments,
   citations, labels and files, go to definition (`F12`), equation preview, find/replace, project
   search, formatting toolbar (`Ctrl+B`, `Ctrl+I`), word count, command palette (`Ctrl+K`).
-- **Visual editor:** the LaTeX source edited in place, as Overleaf's Visual mode: headings, lists,
-  references and the title drawn formatted; the preamble, display formulas (typeset by your TeX
-  once you approve compiling), tables and figures folded into blocks that open as source when the
-  caret enters them. Code remains the default.
+- **Visual editor:** the LaTeX/Typst source edited in place, as Overleaf's Visual mode: headings,
+  lists, references and the title drawn formatted; the preamble, display formulas (typeset by your
+  TeX once you approve compiling), tables and figures folded into blocks that open as source when
+  the caret enters them. A third **WYSIWYG** view also draws the caret's line formatted and edits
+  through the displayed characters (typing, Backspace/Delete, arrows, Enter and same-line
+  selections keep hidden headings, formatting commands, list markers and reference keys in the
+  source). Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
@@ -55,8 +58,8 @@ version history all run on your machine. Native Rust, built on the storytold egu
   system keychain; they are never written to project files or logs.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
-Not included: real-time collaboration, cloud sync, automatic tracking of every keystroke, and a full
-visual WYSIWYG editor.
+Not included: real-time collaboration, cloud sync, automatic tracking of every keystroke, and
+TeX-level page layout editing.
 Details and limits: [docs/PRODUCT.en.md](docs/PRODUCT.en.md).
 
 ## Run it

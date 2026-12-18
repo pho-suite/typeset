@@ -1783,10 +1783,14 @@ fn painted_toolbar_controls_answer_accesskit_clicks() {
             data: None,
         })]
     };
-    // Code | Visual: each side is a radio button.
+    // Code | Visual | WYSIWYG: each side is a radio button.
     let visual = node(&tree, egui::Role::RadioButton, "Visual");
     frames.step(&mut app, click(visual));
     assert!(app.editor_mode == EditorMode::Visual);
+    let tree = frames.step(&mut app, vec![]);
+    let wysiwyg = node(&tree, egui::Role::RadioButton, "WYSIWYG");
+    frames.step(&mut app, click(wysiwyg));
+    assert!(app.editor_mode == EditorMode::Wysiwyg);
     // Compile asks to trust the project before its first build.
     let tree = frames.step(&mut app, vec![]);
     let compile = node(&tree, egui::Role::Button, "Compile");
@@ -3901,6 +3905,98 @@ fn visual_mode_takes_format_commands_undo_and_typing() {
     frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::Commit("ệ".into()))]);
     let typed = app.session.active_document().unwrap().text.clone();
     assert!(typed.contains("Hi ệ"), "{}", &typed[..400]);
+}
+
+/// WYSIWYG draws the caret's line formatted and edits through the shown characters: typing at
+/// the end of a heading stays inside its braces, Backspace/Delete never remove hidden markup,
+/// arrows walk displayed characters, and list markers stay in the source.
+#[test]
+fn wysiwyg_mode_edits_formatted_lines_without_touching_markup() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nHello \\textbf{world}\n\\begin{itemize}\n\\item item text\n\\end{itemize}\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (path, id) = app.editor_id.clone().unwrap();
+    let text = app.session.active_document().unwrap().text.clone();
+    let heading_end = text[..text.find("Intro}").unwrap()].chars().count() + 5;
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(heading_end))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    let tree = frames.step(&mut app, vec![]);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(runs.iter().any(|run| run.contains("Intro")), "{runs:?}");
+    assert!(!runs.iter().any(|run| run.contains("\\section")), "{runs:?}");
+
+    // Type before the closing brace: the heading command and braces stay.
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    let typed = app.session.active_document().unwrap().text.clone();
+    assert!(typed.contains("\\section{IntroX}"), "{}", &typed[..200]);
+    // Backspace removes the visible character before the brace; Delete at the end keeps the brace.
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![key(egui::Key::Backspace)]);
+    assert!(app.session.active_document().unwrap().text.contains("\\section{Intro}"));
+    frames.step(&mut app, vec![key(egui::Key::Delete)]);
+    assert!(app.session.active_document().unwrap().text.contains("\\section{Intro}"));
+    // Left/Right move through displayed characters and stay at the visible boundaries.
+    let end_char = text[..text.find("Intro}").unwrap()].chars().count() + 5;
+    frames.step(&mut app, vec![key(egui::Key::ArrowLeft)]);
+    assert_eq!(app.cursor_char, end_char - 1);
+    frames.step(&mut app, vec![key(egui::Key::ArrowRight)]);
+    assert_eq!(app.cursor_char, end_char);
+
+    // Enter at the end of a heading starts a line after its closing brace, not inside the group.
+    frames.step(&mut app, vec![key(egui::Key::Enter)]);
+    frames.step(&mut app, vec![egui::Event::Text("Body".into())]);
+    let body = app.session.active_document().unwrap().text.clone();
+    assert!(body.contains("\\section{Intro}\nBody\nHello"), "{}", &body[..200]);
+
+    // Replacing a selection across hidden bold markup keeps a valid command: the visible text
+    // is replaced and the open/close braces stay paired.
+    let line_start = body[..body.find("Hello \\textbf{world}").unwrap()].chars().count();
+    let line_end = line_start + "Hello \\textbf{world}".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(line_start), egui::text::CCursor::new(line_end - 1))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    let replaced = app.session.active_document().unwrap().text.clone();
+    assert!(replaced.contains("X\\textbf{}"), "{}", &replaced[..300]);
+    assert!(replaced.contains("\\begin{itemize}"), "{}", &replaced[..300]);
+    assert!(!replaced.contains("\\textbf{X}"), "{}", &replaced[..300]);
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    assert!(app.session.active_document().unwrap().text.contains("Hello \\textbf{world}"));
+    app.undo_redo(&ctx, true);
+    frames.step(&mut app, vec![]);
+    assert!(app.session.active_document().unwrap().text.contains("X\\textbf{}"));
+
+    // A list item's generated bullet is not source: Backspace at the content start keeps `\item`,
+    // and typing there appends to the item text.
+    let text = app.session.active_document().unwrap().text.clone();
+    let item_start = text[..text.find("\\item item text").unwrap()].chars().count();
+    let content = item_start + "\\item ".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(content))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![key(egui::Key::Backspace)]);
+    assert!(app.session.active_document().unwrap().text.contains("\\item item text"));
+    frames.step(&mut app, vec![egui::Event::Text("A".into())]);
+    assert!(app.session.active_document().unwrap().text.contains("\\item Aitem text"));
+    assert_eq!(app.session.active_document().unwrap().path, path);
 }
 
 /// The folded preamble is a disclosure button of its own: named, collapsed, and pressing it (here

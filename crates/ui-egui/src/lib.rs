@@ -602,6 +602,15 @@ pub(crate) enum EditorMode {
     Source,
     /// Overleaf's Visual: the source edited in place, lines away from the caret drawn formatted.
     Visual,
+    /// WYSIWYG semantic: every prose line is drawn formatted, including the caret's, and edits
+    /// go through the displayed characters while keeping hidden markup.
+    Wysiwyg,
+}
+
+impl EditorMode {
+    pub(crate) fn is_visual(self) -> bool {
+        matches!(self, Self::Visual | Self::Wysiwyg)
+    }
 }
 
 #[derive(Clone)]
