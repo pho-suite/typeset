@@ -713,6 +713,9 @@ pub struct PhoTypesetApp {
     ignored_grammar_rules: Vec<String>,
     /// A background fetch/push is running.
     git_network_running: bool,
+    git_forge_status: Option<serde_json::Value>,
+    git_forge_error: Option<String>,
+    git_forge_running: bool,
     math_preview: math_preview::MathPreview,
     /// The Equation designer's own preview, kept apart from the cursor card's state.
     equation_designer_preview: math_preview::MathPreview,
@@ -980,6 +983,9 @@ impl PhoTypesetApp {
             vim: false,
             ignored_grammar_rules: Vec::new(),
             git_network_running: false,
+            git_forge_status: None,
+            git_forge_error: None,
+            git_forge_running: false,
             math_preview: math_preview::MathPreview::default(),
             equation_designer_preview: math_preview::MathPreview::default(),
             template_previews: HashMap::new(),
@@ -1582,6 +1588,9 @@ impl PhoTypesetApp {
                 self.selection = None;
                 self.rewrite = None;
                 self.ai_settings = None;
+                self.git_forge_status = None;
+                self.git_forge_error = None;
+                self.git_forge_running = false;
                 self.autosave_revision = self.session.revision();
                 self.autosave_deadline = None;
                 self.file_action = None;

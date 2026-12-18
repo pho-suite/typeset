@@ -238,6 +238,7 @@ pub struct Session {
     build_options: pho_typeset_build::BuildOptions,
     job: Option<BuildJob>,
     git_job: Option<GitJob>,
+    forge_job: Option<GitJob>,
     queued_build: Option<(u64, BuildRun)>,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
@@ -293,6 +294,7 @@ impl Default for Session {
             build_options: pho_typeset_build::BuildOptions::default(),
             job: None,
             git_job: None,
+            forge_job: None,
             queued_build: None,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
@@ -1724,6 +1726,9 @@ impl Session {
         self.agent_sources.clear();
         self.cancel_build();
         if let Some(job) = self.git_job.take() {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(job) = self.forge_job.take() {
             job.cancel.store(true, Ordering::Relaxed);
         }
         self.current_build = None;
@@ -3637,6 +3642,60 @@ impl Session {
                     Ok(json!({ "cancelling": false }))
                 }
             }
+            "git.forge.preview" => {
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                git::forge_preview(&root).map_err(EngineError::Io)
+            }
+            "git.forge.check" => {
+                if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "a forge request needs explicit confirmation".into() });
+                }
+                let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
+                if !git::is_repository(&root) {
+                    return Err(EngineError::Io("this project is not a Git repository".into()));
+                }
+                if self.forge_job.is_some() {
+                    return Err(EngineError::Io("a forge request is already running".into()));
+                }
+                let (tx, rx) = mpsc::channel();
+                let cancel = Arc::new(AtomicBool::new(false));
+                let worker_cancel = cancel.clone();
+                std::thread::spawn(move || {
+                    let result = git::forge_check_job(&root, &worker_cancel, Duration::from_secs(20))
+                        .and_then(|value| serde_json::to_string(&value).map_err(|error| error.to_string()));
+                    let _ = tx.send(result);
+                });
+                self.forge_job = Some(GitJob { rx, cancel });
+                Ok(json!({ "started": true }))
+            }
+            "git.forge.poll" => {
+                let Some(job) = self.forge_job.take() else { return Ok(json!({ "running": false, "done": false })) };
+                match job.rx.try_recv() {
+                    Ok(Ok(output)) => match serde_json::from_str::<Value>(&output) {
+                        Ok(status) => Ok(json!({ "running": false, "done": true, "ok": true, "status": status })),
+                        Err(_) => Ok(json!({ "running": false, "done": true, "ok": false, "error": "the forge response was not valid JSON" })),
+                    },
+                    Ok(Err(error)) => Ok(json!({ "running": false, "done": true, "ok": false, "error": error })),
+                    Err(TryRecvError::Empty) => {
+                        self.forge_job = Some(job);
+                        Ok(json!({ "running": true, "done": false }))
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        Ok(json!({ "running": false, "done": true, "ok": false, "error": "the forge worker stopped unexpectedly" }))
+                    }
+                }
+            }
+            "git.forge.cancel" => {
+                if let Some(job) = &self.forge_job {
+                    job.cancel.store(true, Ordering::Relaxed);
+                    Ok(json!({ "cancelling": true }))
+                } else {
+                    Ok(json!({ "cancelling": false }))
+                }
+            }
             "git.init" => {
                 if params.get("confirmed").and_then(Value::as_bool) != Some(true) {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "creating a repository needs explicit confirmation".into() });
@@ -4763,6 +4822,10 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("bib.rename.preview", "Preview Citation Key Rename"),
         ("bib.rename.apply", "Rename Citation Key in Open Files"),
         ("git.status", "Git Status"),
+        ("git.forge.preview", "Preview Forge Pull Request Request"),
+        ("git.forge.check", "Check Forge Pull Request"),
+        ("git.forge.poll", "Read Forge Pull Request"),
+        ("git.forge.cancel", "Cancel Forge Pull Request Check"),
         ("git.ignore_artifacts", "Ignore Build Artifacts"),
         ("git.fetch", "Fetch Git Remote"),
         ("git.push", "Push Git Branch"),

@@ -238,6 +238,30 @@ impl PhoTypesetApp {
         self.open_git();
     }
 
+    pub(crate) fn poll_git_forge(&mut self, ctx: &egui::Context) {
+        if !self.git_forge_running {
+            return;
+        }
+        match self.session.execute("git.forge.poll", &serde_json::json!({})) {
+            Ok(value) if value["running"] == true => ctx.request_repaint_after(Duration::from_millis(100)),
+            Ok(value) => {
+                self.git_forge_running = false;
+                if value["ok"] == true {
+                    self.git_forge_status = Some(value["status"].clone());
+                    self.git_forge_error = None;
+                } else {
+                    self.git_forge_error = Some(value["error"].as_str().unwrap_or("the forge request failed").to_string());
+                }
+                self.sync_git_forge_dialog();
+            }
+            Err(error) => {
+                self.git_forge_running = false;
+                self.git_forge_error = Some(error.to_string());
+                self.sync_git_forge_dialog();
+            }
+        }
+    }
+
     fn change_table_format(&mut self, ctx: &egui::Context, command: &str, params: serde_json::Value) {
         match self.session.execute(command, &params) {
             Ok(_) => {
@@ -1099,6 +1123,24 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitCancelNetwork) => {
                 match self.session.execute("git.network.cancel", &serde_json::json!({})) {
                     Ok(value) if value["cancelling"] == true => self.notify(i18n::t("Stopping the Git operation…")),
+                    Ok(_) => {}
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitForgeCheck) => {
+                match self.session.execute("git.forge.check", &serde_json::json!({ "confirmed": true })) {
+                    Ok(_) => {
+                        self.git_forge_running = true;
+                        self.git_forge_error = None;
+                        self.git_forge_status = None;
+                        self.open_git();
+                    }
+                    Err(error) => self.notify_error(error.to_string()),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::GitForgeCancel) => {
+                match self.session.execute("git.forge.cancel", &serde_json::json!({})) {
+                    Ok(value) if value["cancelling"] == true => self.notify(i18n::t("Stopping the forge request…")),
                     Ok(_) => {}
                     Err(error) => self.notify_error(error.to_string()),
                 }
