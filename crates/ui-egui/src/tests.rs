@@ -4062,6 +4062,11 @@ fn wysiwyg_multiline_selection_and_ime_keep_hidden_markup() {
     select(&mut app, &mut frames, bold_start, bold_end);
     frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::Preedit { text: "vie".into(), active_range_chars: None })]);
     assert!(app.session.active_document().unwrap().text.contains("\\textbf{vie}"));
+    // IME DeleteSurrounding removes the visible character before the composition, not the
+    // hidden closing brace after it.
+    frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars: 1, after_chars: 1 })]);
+    let surrounding = app.session.active_document().unwrap().text.clone();
+    assert!(surrounding.contains("Hello\\textbf{vie}"), "{}", &surrounding[..300]);
     frames.step(&mut app, vec![egui::Event::Ime(egui::ImeEvent::Commit("việt".into()))]);
     let composed = app.session.active_document().unwrap().text.clone();
     assert!(composed.contains("\\textbf{việt}"), "{}", &composed[..300]);

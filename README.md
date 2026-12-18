@@ -29,7 +29,7 @@ version history all run on your machine. Native Rust, built on the storytold egu
   lists, references and the title drawn formatted; the preamble, display formulas (typeset by your
   TeX once you approve compiling), tables and figures folded into blocks that open as source when
   the caret enters them. A third **WYSIWYG** view also draws the caret's line formatted and edits
-  through the displayed characters (typing, Paste, IME, Backspace/Delete, arrows, Enter, Copy/Cut
+  through the displayed characters (typing, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, arrows, Enter, Copy/Cut
   and single- or multi-line selections keep hidden headings, formatting commands, list markers
   and reference keys in the source; structural or folded source lines still open raw). Code
   remains the default.

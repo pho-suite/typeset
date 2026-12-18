@@ -21,7 +21,7 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
 
 **Trong phạm vi từ 2026-11-28:** chế độ **Visual** như Overleaf (công tắc Code | Visual | WYSIWYG).
 Visual sửa chính mã nguồn: dòng không có con trỏ vẽ đã định dạng, dòng đang sửa hiện mã thô. WYSIWYG
-vẽ cả dòng có con trỏ, ánh xạ di chuyển con trỏ, gõ, Paste, IME, Backspace/Delete, Enter, Copy/Cut
+vẽ cả dòng có con trỏ, ánh xạ di chuyển con trỏ, gõ, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut
 và vùng chọn nhiều dòng trên các dòng ngữ nghĩa qua ký tự hiển thị nhưng giữ nguyên markup ẩn;
 dòng cấu trúc và khối gập vẫn mở thành mã nguồn. Không có mô hình tài liệu
 riêng, không dựng trang như TeX (xem UI-PLAN, phase V).

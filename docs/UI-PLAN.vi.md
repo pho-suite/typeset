@@ -769,7 +769,7 @@ hoặc hứa tăng tốc trước khi đo. Không thêm abstraction/crate riêng
    rollback trong giai đoạn thử nghiệm, không duy trì hai bản canonical text độc lập.
 4. **Regression và quyết định mặc định:** một test có seed đối chiếu chuỗi edit Rope với
    `String` làm oracle (nội dung, ranges và undo/redo); kiểm UTF-8/UTF-16/grapheme, Vietnamese
-   Telex/IME preedit/commit, caret/selection, tab switch, stale async results và crash recovery.
+   Telex/IME preedit/commit/delete-surrounding, caret/selection, tab switch, stale async results và crash recovery.
    Chỉ bật mặc định khi có lợi ích đo được ở workload lớn, không regression 5k dòng, đạt gate
    frame gõ p95 ≤ 4 ms và native QA. Nếu bridge/layout ăn hết lợi ích thì giữ thử nghiệm,
    tối ưu bottleneck hoặc hoãn migration; công bố kết quả thay vì mặc định Rope nhanh hơn.
@@ -1495,7 +1495,7 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   nghiêng; bảng hỗ trợ `\multicolumn` (ô gộp cột, không kẻ dọc bên trong).
 
   **WYSIWYG (2026-12-18):** Code | Visual | WYSIWYG. WYSIWYG vẽ cả dòng có con trỏ và sửa qua
-  span nguồn/biên con trỏ của `visual.rs`: gõ, Paste, IME preedit/commit, Backspace/Delete, mũi tên,
+  span nguồn/biên con trỏ của `visual.rs`: gõ, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, mũi tên,
   Enter, Copy/Cut và vùng chọn một/nhiều dòng trên dòng ngữ nghĩa giữ markup ẩn (kể cả vùng chọn cắt
   qua định dạng/xuống dòng), bullet/tham chiếu sinh ra vẫn nằm trong nguồn, dòng cấu trúc/khối gập và
   `\maketitle` mở mã thô. Test

@@ -1090,6 +1090,74 @@ impl LineEditor {
         Some(visible)
     }
 
+    /// IME DeleteSurrounding on a semantic WYSIWYG line: removes only displayed source
+    /// characters around the composition (never hidden braces/commands), keeping the preedit
+    /// and caret shifted to match. Returns false when the line is not semantic, for the raw path.
+    fn semantic_ime_delete_around(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        text: &mut String,
+        counts: (usize, usize, bool),
+    ) -> bool {
+        if !self.wysiwyg {
+            return false;
+        }
+        let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+        let line = index.line_of_byte(around.start.min(text.len()));
+        let bytes = index.line_bytes(line);
+        if around.end > bytes.end {
+            return false;
+        }
+        let Some((_, spans)) = self.semantic_line(ctx, cache, line, opts) else { return false };
+        let actual: Vec<Range<usize>> = spans.iter().flatten().map(|span| bytes.start + span.start..bytes.start + span.end).collect();
+        let (before_count, after_count, bytes) = counts;
+        let pick = |iter: &mut dyn Iterator<Item = &Range<usize>>, count: usize, bytes: bool| -> Vec<Range<usize>> {
+            let mut picked = Vec::new();
+            let mut used = 0;
+            for range in iter {
+                if bytes {
+                    let length = range.end - range.start;
+                    if used + length > count {
+                        break;
+                    }
+                    used += length;
+                    picked.push(range.clone());
+                    if used == count {
+                        break;
+                    }
+                } else {
+                    picked.push(range.clone());
+                    if picked.len() == count {
+                        break;
+                    }
+                }
+            }
+            picked
+        };
+        let mut deletions = pick(&mut actual.iter().rev().filter(|range| range.end <= around.start), before_count, bytes);
+        deletions.extend(pick(&mut actual.iter().filter(|range| range.start >= around.end), after_count, bytes));
+        if deletions.is_empty() {
+            return true;
+        }
+        deletions.sort_by_key(|range| range.start);
+        let old_cursor = (self.cursor, self.anchor);
+        let old_preedit = self.preedit.clone();
+        for range in deletions.iter().rev() {
+            self.replace(text, range.clone(), "", true, false);
+        }
+        let shift =
+            |position: usize| position - deletions.iter().filter(|range| range.end <= position).map(|range| range.end - range.start).sum::<usize>();
+        self.cursor = shift(old_cursor.0).min(text.len());
+        self.anchor = shift(old_cursor.1).min(text.len());
+        if let Some(preedit) = old_preedit {
+            self.preedit = Some(shift(preedit.start).min(text.len())..shift(preedit.end).min(text.len()));
+        }
+        true
+    }
+
     /// At the end of a WYSIWYG line, Enter starts a new line after the whole source line (after
     /// a heading's closing brace), not inside hidden markup.
     fn semantic_enter_range(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> Option<Range<usize>> {
@@ -2002,25 +2070,32 @@ impl LineEditor {
                             }
                             ImeEvent::DeleteSurrounding { before_chars, after_chars } => {
                                 let receipt_before = committed(self, text);
-                                let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
-                                let start = around.start - text[..around.start].chars().rev().take(*before_chars).map(char::len_utf8).sum::<usize>();
-                                let end = around.end + text[around.end..].chars().take(*after_chars).map(char::len_utf8).sum::<usize>();
-                                self.delete_around(text, start..around.start, around.end..end);
+                                let handled = self.semantic_ime_delete_around(&ctx, cache, index, opts, text, (*before_chars, *after_chars, false));
+                                if !handled {
+                                    let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+                                    let start =
+                                        around.start - text[..around.start].chars().rev().take(*before_chars).map(char::len_utf8).sum::<usize>();
+                                    let end = around.end + text[around.end..].chars().take(*after_chars).map(char::len_utf8).sum::<usize>();
+                                    self.delete_around(text, start..around.start, around.end..end);
+                                }
                                 ime_receipt = Some((receipt_before, committed(self, text)));
                                 mutated = true;
                             }
                             ImeEvent::DeleteSurroundingBytes { before_bytes, after_bytes } => {
                                 let receipt_before = committed(self, text);
-                                let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
-                                let mut start = around.start.saturating_sub(*before_bytes);
-                                while !text.is_char_boundary(start) {
-                                    start -= 1;
+                                let handled = self.semantic_ime_delete_around(&ctx, cache, index, opts, text, (*before_bytes, *after_bytes, true));
+                                if !handled {
+                                    let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+                                    let mut start = around.start.saturating_sub(*before_bytes);
+                                    while !text.is_char_boundary(start) {
+                                        start -= 1;
+                                    }
+                                    let mut end = (around.end + after_bytes).min(text.len());
+                                    while !text.is_char_boundary(end) {
+                                        end += 1;
+                                    }
+                                    self.delete_around(text, start..around.start, around.end..end);
                                 }
-                                let mut end = (around.end + after_bytes).min(text.len());
-                                while !text.is_char_boundary(end) {
-                                    end += 1;
-                                }
-                                self.delete_around(text, start..around.start, around.end..end);
                                 ime_receipt = Some((receipt_before, committed(self, text)));
                                 mutated = true;
                             }

@@ -770,7 +770,7 @@ or promising speedup before measuring. Do not add a separate abstraction/crate i
    rollback during trial, do not maintain two independent canonical texts.
 4. **Regression and default decision:** one seeded test compares Rope edit sequence against
    `String` as oracle (content, ranges and undo/redo); check UTF-8/UTF-16/grapheme, Vietnamese
-   Telex/IME preedit/commit, caret/selection, tab switch, stale async results and crash recovery.
+   Telex/IME preedit/commit/delete-surrounding, caret/selection, tab switch, stale async results and crash recovery.
    Only enable by default with measured benefit on large workloads, no regression at 5k lines, meeting
    typing frame p95 ≤ 4 ms gate and native QA. If bridge/layout eats the benefit, keep experimental,
    optimize the bottleneck or postpone migration; publish results instead of assuming Rope is faster.
@@ -1495,7 +1495,7 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   tables support `\multicolumn` (merged cell, no inner vertical rules).
 
   **WYSIWYG (2026-12-18):** Code | Visual | WYSIWYG. WYSIWYG draws the caret's line formatted and
-  edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME preedit/commit,
+  edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME preedit/commit/delete-surrounding,
   Backspace/Delete, arrows, Enter, Copy/Cut and single- or multi-line selections on semantic lines
   keep hidden markup (including selections across formatting/newlines); list/ref decorations stay in
   source, structural/folded lines and `\maketitle` open raw. Tests
