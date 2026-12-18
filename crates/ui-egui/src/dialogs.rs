@@ -498,6 +498,7 @@ pub(crate) enum AppDialogResult {
     Rewrite(RewriteAction),
     AiAgent(AgentAction),
     AddSuggestion { file: String, start: usize, end: usize, original: String, replacement: String, note: String },
+    AiKey(AiKeyAction),
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
     Settings(Box<Preferences>),
@@ -554,6 +555,12 @@ pub(crate) enum AgentAction {
     Apply { session: crate::AgentSession, edits: Vec<crate::AgentEditRow> },
     Suggest(Vec<crate::AgentEditRow>),
     Undo(crate::AgentSession),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum AiKeyAction {
+    Remember(String),
+    Forget(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -630,6 +637,7 @@ impl AppDialogResult {
             AppDialogResult::Rewrite(_) => REWRITE,
             AppDialogResult::AiAgent(_) => AI_AGENT,
             AppDialogResult::AddSuggestion { .. } => SUGGEST_EDIT,
+            AppDialogResult::AiKey(_) => SETTINGS,
             AppDialogResult::Diagnostic(_) => DIAGNOSTIC,
             AppDialogResult::Spelling(_) => SPELLING,
             AppDialogResult::Settings(_) => SETTINGS,
@@ -1840,6 +1848,7 @@ impl AppDialog {
                 // and the buttons stay in place.
                 // The large dialog width (720) of docs/UI-PLAN.vi.md §2.4.
                 let mut focus_tab = std::mem::take(focus);
+                let mut page_action = None;
                 ui.set_width(720.0);
                 ui.allocate_ui_with_layout(egui::vec2(720.0, 320.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     ui.set_height(320.0);
@@ -1867,7 +1876,7 @@ impl AppDialog {
                         crate::components::section_title(ui, t(prefs.tab.label()));
                         ui.add_space(crate::theme::spacing::SM);
                         egui::ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, true]).max_height(280.0).show(ui, |ui| {
-                            settings_page(ui, prefs);
+                            page_action = settings_page(ui, prefs);
                         });
                     });
                 });
@@ -1879,6 +1888,8 @@ impl AppDialog {
                 }
                 if save.clicked() {
                     result = Some(AppDialogResult::Settings(Box::new(prefs.clone())));
+                } else if let Some(action) = page_action {
+                    result = Some(action);
                 }
             }
             AppDialog::RenameProject { id, title, focus } => {
@@ -3127,7 +3138,7 @@ fn field_row(ui: &mut Ui, title: &str, description: &str, control: impl FnOnce(&
     ui.add_space(crate::theme::spacing::SM);
 }
 
-fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
+fn settings_page(ui: &mut Ui, prefs: &mut Preferences) -> Option<AppDialogResult> {
     use pho_typeset_project::Engine;
     match prefs.tab {
         SettingsTab::Editor => {
@@ -3218,16 +3229,17 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) {
             });
         }
         SettingsTab::Ai => match &mut prefs.ai {
-            Some(settings) => ai_fields(ui, settings),
+            Some(settings) => return ai_fields(ui, settings),
             None => {
                 ui.label(egui::RichText::new(t("AI settings are unavailable.")).weak());
             }
         },
     }
+    None
 }
 
 /// Provider, model, base URL and key status, as rows like the other Settings tabs.
-fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) {
+fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) -> Option<AppDialogResult> {
     field_row(ui, t("Provider"), t("Requests go only to this provider, after a preview and your Send"), |ui| {
         let providers: Vec<Entry<String>> =
             settings.providers.iter().map(|provider| Entry::new(provider.id.clone(), provider.label.clone())).collect();
@@ -3256,10 +3268,15 @@ fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) {
             );
         });
     }
+    let mut action = None;
     if let Some(provider) = settings.providers.iter().find(|provider| provider.id == settings.provider) {
         let env = provider.key_env.clone().unwrap_or_else(|| t("the provider's key").to_owned());
-        let (status, ok) = if provider.key_set {
-            (tf("Key available from {env}", &[("env", &env)]), true)
+        let (status, ok) = if provider.key_env_set && provider.key_stored {
+            (tf("Key available from {env} and stored in the system keychain.", &[("env", &env)]), true)
+        } else if provider.key_stored {
+            (t("Key stored in the system keychain.").to_owned(), true)
+        } else if provider.key_env_set {
+            (tf("Key available from {env}.", &[("env", &env)]), true)
         } else if provider.requires_key {
             (tf("No key found. Set {env} in the environment before sending a request.", &[("env", &env)]), false)
         } else {
@@ -3269,10 +3286,38 @@ fn ai_fields(ui: &mut Ui, settings: &mut AiSettings) {
         // The key's status is a sentence, not a control: it reads full width under the row, left
         // aligned, rather than squeezed into the control column.
         ui.label(egui::RichText::new(t("API key")).strong());
-        ui.add(egui::Label::new(egui::RichText::new(t("Read from the environment; never stored or logged")).small().weak()).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(t("Read from the environment or the system keychain; never logged")).small().weak()).wrap());
         ui.add_space(crate::theme::spacing::XS);
         ui.add(egui::Label::new(egui::RichText::new(status).color(if ok { tokens.success } else { tokens.warning })).wrap());
+        ui.add_space(crate::theme::spacing::XS);
+        ui.horizontal_wrapped(|ui| {
+            if crate::components::button_with(
+                ui,
+                t("Remember key in system keychain"),
+                crate::components::Kind::Secondary,
+                None,
+                crate::components::Density::Compact,
+                provider.key_env_set,
+            )
+            .clicked()
+            {
+                action = Some(AppDialogResult::AiKey(AiKeyAction::Remember(provider.id.clone())));
+            }
+            if crate::components::button_with(
+                ui,
+                t("Forget stored key"),
+                crate::components::Kind::Ghost,
+                None,
+                crate::components::Density::Compact,
+                provider.key_stored,
+            )
+            .clicked()
+            {
+                action = Some(AppDialogResult::AiKey(AiKeyAction::Forget(provider.id.clone())));
+            }
+        });
     }
+    action
 }
 
 pub(crate) const TEMPLATES: [TemplateKind; 8] = [

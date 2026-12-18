@@ -25,7 +25,7 @@
 | Tiến trình ngoài (`crates/build`, `setup`, `tex`) | argument/command injection, huỷ không giết cây tiến trình, tải file giả mạo | process group + kill cả nhóm, argv tách rời (không shell), SHA-256/size ghim trong manifest, unpack tar entry-by-entry, cài atomic, sandbox retex (Landlock), `-shell-escape` chỉ khi tin cậy + opt-in |
 | Parser đầu vào không tin cậy (`log`, `bib`, `synctex`, `tex_lexer`, `zipread`, `comments_store`, `tables`, `completion`) | panic biên UTF-8, byte/char offset lẫn, vòng lặp, zip slip, trùng tên trên FS phân biệt hoa/thường | offset có đơn vị rõ ràng, trả `Result` thay vì panic, giới hạn kích thước/số mục/độ sâu, test âm tính + fuzz |
 | MCP (`crates/mcp`) | ghi file ngoài project, token stale, quyền build, roots, audit log phình/giả mạo | read-only mặc định, `--allow-write` cần preview + token kiểm lại nguyên tử, `--allow-build` **và** `--trust-project` mới có tool `build`, `confirm=true`, roots fail-closed, audit log escape + rotate |
-| AI opt-in (`engine/ai.rs`, `ui-egui/ai_flow.rs`) | rò rỉ key/nội dung, config injection, áp dụng sửa đổi sai | key chỉ từ env, không lưu/log, curl `-q` + config 0600, strip env key, chỉ gửi sau preview + Send, A1 không áp dụng, A2 kiểm số/math/citation/label trước Apply |
+| AI opt-in (`engine/ai.rs`, `ui-egui/ai_flow.rs`) | rò rỉ key/nội dung, config injection, áp dụng sửa đổi sai | key từ env hoặc OS keychain khi opt-in, không lưu trong project/`ui.json`/log, curl `-q` + config 0600, strip env key, chỉ gửi sau preview + Send, A1 không áp dụng, A2 kiểm số/math/citation/label trước Apply |
 | Git (`engine/git.rs`, `ui-egui`) | lộ credential trong output, chạy lệnh ngoài ý muốn | remote redaction, fetch/push/xoá remote branch luôn xác nhận, không lưu credential |
 | UI/a11y | focus kẹt, chuỗi chưa dịch, mất draft | AccessKit test, `ui-check.sh`, i18n check, recovery draft local, không xoá file nếu không xác nhận |
 | Supply chain | license cấm (GPL/LGPL/AGPL), rev trôi, CVE | rev craft-libs/egui/winit ghim, `deny.toml` + `cargo deny check` trong CI, `scripts/third-party-licenses.py`, đổi pin là PR riêng |
@@ -33,7 +33,7 @@
 ## 3. Bất biến (invariant)
 
 1. Không `unsafe` (`unsafe_code = "forbid"` ở workspace và đầu crate).
-2. Không lưu/log bí mật; key AI chỉ từ biến môi trường.
+2. Không lưu/log bí mật trong project, file cài đặt hay log; key AI lấy từ biến môi trường hoặc OS keychain khi người dùng bật opt-in.
 3. Không tự xoá dữ liệu người dùng: archive/trash là metadata; xoá/ghi đè phải xác nhận; mọi ghi
    file atomic; file đĩa đổi từ bên ngoài thì từ chối ghi đè (`SourceChanged`).
 4. Mọi đường dẫn từ dữ liệu không tin cậy phải nằm trong project root sau canonicalize, và file

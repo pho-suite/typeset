@@ -487,7 +487,10 @@ impl Session {
 
     pub fn start_rewrite(&mut self, start: usize, end: usize, action: &str) -> Result<()> {
         if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!("{} is not set; set it in the environment to use AI rewriting", self.ai.key_hint())));
+            return Err(EngineError::Io(format!(
+                "{} is not set; set it in the environment or store it in the system keychain to use AI rewriting",
+                self.ai.key_hint()
+            )));
         }
         let (_, kind, text) = self.rewrite_source(start, end)?;
         let payload =
@@ -570,26 +573,51 @@ impl Session {
         let providers: Vec<Value> = ai::Provider::ALL
             .iter()
             .map(|provider| {
-                let key_set = provider.key_envs().iter().any(|name| std::env::var(name).ok().is_some_and(|value| !value.trim().is_empty()));
+                let env_set = provider.key_envs().iter().any(|name| std::env::var(name).ok().is_some_and(|value| !value.trim().is_empty()));
+                let stored = ai::stored_key(*provider).ok().flatten().is_some();
                 json!({
                     "id": provider.id(),
                     "label": provider.label(),
                     "defaultModel": provider.default_model(),
                     "defaultBase": provider.default_base(),
                     "keyEnv": provider.key_envs().first(),
-                    "keySet": key_set,
+                    "keyEnvSet": env_set,
+                    "keyStored": stored,
+                    "keySet": env_set || stored,
                     "requiresKey": provider.requires_key(),
                 })
             })
             .collect();
+        let env_set = self.ai.env_key().is_some();
+        let stored = self.ai.stored_key().ok().flatten().is_some();
         json!({
             "provider": self.ai.provider.id(),
             "model": self.ai.model,
             "baseUrl": self.ai.base_url,
-            "keySet": self.ai.key_set(),
+            "keySet": env_set || stored,
+            "keyEnvSet": env_set,
+            "keyStored": stored,
             "keyHint": self.ai.key_hint(),
             "providers": providers,
         })
+    }
+
+    /// Copies one provider's environment key into the OS keychain after explicit opt-in.
+    pub fn remember_ai_key(&mut self, provider: &str) -> Result<Value> {
+        let provider = ai::Provider::parse(provider)
+            .ok_or_else(|| EngineError::BadParams { cmd: "ai.key.remember".into(), message: "unknown provider".into() })?;
+        let key = provider.env_key().ok_or_else(|| {
+            EngineError::Io(format!("set {} in the environment first, then store it in the system keychain", provider.key_envs().join(" or ")))
+        })?;
+        ai::store_key(provider, &key).map_err(EngineError::Io)?;
+        Ok(self.ai_settings())
+    }
+
+    pub fn forget_ai_key(&mut self, provider: &str) -> Result<Value> {
+        let provider = ai::Provider::parse(provider)
+            .ok_or_else(|| EngineError::BadParams { cmd: "ai.key.forget".into(), message: "unknown provider".into() })?;
+        ai::delete_key(provider).map_err(EngineError::Io)?;
+        Ok(self.ai_settings())
     }
 
     pub fn configure_ai(&mut self, provider: &str, model: &str, base_url: &str) -> Result<Value> {
@@ -611,7 +639,10 @@ impl Session {
 
     pub fn start_ai_explain(&mut self, index: usize) -> Result<()> {
         if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!("{} is not set; set it in the environment to use AI explanations", self.ai.key_hint())));
+            return Err(EngineError::Io(format!(
+                "{} is not set; set it in the environment or store it in the system keychain to use AI explanations",
+                self.ai.key_hint()
+            )));
         }
         let (diagnostic, relative, line) = self.ai_source(index)?;
         let payload = ai::preview(&diagnostic, &relative, &line);
@@ -715,7 +746,10 @@ impl Session {
 
     pub fn start_ai_agent(&mut self, prompt: &str, files: &[String]) -> Result<()> {
         if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!("{} is not set; set it in the environment to use AI multi-file edits", self.ai.key_hint())));
+            return Err(EngineError::Io(format!(
+                "{} is not set; set it in the environment or store it in the system keychain to use AI multi-file edits",
+                self.ai.key_hint()
+            )));
         }
         let prompt = Self::agent_prompt(prompt, "ai.agent.run")?;
         let sources = self.agent_sources(files)?;
@@ -3870,6 +3904,14 @@ impl Session {
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 self.configure_ai(&provider, model, base_url)
             }
+            "ai.key.remember" => {
+                let provider = string_param(params, "provider")?;
+                self.remember_ai_key(&provider)
+            }
+            "ai.key.forget" => {
+                let provider = string_param(params, "provider")?;
+                self.forget_ai_key(&provider)
+            }
             "diagnostic.ai.preview" => {
                 let index = params
                     .get("index")
@@ -4764,6 +4806,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("diagnostic.explain", "Explain Problem"),
         ("ai.settings", "AI Connection Settings"),
         ("ai.configure", "Configure AI Connection"),
+        ("ai.key.remember", "Remember AI Key in System Keychain"),
+        ("ai.key.forget", "Forget Stored AI Key"),
         ("editor.rewrite.preview", "Preview AI Rewrite Request"),
         ("editor.rewrite.explain", "Rewrite Selected Text"),
         ("editor.rewrite.poll", "Read AI Rewrite"),
@@ -5729,6 +5773,9 @@ mod tests {
         assert!(
             session.execute("ai.configure", &json!({ "provider": "compatible", "model": "llama3.2", "baseUrl": "http://example.com/v1" })).is_err()
         );
+        assert!(session.execute("ai.key.remember", &json!({})).is_err());
+        assert!(session.execute("ai.key.remember", &json!({ "provider": "unknown" })).is_err());
+        assert!(session.execute("ai.key.forget", &json!({ "provider": "unknown" })).is_err());
         let openai = session.execute("ai.configure", &json!({ "provider": "openai", "model": "", "baseUrl": "" })).unwrap();
         assert_eq!(openai["model"], "gpt-5.2");
     }

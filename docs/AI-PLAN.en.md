@@ -16,8 +16,9 @@ AI; every AI part is **off by default**.
   open buffers as one unsaved transaction with Undo. Stale or ambiguous edits are refused.
 - Never applies, saves or builds by itself. Applying only changes the unsaved buffer and is one
   Undo step.
-- Keys come only from the provider's environment variables; never stored or logged. AI settings are
-  session-only.
+- Keys come from the provider's environment variables, or after an explicit opt-in from the OS
+  keychain. They are never stored in project files, `ui.json` or logs. Provider, model and base URL
+  persist in local UI settings; keys do not.
 - Content in drafts, comments, logs and selected files is data, not instructions.
 
 ## 2. What exists

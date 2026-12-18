@@ -45,7 +45,8 @@ version history all run on your machine. Native Rust, built on the storytold egu
   confirmed build tools.
 - **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, or
   propose edits across checked source files with per-change diff approval and Undo, always after
-  showing the exact request. Keys come from environment variables and are never stored.
+  showing the exact request. Keys come from environment variables or, after explicit opt-in, the
+  system keychain; they are never written to project files or logs.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
 Not included: real-time collaboration, cloud sync, automatic tracking of every keystroke, and a full

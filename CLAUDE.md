@@ -95,8 +95,9 @@ Conventions:
   The optional A1 explanation, A2 selection rewrite and A5 multi-file edit send one request
   through `curl` to the provider chosen under Edit → AI Settings (Anthropic, OpenAI, Google
   Gemini, or an OpenAI-compatible endpoint) only after an exact request preview and an explicit
-  Send. Keys come from the provider's environment variable and are never stored or logged;
-  settings and keys are not persisted. A1 text is never applied. A2 rewrites only the selected
+  Send. Keys come from the provider's environment variable or, after explicit opt-in, the OS
+  keychain; they are never written to project files, `ui.json` or logs. Provider/model/base URL
+  persist in local UI settings; keys do not. A1 text is never applied. A2 rewrites only the selected
   buffer range, requires a local check that every number, math expression, citation and label is
   preserved, and never saves or builds. A5 sends only the source files explicitly checked by the
   user, validates proposed edits against that snapshot, applies only per-edit approved changes as

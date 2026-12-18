@@ -14,7 +14,9 @@ không cần AI; mọi phần AI **tắt mặc định**.
   gì được áp dụng, lưu hay build cho tới khi người dùng duyệt từng thay đổi; các thay đổi được duyệt
   áp dụng vào buffer chưa lưu thành một transaction có Undo. Bản sửa cũ hoặc mơ hồ bị từ chối.
 - Không tự áp dụng, tự lưu hay tự build. Áp dụng chỉ sửa buffer chưa lưu và là một bước Undo.
-- Khoá chỉ từ biến môi trường của provider; không lưu, không log. Cài đặt AI chỉ trong phiên.
+- Khoá lấy từ biến môi trường của provider, hoặc sau khi người dùng bật opt-in thì lưu trong OS
+  keychain. Không ghi khoá vào project, `ui.json` hay log. Provider, model và base URL được lưu
+  trong cài đặt UI cục bộ; khoá thì không.
 - Nội dung trong bản thảo, comment, log và các tệp được chọn là dữ liệu, không phải chỉ thị.
 
 ## 2. Đã có

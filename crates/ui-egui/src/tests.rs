@@ -1857,6 +1857,47 @@ fn layout_preference_round_trips() {
 }
 
 #[test]
+fn merging_keychain_status_keeps_the_unsaved_provider_selection() {
+    let ai = AiSettings {
+        provider: "openai".into(),
+        model: "gpt-5.2".into(),
+        base_url: String::new(),
+        providers: vec![
+            AiProviderChoice {
+                id: "anthropic".into(),
+                label: "Anthropic".into(),
+                default_model: "claude".into(),
+                default_base: String::new(),
+                key_env: Some("ANTHROPIC_API_KEY".into()),
+                key_env_set: false,
+                key_stored: false,
+                requires_key: true,
+            },
+            AiProviderChoice {
+                id: "openai".into(),
+                label: "OpenAI".into(),
+                default_model: "gpt".into(),
+                default_base: String::new(),
+                key_env: Some("OPENAI_API_KEY".into()),
+                key_env_set: false,
+                key_stored: false,
+                requires_key: true,
+            },
+        ],
+    };
+    let value = serde_json::json!({ "providers": [
+        { "id": "anthropic", "keyEnvSet": false, "keyStored": false },
+        { "id": "openai", "keyEnvSet": true, "keyStored": true }
+    ]});
+    let mut prefs = Some(ai);
+    crate::app_dialogs::merge_ai_key_status(&mut prefs, &value);
+    let merged = prefs.unwrap();
+    assert_eq!(merged.provider, "openai");
+    assert_eq!(merged.model, "gpt-5.2");
+    assert!(merged.providers.iter().any(|provider| provider.id == "openai" && provider.key_stored && provider.key_env_set));
+}
+
+#[test]
 fn ai_settings_lists_providers_and_models_without_sending() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();
@@ -1872,6 +1913,9 @@ fn ai_settings_lists_providers_and_models_without_sending() {
     assert!(labels.iter().any(|label| label.contains("Provider")));
     assert!(labels.iter().any(|label| label.contains("Model")));
     assert!(labels.iter().any(|label| label.contains("Save")));
+    assert!(labels.iter().any(|label| label.contains("system keychain")));
+    assert!(labels.iter().any(|label| label.contains("Remember key in system keychain")));
+    assert!(labels.iter().any(|label| label.contains("Forget stored key")));
     // Provider and Model sit in one control column and share both edges.
     let bounds = |role: egui::Role, name: &str| {
         second.nodes.iter().find(|(_, node)| node.role() == role && node.label() == Some(name)).and_then(|(_, node)| node.bounds()).unwrap()
