@@ -11,6 +11,47 @@ fn host_context() -> egui::Context {
 }
 
 #[test]
+fn project_tabs_list_switch_and_close_open_projects() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let alpha = root.path().join("alpha");
+    let beta = root.path().join("beta");
+    std::fs::create_dir_all(&alpha).unwrap();
+    std::fs::create_dir_all(&beta).unwrap();
+    std::fs::write(alpha.join("main.tex"), "alpha\n").unwrap();
+    std::fs::write(beta.join("main.tex"), "beta\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(alpha.clone(), None, false));
+    assert_eq!(app.open_projects.len(), 1);
+    assert!(app.open_project(beta.clone(), None, false));
+    assert_eq!(app.open_projects.len(), 2);
+    let canonical = |path: &Path| path.canonicalize().unwrap();
+    assert_eq!(app.session.project().unwrap().root(), canonical(&beta));
+
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.contains(&"alpha"));
+    assert!(labels.contains(&"beta"));
+
+    app.request_release(&ctx, Release::Open { root: alpha.clone(), main: Some(PathBuf::from("main.tex")) });
+    assert_eq!(app.session.project().unwrap().root(), canonical(&alpha));
+    assert_eq!(app.open_projects.len(), 2);
+    let beta_index = app.open_projects.iter().position(|project| project.root == canonical(&beta)).unwrap();
+    app.close_project_tab(&ctx, beta_index);
+    assert_eq!(app.open_projects.len(), 1);
+    assert_eq!(app.session.project().unwrap().root(), canonical(&alpha));
+
+    assert!(app.open_project(beta.clone(), None, false));
+    let alpha_index = app.open_projects.iter().position(|project| project.root == canonical(&alpha)).unwrap();
+    app.close_project_tab(&ctx, alpha_index);
+    assert_eq!(app.open_projects.len(), 1);
+    assert_eq!(app.session.project().unwrap().root(), canonical(&beta));
+}
+
+#[test]
 fn the_sample_opens_from_a_writable_copy() {
     let sample = sample_dir().expect("sample copy");
     assert!(sample.join("main.tex").is_file());

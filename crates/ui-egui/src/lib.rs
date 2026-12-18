@@ -604,6 +604,13 @@ pub(crate) enum EditorMode {
 }
 
 #[derive(Clone)]
+struct OpenProject {
+    root: PathBuf,
+    /// Main file relative to `root`.
+    main: PathBuf,
+}
+
+#[derive(Clone)]
 enum Release {
     Open { root: PathBuf, main: Option<PathBuf> },
     NewProject(PathBuf, TemplateKind),
@@ -792,6 +799,10 @@ pub struct PhoTypesetApp {
     workspace_dir: Option<PathBuf>,
     workspace_tabs: std::collections::HashMap<PathBuf, workspace::Tab>,
     workspace_saved: Option<workspace::Snapshot>,
+    /// Projects opened in this app session, shown as project tabs when more than one is open.
+    open_projects: Vec<OpenProject>,
+    /// Active project being replaced after closing its tab; removed once the switch succeeds.
+    pending_project_close: Option<PathBuf>,
     workspace_checked: Option<Instant>,
     workspace_scroll_pending: Option<(PathBuf, [f32; 2])>,
     workspace_panels: [f32; 2],
@@ -1040,6 +1051,8 @@ impl PhoTypesetApp {
             workspace_dir: None,
             workspace_tabs: Default::default(),
             workspace_saved: None,
+            open_projects: Vec::new(),
+            pending_project_close: None,
             workspace_checked: None,
             workspace_scroll_pending: None,
             workspace_panels: workspace::default_panels(),
@@ -1429,6 +1442,7 @@ impl PhoTypesetApp {
     }
 
     fn return_to_editor(&mut self) {
+        self.remember_active_project();
         let Some(main) = self.session.project().map(|project| project.main().to_path_buf()) else { return };
         self.refresh_project_scan();
         if self.session.documents().is_empty() {
@@ -1621,10 +1635,17 @@ impl PhoTypesetApp {
                 if let Some(path) = self.session.recovery_warning_path().map(|path| path.display().to_string()) {
                     self.notify_error(i18n::tf("Invalid recovery snapshot preserved at {path}. Opened files from disk.", &[("path", &path)]));
                 }
+                self.remember_active_project();
+                if let Some(closed) = self.pending_project_close.take()
+                    && self.session.project().is_some_and(|project| project.root() != closed)
+                {
+                    self.open_projects.retain(|project| project.root != closed);
+                }
                 true
             }
             Err(error) => {
                 self.main_reset_pending = None;
+                self.pending_project_close = None;
                 self.notify_error(error.to_string());
                 false
             }
@@ -1749,6 +1770,49 @@ impl PhoTypesetApp {
         self.checkpoint_workspace(true);
         self.screen = Screen::Dashboard;
         self.dashboard.enter();
+    }
+
+    fn remember_active_project(&mut self) {
+        let Some(project) = self.session.project() else { return };
+        let root = project.root().to_path_buf();
+        let main = PathBuf::from(project.main_relative());
+        if let Some(existing) = self.open_projects.iter_mut().find(|project| project.root == root) {
+            existing.main = main;
+            return;
+        }
+        if self.open_projects.len() >= 16 {
+            self.open_projects.remove(0);
+        }
+        self.open_projects.push(OpenProject { root, main });
+    }
+
+    fn project_tab_label(&self, root: &Path) -> String {
+        if let Some(title) =
+            self.store.as_ref().and_then(|store| store.list().iter().find(|record| record.root == root).map(|record| record.title.clone()))
+            && !title.trim().is_empty()
+        {
+            return title;
+        }
+        root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| root.display().to_string())
+    }
+
+    /// Switches to another open project tab through the normal release/save flow.
+    pub(crate) fn close_project_tab(&mut self, ctx: &egui::Context, index: usize) {
+        let Some(project) = self.open_projects.get(index).cloned() else { return };
+        let active = self.session.project().is_some_and(|active| active.root() == project.root);
+        if !active {
+            self.open_projects.remove(index);
+            return;
+        }
+        if self.open_projects.len() <= 1 {
+            self.open_projects.remove(index);
+            self.enter_dashboard();
+            return;
+        }
+        let target_index = if index + 1 < self.open_projects.len() { index + 1 } else { index - 1 };
+        let target = self.open_projects[target_index].clone();
+        self.pending_project_close = Some(project.root.clone());
+        self.request_release(ctx, Release::Open { root: target.root, main: Some(target.main) });
     }
 
     /// Loads cached template preview PNGs for the dashboard cards once per session.

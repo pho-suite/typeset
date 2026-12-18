@@ -320,6 +320,7 @@ impl PhoTypesetApp {
         ctx.request_repaint();
         if choice == dialogs::ConfirmChoice::Cancel {
             self.main_reset_pending = None;
+            self.pending_project_close = None;
             if matches!(pending.confirmation, Confirmation::RecoverDrafts) {
                 // "Later": disk text stays, so the saved workspace caret now applies to it.
                 self.workspace_restore_pending = false;

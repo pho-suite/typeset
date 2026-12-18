@@ -963,3 +963,4 @@
 	Remember key in system keychain	Ghi nhớ khoá trong keychain hệ thống
 	Forget stored key	Xoá khoá đã lưu
 	Removed the stored key from the system keychain.	Đã xoá khoá đã lưu khỏi keychain hệ thống.
+	Close project {project}	Đóng dự án {project}
