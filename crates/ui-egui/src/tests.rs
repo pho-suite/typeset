@@ -4083,6 +4083,91 @@ fn wysiwyg_multiline_selection_and_ime_keep_hidden_markup() {
     assert!(!cut.contains("việt"), "{}", &cut[..300]);
 }
 
+/// WYSIWYG hides structural-only lines (`\begin{itemize}`, `\end{itemize}`) even when the
+/// caret would enter them: vertical/arrow navigation skips them, the active line never shows
+/// their raw source, and edits land in the visible lines around them.
+#[test]
+fn wysiwyg_skips_hidden_structural_lines() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nBefore\n\\begin{itemize}\n\\item item text\n\\end{itemize}\nAfter\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let line_at = |app: &PhoTypesetApp| -> String {
+        let text = &app.session.active_document().unwrap().text;
+        let char = app.cursor_char;
+        let row = text.chars().take(char).filter(|ch| *ch == '\n').count();
+        text.lines().nth(row).unwrap_or("").to_owned()
+    };
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+
+    let before_end = source[..source.find("Before").unwrap()].chars().count() + "Before".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(before_end))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+
+    // A selection across visible lines and hidden structural/list markup replaces only the
+    // visible characters, keeping \begin{itemize} and \item in source.
+    let before_start = source[..source.find("Before").unwrap()].chars().count();
+    let item_end = source[..source.find("item text").unwrap()].chars().count() + "item text".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(item_end), egui::text::CCursor::new(before_start))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![egui::Event::Text("Y".into())]);
+    let across = app.session.active_document().unwrap().text.clone();
+    assert!(across.contains("Y\\begin{itemize}\\item "), "{}", &across[..300]);
+    assert!(!across.contains("Before") && !across.contains("item text"), "{}", &across[..300]);
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+
+    // Delete at the end of Before must not join it into the hidden structural line.
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(before_end))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![key(egui::Key::Delete)]);
+    assert!(app.session.active_document().unwrap().text.contains("Before\n\\begin{itemize}"));
+    let tree = frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    assert!(line_at(&app).starts_with("\\item "), "{}", line_at(&app));
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(!runs.iter().any(|run| run.contains("\\begin{itemize}") || run.contains("\\end{itemize}")), "{runs:?}");
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    let typed = app.session.active_document().unwrap().text.clone();
+    assert!(typed.contains("\\begin{itemize}\n\\item "), "{}", &typed);
+    assert!(typed.lines().find(|line| line.starts_with("\\item ")).is_some_and(|line| line.contains('X')), "{}", &typed);
+
+    // Up skips `\begin{itemize}` back to Before; down twice skips `\end{itemize}` to After.
+    frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    assert_eq!(line_at(&app), "Before");
+    frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    assert!(line_at(&app).starts_with("\\item "), "{}", line_at(&app));
+    frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    assert_eq!(line_at(&app), "After");
+    frames.step(&mut app, vec![egui::Event::Text("Z".into())]);
+    // Backspace at the start of After must not join it onto the hidden `\\end{itemize}` line.
+    frames.step(&mut app, vec![key(egui::Key::Home), key(egui::Key::Backspace)]);
+    let edited = app.session.active_document().unwrap().text.clone();
+    assert!(edited.contains("\\begin{itemize}"), "{}", &edited);
+    assert!(edited.contains("\\end{itemize}\nAfter"), "{}", &edited);
+    assert!(edited.lines().any(|line| line.starts_with("After") && line.contains('Z')), "{}", &edited);
+}
+
 /// The folded preamble is a disclosure button of its own: named, collapsed, and pressing it (here
 /// through a screen reader) opens the preamble as source.
 #[test]

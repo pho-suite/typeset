@@ -31,7 +31,8 @@ version history all run on your machine. Native Rust, built on the storytold egu
   the caret enters them. A third **WYSIWYG** view also draws the caret's line formatted and edits
   through the displayed characters (typing, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, arrows, Enter, Copy/Cut
   and single- or multi-line selections keep hidden headings, formatting commands, list markers
-  and reference keys in the source; structural or folded source lines still open raw). Code
+  and reference keys in the source; lines holding only structural markup stay hidden and are
+  skipped by caret navigation, while folded blocks and `\maketitle` still open raw). Code
   remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in

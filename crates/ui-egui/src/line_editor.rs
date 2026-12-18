@@ -117,6 +117,9 @@ struct Slot {
     /// A formatted (Visual or WYSIWYG) line: the source byte, within the line, behind each
     /// character shown.
     map: Option<Arc<Vec<usize>>>,
+    /// WYSIWYG hides a line that holds only structural markup (`\begin{itemize}`, `\centering`).
+    /// Caret movement skips it; it takes no room.
+    hidden: bool,
     /// WYSIWYG editable formatted line: source byte for each visual caret boundary, and each
     /// displayed character's source span (`None` for generated decoration).
     caret: Option<Arc<Vec<usize>>>,
@@ -576,6 +579,7 @@ impl LineEditor {
                 galley: galley.clone(),
                 underlined: false,
                 map: Some(Arc::new(vec![0])),
+                hidden: false,
                 caret: None,
                 spans: None,
                 height: Some(0.0),
@@ -618,8 +622,16 @@ impl LineEditor {
             Some(Block::Table { heights, .. }) => Some(heights.iter().sum::<f32>() + 2.0 * BLOCK_PAD),
             None => None,
         };
-        self.galleys[line] =
-            Some(Slot { galley: galley.clone(), underlined: false, map: Some(Arc::new(visual.map)), caret: None, spans: None, height, block });
+        self.galleys[line] = Some(Slot {
+            galley: galley.clone(),
+            underlined: false,
+            map: Some(Arc::new(visual.map)),
+            hidden: false,
+            caret: None,
+            spans: None,
+            height,
+            block,
+        });
         galley
     }
 
@@ -713,6 +725,7 @@ impl LineEditor {
         }
         let mut underlined = false;
         let mut map = None;
+        let mut hidden = false;
         let mut caret = None;
         let mut spans = None;
         let mut height = None;
@@ -731,13 +744,16 @@ impl LineEditor {
             } else {
                 crate::visual::latex_line(&source.1.text, &look, &self.scan.info(line), &self.scan)
             };
-            let semantic = self.wysiwyg && visual.editable && !(visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty());
-            if semantic || !self.wysiwyg || !active {
+            let empty_display = visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty();
+            let structural_hidden = self.wysiwyg && visual.editable && empty_display;
+            let semantic = self.wysiwyg && visual.editable && !empty_display;
+            if semantic || structural_hidden || !self.wysiwyg || !active {
                 visual.job.wrap.max_width = self.wrap_width.unwrap_or(f32::INFINITY);
                 // A line of markup alone (`\begin{itemize}`, `\centering`) shows nothing and takes
                 // no room; a blank source line keeps its height, as a paragraph break.
-                if visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty() {
+                if empty_display {
                     height = Some(0.0);
+                    hidden = structural_hidden;
                 }
                 map = Some(Arc::new(visual.map));
                 if self.wysiwyg && semantic {
@@ -761,7 +777,7 @@ impl LineEditor {
             LayoutJob::simple(String::new(), opts.font.clone(), opts.palette.text, self.wrap_width.unwrap_or(f32::INFINITY))
         };
         let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, caret, spans, height, block: None });
+        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, hidden, caret, spans, height, block: None });
         galley
     }
 
@@ -862,6 +878,90 @@ impl LineEditor {
         Some((slot.caret.clone()?, slot.spans.clone()?))
     }
 
+    /// Whether a WYSIWYG line hides only structural markup.
+    fn structural_hidden(&mut self, ctx: &egui::Context, cache: &highlight::Cache, line: usize, opts: &Options) -> bool {
+        if !self.wysiwyg || line >= self.galleys.len() {
+            return false;
+        }
+        if self.galleys[line].is_none() {
+            self.galley(ctx, cache, line, opts);
+        }
+        self.galleys.get(line).and_then(Option::as_ref).is_some_and(|slot| slot.hidden)
+    }
+
+    /// The next non-hidden line at or after `start` in `forward` direction.
+    #[allow(clippy::too_many_arguments)]
+    fn adjacent_visible_line(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        start: usize,
+        forward: bool,
+        opts: &Options,
+    ) -> Option<usize> {
+        let count = index.line_count();
+        let mut line = start;
+        loop {
+            if line >= count {
+                return None;
+            }
+            if !self.structural_hidden(ctx, cache, line, opts) {
+                return Some(line);
+            }
+            if forward {
+                line += 1;
+            } else if line == 0 {
+                return None;
+            } else {
+                line -= 1;
+            }
+        }
+    }
+
+    /// Source byte at the start/end boundary of a visible line.
+    fn semantic_line_boundary(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        line: usize,
+        at_start: bool,
+        opts: &Options,
+    ) -> usize {
+        let bytes = index.line_bytes(line);
+        let offset = match self.semantic_line(ctx, cache, line, opts) {
+            Some((caret, _)) if at_start => caret.first().copied().unwrap_or(0),
+            Some((caret, _)) => caret.last().copied().unwrap_or(bytes.end - bytes.start),
+            None if at_start => 0,
+            None => bytes.end - bytes.start,
+        };
+        bytes.start + offset
+    }
+
+    /// Moves a caret left on a hidden structural WYSIWYG line to the nearest visible boundary.
+    fn snap_hidden_cursor(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
+        if !self.wysiwyg || self.galleys.is_empty() {
+            return false;
+        }
+        let line = index.line_of_byte(self.cursor);
+        if !self.structural_hidden(ctx, cache, line, opts) {
+            return false;
+        }
+        let target = self
+            .adjacent_visible_line(ctx, cache, index, line + 1, true, opts)
+            .map(|next| self.semantic_line_boundary(ctx, cache, index, next, true, opts))
+            .or_else(|| {
+                line.checked_sub(1)
+                    .and_then(|previous| self.adjacent_visible_line(ctx, cache, index, previous, false, opts))
+                    .map(|previous| self.semantic_line_boundary(ctx, cache, index, previous, false, opts))
+            })
+            .unwrap_or_else(|| index.line_bytes(index.line_count().saturating_sub(1)).end);
+        self.cursor = target;
+        self.anchor = target;
+        true
+    }
+
     /// The column of a source byte in a semantic caret boundary list.
     fn semantic_column(caret: &[usize], offset: usize) -> usize {
         caret.partition_point(|boundary| *boundary <= offset).saturating_sub(1).min(caret.len().saturating_sub(1))
@@ -901,27 +1001,17 @@ impl LineEditor {
         if right {
             if let Some(next) = caret.iter().skip(col + 1).copied().find(|boundary| *boundary > offset) {
                 Some(bytes.start + next)
-            } else if line + 1 < index.line_count() {
-                let next = line + 1;
-                let next_bytes = index.line_bytes(next);
-                let start = match self.semantic_line(ctx, cache, next, opts) {
-                    Some((next_caret, _)) => next_bytes.start + next_caret.first().copied().unwrap_or(0),
-                    None => next_bytes.start,
-                };
-                Some(start)
+            } else if let Some(next) = self.adjacent_visible_line(ctx, cache, index, line + 1, true, opts) {
+                Some(self.semantic_line_boundary(ctx, cache, index, next, true, opts))
             } else {
                 Some(text.len())
             }
         } else if let Some(previous) = caret.iter().take(col).copied().rev().find(|boundary| *boundary < offset) {
             Some(bytes.start + previous)
-        } else if line > 0 {
-            let previous = line - 1;
-            let prev_bytes = index.line_bytes(previous);
-            let end = match self.semantic_line(ctx, cache, previous, opts) {
-                Some((prev_caret, _)) => prev_bytes.start + prev_caret.last().copied().unwrap_or(prev_bytes.end - prev_bytes.start),
-                None => prev_bytes.end,
-            };
-            Some(end)
+        } else if line > 0
+            && let Some(previous) = self.adjacent_visible_line(ctx, cache, index, line - 1, false, opts)
+        {
+            Some(self.semantic_line_boundary(ctx, cache, index, previous, false, opts))
         } else {
             Some(0)
         }
@@ -961,12 +1051,24 @@ impl LineEditor {
         let col = Self::semantic_column(&caret, offset);
         let span = if backspace {
             if col == 0 {
-                return (at > bytes.start).then_some(None);
+                if at > bytes.start {
+                    return Some(None);
+                }
+                if line > 0 && self.structural_hidden(ctx, cache, line - 1, opts) {
+                    return Some(None);
+                }
+                return None;
             }
             spans.get(col - 1).cloned().flatten()
         } else {
             if col >= spans.len() {
-                return (at < bytes.end).then_some(None);
+                if at < bytes.end {
+                    return Some(None);
+                }
+                if line + 1 < index.line_count() && self.structural_hidden(ctx, cache, line + 1, opts) {
+                    return Some(None);
+                }
+                return None;
             }
             spans.get(col).cloned().flatten()
         };
@@ -1003,11 +1105,13 @@ impl LineEditor {
         let mut newlines: Vec<usize> = Vec::new();
         for line in start_line..=end_line {
             let bytes = index.line_bytes(line);
-            let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
-            for span in spans.iter().flatten() {
-                let absolute = bytes.start + span.start..bytes.start + span.end;
-                if absolute.start >= selected.start && absolute.end <= selected.end {
-                    chosen.push(absolute);
+            if !self.structural_hidden(ctx, cache, line, opts) {
+                let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
+                for span in spans.iter().flatten() {
+                    let absolute = bytes.start + span.start..bytes.start + span.end;
+                    if absolute.start >= selected.start && absolute.end <= selected.end {
+                        chosen.push(absolute);
+                    }
                 }
             }
             let newline = bytes.end;
@@ -1075,11 +1179,13 @@ impl LineEditor {
         let mut visible = String::new();
         for line in start_line..=end_line {
             let bytes = index.line_bytes(line);
-            let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
-            for span in spans.iter().flatten() {
-                let absolute = bytes.start + span.start..bytes.start + span.end;
-                if absolute.start >= selected.start && absolute.end <= selected.end {
-                    visible.push_str(&text[absolute]);
+            if !self.structural_hidden(ctx, cache, line, opts) {
+                let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
+                for span in spans.iter().flatten() {
+                    let absolute = bytes.start + span.start..bytes.start + span.end;
+                    if absolute.start >= selected.start && absolute.end <= selected.end {
+                        visible.push_str(&text[absolute]);
+                    }
                 }
             }
             let newline = bytes.end;
@@ -1402,14 +1508,17 @@ impl LineEditor {
             (line, in_line(&galley, row + 1))
         } else if !down && row > 0 {
             (line, in_line(&galley, row - 1))
-        } else if down && line + 1 < index.line_count() {
-            let next = self.galley(ctx, cache, line + 1, opts);
-            (line + 1, in_line(&next, 0))
-        } else if !down && line > 0 {
-            let previous = self.galley(ctx, cache, line - 1, opts);
-            (line - 1, in_line(&previous, previous.rows.len() - 1))
+        } else if down {
+            let Some(next_line) = self.adjacent_visible_line(ctx, cache, index, line + 1, true, opts) else { return text.len() };
+            let next = self.galley(ctx, cache, next_line, opts);
+            (next_line, in_line(&next, 0))
+        } else if line > 0
+            && let Some(previous_line) = self.adjacent_visible_line(ctx, cache, index, line - 1, false, opts)
+        {
+            let previous = self.galley(ctx, cache, previous_line, opts);
+            (previous_line, in_line(&previous, previous.rows.len() - 1))
         } else {
-            return if down { text.len() } else { 0 };
+            return 0;
         };
         self.byte_in_line(text, index, line, target.index.into())
     }
@@ -1476,6 +1585,10 @@ impl LineEditor {
         let has_focus = opts.interactive && ctx.memory(|memory| memory.has_focus(id));
         self.set_raw_line(has_focus.then(|| index.line_of_byte(self.cursor)));
         self.ensure_tops(&ctx, cache, opts);
+        if self.snap_hidden_cursor(&ctx, cache, index, opts) {
+            self.set_raw_line(has_focus.then(|| index.line_of_byte(self.cursor)));
+            self.ensure_tops(&ctx, cache, opts);
+        }
 
         let lines = self.galleys.len();
         let height = if self.variable() { self.tops[lines] } else { lines as f32 * self.row_height };
@@ -2275,6 +2388,7 @@ impl LineEditor {
         }
 
         // The caret may have moved to another line: draw that one as source.
+        self.snap_hidden_cursor(&ctx, cache, index, opts);
         self.set_raw_line(ctx.memory(|memory| memory.has_focus(id)).then(|| index.line_of_byte(self.cursor)));
         self.ensure_tops(&ctx, cache, opts);
         // Paint the lines on screen: active line, selection, text, pre-edit underline, numbers.

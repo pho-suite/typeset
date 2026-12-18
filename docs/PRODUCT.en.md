@@ -24,8 +24,8 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
 Visual edits the source itself: lines outside the caret are drawn formatted, the line being edited
 shows raw source. WYSIWYG also draws the caret's line formatted and maps caret moves, typing,
 Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut and multi-line selections on semantic lines through
-the displayed characters while keeping hidden markup; structural and folded lines still open as
-source. No separate document model, no TeX page typesetting (see
+the displayed characters while keeping hidden markup; lines holding only structural markup stay
+hidden and caret movement skips them, while folded blocks and `\maketitle` still open as source. No separate document model, no TeX page typesetting (see
 UI-PLAN, phase V).
 
 ## 2. Two screens

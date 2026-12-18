@@ -1498,9 +1498,10 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME preedit/commit/delete-surrounding,
   Backspace/Delete, arrows, Enter, Copy/Cut and single- or multi-line selections on semantic lines
   keep hidden markup (including selections across formatting/newlines); list/ref decorations stay in
-  source, structural/folded lines and `\maketitle` open raw. Tests
+  source, structural-only lines (`\begin{itemize}`, `\end{itemize}`, `\centering`) stay hidden and
+  navigation/selection skip their markup, while folded blocks and `\maketitle` open raw. Tests
   `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`,
-  `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`.
+  `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`.
 
 **P8, proposed order** (both reviewers noted or re-checked on screenshots):
 
