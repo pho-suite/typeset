@@ -11,6 +11,46 @@ fn host_context() -> egui::Context {
 }
 
 #[test]
+fn git_dialog_shows_forge_preview_and_pull_request_status() {
+    if std::process::Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git").args(args).current_dir(root.path()).status().unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["remote", "add", "origin", "https://github.com/example/project.git"]);
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.git_forge_status = Some(serde_json::json!({
+        "forge": "github",
+        "host": "github.com",
+        "number": 12,
+        "title": "Fix things",
+        "url": "https://github.com/example/project/pull/12",
+        "state": "OPEN",
+        "review": "APPROVED",
+        "checks": ["test: SUCCESS"]
+    }));
+    app.open_git();
+    let mut frames = Frames::new(&ctx);
+    let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
+    let first = step(&mut app, vec![]);
+    let second = step(&mut app, vec![]);
+    let labels: Vec<_> = first.nodes.iter().chain(&second.nodes).filter_map(|(_, node)| node.label().or(node.value())).collect();
+    assert!(labels.iter().any(|label| label.contains("Pull request")));
+    assert!(labels.iter().any(|label| label.contains("GitHub pull request via gh")));
+    assert!(labels.iter().any(|label| label.contains("gh pr view --json")));
+    assert!(labels.iter().any(|label| label.contains("#12 Fix things")));
+    assert!(labels.iter().any(|label| label.contains("test: SUCCESS")));
+    assert!(labels.iter().any(|label| label.contains("Copy PR link")));
+}
+
+#[test]
 fn project_tabs_list_switch_and_close_open_projects() {
     let ctx = host_context();
     let root = tempfile::tempdir().unwrap();

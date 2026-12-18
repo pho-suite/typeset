@@ -44,7 +44,8 @@ version history all run on your machine. Native Rust, built on the storytold egu
   edits with live diff and Accept/Reject, and export/import; Submission check with local grammar
   findings, PDF metadata/fonts and an opt-in rule-based PDF/A-2b/2u/3b/1b and PDF/UA-1 validator.
 - **Git (local):** status, history, diff/staged views, commit, branch switching/creation/deletion,
-  ignore build artifacts, and explicitly confirmed fetch/push/remote-branch deletion; no stored
+  ignore build artifacts, explicitly confirmed fetch/push/remote-branch deletion, and read-only
+  PR/MR status/checks via the installed `gh`/`glab` CLI after showing the exact command; no stored
   credentials. **MCP server:** read-only over stdio by default, with opt-in preview/apply write and
   confirmed build tools.
 - **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, or

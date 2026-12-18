@@ -964,3 +964,15 @@
 	Forget stored key	Xoá khoá đã lưu
 	Removed the stored key from the system keychain.	Đã xoá khoá đã lưu khỏi keychain hệ thống.
 	Close project {project}	Đóng dự án {project}
+	Pull request	Pull request
+	{forge} pull request via {program}	Pull request {forge} qua {program}
+	Runs: {command}	Chạy: {command}
+	{program} is not installed.	Chưa cài {program}.
+	Checking pull request…	Đang kiểm tra pull request…
+	Cancel pull request check	Huỷ kiểm tra pull request
+	Check pull request	Kiểm tra pull request
+	Copy PR link	Sao chép liên kết PR
+	No checks reported.	Không có check nào.
+	No supported forge remote is configured.	Chưa cấu hình remote forge được hỗ trợ.
+	Stopping the forge request…	Đang dừng yêu cầu forge…
+	Uses the machine's {program} credentials; nothing is stored here.	Dùng thông tin đăng nhập {program} của máy; không lưu gì ở đây.

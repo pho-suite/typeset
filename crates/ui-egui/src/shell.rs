@@ -943,6 +943,7 @@ impl PhoTypesetApp {
         pho_ui::shell::embed::before_ui(ui.ctx(), frame);
         self.poll_equation_preview(ui.ctx());
         self.poll_git_network(ui.ctx());
+        self.poll_git_forge(ui.ctx());
         self.poll_template_render(ui.ctx());
         self.checkpoint_workspace(false);
         // Typing bumps the revision on every key; wait until the burst settles before hashing.

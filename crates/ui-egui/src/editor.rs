@@ -546,6 +546,7 @@ impl PhoTypesetApp {
         });
         let remote_branches: Vec<String> =
             value["remote_branches"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(str::to_owned)).collect();
+        let forge_preview = self.session.execute("git.forge.preview", &serde_json::json!({})).unwrap_or(serde_json::Value::Null);
         self.dialogs.open(dialogs::AppDialog::Git {
             available: value["available"] == true,
             repository: value["repository"] == true,
@@ -561,11 +562,25 @@ impl PhoTypesetApp {
             remotes,
             upstream,
             network_running: self.git_network_running,
+            forge_preview,
+            forge_status: self.git_forge_status.clone(),
+            forge_error: self.git_forge_error.clone(),
+            forge_running: self.git_forge_running,
             dirty: self.any_dirty(),
             message: String::new(),
             new_branch: String::new(),
             focus: true,
         });
+    }
+
+    pub(crate) fn sync_git_forge_dialog(&mut self) {
+        if let Some(dialogs::AppDialog::Git { forge_status, forge_error, forge_running, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("git"))
+        {
+            forge_status.clone_from(&self.git_forge_status);
+            forge_error.clone_from(&self.git_forge_error);
+            *forge_running = self.git_forge_running;
+        }
     }
 
     /// Run the conservative submission scan and open its issue list.

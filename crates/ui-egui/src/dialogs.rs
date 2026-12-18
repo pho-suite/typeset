@@ -119,6 +119,10 @@ pub(crate) enum AppDialog {
         remotes: Vec<(String, String)>,
         upstream: Option<(String, u32, u32)>,
         network_running: bool,
+        forge_preview: serde_json::Value,
+        forge_status: Option<serde_json::Value>,
+        forge_error: Option<String>,
+        forge_running: bool,
         dirty: bool,
         message: String,
         new_branch: String,
@@ -524,6 +528,8 @@ pub(crate) enum AppDialogResult {
     GitFetch,
     GitPush,
     GitCancelNetwork,
+    GitForgeCheck,
+    GitForgeCancel,
     OpenLocation(std::path::PathBuf, u32, u32),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
@@ -610,7 +616,9 @@ impl AppDialogResult {
             | AppDialogResult::GitDeleteRemoteBranch(..)
             | AppDialogResult::GitFetch
             | AppDialogResult::GitPush
-            | AppDialogResult::GitCancelNetwork => "git",
+            | AppDialogResult::GitCancelNetwork
+            | AppDialogResult::GitForgeCheck
+            | AppDialogResult::GitForgeCancel => "git",
             AppDialogResult::OpenLocation(..) => "references",
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) | AppDialogResult::ReplaceSelected { .. } => "replace-project",
@@ -2291,6 +2299,10 @@ impl AppDialog {
                 remotes,
                 upstream,
                 network_running,
+                forge_preview,
+                forge_status,
+                forge_error,
+                forge_running,
                 dirty,
                 message,
                 new_branch,
@@ -2382,6 +2394,94 @@ impl AppDialog {
                         for (name, url) in remotes {
                             ui.label(egui::RichText::new(format!("{name} · {url}")).small().weak());
                         }
+                    }
+                    crate::components::section_title(ui, t("Pull request"));
+                    if forge_preview["supported"] == true {
+                        let forge = forge_preview["forge"].as_str().unwrap_or("forge");
+                        let forge_label = if forge == "github" { "GitHub" } else { "GitLab" };
+                        let program = forge_preview["program"].as_str().unwrap_or("gh");
+                        let command = forge_preview["command"].as_str().unwrap_or("");
+                        ui.label(
+                            egui::RichText::new(tf("{forge} pull request via {program}", &[("forge", forge_label), ("program", program)]))
+                                .small()
+                                .weak(),
+                        );
+                        ui.label(egui::RichText::new(tf("Runs: {command}", &[("command", command)])).small().weak());
+                        ui.label(
+                            egui::RichText::new(tf("Uses the machine's {program} credentials; nothing is stored here.", &[("program", program)]))
+                                .small()
+                                .weak(),
+                        );
+                        let available = forge_preview["available"] == true;
+                        if !available {
+                            ui.label(
+                                egui::RichText::new(tf("{program} is not installed.", &[("program", program)]))
+                                    .small()
+                                    .color(crate::theme::warning(ui)),
+                            );
+                        }
+                        if *forge_running {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(egui::RichText::new(t("Checking pull request…")).small().weak());
+                                if crate::components::button(ui, t("Cancel pull request check"), crate::components::Kind::Ghost).clicked() {
+                                    result = Some(AppDialogResult::GitForgeCancel);
+                                }
+                            });
+                        } else if available
+                            && !*network_running
+                            && crate::components::button(ui, t("Check pull request"), crate::components::Kind::Secondary).clicked()
+                        {
+                            result = Some(AppDialogResult::GitForgeCheck);
+                        }
+                        if let Some(error) = forge_error {
+                            let response = ui.colored_label(crate::theme::error(ui), error);
+                            ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                        }
+                        if let Some(status) = forge_status {
+                            let number = status["number"].as_u64().map(|number| format!("#{number}")).unwrap_or_default();
+                            let title = status["title"].as_str().unwrap_or("");
+                            ui.label(crate::fonts::semibold(format!("{number} {title}").trim()).strong());
+                            let state = status["state"].as_str().unwrap_or("");
+                            let review = status["review"].as_str().unwrap_or("");
+                            if !state.is_empty() || !review.is_empty() {
+                                let meta = [state, review, status["host"].as_str().unwrap_or("")]
+                                    .into_iter()
+                                    .filter(|part| !part.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join(" · ");
+                                ui.label(egui::RichText::new(meta).small().weak());
+                            }
+                            if let Some(url) = status["url"].as_str().filter(|url| !url.is_empty()) {
+                                ui.add(egui::Label::new(egui::RichText::new(url).small()).selectable(true).wrap());
+                                if crate::components::button_with(
+                                    ui,
+                                    t("Copy PR link"),
+                                    crate::components::Kind::Ghost,
+                                    None,
+                                    crate::components::Density::Compact,
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    ui.ctx().copy_text(url.to_owned());
+                                }
+                            }
+                            let checks: Vec<&str> = status["checks"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+                            if checks.is_empty() {
+                                ui.label(egui::RichText::new(t("No checks reported.")).small().weak());
+                            } else {
+                                for check in checks {
+                                    ui.label(egui::RichText::new(check).small().monospace());
+                                }
+                            }
+                        }
+                    } else {
+                        ui.label(
+                            egui::RichText::new(forge_preview["message"].as_str().unwrap_or(t("No supported forge remote is configured.")))
+                                .small()
+                                .weak(),
+                        );
                     }
                     crate::components::section_title(ui, t("Remote branches"));
                     if remote_branches.is_empty() {

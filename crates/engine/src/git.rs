@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
+use serde_json::{Value, json};
+
 fn run(root: &Path, args: &[&str]) -> Result<Output, String> {
     Command::new("git").args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").output().map_err(|error| format!("could not run git: {error}"))
 }
@@ -122,7 +124,19 @@ pub fn remote_branches(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+const MAX_JOB_OUTPUT: u64 = 1024 * 1024;
+
 fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<String, String> {
+    command_job(root, "git", args, cancel, timeout)
+}
+
+fn command_job(
+    root: &Path,
+    program: &str,
+    args: &[&str],
+    cancel: &std::sync::atomic::AtomicBool,
+    timeout: std::time::Duration,
+) -> Result<String, String> {
     use std::{
         io::{Read, Seek, SeekFrom},
         process::Stdio,
@@ -131,11 +145,13 @@ fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBoo
     };
     let stdout = tempfile::tempfile().map_err(|error| error.to_string())?;
     let stderr = tempfile::tempfile().map_err(|error| error.to_string())?;
-    let mut command = Command::new("git");
+    let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(root)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GLAB_PROMPT_DISABLED", "1")
         .stdin(Stdio::null())
         .stdout(stdout.try_clone().map_err(|error| error.to_string())?)
         .stderr(stderr.try_clone().map_err(|error| error.to_string())?);
@@ -144,7 +160,7 @@ fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBoo
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|error| format!("could not run git: {error}"))?;
+    let mut child = command.spawn().map_err(|error| format!("could not run {program}: {error}"))?;
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -152,27 +168,122 @@ fn network_job(root: &Path, args: &[&str], cancel: &std::sync::atomic::AtomicBoo
             Ok(None) => {}
             Err(error) => {
                 pho_typeset_build::stop_child(&mut child);
-                return Err(format!("git: {error}"));
+                return Err(format!("{program}: {error}"));
             }
         }
         if cancel.load(Ordering::Relaxed) {
             pho_typeset_build::stop_child(&mut child);
-            return Err("the Git operation was cancelled".into());
+            return Err(format!("the {program} operation was cancelled"));
         }
         if started.elapsed() >= timeout {
             pho_typeset_build::stop_child(&mut child);
-            return Err(format!("the Git operation timed out after {} seconds", timeout.as_secs()));
+            return Err(format!("the {program} operation timed out after {} seconds", timeout.as_secs()));
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let read = |mut file: std::fs::File| -> String {
-        let mut text = String::new();
-        let _ = file.seek(SeekFrom::Start(0)).and_then(|_| file.read_to_string(&mut text));
-        text
+    let read = |mut file: std::fs::File| -> Result<String, String> {
+        file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(MAX_JOB_OUTPUT + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        if bytes.len() as u64 > MAX_JOB_OUTPUT {
+            return Err(format!("command output exceeded the {} MiB limit", MAX_JOB_OUTPUT / (1024 * 1024)));
+        }
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     };
-    let stdout = read(stdout);
-    let stderr = read(stderr);
+    let stdout = read(stdout)?;
+    let stderr = read(stderr)?;
     if status.success() { Ok(stdout) } else { Err(stderr.trim().to_owned()) }
+}
+
+fn remote_host(url: &str) -> Option<&str> {
+    if let Some(rest) = url.strip_prefix("git@") {
+        return rest.split(':').next();
+    }
+    if let Some(at) = url.find("://") {
+        let authority = url[at + 3..].split('/').next()?;
+        return authority.rsplit('@').next()?.split(':').next();
+    }
+    url.split(':').next()
+}
+
+/// Local, read-only description of the supported forge CLI call for this project's remote.
+pub fn forge_preview(root: &Path) -> Result<Value, String> {
+    let remotes = remotes(root)?;
+    let Some(url) = remotes.iter().find(|(name, _)| name == "origin").or_else(|| remotes.first()).map(|(_, url)| url.as_str()) else {
+        return Ok(json!({ "supported": false, "message": "No Git remote is configured." }));
+    };
+    let Some(host) = remote_host(url).filter(|host| !host.is_empty()) else {
+        return Ok(json!({ "supported": false, "message": "The Git remote URL has no host." }));
+    };
+    let (forge, program, args) = match host.to_ascii_lowercase().as_str() {
+        "github.com" => ("github", "gh", vec!["pr", "view", "--json", "number,title,url,state,reviewDecision,statusCheckRollup"]),
+        "gitlab.com" => ("gitlab", "glab", vec!["mr", "view", "--output", "json"]),
+        _ => return Ok(json!({ "supported": false, "host": host, "message": format!("Unsupported forge host: {host}") })),
+    };
+    let available = Command::new(program)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    Ok(json!({
+        "supported": true,
+        "forge": forge,
+        "host": host,
+        "program": program,
+        "args": args,
+        "command": format!("{program} {}", args.join(" ")),
+        "available": available,
+    }))
+}
+
+/// Runs the forge CLI after the user confirmed the shown command; read-only network query.
+pub fn forge_check_job(root: &Path, cancel: &std::sync::atomic::AtomicBool, timeout: std::time::Duration) -> Result<Value, String> {
+    let preview = forge_preview(root)?;
+    if preview["supported"] != true {
+        return Err(preview["message"].as_str().unwrap_or("no supported forge remote is configured").to_string());
+    }
+    if preview["available"] != true {
+        return Err(format!("{} is not installed", preview["program"].as_str().unwrap_or("the forge CLI")));
+    }
+    let program = preview["program"].as_str().ok_or("missing forge program")?;
+    let args: Vec<String> = preview["args"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let output = command_job(root, program, &args, cancel, timeout)?;
+    normalize_forge(preview["forge"].as_str().unwrap_or(""), preview["host"].as_str().unwrap_or(""), &output)
+}
+
+fn normalize_forge(forge: &str, host: &str, output: &str) -> Result<Value, String> {
+    let value: Value = serde_json::from_str(output).map_err(|_| "the forge CLI returned invalid JSON".to_string())?;
+    let mut checks = Vec::new();
+    let (number, title, url, state, review) = if forge == "github" {
+        for check in value["statusCheckRollup"].as_array().into_iter().flatten().take(20) {
+            let name = check["name"].as_str().or_else(|| check["context"].as_str()).unwrap_or("check");
+            let status = check["conclusion"]
+                .as_str()
+                .filter(|status| !status.is_empty())
+                .or_else(|| check["status"].as_str())
+                .or_else(|| check["state"].as_str())
+                .unwrap_or("unknown");
+            checks.push(format!("{name}: {status}"));
+        }
+        (value["number"].as_u64(), value["title"].as_str(), value["url"].as_str(), value["state"].as_str(), value["reviewDecision"].as_str())
+    } else {
+        if let Some(pipeline) = value.get("head_pipeline").or_else(|| value.get("pipeline"))
+            && let Some(status) = pipeline["status"].as_str()
+        {
+            checks.push(format!("pipeline: {status}"));
+        }
+        (
+            value["iid"].as_u64(),
+            value["title"].as_str(),
+            value["web_url"].as_str(),
+            value["state"].as_str(),
+            value["detailed_merge_status"].as_str().or_else(|| value["merge_status"].as_str()),
+        )
+    };
+    checks.truncate(20);
+    Ok(json!({ "forge": forge, "host": host, "number": number, "title": title, "url": url, "state": state, "review": review, "checks": checks }))
 }
 
 /// Configured remotes (name and URL) with credentials in the URL redacted; read-only.
@@ -507,5 +618,59 @@ mod tests {
             std::fs::set_permissions(read_only.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
             assert_eq!(std::fs::read_to_string(&gitignore).unwrap(), "custom\n");
         }
+    }
+
+    #[test]
+    fn parses_forge_hosts_from_common_remote_urls() {
+        assert_eq!(remote_host("https://github.com/owner/repo.git"), Some("github.com"));
+        assert_eq!(remote_host("https://***@github.com/owner/repo.git"), Some("github.com"));
+        assert_eq!(remote_host("git@gitlab.com:owner/repo.git"), Some("gitlab.com"));
+        assert_eq!(remote_host("ssh://git@github.com:22/owner/repo.git"), Some("github.com"));
+        assert_eq!(remote_host("local/path"), Some("local/path"));
+    }
+
+    #[test]
+    fn normalizes_github_and_gitlab_status_without_leaking_raw_fields() {
+        let github = r#"{"number":12,"title":"Fix things","url":"https://github.com/o/r/pull/12","state":"OPEN","reviewDecision":"APPROVED","statusCheckRollup":[{"name":"test","conclusion":"SUCCESS"},{"name":"lint","status":"IN_PROGRESS"}]}"#;
+        let value = normalize_forge("github", "github.com", github).unwrap();
+        assert_eq!(value["number"], 12);
+        assert_eq!(value["title"], "Fix things");
+        assert_eq!(value["state"], "OPEN");
+        assert_eq!(value["review"], "APPROVED");
+        assert_eq!(value["checks"][0], "test: SUCCESS");
+        assert_eq!(value["checks"][1], "lint: IN_PROGRESS");
+
+        let gitlab = r#"{"iid":7,"title":"MR","web_url":"https://gitlab.com/o/r/-/merge_requests/7","state":"opened","detailed_merge_status":"mergeable","pipeline":{"status":"success"}}"#;
+        let value = normalize_forge("gitlab", "gitlab.com", gitlab).unwrap();
+        assert_eq!(value["number"], 7);
+        assert_eq!(value["review"], "mergeable");
+        assert_eq!(value["checks"][0], "pipeline: success");
+        assert!(normalize_forge("github", "github.com", "not json").is_err());
+    }
+
+    #[test]
+    fn forge_preview_reports_no_remote_without_running_the_cli() {
+        let dir = tempfile::tempdir().unwrap();
+        Command::new("git").args(["init", "-q"]).current_dir(dir.path()).status().unwrap();
+        let preview = forge_preview(dir.path()).unwrap();
+        assert_eq!(preview["supported"], false);
+        assert!(preview["message"].as_str().unwrap().contains("No Git remote"));
+    }
+
+    #[test]
+    fn forge_normalization_caps_checks_at_twenty() {
+        let checks: Vec<_> = (0..25).map(|index| serde_json::json!({"name": format!("check-{index}"), "status": "SUCCESS"})).collect();
+        let output = serde_json::json!({"number": 1, "title": "Many checks", "statusCheckRollup": checks}).to_string();
+        let value = normalize_forge("github", "github.com", &output).unwrap();
+        assert_eq!(value["checks"].as_array().unwrap().len(), 20);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn command_job_bounds_large_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let error = command_job(dir.path(), "sh", &["-c", "head -c 2000000 /dev/zero"], &cancel, std::time::Duration::from_secs(5)).unwrap_err();
+        assert!(error.contains("output exceeded"), "{error}");
     }
 }
