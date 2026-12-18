@@ -75,10 +75,21 @@ pub(crate) fn save(path: &Path, annotations: &[PdfAnnotation]) -> Result<(), Str
     if bytes.len() as u64 > MAX_BYTES {
         return Err("the PDF annotations file would be too large".into());
     }
-    if let Ok(metadata) = fs::symlink_metadata(path)
-        && (metadata.file_type().is_symlink() || !metadata.is_file())
-    {
-        return Err("refusing to save PDF annotations over a symlink or non-file".into());
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err("refusing to save PDF annotations over a symlink or non-file".into());
+            }
+            if metadata.len() > MAX_BYTES {
+                return Err("refusing to overwrite an oversized PDF annotations file".into());
+            }
+            let existing = fs::read(path).map_err(|error| format!("refusing to overwrite unreadable PDF annotations: {error}"))?;
+            if serde_json::from_slice::<Vec<PdfAnnotation>>(&existing).is_err() {
+                return Err("refusing to overwrite unreadable PDF annotations".into());
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("could not inspect the PDF annotations path: {error}")),
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -106,10 +117,13 @@ mod tests {
         save(&file, std::slice::from_ref(&good)).unwrap();
         assert_eq!(load(&file).unwrap(), vec![good.clone()]);
         save(&file, &[good.clone(), bad]).unwrap();
-        assert_eq!(load(&file).unwrap(), vec![good]);
+        assert_eq!(load(&file).unwrap(), vec![good.clone()]);
         let empty = PdfAnnotation { page: 1, x: 0.0, y: 0.0, width: 1.0, height: 1.0, text: "  ".into() };
         assert!(!empty.valid());
         save(&file, &[empty]).unwrap();
         assert!(load(&file).unwrap().is_empty());
+        fs::write(&file, "not json").unwrap();
+        assert!(save(&file, &[good]).unwrap_err().contains("refusing to overwrite unreadable"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "not json");
     }
 }

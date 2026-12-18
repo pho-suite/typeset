@@ -1162,8 +1162,9 @@ impl PdfPane {
                 && let (Some(page_rect), Some(pointer)) = (page_rects.get(start_page), ui.input(|input| input.pointer.interact_pos()))
             {
                 let end = screen_to_page(*page_rect, self.zoom, pointer);
-                let (x0, x1) = (start.x.min(end.x), start.x.max(end.x));
-                let (y0, y1) = (start.y.min(end.y), start.y.max(end.y));
+                let page_size = self.pages.get(start_page).copied().unwrap_or(vec2(1.0, 1.0));
+                let (x0, x1) = (start.x.min(end.x).max(0.0), start.x.max(end.x).min(page_size.x));
+                let (y0, y1) = (start.y.min(end.y).max(0.0), start.y.max(end.y).min(page_size.y));
                 if x1 - x0 > 4.0 && y1 - y0 > 4.0 {
                     self.pending_annotation = Some((start_page as u32 + 1, [x0, y0, x1, y1]));
                 }
