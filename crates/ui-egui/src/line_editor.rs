@@ -973,9 +973,10 @@ impl LineEditor {
         Some(span.filter(|range| range.start < range.end).map(|range| bytes.start + range.start..bytes.start + range.end))
     }
 
-    /// Replaces the visible selected characters on one WYSIWYG line with `insert`, keeping
-    /// hidden markup: a selection across `\textbf{...}` leaves a valid command. `None` when the
-    /// selection is plain (or spans lines), so the caller uses its raw path.
+    /// Replaces the visible selected characters on WYSIWYG lines with `insert`, keeping hidden
+    /// markup: a selection across `\textbf{...}` (one line or several) leaves valid commands;
+    /// selected newlines are removed with the visible text. `None` when a touched line is not
+    /// semantic or the selection is plain contiguous source, so the caller uses its raw path.
     fn semantic_replace(
         &mut self,
         ctx: &egui::Context,
@@ -992,41 +993,169 @@ impl LineEditor {
         if selected.is_empty() {
             return None;
         }
-        let line = index.line_of_byte(selected.start);
-        let bytes = index.line_bytes(line);
-        if selected.end > bytes.end {
-            return None;
+        let start_line = index.line_of_byte(selected.start);
+        let end_line = index.line_of_byte(selected.end.saturating_sub(1));
+        let region_start = index.line_bytes(start_line).start;
+        // A selected trailing newline lies just past the last line's bytes; include it in the
+        // replaced region so deleting the selection removes it too.
+        let region_end = index.line_bytes(end_line).end.max(selected.end.min(text.len()));
+        let mut chosen: Vec<Range<usize>> = Vec::new();
+        let mut newlines: Vec<usize> = Vec::new();
+        for line in start_line..=end_line {
+            let bytes = index.line_bytes(line);
+            let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
+            for span in spans.iter().flatten() {
+                let absolute = bytes.start + span.start..bytes.start + span.end;
+                if absolute.start >= selected.start && absolute.end <= selected.end {
+                    chosen.push(absolute);
+                }
+            }
+            let newline = bytes.end;
+            if newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n') {
+                newlines.push(newline);
+            }
         }
-        let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
-        let relative = selected.start - bytes.start..selected.end - bytes.start;
-        let chosen: Vec<Range<usize>> =
-            spans.iter().filter_map(|span| span.as_ref()).filter(|span| span.start >= relative.start && span.end <= relative.end).cloned().collect();
-        if chosen.is_empty() {
+        if start_line == end_line && newlines.is_empty() && !chosen.is_empty() {
+            let contiguous = chosen.windows(2).all(|pair| pair[0].end == pair[1].start);
+            if contiguous && chosen[0].start == selected.start && chosen.last().is_some_and(|span| span.end == selected.end) {
+                return None;
+            }
+        }
+        if chosen.is_empty() && newlines.is_empty() {
             return Some(false);
         }
-        let first_start = chosen[0].start;
-        let last_end = chosen.last().map_or(first_start, |span| span.end);
-        let contiguous = chosen.windows(2).all(|pair| pair[0].end == pair[1].start);
-        if contiguous && first_start == relative.start && last_end == relative.end {
-            return None;
+        let insertion = chosen.first().map_or(selected.start, |span| span.start);
+        let mut deletions: Vec<Range<usize>> = chosen.iter().map(|span| span.start - region_start..span.end - region_start).collect();
+        deletions.extend(newlines.iter().map(|newline| newline - region_start..newline - region_start + 1));
+        deletions.sort_by_key(|range| range.start);
+        let insertion_relative = insertion - region_start;
+        let removed_before: usize = deletions.iter().filter(|range| range.end <= insertion_relative).map(|range| range.end - range.start).sum();
+        let mut new_region = text[region_start..region_end].to_owned();
+        for range in deletions.iter().rev() {
+            if range.end <= new_region.len() {
+                new_region.replace_range(range.clone(), "");
+            }
         }
-        let line_start = bytes.start;
-        let line_end = bytes.end;
-        let mut new_line = text[line_start..line_end].to_owned();
-        for (position, span) in chosen.iter().enumerate().rev() {
-            new_line.replace_range(span.clone(), if position == 0 { insert } else { "" });
+        let insertion_after = insertion_relative.saturating_sub(removed_before).min(new_region.len());
+        if !insert.is_empty() {
+            new_region.insert_str(insertion_after, insert);
         }
-        let cursor = line_start + (first_start + insert.len()).min(new_line.len());
+        let cursor = region_start + insertion_after + insert.len();
         let old_cursor = (self.cursor, self.anchor);
-        self.replace(text, line_start..line_end, &new_line, true, false);
+        self.replace(text, region_start..region_end, &new_region, true, false);
         if let Some(edit) = self.undo.last_mut() {
             edit.before = old_cursor;
             edit.after = (cursor, cursor);
         }
-        self.cursor = cursor;
-        self.anchor = cursor;
+        self.cursor = cursor.min(text.len());
+        self.anchor = self.cursor;
         self.typing = typed && !insert.contains('\n');
         Some(true)
+    }
+
+    /// The visible text of the WYSIWYG selection (source characters without hidden markup,
+    /// decorations, or selected line breaks where not selected); `None` if not semantic.
+    fn semantic_selected_text(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        text: &str,
+    ) -> Option<String> {
+        if !self.wysiwyg {
+            return None;
+        }
+        let selected = self.selection();
+        if selected.is_empty() {
+            return None;
+        }
+        let start_line = index.line_of_byte(selected.start);
+        let end_line = index.line_of_byte(selected.end.saturating_sub(1));
+        let mut visible = String::new();
+        for line in start_line..=end_line {
+            let bytes = index.line_bytes(line);
+            let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
+            for span in spans.iter().flatten() {
+                let absolute = bytes.start + span.start..bytes.start + span.end;
+                if absolute.start >= selected.start && absolute.end <= selected.end {
+                    visible.push_str(&text[absolute]);
+                }
+            }
+            let newline = bytes.end;
+            if newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n') {
+                visible.push('\n');
+            }
+        }
+        Some(visible)
+    }
+
+    /// IME DeleteSurrounding on a semantic WYSIWYG line: removes only displayed source
+    /// characters around the composition (never hidden braces/commands), keeping the preedit
+    /// and caret shifted to match. Returns false when the line is not semantic, for the raw path.
+    fn semantic_ime_delete_around(
+        &mut self,
+        ctx: &egui::Context,
+        cache: &highlight::Cache,
+        index: &TextIndex,
+        opts: &Options,
+        text: &mut String,
+        counts: (usize, usize, bool),
+    ) -> bool {
+        if !self.wysiwyg {
+            return false;
+        }
+        let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+        let line = index.line_of_byte(around.start.min(text.len()));
+        let bytes = index.line_bytes(line);
+        if around.end > bytes.end {
+            return false;
+        }
+        let Some((_, spans)) = self.semantic_line(ctx, cache, line, opts) else { return false };
+        let actual: Vec<Range<usize>> = spans.iter().flatten().map(|span| bytes.start + span.start..bytes.start + span.end).collect();
+        let (before_count, after_count, bytes) = counts;
+        let pick = |iter: &mut dyn Iterator<Item = &Range<usize>>, count: usize, bytes: bool| -> Vec<Range<usize>> {
+            let mut picked = Vec::new();
+            let mut used = 0;
+            for range in iter {
+                if bytes {
+                    let length = range.end - range.start;
+                    if used + length > count {
+                        break;
+                    }
+                    used += length;
+                    picked.push(range.clone());
+                    if used == count {
+                        break;
+                    }
+                } else {
+                    picked.push(range.clone());
+                    if picked.len() == count {
+                        break;
+                    }
+                }
+            }
+            picked
+        };
+        let mut deletions = pick(&mut actual.iter().rev().filter(|range| range.end <= around.start), before_count, bytes);
+        deletions.extend(pick(&mut actual.iter().filter(|range| range.start >= around.end), after_count, bytes));
+        if deletions.is_empty() {
+            return true;
+        }
+        deletions.sort_by_key(|range| range.start);
+        let old_cursor = (self.cursor, self.anchor);
+        let old_preedit = self.preedit.clone();
+        for range in deletions.iter().rev() {
+            self.replace(text, range.clone(), "", true, false);
+        }
+        let shift =
+            |position: usize| position - deletions.iter().filter(|range| range.end <= position).map(|range| range.end - range.start).sum::<usize>();
+        self.cursor = shift(old_cursor.0).min(text.len());
+        self.anchor = shift(old_cursor.1).min(text.len());
+        if let Some(preedit) = old_preedit {
+            self.preedit = Some(shift(preedit.start).min(text.len())..shift(preedit.end).min(text.len()));
+        }
+        true
     }
 
     /// At the end of a WYSIWYG line, Enter starts a new line after the whole source line (after
@@ -1876,11 +2005,10 @@ impl LineEditor {
                     Event::Copy | Event::Cut => {
                         let selected = self.selection();
                         if !selected.is_empty() {
-                            ctx.copy_text(text[selected.clone()].to_owned());
+                            let visible = self.extras.is_empty().then(|| self.semantic_selected_text(&ctx, cache, index, opts, text)).flatten();
+                            ctx.copy_text(visible.clone().unwrap_or_else(|| text[selected.clone()].to_owned()));
                             if matches!(event, Event::Cut) {
-                                let semantic = self
-                                    .extras
-                                    .is_empty()
+                                let semantic = (self.extras.is_empty() && visible.is_some())
                                     .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "", typed: false }))
                                     .flatten();
                                 if let Some(changed) = semantic {
@@ -1903,43 +2031,71 @@ impl LineEditor {
                             ImeEvent::Preedit { text: preedit, .. } | ImeEvent::Commit(preedit)
                                 if (preedit.is_empty() && self.preedit.is_none()) || preedit == "\n" || preedit == "\r" => {}
                             ImeEvent::Preedit { text: preedit, .. } => {
-                                let range = self.preedit.take().unwrap_or_else(|| self.selection());
-                                let start = range.start;
-                                self.replace(text, range, preedit, false, false);
-                                if !preedit.is_empty() {
-                                    self.preedit = Some(start..start + preedit.len());
+                                let previous = self.preedit.take();
+                                let semantic = (previous.is_none() && self.extras.is_empty() && !preedit.is_empty())
+                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: preedit, typed: false }))
+                                    .flatten();
+                                if let Some(changed) = semantic {
+                                    if changed {
+                                        let start = self.cursor.saturating_sub(preedit.len());
+                                        self.preedit = Some(start..self.cursor);
+                                    }
+                                    mutated = changed;
+                                } else {
+                                    let range = previous.unwrap_or_else(|| self.selection());
+                                    let start = range.start;
+                                    self.replace(text, range, preedit, false, false);
+                                    if !preedit.is_empty() {
+                                        self.preedit = Some(start..start + preedit.len());
+                                    }
+                                    mutated = true;
                                 }
-                                mutated = true;
                             }
                             ImeEvent::Commit(commit) => {
                                 let receipt_before = committed(self, text);
-                                let range = self.preedit.take().unwrap_or_else(|| self.selection());
-                                self.replace(text, range.clone(), "", false, false);
-                                self.replace(text, range.start..range.start, commit, true, false);
-                                ime_receipt = Some((receipt_before, committed(self, text)));
-                                mutated = true;
+                                let previous = self.preedit.take();
+                                let semantic = (previous.is_none() && self.extras.is_empty() && !commit.is_empty())
+                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: commit, typed: true }))
+                                    .flatten();
+                                if let Some(changed) = semantic {
+                                    ime_receipt = Some((receipt_before, committed(self, text)));
+                                    mutated = changed;
+                                } else {
+                                    let range = previous.unwrap_or_else(|| self.selection());
+                                    self.replace(text, range.clone(), "", false, false);
+                                    self.replace(text, range.start..range.start, commit, true, false);
+                                    ime_receipt = Some((receipt_before, committed(self, text)));
+                                    mutated = true;
+                                }
                             }
                             ImeEvent::DeleteSurrounding { before_chars, after_chars } => {
                                 let receipt_before = committed(self, text);
-                                let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
-                                let start = around.start - text[..around.start].chars().rev().take(*before_chars).map(char::len_utf8).sum::<usize>();
-                                let end = around.end + text[around.end..].chars().take(*after_chars).map(char::len_utf8).sum::<usize>();
-                                self.delete_around(text, start..around.start, around.end..end);
+                                let handled = self.semantic_ime_delete_around(&ctx, cache, index, opts, text, (*before_chars, *after_chars, false));
+                                if !handled {
+                                    let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+                                    let start =
+                                        around.start - text[..around.start].chars().rev().take(*before_chars).map(char::len_utf8).sum::<usize>();
+                                    let end = around.end + text[around.end..].chars().take(*after_chars).map(char::len_utf8).sum::<usize>();
+                                    self.delete_around(text, start..around.start, around.end..end);
+                                }
                                 ime_receipt = Some((receipt_before, committed(self, text)));
                                 mutated = true;
                             }
                             ImeEvent::DeleteSurroundingBytes { before_bytes, after_bytes } => {
                                 let receipt_before = committed(self, text);
-                                let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
-                                let mut start = around.start.saturating_sub(*before_bytes);
-                                while !text.is_char_boundary(start) {
-                                    start -= 1;
+                                let handled = self.semantic_ime_delete_around(&ctx, cache, index, opts, text, (*before_bytes, *after_bytes, true));
+                                if !handled {
+                                    let around = self.preedit.clone().unwrap_or(self.cursor..self.cursor);
+                                    let mut start = around.start.saturating_sub(*before_bytes);
+                                    while !text.is_char_boundary(start) {
+                                        start -= 1;
+                                    }
+                                    let mut end = (around.end + after_bytes).min(text.len());
+                                    while !text.is_char_boundary(end) {
+                                        end += 1;
+                                    }
+                                    self.delete_around(text, start..around.start, around.end..end);
                                 }
-                                let mut end = (around.end + after_bytes).min(text.len());
-                                while !text.is_char_boundary(end) {
-                                    end += 1;
-                                }
-                                self.delete_around(text, start..around.start, around.end..end);
                                 ime_receipt = Some((receipt_before, committed(self, text)));
                                 mutated = true;
                             }
