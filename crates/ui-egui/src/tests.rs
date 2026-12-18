@@ -3975,6 +3975,12 @@ fn wysiwyg_mode_edits_formatted_lines_without_touching_markup() {
     assert!(replaced.contains("X\\textbf{}"), "{}", &replaced[..300]);
     assert!(replaced.contains("\\begin{itemize}"), "{}", &replaced[..300]);
     assert!(!replaced.contains("\\textbf{X}"), "{}", &replaced[..300]);
+    app.undo_redo(&ctx, false);
+    frames.step(&mut app, vec![]);
+    assert!(app.session.active_document().unwrap().text.contains("Hello \\textbf{world}"));
+    app.undo_redo(&ctx, true);
+    frames.step(&mut app, vec![]);
+    assert!(app.session.active_document().unwrap().text.contains("X\\textbf{}"));
 
     // A list item's generated bullet is not source: Backspace at the content start keeps `\item`,
     // and typing there appends to the item text.

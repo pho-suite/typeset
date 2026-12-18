@@ -23,7 +23,7 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
 **In scope since 2026-11-28:** **Visual** mode like Overleaf (Code | Visual | WYSIWYG switch).
 Visual edits the source itself: lines outside the caret are drawn formatted, the line being edited
 shows raw source. WYSIWYG also draws the caret's line formatted and maps caret moves, typing,
-Backspace/Delete, Enter and selections through the displayed characters while keeping hidden
+Backspace/Delete, Enter and same-line selections through the displayed characters while keeping hidden
 markup; folds still open as source. No separate document model, no TeX page typesetting (see
 UI-PLAN, phase V).
 

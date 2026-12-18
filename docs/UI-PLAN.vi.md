@@ -1495,7 +1495,7 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   nghiêng; bảng hỗ trợ `\multicolumn` (ô gộp cột, không kẻ dọc bên trong).
 
   **WYSIWYG (2026-12-18):** Code | Visual | WYSIWYG. WYSIWYG vẽ cả dòng có con trỏ và sửa qua
-  span nguồn/biên con trỏ của `visual.rs`: gõ, Backspace/Delete, mũi tên, Enter, Paste và vùng chọn
+  span nguồn/biên con trỏ của `visual.rs`: gõ, Backspace/Delete, mũi tên, Enter, Paste và vùng chọn trên cùng dòng
   giữ markup ẩn (kể cả vùng chọn cắt qua định dạng), bullet/tham chiếu sinh ra vẫn nằm trong nguồn,
   khối gập và `\maketitle` mở mã thô. Test
   `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`.

@@ -130,6 +130,14 @@ struct Slot {
 
 type SemanticLine = (Arc<Vec<usize>>, Arc<Vec<Option<Range<usize>>>>);
 
+/// The replacement a WYSIWYG selection applies: `insert` replaces the selected displayed
+/// characters of `text`; `typed` lets consecutive plain typing merge into one undo step.
+struct SemanticEdit<'a> {
+    text: &'a mut String,
+    insert: &'a str,
+    typed: bool,
+}
+
 /// A picture or a table drawn for a closed fold (Visual).
 #[derive(Clone)]
 enum Block {
@@ -968,17 +976,15 @@ impl LineEditor {
     /// Replaces the visible selected characters on one WYSIWYG line with `insert`, keeping
     /// hidden markup: a selection across `\textbf{...}` leaves a valid command. `None` when the
     /// selection is plain (or spans lines), so the caller uses its raw path.
-    #[allow(clippy::too_many_arguments)]
     fn semantic_replace(
         &mut self,
         ctx: &egui::Context,
         cache: &highlight::Cache,
         index: &TextIndex,
         opts: &Options,
-        text: &mut String,
-        insert: &str,
-        typed: bool,
+        edit: SemanticEdit<'_>,
     ) -> Option<bool> {
+        let SemanticEdit { text, insert, typed } = edit;
         if !self.wysiwyg {
             return None;
         }
@@ -1843,7 +1849,7 @@ impl LineEditor {
                     Event::Text(typed) if !typed.is_empty() && !typed.chars().any(char::is_control) && self.preedit.is_none() => {
                         let selected = self.selection();
                         let semantic = (self.extras.is_empty() && !selected.is_empty())
-                            .then(|| self.semantic_replace(&ctx, cache, index, opts, text, typed, true))
+                            .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: typed, typed: true }))
                             .flatten();
                         if let Some(changed) = semantic {
                             mutated = changed;
@@ -1857,7 +1863,7 @@ impl LineEditor {
                         let pasted = pasted.replace("\r\n", "\n");
                         let selected = self.selection();
                         let semantic = (self.extras.is_empty() && !selected.is_empty())
-                            .then(|| self.semantic_replace(&ctx, cache, index, opts, text, &pasted, false))
+                            .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: &pasted, typed: false }))
                             .flatten();
                         if let Some(changed) = semantic {
                             mutated = changed;
@@ -1872,8 +1878,11 @@ impl LineEditor {
                         if !selected.is_empty() {
                             ctx.copy_text(text[selected.clone()].to_owned());
                             if matches!(event, Event::Cut) {
-                                let semantic =
-                                    self.extras.is_empty().then(|| self.semantic_replace(&ctx, cache, index, opts, text, "", false)).flatten();
+                                let semantic = self
+                                    .extras
+                                    .is_empty()
+                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "", typed: false }))
+                                    .flatten();
                                 if let Some(changed) = semantic {
                                     mutated = changed;
                                 } else {
@@ -1955,7 +1964,7 @@ impl LineEditor {
                                             true
                                         })
                                     } else {
-                                        self.semantic_replace(&ctx, cache, index, opts, text, "\n", false)
+                                        self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "\n", typed: false })
                                     }
                                 } else {
                                     None
@@ -1970,7 +1979,7 @@ impl LineEditor {
                             }
                             Key::Tab if modifiers.is_none() => {
                                 let semantic = (self.extras.is_empty() && !selected.is_empty())
-                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, text, "\t", true))
+                                    .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "\t", typed: true }))
                                     .flatten();
                                 if let Some(changed) = semantic {
                                     mutated = changed;
@@ -1990,7 +1999,8 @@ impl LineEditor {
                                     if !selection.is_empty()
                                         && selection == selected
                                         && self.extras.is_empty()
-                                        && let Some(changed) = self.semantic_replace(&ctx, cache, index, opts, text, "", false)
+                                        && let Some(changed) =
+                                            self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "", typed: false })
                                     {
                                         mutated |= changed;
                                         continue;
