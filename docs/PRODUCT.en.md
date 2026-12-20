@@ -23,12 +23,13 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
 **In scope since 2026-11-28:** **Visual** mode like Overleaf (Code | Visual | WYSIWYG switch).
 Visual edits the source itself: lines outside the caret are drawn formatted, the line being edited
 shows raw source. WYSIWYG also draws the caret's line formatted and maps caret moves, typing,
-Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut and multi-line selections on semantic lines through
-the displayed characters while keeping hidden markup; lines holding only structural markup stay
-hidden and caret movement skips them, while folded blocks still open as source; `\maketitle` is
-drawn as the generated title/author/date block with the caret at its end, and edits on it leave
-the command intact. No separate document model, no TeX page typesetting (see
-UI-PLAN, phase V).
+Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut and multi-line
+selections on semantic lines through the displayed characters while keeping hidden markup; lines
+holding only structural markup stay hidden and caret movement skips them, folded blocks stay
+rendered read-only with their source hidden (the preamble bar remains an explicit disclosure to
+edit the preamble source), and `\maketitle` is drawn as the generated title/author/date block with
+the caret at its end, edits leaving the command intact. No separate document model, no TeX page
+typesetting (see UI-PLAN, phase V).
 
 ## 2. Two screens
 
