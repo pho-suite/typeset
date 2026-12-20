@@ -684,6 +684,8 @@
 	Column {n} alignment	Căn lề cột {n}
 	Left	Trái
 	Center	Giữa
+	Flush left	Căn sát trái
+	Flush right	Căn sát phải
 	Right	Phải
 	Booktabs rules	Quy tắc booktabs
 	This table's column spec is too complex to align here; edit the source.	Spec cột của bảng quá phức tạp để căn ở đây; hãy sửa trực tiếp trong nguồn.

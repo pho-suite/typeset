@@ -38,8 +38,10 @@ version history all run on your machine. Native Rust, built on the storytold egu
   generated title/author/date block with the caret at its end, edits leaving the command intact).
   In WYSIWYG the Bullet list/Numbered list toolbar actions create lists from plain lines, convert
   `itemize`/`enumerate` (or Typst `-`/`+` markers), and repeat the active kind to remove a simple
-  list without exposing raw environment markers; other structural commands such as `\centering`
-  still need Code/Visual. Code remains the default.
+  list without exposing raw environment markers; the Format menu's Center/Flush left/Flush right
+  actions similarly create, convert or remove `center`/`flushleft`/`flushright` wrappers (LaTeX),
+  leaving lists/folds/complex selections unchanged. The `\centering` declaration and
+  figure/table internals still need Code/Visual. Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable

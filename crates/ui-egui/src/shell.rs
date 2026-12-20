@@ -306,10 +306,11 @@ impl PhoTypesetApp {
                     }
                 });
 
+                let typst = self.is_typst();
                 ui.menu_button(i18n::t("Format"), |ui| {
                     let enabled = self.session.active_document().is_some();
                     ui.add_enabled_ui(enabled, |ui| {
-                        if let Some(action) = format_menu(ui) {
+                        if let Some(action) = format_menu(ui, typst) {
                             self.apply_format(action);
                         }
                     });
