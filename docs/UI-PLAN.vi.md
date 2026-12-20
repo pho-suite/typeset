@@ -1499,9 +1499,11 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   Enter, Copy/Cut và vùng chọn một/nhiều dòng trên dòng ngữ nghĩa giữ markup ẩn (kể cả vùng chọn cắt
   qua định dạng/xuống dòng), bullet/tham chiếu sinh ra vẫn nằm trong nguồn, dòng chỉ có markup cấu
   trúc (`\begin{itemize}`, `\end{itemize}`, `\centering`) được ẩn và điều hướng/vùng chọn bỏ qua
-  markup, còn khối gập và `\maketitle` mở mã thô. Test
+  markup, còn khối gập vẫn mở mã thô; `\maketitle` được vẽ thành khối tiêu đề/tác giả/ngày sinh ra
+  với con trỏ ở cuối lệnh và sửa trên đó giữ nguyên lệnh. Test
   `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`,
-  `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`.
+  `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`,
+  `wysiwyg_draws_maketitle_formatted_and_keeps_command_intact`.
 
 **P8, thứ tự đề xuất** (cả hai reviewer cùng nêu, hoặc đã kiểm lại trên ảnh chụp):
 

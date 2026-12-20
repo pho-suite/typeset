@@ -32,8 +32,9 @@ version history all run on your machine. Native Rust, built on the storytold egu
   through the displayed characters (typing, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, arrows, Enter, Copy/Cut
   and single- or multi-line selections keep hidden headings, formatting commands, list markers
   and reference keys in the source; lines holding only structural markup stay hidden and are
-  skipped by caret navigation, while folded blocks and `\maketitle` still open raw). Code
-  remains the default.
+  skipped by caret navigation, while folded blocks still open raw; `\maketitle` stays the
+  generated title/author/date block with the caret at its end, and edits on it leave the command
+  intact). Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
