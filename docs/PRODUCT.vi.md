@@ -21,11 +21,13 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
 
 **Trong phạm vi từ 2026-11-28:** chế độ **Visual** như Overleaf (công tắc Code | Visual | WYSIWYG).
 Visual sửa chính mã nguồn: dòng không có con trỏ vẽ đã định dạng, dòng đang sửa hiện mã thô. WYSIWYG
-vẽ cả dòng có con trỏ, ánh xạ di chuyển con trỏ, gõ, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut
-và vùng chọn nhiều dòng trên các dòng ngữ nghĩa qua ký tự hiển thị nhưng giữ nguyên markup ẩn;
-dòng chỉ có markup cấu trúc được ẩn và con trỏ bỏ qua, còn khối gập vẫn mở thành mã nguồn;
-`\maketitle` được vẽ thành khối tiêu đề/tác giả/ngày sinh ra với con trỏ ở cuối dòng, và sửa trên
-đó giữ nguyên lệnh. Không có mô hình tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
+vẽ cả dòng có con trỏ, ánh xạ di chuyển con trỏ, gõ, Paste, IME preedit/commit/delete-surrounding,
+Backspace/Delete, Enter, Copy/Cut và vùng chọn nhiều dòng trên các dòng ngữ nghĩa qua ký tự hiển
+thị nhưng giữ nguyên markup ẩn; dòng chỉ có markup cấu trúc được ẩn và con trỏ bỏ qua, khối gập
+vẫn hiển thị chỉ đọc và ẩn mã nguồn (thanh preamble vẫn là disclosure rõ ràng để mở mã nguồn
+preamble), còn `\maketitle` được vẽ thành khối tiêu đề/tác giả/ngày sinh ra với con trỏ ở cuối
+dòng, sửa trên đó giữ nguyên lệnh. Không có mô hình tài liệu riêng, không dựng trang như TeX
+(xem UI-PLAN, phase V).
 
 ## 2. Hai màn hình
 
