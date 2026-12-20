@@ -1495,16 +1495,20 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   tables support `\multicolumn` (merged cell, no inner vertical rules).
 
   **WYSIWYG (2026-12-18):** Code | Visual | WYSIWYG. WYSIWYG draws the caret's line formatted and
-  edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME preedit/commit/delete-surrounding,
-  Backspace/Delete, arrows, Enter, Copy/Cut and single- or multi-line selections on semantic lines
-  keep hidden markup (including selections across formatting/newlines); list/ref decorations stay in
-  source, structural-only lines (`\begin{itemize}`, `\end{itemize}`, `\centering`) stay hidden and
-  navigation/selection skip their markup, while folded blocks still open raw; `\maketitle` is drawn
-  as the generated title/author/date block with the caret at the command's end and edits on it
-  leave the command intact. Tests
+  edits through `visual.rs` source spans/caret boundaries: typing, Paste, IME
+  preedit/commit/delete-surrounding, Backspace/Delete, arrows, Enter, Copy/Cut and single- or
+  multi-line selections on semantic lines keep hidden markup (including selections across
+  formatting/newlines); list/ref decorations stay in source, structural-only lines
+  (`\begin{itemize}`, `\end{itemize}`, `\centering`) stay hidden and navigation/selection skip
+  their markup; folded blocks (preamble, display math, tables, figures) stay rendered read-only and
+  locked when the caret enters, their hidden continuation lines are skipped, selection/IME ignore
+  them and Enter starts after the block; the preamble bar stays an explicit disclosure button that
+  opens the preamble source; `\maketitle` is drawn as the generated title/author/date block with
+  the caret at the command's end and edits leave the command intact. Tests
   `wysiwyg_caret_boundaries_keep_hidden_markup`, `wysiwyg_mode_edits_formatted_lines_without_touching_markup`,
   `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`,
-  `wysiwyg_draws_maketitle_formatted_and_keeps_command_intact`.
+  `wysiwyg_draws_maketitle_formatted_and_keeps_command_intact`,
+  `wysiwyg_keeps_folded_blocks_locked`, `wysiwyg_preamble_stays_folded_until_disclosure`.
 
 **P8, proposed order** (both reviewers noted or re-checked on screenshots):
 

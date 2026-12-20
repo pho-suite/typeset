@@ -198,6 +198,8 @@ pub(crate) struct LineEditor {
     scan: crate::visual::Scan,
     scan_valid: bool,
     open_fold: Option<usize>,
+    /// A fold disclosure opened `open_fold` this frame; invalidate layouts after painting.
+    fold_refresh: bool,
     wanted: Vec<crate::visual_assets::Asset>,
     pictures_generation: u64,
     /// A file just shown, or Visual just turned on: a caret at the very start moves below the
@@ -492,8 +494,12 @@ impl LineEditor {
         if opts.visual && !self.visual {
             self.after_preamble = true;
         }
+        let was_wysiwyg = self.wysiwyg;
         self.visual = opts.visual;
         self.wysiwyg = opts.wysiwyg;
+        if opts.wysiwyg && !was_wysiwyg {
+            self.open_fold = None;
+        }
         if key != self.layout_key {
             self.layout_key = key;
             self.galleys.clear();
@@ -564,7 +570,11 @@ impl LineEditor {
         }
         self.scan = scan;
         self.scan_valid = true;
-        self.open_fold = self.raw_line.and_then(|line| self.scan.fold_of(line));
+        self.open_fold = if self.wysiwyg {
+            self.open_fold.filter(|&fold| self.scan.folds.get(fold).is_some_and(|fold| self.raw_line.is_some_and(|line| fold.lines.contains(&line))))
+        } else {
+            self.raw_line.and_then(|line| self.scan.fold_of(line))
+        };
     }
 
     fn look<'b>(ctx: &egui::Context, opts: &'b Options) -> crate::visual::Look<'b> {
@@ -582,10 +592,10 @@ impl LineEditor {
                 galley: galley.clone(),
                 underlined: false,
                 map: Some(Arc::new(vec![0])),
-                hidden: false,
+                hidden: self.wysiwyg,
                 caret: None,
                 spans: None,
-                locked: false,
+                locked: self.wysiwyg,
                 height: Some(0.0),
                 block: None,
             });
@@ -633,7 +643,7 @@ impl LineEditor {
             hidden: false,
             caret: None,
             spans: None,
-            locked: false,
+            locked: self.wysiwyg,
             height,
             block,
         });
@@ -835,8 +845,13 @@ impl LineEditor {
             }
         }
         self.raw_line = line;
-        // Entering a fold opens it as source; leaving one closes it into its block.
-        let fold = line.and_then(|line| self.scan.fold_of(line));
+        // In Visual, entering a fold opens it as source; leaving one closes it into its block.
+        // In WYSIWYG only an explicitly disclosed preamble stays open; other folds stay blocks.
+        let fold = if self.wysiwyg {
+            self.open_fold.filter(|&fold| self.scan.folds.get(fold).is_some_and(|fold| line.is_some_and(|line| fold.lines.contains(&line))))
+        } else {
+            line.and_then(|line| self.scan.fold_of(line))
+        };
         if fold != self.open_fold {
             for index in [self.open_fold, fold].into_iter().flatten() {
                 for line in self.scan.folds[index].lines.clone() {
@@ -898,18 +913,15 @@ impl LineEditor {
         self.galleys.get(line).and_then(Option::as_ref).is_some_and(|slot| slot.hidden)
     }
 
-    /// Whether a laid-out WYSIWYG line is a generated, read-only block (`\maketitle`).
+    /// Whether a laid-out WYSIWYG line is a generated, read-only block (`\maketitle`) or a
+    /// closed fold block (and the hidden continuation lines of a folded block).
     fn line_locked(&self, line: usize) -> bool {
         self.wysiwyg && self.galleys.get(line).and_then(Option::as_ref).is_some_and(|slot| slot.locked)
     }
 
-    /// Whether the caret sits on a generated, read-only WYSIWYG line.
-    fn cursor_on_locked(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
-        if !self.wysiwyg {
-            return false;
-        }
-        let line = index.line_of_byte(self.cursor);
-        if line >= self.galleys.len() {
+    /// Lays out `line` if needed, then reports whether WYSIWYG locks it read-only.
+    fn locked_line(&mut self, ctx: &egui::Context, cache: &highlight::Cache, line: usize, opts: &Options) -> bool {
+        if !self.wysiwyg || line >= self.galleys.len() {
             return false;
         }
         if self.galleys[line].is_none() {
@@ -918,39 +930,43 @@ impl LineEditor {
         self.line_locked(line)
     }
 
-    /// Moves the caret and anchor off the inside of a generated read-only line to its end
-    /// boundary, where the source command is whole.
+    /// The source byte a read-only block's caret rests at: the command's line end for
+    /// `\maketitle`, or the folded block's first line end (the block is one visual row).
+    fn locked_boundary(&self, index: &TextIndex, line: usize) -> usize {
+        let line = self.scan.fold_of(line).map_or(line, |fold| self.scan.folds[fold].lines.start);
+        index.line_bytes(line).end
+    }
+
+    /// Whether the caret sits on a generated/read-only WYSIWYG line.
+    fn cursor_on_locked(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
+        if !self.wysiwyg {
+            return false;
+        }
+        let line = index.line_of_byte(self.cursor);
+        self.locked_line(ctx, cache, line, opts)
+    }
+
+    /// Moves the caret and anchor off the inside of a generated/read-only line to its locked
+    /// boundary, where the source command/block is whole.
     fn snap_locked_cursor(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
         if !self.wysiwyg || self.galleys.is_empty() {
             return false;
         }
         let mut snapped = false;
-        let byte = self.cursor;
-        let line = index.line_of_byte(byte);
-        if line < self.galleys.len() {
-            if self.galleys[line].is_none() {
-                self.galley(ctx, cache, line, opts);
-            }
-            if self.line_locked(line) {
-                let at = self.semantic_line_boundary(ctx, cache, index, line, false, opts);
-                if at != self.cursor {
-                    self.cursor = at;
-                    snapped = true;
-                }
+        let line = index.line_of_byte(self.cursor);
+        if self.locked_line(ctx, cache, line, opts) {
+            let at = self.locked_boundary(index, line);
+            if at != self.cursor {
+                self.cursor = at;
+                snapped = true;
             }
         }
-        let byte = self.anchor;
-        let line = index.line_of_byte(byte);
-        if line < self.galleys.len() {
-            if self.galleys[line].is_none() {
-                self.galley(ctx, cache, line, opts);
-            }
-            if self.line_locked(line) {
-                let at = self.semantic_line_boundary(ctx, cache, index, line, false, opts);
-                if at != self.anchor {
-                    self.anchor = at;
-                    snapped = true;
-                }
+        let line = index.line_of_byte(self.anchor);
+        if self.locked_line(ctx, cache, line, opts) {
+            let at = self.locked_boundary(index, line);
+            if at != self.anchor {
+                self.anchor = at;
+                snapped = true;
             }
         }
         snapped
@@ -1012,7 +1028,7 @@ impl LineEditor {
             return false;
         }
         let line = index.line_of_byte(self.cursor);
-        if !self.structural_hidden(ctx, cache, line, opts) {
+        if self.locked_line(ctx, cache, line, opts) || !self.structural_hidden(ctx, cache, line, opts) {
             return false;
         }
         let target = self
@@ -1061,6 +1077,21 @@ impl LineEditor {
             return None;
         }
         let line = index.line_of_byte(self.cursor);
+        if self.locked_line(ctx, cache, line, opts) {
+            let range = self.scan.fold_of(line).map_or(line..line + 1, |fold| self.scan.folds[fold].lines.clone());
+            return Some(if right {
+                match self.adjacent_visible_line(ctx, cache, index, range.end, true, opts) {
+                    Some(next) => self.semantic_line_boundary(ctx, cache, index, next, true, opts),
+                    None => text.len(),
+                }
+            } else if let Some(previous) =
+                range.start.checked_sub(1).and_then(|previous| self.adjacent_visible_line(ctx, cache, index, previous, false, opts))
+            {
+                self.semantic_line_boundary(ctx, cache, index, previous, false, opts)
+            } else {
+                0
+            });
+        }
         let bytes = index.line_bytes(line);
         let (caret, _) = self.semantic_line(ctx, cache, line, opts)?;
         let offset = (self.cursor.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
@@ -1090,6 +1121,9 @@ impl LineEditor {
             return None;
         }
         let line = index.line_of_byte(self.cursor);
+        if self.locked_line(ctx, cache, line, opts) {
+            return Some(self.locked_boundary(index, line));
+        }
         let bytes = index.line_bytes(line);
         let (caret, _) = self.semantic_line(ctx, cache, line, opts)?;
         let boundary = if end { caret.last().copied()? } else { caret.first().copied()? };
@@ -1113,10 +1147,10 @@ impl LineEditor {
         }
         let line = index.line_of_byte(at);
         let bytes = index.line_bytes(line);
-        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
-        if self.line_locked(line) {
+        if self.locked_line(ctx, cache, line, opts) {
             return Some(None);
         }
+        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
         let offset = (at.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
         let col = Self::semantic_column(&caret, offset);
         let span = if backspace {
@@ -1124,7 +1158,7 @@ impl LineEditor {
                 if at > bytes.start {
                     return Some(None);
                 }
-                if line > 0 && self.structural_hidden(ctx, cache, line - 1, opts) {
+                if line > 0 && (self.structural_hidden(ctx, cache, line - 1, opts) || self.locked_line(ctx, cache, line - 1, opts)) {
                     return Some(None);
                 }
                 return None;
@@ -1135,7 +1169,9 @@ impl LineEditor {
                 if at < bytes.end {
                     return Some(None);
                 }
-                if line + 1 < index.line_count() && self.structural_hidden(ctx, cache, line + 1, opts) {
+                if line + 1 < index.line_count()
+                    && (self.structural_hidden(ctx, cache, line + 1, opts) || self.locked_line(ctx, cache, line + 1, opts))
+                {
                     return Some(None);
                 }
                 return None;
@@ -1175,23 +1211,18 @@ impl LineEditor {
         let mut newlines: Vec<usize> = Vec::new();
         for line in start_line..=end_line {
             let bytes = index.line_bytes(line);
-            if !self.structural_hidden(ctx, cache, line, opts) {
+            let locked = self.locked_line(ctx, cache, line, opts);
+            if !locked && !self.structural_hidden(ctx, cache, line, opts) {
                 let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
-                if !self.line_locked(line) {
-                    for span in spans.iter().flatten() {
-                        let absolute = bytes.start + span.start..bytes.start + span.end;
-                        if absolute.start >= selected.start && absolute.end <= selected.end {
-                            chosen.push(absolute);
-                        }
+                for span in spans.iter().flatten() {
+                    let absolute = bytes.start + span.start..bytes.start + span.end;
+                    if absolute.start >= selected.start && absolute.end <= selected.end {
+                        chosen.push(absolute);
                     }
                 }
             }
             let newline = bytes.end;
-            if !self.line_locked(line)
-                && newline < text.len()
-                && newline >= selected.start
-                && newline < selected.end
-                && text.as_bytes().get(newline) == Some(&b'\n')
+            if !locked && newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n')
             {
                 newlines.push(newline);
             }
@@ -1256,7 +1287,8 @@ impl LineEditor {
         let mut visible = String::new();
         for line in start_line..=end_line {
             let bytes = index.line_bytes(line);
-            if !self.structural_hidden(ctx, cache, line, opts) {
+            let locked = self.locked_line(ctx, cache, line, opts);
+            if !locked && !self.structural_hidden(ctx, cache, line, opts) {
                 let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
                 for span in spans.iter().flatten() {
                     let absolute = bytes.start + span.start..bytes.start + span.end;
@@ -1266,11 +1298,7 @@ impl LineEditor {
                 }
             }
             let newline = bytes.end;
-            if !self.line_locked(line)
-                && newline < text.len()
-                && newline >= selected.start
-                && newline < selected.end
-                && text.as_bytes().get(newline) == Some(&b'\n')
+            if !locked && newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n')
             {
                 visible.push('\n');
             }
@@ -1298,6 +1326,9 @@ impl LineEditor {
         let bytes = index.line_bytes(line);
         if around.end > bytes.end {
             return false;
+        }
+        if self.locked_line(ctx, cache, line, opts) {
+            return true;
         }
         let Some((_, spans)) = self.semantic_line(ctx, cache, line, opts) else { return false };
         let actual: Vec<Range<usize>> = spans.iter().flatten().map(|span| bytes.start + span.start..bytes.start + span.end).collect();
@@ -1354,10 +1385,14 @@ impl LineEditor {
         }
         let line = index.line_of_byte(self.cursor);
         let bytes = index.line_bytes(line);
-        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
-        if self.line_locked(line) {
-            return Some(bytes.end..bytes.end);
+        if self.locked_line(ctx, cache, line, opts) {
+            let end = self.scan.fold_of(line).map_or(bytes.end, |fold| {
+                let last = self.scan.folds[fold].lines.end.saturating_sub(1);
+                index.line_bytes(last).end
+            });
+            return Some(end..end);
         }
+        let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
         let offset = (self.cursor.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
         let col = Self::semantic_column(&caret, offset);
         (col >= spans.len() && caret.last().copied() == Some(offset)).then_some(bytes.end..bytes.end)
@@ -1587,6 +1622,24 @@ impl LineEditor {
         let ccursor = CCursor::new(self.char_in_line(text, index, line, self.cursor));
         let x = self.desired_x.unwrap_or_else(|| galley.pos_from_cursor(ccursor).center().x);
         self.desired_x = Some(x);
+        if self.locked_line(ctx, cache, line, opts) {
+            let range = self.scan.fold_of(line).map_or(line..line + 1, |fold| self.scan.folds[fold].lines.clone());
+            let (target_line, row) = if down {
+                let Some(next) = self.adjacent_visible_line(ctx, cache, index, range.end, true, opts) else { return text.len() };
+                (next, 0)
+            } else {
+                let Some(previous) =
+                    range.start.checked_sub(1).and_then(|previous| self.adjacent_visible_line(ctx, cache, index, previous, false, opts))
+                else {
+                    return 0;
+                };
+                (previous, usize::MAX)
+            };
+            let target = self.galley(ctx, cache, target_line, opts);
+            let row = if row == usize::MAX { target.rows.len().saturating_sub(1) } else { row.min(target.rows.len().saturating_sub(1)) };
+            let cursor = target.rows.get(row).map_or(0, |target_row| target.cursor_from_pos(vec2(x, target_row.rect().center().y)).index.into());
+            return self.byte_in_line(text, index, target_line, cursor);
+        }
         let row = galley.layout_from_cursor(ccursor).row;
         let in_line = |galley: &Galley, row: usize| galley.cursor_from_pos(vec2(x, galley.rows[row].rect().center().y));
         let (line, target) = if down && row + 1 < galley.rows.len() {
@@ -2576,6 +2629,12 @@ impl LineEditor {
                 if button.clicked() {
                     let start = index.line_bytes(line).start;
                     (self.cursor, self.anchor) = (start, start);
+                    if opts.wysiwyg
+                        && let Some(fold) = self.scan.fold_of(line)
+                    {
+                        self.open_fold = Some(fold);
+                        self.fold_refresh = true;
+                    }
                     self.desired_x = None;
                     moved = true;
                     ctx.memory_mut(|memory| memory.request_focus(id));
@@ -2648,6 +2707,10 @@ impl LineEditor {
         }
         lines.sort_unstable();
         self.update_accesskit(&ctx, id, text, cache, index, &lines, origin, opts);
+        if std::mem::take(&mut self.fold_refresh) {
+            self.galleys.iter_mut().for_each(|slot| *slot = None);
+            self.tops.clear();
+        }
 
         let (cursor, anchor) = (index.byte_to_char(self.cursor), index.byte_to_char(self.anchor));
         state.cursor.set_char_range(Some(CCursorRange { primary: CCursor::new(cursor), secondary: CCursor::new(anchor), h_pos: None }));

@@ -4215,6 +4215,152 @@ fn wysiwyg_draws_maketitle_formatted_and_keeps_command_intact() {
     assert!(edited.contains("\\title{A \\textbf{Study}}"), "{}", &edited);
 }
 
+/// WYSIWYG keeps folded blocks (display math, tables, figures) rendered and read-only when the
+/// caret reaches them, never opening raw source: typing/Backspace/Delete leave them untouched,
+/// navigation skips their hidden continuation lines and stops on each block, and Enter starts a
+/// line after the whole block.
+#[test]
+fn wysiwyg_keeps_folded_blocks_locked() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\nBefore\n\\begin{equation}\nE = mc^2\n\\end{equation}\n\\begin{tabular}{lr}\nName & Value \\\\\nA & 1 \\\\\n\\end{tabular}\nAfter\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let line_at = |app: &PhoTypesetApp| -> String {
+        let text = &app.session.active_document().unwrap().text;
+        let row = text.chars().take(app.cursor_char).filter(|ch| *ch == '\n').count();
+        text.lines().nth(row).unwrap_or("").to_owned()
+    };
+    let before_end = source[..source.find("Before").unwrap()].chars().count() + "Before".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(before_end))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+
+    // Delete at the end of Before must not join it onto the locked fold's first source line.
+    frames.step(&mut app, vec![key(egui::Key::Delete)]);
+    assert!(app.session.active_document().unwrap().text.contains("Before\n\\begin{equation}"));
+    // Down enters the display-math block as a locked, rendered block, not raw source.
+    let tree = frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(runs.iter().any(|run| run.contains("E = mc^2")), "{runs:?}");
+    assert!(!runs.iter().any(|run| run.contains("\\begin{equation}") || run.contains("\\end{equation}")), "{runs:?}");
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    frames.step(&mut app, vec![key(egui::Key::Backspace), key(egui::Key::Delete)]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+
+    // Down stops on the next folded block (the table), still rendered and locked.
+    let tree = frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(runs.iter().any(|run| run.contains("Name") && run.contains("Value")), "{runs:?}");
+    assert!(!runs.iter().any(|run| run.contains("\\begin{tabular}") || run.contains("\\end{tabular}")), "{runs:?}");
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    frames.step(&mut app, vec![key(egui::Key::Backspace), key(egui::Key::Delete)]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+
+    // Down leaves the folded block on the editable line after it; typing lands there.
+    frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    assert_eq!(line_at(&app), "After");
+    frames.step(&mut app, vec![egui::Event::Text("Z".into())]);
+    assert!(app.session.active_document().unwrap().text.contains("AfterZ\n\\end{document}"));
+    // Backspace at After's start must not join it onto the locked table fold.
+    frames.step(&mut app, vec![key(egui::Key::Home), key(egui::Key::Backspace)]);
+    assert!(app.session.active_document().unwrap().text.contains("\\end{tabular}\nAfterZ"));
+    // Up walks back over the table, then the equation, then Before, never exposing raw markup.
+    frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    assert!(app.session.active_document().unwrap().text.contains("\\begin{tabular}"));
+    frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    assert_eq!(line_at(&app), "Before");
+
+    // Enter on the locked equation block starts a line after its whole folded source range.
+    frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    frames.step(&mut app, vec![key(egui::Key::Enter)]);
+    frames.step(&mut app, vec![egui::Event::Text("Note".into())]);
+    let edited = app.session.active_document().unwrap().text.clone();
+    assert!(edited.contains("\\end{equation}\nNote\n\\begin{tabular}"), "{}", &edited);
+    assert!(edited.contains("\\begin{equation}\nE = mc^2\n\\end{equation}"), "{}", &edited);
+}
+
+/// WYSIWYG keeps the preamble folded when the caret reaches it; its bar remains an explicit
+/// disclosure button that opens the raw preamble source (still editable) only when activated.
+#[test]
+fn wysiwyg_preamble_stays_folded_until_disclosure() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\usepackage{x}\n\\begin{document}\nHello\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let hello = source[..source.find("Hello").unwrap()].chars().count() + 2;
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(hello))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+
+    let tree = frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(!runs.iter().any(|run| run.contains("\\documentclass") || run.contains("\\usepackage")), "{runs:?}");
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Show document preamble")));
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    frames.step(&mut app, vec![key(egui::Key::Backspace), key(egui::Key::Delete)]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+
+    // Down returns to the editable body without opening raw markup.
+    frames.step(&mut app, vec![key(egui::Key::ArrowDown)]);
+    let text = app.session.active_document().unwrap().text.clone();
+    let row = text.chars().take(app.cursor_char).filter(|ch| *ch == '\n').count();
+    assert_eq!(text.lines().nth(row), Some("Hello"));
+
+    // Return to the folded preamble and activate its disclosure button: raw preamble opens.
+    let tree = frames.step(&mut app, vec![key(egui::Key::ArrowUp)]);
+    let bar = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Show document preamble"))
+        .map(|(id, _)| *id)
+        .expect("no preamble disclosure");
+    let click = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_node: bar,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    });
+    frames.step(&mut app, vec![click]);
+    let tree = frames.step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, 0);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(runs.iter().any(|run| run.contains("\\documentclass")), "{runs:?}");
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Show document preamble")));
+}
+
 /// The folded preamble is a disclosure button of its own: named, collapsed, and pressing it (here
 /// through a screen reader) opens the preamble as source.
 #[test]
