@@ -36,7 +36,10 @@ version history all run on your machine. Native Rust, built on the storytold egu
   navigation, while folded blocks stay rendered read-only with their source hidden—the preamble
   bar remains an explicit disclosure that opens the preamble source—and `\maketitle` stays the
   generated title/author/date block with the caret at its end, edits leaving the command intact).
-  Code remains the default.
+  In WYSIWYG the Bullet list/Numbered list toolbar actions create lists from plain lines, convert
+  `itemize`/`enumerate` (or Typst `-`/`+` markers), and repeat the active kind to remove a simple
+  list without exposing raw environment markers; other structural commands such as `\centering`
+  still need Code/Visual. Code remains the default.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
