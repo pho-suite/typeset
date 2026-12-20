@@ -1783,9 +1783,22 @@ impl Session {
 
     /// Apply whole-buffer replacements atomically: every `before` must still match. The set is
     /// kept as the last transaction so [`Session::undo_last_transaction`] can revert it.
-    pub fn apply_transaction(&mut self, edits: Vec<BufferEdit>) -> Result<usize> {
+    pub fn apply_transaction(&mut self, mut edits: Vec<BufferEdit>) -> Result<usize> {
         if edits.is_empty() {
             return Err(EngineError::Io("the transaction is empty".into()));
+        }
+        // `open_file` stores canonical paths; callers may pass an equivalent non-canonical path
+        // (a different spelling, short name, or symlinked parent). Resolve each edit to the open
+        // document's canonical path before comparing and storing it for undo.
+        for edit in &mut edits {
+            let canonical = edit.path.canonicalize().ok();
+            let resolved = self
+                .documents
+                .iter()
+                .find(|document| document.path == edit.path || canonical.as_ref().is_some_and(|canonical| document.path == *canonical))
+                .map(|document| document.path.clone())
+                .ok_or_else(|| EngineError::Io(format!("{} is not open", edit.path.display())))?;
+            edit.path = resolved;
         }
         for edit in &edits {
             let current = self
@@ -5516,6 +5529,35 @@ mod tests {
         assert!(dirty.ends_with("% local note\n"));
         assert_eq!(fs::read_to_string(&bib_path).unwrap(), text, "the disk stays untouched until save");
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn transaction_resolves_a_noncanonical_equivalent_path_to_the_open_document() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
+        let sub = root.path().join("sub");
+        fs::create_dir(&sub).unwrap();
+        let bib_path = root.path().join("references.bib");
+        fs::write(&bib_path, "@misc{a, title={A}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib_path).unwrap();
+        let canonical = bib_path.canonicalize().unwrap();
+        // A different spelling that canonicalizes to the same open file, with a `..` component
+        // that Rust's `Path` equality does not normalize away.
+        let alias = sub.join("..").join("references.bib");
+        assert_ne!(alias.as_os_str(), canonical.as_os_str());
+        let original = session.active_document().unwrap().text.clone();
+        let after = format!("{original}% alias edit\n");
+        assert_eq!(session.apply_transaction(vec![BufferEdit { path: alias, before: original.clone(), after: after.clone() }]).unwrap(), 1);
+        assert_eq!(session.active_document().unwrap().text, after);
+        assert!(session.active_document().unwrap().dirty);
+        session.undo_last_transaction().unwrap();
+        assert_eq!(session.active_document().unwrap().text, original);
+
+        let missing = sub.join("..").join("missing.bib");
+        let error = session.apply_transaction(vec![BufferEdit { path: missing, before: String::new(), after: "x".into() }]).unwrap_err();
+        assert!(error.to_string().contains("is not open"), "{error}");
     }
 
     #[test]
