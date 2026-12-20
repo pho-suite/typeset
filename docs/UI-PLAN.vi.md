@@ -1508,6 +1508,14 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`,
   `wysiwyg_draws_maketitle_formatted_and_keeps_command_intact`,
   `wysiwyg_keeps_folded_blocks_locked`, `wysiwyg_preamble_stays_folded_until_disclosure`.
+  **Cấu trúc list trong WYSIWYG (2026-12-20):** `FormatAction::BulletList`/`NumberedList` gọi
+  `format::apply_wysiwyg`: dòng thường vẫn tạo list; trong `itemize`/`enumerate`, môi trường bao
+  đổi sang loại đích, hoặc bỏ list thành nội dung item khi bấm lại đúng loại hiện tại (list lồng
+  hoặc phức tạp giữ nguyên; Typst đổi marker `- `/`+ `). Các lệnh cấu trúc khác (`\centering`,
+  marker figure/table) vẫn cần Code/Visual. Test
+  `format::tests::wysiwyg_lists_create_convert_and_remove_without_losing_items`,
+  `format::tests::wysiwyg_typst_list_markers_toggle`,
+  `wysiwyg_toolbar_lists_create_convert_and_remove_semantically`.
 
 **P8, thứ tự đề xuất** (cả hai reviewer cùng nêu, hoặc đã kiểm lại trên ảnh chụp):
 

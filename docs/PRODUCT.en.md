@@ -29,7 +29,9 @@ holding only structural markup stay hidden and caret movement skips them, folded
 rendered read-only with their source hidden (the preamble bar remains an explicit disclosure to
 edit the preamble source), and `\maketitle` is drawn as the generated title/author/date block with
 the caret at its end, edits leaving the command intact. No separate document model, no TeX page
-typesetting (see UI-PLAN, phase V).
+typesetting (see UI-PLAN, phase V). In WYSIWYG, the Bullet list/Numbered list toolbar actions
+create, convert and remove simple list environments/markers semantically; other structural
+commands (`\centering`, figure/table environment markers) still require Code/Visual.
 
 ## 2. Two screens
 

@@ -1509,6 +1509,14 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   `wysiwyg_multiline_selection_and_ime_keep_hidden_markup`, `wysiwyg_skips_hidden_structural_lines`,
   `wysiwyg_draws_maketitle_formatted_and_keeps_command_intact`,
   `wysiwyg_keeps_folded_blocks_locked`, `wysiwyg_preamble_stays_folded_until_disclosure`.
+  **WYSIWYG list structure (2026-12-20):** `FormatAction::BulletList`/`NumberedList` dispatch to
+  `format::apply_wysiwyg`: plain lines still create a list; inside an `itemize`/`enumerate` the
+  enclosing environment converts to the target kind, or unwraps to plain item text when the
+  active kind is repeated (nested/complex lists are left unchanged; Typst toggles `- `/`+ `
+  markers). Other structural commands (`\centering`, figure/table markers) still need
+  Code/Visual. Tests `format::tests::wysiwyg_lists_create_convert_and_remove_without_losing_items`,
+  `format::tests::wysiwyg_typst_list_markers_toggle`,
+  `wysiwyg_toolbar_lists_create_convert_and_remove_semantically`.
 
 **P8, proposed order** (both reviewers noted or re-checked on screenshots):
 

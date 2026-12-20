@@ -63,6 +63,210 @@ pub(crate) fn apply(action: FormatAction, text: &str, start: usize, end: usize, 
     }
 }
 
+/// WYSIWYG applies the list actions semantically over whole lines: creating a list from
+/// paragraphs still uses the raw line rewrite, while inside an `itemize`/`enumerate` it converts
+/// the enclosing environment to the target kind or removes it when the target kind is already
+/// active. Other actions keep their raw formatting path.
+pub(crate) fn apply_wysiwyg(action: FormatAction, text: &str, start: usize, end: usize, typst: bool) -> Edit {
+    let (start, end) = (start.min(end), start.max(end));
+    match action {
+        FormatAction::BulletList => list_wysiwyg(text, start, end, false, typst),
+        FormatAction::NumberedList => list_wysiwyg(text, start, end, true, typst),
+        _ => apply(action, text, start, end, typst),
+    }
+}
+
+fn chars_and_lines(text: &str) -> (Vec<char>, Vec<(usize, usize)>) {
+    let chars: Vec<char> = text.chars().collect();
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for (at, ch) in chars.iter().enumerate() {
+        if *ch == '\n' {
+            lines.push((start, at));
+            start = at + 1;
+        }
+    }
+    lines.push((start, chars.len()));
+    (chars, lines)
+}
+
+fn line_at(lines: &[(usize, usize)], position: usize) -> usize {
+    lines.partition_point(|(start, _)| *start <= position).saturating_sub(1).min(lines.len().saturating_sub(1))
+}
+
+fn line_string(chars: &[char], line: (usize, usize)) -> String {
+    chars[line.0..line.1].iter().collect()
+}
+
+fn unchanged(text: &str, start: usize, end: usize, cursor: usize) -> Edit {
+    Edit { start, end, text: slice(text, start, end), cursor }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListKind {
+    Itemize,
+    Enumerate,
+    Description,
+}
+
+impl ListKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Itemize => "itemize",
+            Self::Enumerate => "enumerate",
+            Self::Description => "description",
+        }
+    }
+}
+
+struct ListSpan {
+    kind: ListKind,
+    start: usize,
+    end: usize,
+}
+
+fn list_spans(chars: &[char], lines: &[(usize, usize)]) -> Vec<ListSpan> {
+    let mut stack: Vec<(ListKind, usize)> = Vec::new();
+    let mut spans = Vec::new();
+    for (line, bounds) in lines.iter().enumerate() {
+        let text = line_string(chars, *bounds);
+        let trimmed = text.trim();
+        let begin = match trimmed {
+            "\\begin{itemize}" => Some(ListKind::Itemize),
+            "\\begin{enumerate}" => Some(ListKind::Enumerate),
+            "\\begin{description}" => Some(ListKind::Description),
+            _ => None,
+        };
+        if let Some(kind) = begin {
+            stack.push((kind, line));
+            continue;
+        }
+        let finish = match trimmed {
+            "\\end{itemize}" => Some(ListKind::Itemize),
+            "\\end{enumerate}" => Some(ListKind::Enumerate),
+            "\\end{description}" => Some(ListKind::Description),
+            _ => None,
+        };
+        if let Some(kind) = finish
+            && let Some(position) = stack.iter().rposition(|(open, _)| *open == kind)
+        {
+            let (kind, start) = stack[position];
+            stack.truncate(position);
+            spans.push(ListSpan { kind, start, end: line });
+        }
+    }
+    spans
+}
+
+fn list_wysiwyg(text: &str, start: usize, end: usize, numbered: bool, typst: bool) -> Edit {
+    let (chars, lines) = chars_and_lines(text);
+    let first_line = line_at(&lines, start.min(chars.len()));
+    let last_line = if end > start { line_at(&lines, end.saturating_sub(1).min(chars.len().saturating_sub(1))) } else { first_line };
+    if typst {
+        return typst_list_wysiwyg(&chars, &lines, first_line, last_line, numbered);
+    }
+    let spans = list_spans(&chars, &lines);
+    let containing = spans.iter().filter(|span| span.start <= first_line && last_line <= span.end).min_by_key(|span| span.end - span.start);
+    if let Some(span) = containing {
+        let target = if numbered { ListKind::Enumerate } else { ListKind::Itemize };
+        return list_in_span(&chars, &lines, &spans, span, target, start).unwrap_or_else(|| unchanged(text, start, end, start));
+    }
+    if spans.iter().any(|span| span.start <= last_line && span.end >= first_line) {
+        return unchanged(text, start, end, start);
+    }
+    apply(if numbered { FormatAction::NumberedList } else { FormatAction::BulletList }, text, start, end, false)
+}
+
+fn list_in_span(chars: &[char], lines: &[(usize, usize)], spans: &[ListSpan], span: &ListSpan, target: ListKind, cursor_char: usize) -> Option<Edit> {
+    let block_start = lines[span.start].0;
+    let block_end = lines[span.end].1;
+    if !matches!(span.kind, ListKind::Itemize | ListKind::Enumerate) {
+        return None;
+    }
+    if span.kind == target {
+        if spans.iter().any(|inner| inner.start > span.start && inner.end < span.end) {
+            return None;
+        }
+        let mut contents = Vec::new();
+        for bounds in &lines[span.start + 1..span.end] {
+            let original = line_string(chars, *bounds);
+            let trimmed = original.trim();
+            if trimmed.is_empty() {
+                contents.push(String::new());
+                continue;
+            }
+            let rest = trimmed.strip_prefix("\\item")?;
+            if rest.is_empty() {
+                contents.push(String::new());
+            } else {
+                let content = rest.strip_prefix(' ')?;
+                if content.starts_with('[') {
+                    return None;
+                }
+                contents.push(content.to_owned());
+            }
+        }
+        let replacement = contents.join("\n");
+        let cursor = block_start + replacement.chars().count();
+        return Some(Edit { start: block_start, end: block_end, text: replacement, cursor });
+    }
+    let old = span.kind.name();
+    let new = target.name();
+    let mut block: Vec<String> = (span.start..=span.end).map(|line| line_string(chars, lines[line])).collect();
+    let last = block.len() - 1;
+    let old_begin = format!("\\begin{{{old}}}");
+    let new_begin = format!("\\begin{{{new}}}");
+    let old_end = format!("\\end{{{old}}}");
+    let new_end = format!("\\end{{{new}}}");
+    let begin_old_len = block[0].chars().count();
+    let end_old_len = block[last].chars().count();
+    block[0] = block[0].replacen(&old_begin, &new_begin, 1);
+    block[last] = block[last].replacen(&old_end, &new_end, 1);
+    let begin_delta = block[0].chars().count() as isize - begin_old_len as isize;
+    let end_delta = block[last].chars().count() as isize - end_old_len as isize;
+    let replacement = block.join("\n");
+    let cursor_line = line_at(lines, cursor_char);
+    let cursor = if cursor_line <= span.start {
+        cursor_char
+    } else if cursor_line < span.end {
+        (cursor_char as isize + begin_delta).max(0) as usize
+    } else {
+        (cursor_char as isize + begin_delta + end_delta).max(0) as usize
+    };
+    Some(Edit { start: block_start, end: block_end, text: replacement, cursor })
+}
+
+fn typst_list_wysiwyg(chars: &[char], lines: &[(usize, usize)], first_line: usize, last_line: usize, numbered: bool) -> Edit {
+    let target = if numbered { '+' } else { '-' };
+    let marker = format!("{target} ");
+    let block_start = lines[first_line].0;
+    let block_end = lines[last_line].1;
+    let originals: Vec<String> = (first_line..=last_line).map(|line| line_string(chars, lines[line])).collect();
+    let nonblank: Vec<&String> = originals.iter().filter(|line| !line.trim().is_empty()).collect();
+    if nonblank.is_empty() {
+        return Edit { start: block_start, end: block_end, text: originals.join("\n"), cursor: block_start };
+    }
+    let all_target = nonblank.iter().all(|line| line.trim_start().starts_with(&marker));
+    let replacement: Vec<String> = originals
+        .iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                return line.clone();
+            }
+            let trimmed = line.trim_start();
+            if all_target {
+                trimmed.strip_prefix(&marker).unwrap_or(trimmed).to_owned()
+            } else {
+                let rest = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("+ ")).unwrap_or(trimmed);
+                format!("{marker}{rest}")
+            }
+        })
+        .collect();
+    let replacement = replacement.join("\n");
+    let cursor = block_start + replacement.chars().count();
+    Edit { start: block_start, end: block_end, text: replacement, cursor }
+}
+
 fn slice(text: &str, start: usize, end: usize) -> String {
     text.chars().skip(start).take(end - start).collect()
 }
@@ -222,5 +426,56 @@ mod tests {
     #[test]
     fn a_selection_ending_at_a_newline_keeps_the_next_line() {
         assert_eq!(run(FormatAction::Indent, "a\nb", 0, 2, false).0, "  a\nb");
+    }
+
+    fn run_wysiwyg(action: FormatAction, text: &str, start: usize, end: usize, typst: bool) -> (String, usize) {
+        let edit = apply_wysiwyg(action, text, start, end, typst);
+        let mut chars: Vec<char> = text.chars().collect();
+        chars.splice(edit.start..edit.end, edit.text.chars());
+        (chars.into_iter().collect(), edit.cursor)
+    }
+
+    #[test]
+    fn wysiwyg_lists_create_convert_and_remove_without_losing_items() {
+        let list = "\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}";
+        let one = list[..list.find("one").unwrap()].chars().count() + 1;
+        let (numbered, cursor) = run_wysiwyg(FormatAction::NumberedList, list, one, one, false);
+        assert_eq!(numbered, "\\begin{enumerate}\n  \\item one\n  \\item two\n\\end{enumerate}");
+        assert_eq!(cursor, one + 2);
+        let one_numbered = numbered[..numbered.find("one").unwrap()].chars().count() + 1;
+        assert_eq!(run_wysiwyg(FormatAction::BulletList, &numbered, one_numbered, one_numbered, false).0, list);
+        let (plain, cursor) = run_wysiwyg(FormatAction::BulletList, list, one, one, false);
+        assert_eq!(plain, "one\ntwo");
+        assert_eq!(cursor, plain.chars().count());
+
+        // Outside a list the existing line-wrapping creation path is used.
+        let (created, _) = run_wysiwyg(FormatAction::BulletList, "one\ntwo", 0, 7, false);
+        assert_eq!(created, "\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}");
+
+        // A nested or continuation list is not unwrapped; conversion only changes the env markers.
+        let nested = "\\begin{itemize}\n  \\item one\n  \\begin{enumerate}\n    \\item nested\n  \\end{enumerate}\n\\end{itemize}";
+        let cursor = nested[..nested.find("one").unwrap()].chars().count() + 1;
+        assert_eq!(run_wysiwyg(FormatAction::BulletList, nested, cursor, cursor, false).0, nested);
+        let converted = run_wysiwyg(FormatAction::NumberedList, nested, cursor, cursor, false).0;
+        assert!(converted.starts_with("\\begin{enumerate}\n  \\item one\n  \\begin{enumerate}"));
+        assert!(converted.ends_with("  \\end{enumerate}\n\\end{enumerate}"));
+        let complex = "\\begin{itemize}\n  \\item one\n  continuation\n\\end{itemize}";
+        let cursor = complex[..complex.find("one").unwrap()].chars().count() + 1;
+        assert_eq!(run_wysiwyg(FormatAction::BulletList, complex, cursor, cursor, false).0, complex);
+        let outside = format!("intro\n{list}");
+        let selection_end = outside[..outside.find("one").unwrap()].chars().count();
+        assert_eq!(run_wysiwyg(FormatAction::BulletList, &outside, 0, selection_end, false).0, outside);
+    }
+
+    #[test]
+    fn wysiwyg_typst_list_markers_toggle() {
+        let bullet = "- one\n- two";
+        let all = bullet.chars().count();
+        let (plain, _) = run_wysiwyg(FormatAction::BulletList, bullet, 0, all, true);
+        assert_eq!(plain, "one\ntwo");
+        let (numbered, _) = run_wysiwyg(FormatAction::NumberedList, bullet, 0, all, true);
+        assert_eq!(numbered, "+ one\n+ two");
+        let (bulleted, _) = run_wysiwyg(FormatAction::BulletList, &numbered, 0, numbered.chars().count(), true);
+        assert_eq!(bulleted, bullet);
     }
 }

@@ -4296,6 +4296,68 @@ fn wysiwyg_keeps_folded_blocks_locked() {
     assert!(edited.contains("\\begin{equation}\nE = mc^2\n\\end{equation}"), "{}", &edited);
 }
 
+/// In WYSIWYG the existing Bullet/Numbered list toolbar actions edit list environments
+/// semantically: converting itemize/enumerate changes only begin/end markers, repeating the
+/// active kind removes a simple list while keeping item text, and plain lines still create a list.
+#[test]
+fn wysiwyg_toolbar_lists_create_convert_and_remove_semantically() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\n\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}\nPlain line\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let one = source[..source.find("one").unwrap()].chars().count() + 1;
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(one))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+
+    // Convert itemize -> enumerate: the structural markers change, items stay, raw env stays hidden.
+    app.apply_format(format::FormatAction::NumberedList);
+    let tree = frames.step(&mut app, vec![]);
+    let numbered = app.session.active_document().unwrap().text.clone();
+    assert!(numbered.contains("\\begin{enumerate}\n  \\item one\n  \\item two\n\\end{enumerate}"), "{}", &numbered);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(!runs.iter().any(|run| run.contains("\\begin{enumerate}") || run.contains("\\end{enumerate}")), "{runs:?}");
+    assert!(runs.iter().any(|run| run.contains("one")), "{runs:?}");
+
+    // Convert back to bullets, then repeat Bullet list to remove the simple list.
+    app.apply_format(format::FormatAction::BulletList);
+    frames.step(&mut app, vec![]);
+    let bulleted = app.session.active_document().unwrap().text.clone();
+    assert!(bulleted.contains("\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}"), "{}", &bulleted);
+    app.apply_format(format::FormatAction::BulletList);
+    frames.step(&mut app, vec![]);
+    let plain = app.session.active_document().unwrap().text.clone();
+    assert!(plain.contains("\\section{Intro}\none\ntwo\nPlain line"), "{}", &plain);
+    assert!(!plain.contains("\\begin{itemize}"), "{}", &plain);
+
+    // Selecting a plain line and using Bullet list creates a list environment semantically.
+    let text = app.session.active_document().unwrap().text.clone();
+    let start = text[..text.find("Plain line").unwrap()].chars().count();
+    let end = start + "Plain line".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(end), egui::text::CCursor::new(start))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    app.apply_format(format::FormatAction::BulletList);
+    frames.step(&mut app, vec![]);
+    let created = app.session.active_document().unwrap().text.clone();
+    assert!(created.contains("\\begin{itemize}\n  \\item Plain line\n\\end{itemize}"), "{}", &created);
+}
+
 /// WYSIWYG keeps the preamble folded when the caret reaches it; its bar remains an explicit
 /// disclosure button that opens the raw preamble source (still editable) only when activated.
 #[test]

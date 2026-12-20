@@ -789,7 +789,11 @@ impl PhoTypesetApp {
             Some((selected, start, end)) if *selected == path => (*start, *end),
             _ => (self.cursor_char, self.cursor_char),
         };
-        let edit = format::apply(action, &text, start, end, typst);
+        let edit = if self.editor_mode == EditorMode::Wysiwyg {
+            format::apply_wysiwyg(action, &text, start, end, typst)
+        } else {
+            format::apply(action, &text, start, end, typst)
+        };
         let original: String = text.chars().skip(edit.start).take(edit.end - edit.start).collect();
         if original == edit.text {
             return;
