@@ -29,7 +29,9 @@ preamble), còn `\maketitle` được vẽ thành khối tiêu đề/tác giả/
 dòng, sửa trên đó giữ nguyên lệnh. Không có mô hình tài liệu riêng, không dựng trang như TeX
 (xem UI-PLAN, phase V). Trong WYSIWYG, thao tác Bullet list/Numbered list trên toolbar tạo, đổi
 và bỏ list đơn giản theo ngữ nghĩa (môi trường `itemize`/`enumerate` hoặc marker `-`/`+` của
-Typst); các lệnh cấu trúc khác như `\centering` hay môi trường figure/table vẫn cần Code/Visual.
+Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc bỏ wrapper
+`center`/`flushleft`/`flushright` (chỉ LaTeX), giữ nguyên list/fold/vùng chọn phức tạp. Khai báo
+`\centering` và nội dung figure/table vẫn cần Code/Visual.
 
 ## 2. Hai màn hình
 

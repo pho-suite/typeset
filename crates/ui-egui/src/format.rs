@@ -16,6 +16,9 @@ pub(crate) enum FormatAction {
     Heading(u8),
     BulletList,
     NumberedList,
+    Center,
+    FlushLeft,
+    FlushRight,
     Indent,
     Outdent,
     ToggleComment,
@@ -54,6 +57,7 @@ pub(crate) fn apply(action: FormatAction, text: &str, start: usize, end: usize, 
         }
         FormatAction::Heading(level) => lines(text, start, end, |line| heading(line, level, typst)),
         FormatAction::BulletList | FormatAction::NumberedList => list(text, start, end, action == FormatAction::NumberedList, typst),
+        FormatAction::Center | FormatAction::FlushLeft | FormatAction::FlushRight => wrapper(text, start, end, action, typst),
         FormatAction::Indent => lines(text, start, end, |line| if line.is_empty() { String::new() } else { format!("  {line}") }),
         FormatAction::Outdent => lines(text, start, end, |line| {
             let trimmed = line.strip_prefix("  ").or_else(|| line.strip_prefix('\t')).or_else(|| line.strip_prefix(' ')).unwrap_or(line);
@@ -72,6 +76,7 @@ pub(crate) fn apply_wysiwyg(action: FormatAction, text: &str, start: usize, end:
     match action {
         FormatAction::BulletList => list_wysiwyg(text, start, end, false, typst),
         FormatAction::NumberedList => list_wysiwyg(text, start, end, true, typst),
+        FormatAction::Center | FormatAction::FlushLeft | FormatAction::FlushRight => wrapper(text, start, end, action, typst),
         _ => apply(action, text, start, end, typst),
     }
 }
@@ -210,9 +215,21 @@ fn list_in_span(chars: &[char], lines: &[(usize, usize)], spans: &[ListSpan], sp
         let cursor = block_start + replacement.chars().count();
         return Some(Edit { start: block_start, end: block_end, text: replacement, cursor });
     }
-    let old = span.kind.name();
-    let new = target.name();
-    let mut block: Vec<String> = (span.start..=span.end).map(|line| line_string(chars, lines[line])).collect();
+    convert_environment(chars, lines, span.start, span.end, span.kind.name(), target.name(), cursor_char)
+}
+
+fn convert_environment(
+    chars: &[char],
+    lines: &[(usize, usize)],
+    start_line: usize,
+    end_line: usize,
+    old: &str,
+    new: &str,
+    cursor_char: usize,
+) -> Option<Edit> {
+    let block_start = lines[start_line].0;
+    let block_end = lines[end_line].1;
+    let mut block: Vec<String> = (start_line..=end_line).map(|line| line_string(chars, lines[line])).collect();
     let last = block.len() - 1;
     let old_begin = format!("\\begin{{{old}}}");
     let new_begin = format!("\\begin{{{new}}}");
@@ -226,14 +243,139 @@ fn list_in_span(chars: &[char], lines: &[(usize, usize)], spans: &[ListSpan], sp
     let end_delta = block[last].chars().count() as isize - end_old_len as isize;
     let replacement = block.join("\n");
     let cursor_line = line_at(lines, cursor_char);
-    let cursor = if cursor_line <= span.start {
+    let cursor = if cursor_line <= start_line {
         cursor_char
-    } else if cursor_line < span.end {
+    } else if cursor_line < end_line {
         (cursor_char as isize + begin_delta).max(0) as usize
     } else {
         (cursor_char as isize + begin_delta + end_delta).max(0) as usize
     };
     Some(Edit { start: block_start, end: block_end, text: replacement, cursor })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WrapperKind {
+    Center,
+    FlushLeft,
+    FlushRight,
+}
+
+impl WrapperKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::FlushLeft => "flushleft",
+            Self::FlushRight => "flushright",
+        }
+    }
+
+    fn from_action(action: FormatAction) -> Option<Self> {
+        match action {
+            FormatAction::Center => Some(Self::Center),
+            FormatAction::FlushLeft => Some(Self::FlushLeft),
+            FormatAction::FlushRight => Some(Self::FlushRight),
+            _ => None,
+        }
+    }
+}
+
+struct WrapperSpan {
+    kind: WrapperKind,
+    start: usize,
+    end: usize,
+}
+
+fn wrapper_spans(chars: &[char], lines: &[(usize, usize)]) -> Vec<WrapperSpan> {
+    let mut stack: Vec<(WrapperKind, usize)> = Vec::new();
+    let mut spans = Vec::new();
+    for (line, bounds) in lines.iter().enumerate() {
+        let text = line_string(chars, *bounds);
+        let trimmed = text.trim();
+        for kind in [WrapperKind::Center, WrapperKind::FlushLeft, WrapperKind::FlushRight] {
+            if trimmed == format!("\\begin{{{}}}", kind.name()) {
+                stack.push((kind, line));
+                break;
+            }
+            if trimmed == format!("\\end{{{}}}", kind.name())
+                && let Some(position) = stack.iter().rposition(|(open, _)| *open == kind)
+            {
+                let (kind, start) = stack[position];
+                stack.truncate(position);
+                spans.push(WrapperSpan { kind, start, end: line });
+                break;
+            }
+        }
+    }
+    spans
+}
+
+fn wrapper_structural_line(trimmed: &str) -> bool {
+    trimmed.starts_with("\\begin{")
+        || trimmed.starts_with("\\end{")
+        || trimmed.starts_with("\\[")
+        || trimmed.starts_with("\\]")
+        || trimmed.starts_with("\\item")
+        || trimmed.starts_with("\\includegraphics")
+        || trimmed == "\\centering"
+        || trimmed.starts_with("\\maketitle")
+        || [
+            "\\documentclass",
+            "\\usepackage",
+            "\\title",
+            "\\author",
+            "\\date",
+            "\\newcommand",
+            "\\renewcommand",
+            "\\providecommand",
+            "\\def",
+            "\\bibliography",
+            "\\bibliographystyle",
+        ]
+        .iter()
+        .any(|prefix| trimmed.starts_with(prefix))
+}
+
+fn wrapper(text: &str, start: usize, end: usize, action: FormatAction, typst: bool) -> Edit {
+    let Some(target) = WrapperKind::from_action(action) else { return apply(action, text, start, end, typst) };
+    if typst {
+        return unchanged(text, start, end, start);
+    }
+    let (chars, lines) = chars_and_lines(text);
+    let first_line = line_at(&lines, start.min(chars.len()));
+    let last_line = if end > start { line_at(&lines, end.saturating_sub(1).min(chars.len().saturating_sub(1))) } else { first_line };
+    let wrappers = wrapper_spans(&chars, &lines);
+    let containing = wrappers.iter().filter(|span| span.start <= first_line && last_line <= span.end).min_by_key(|span| span.end - span.start);
+    if let Some(span) = containing {
+        if span.kind == target {
+            let block_start = lines[span.start].0;
+            let block_end = lines[span.end].1;
+            let replacement = (span.start + 1..span.end).map(|line| line_string(&chars, lines[line])).collect::<Vec<_>>().join("\n");
+            let cursor = block_start + replacement.chars().count();
+            return Edit { start: block_start, end: block_end, text: replacement, cursor };
+        }
+        if let Some(edit) = convert_environment(&chars, &lines, span.start, span.end, span.kind.name(), target.name(), start) {
+            return edit;
+        }
+        return unchanged(text, start, end, start);
+    }
+    if wrappers.iter().any(|span| span.start <= last_line && span.end >= first_line) {
+        return unchanged(text, start, end, start);
+    }
+    let lists = list_spans(&chars, &lines);
+    if lists.iter().any(|span| span.start <= last_line && span.end >= first_line) {
+        return unchanged(text, start, end, start);
+    }
+    if (first_line..=last_line).any(|line| wrapper_structural_line(line_string(&chars, lines[line]).trim())) {
+        return unchanged(text, start, end, start);
+    }
+    let block_start = lines[first_line].0;
+    let block_end = lines[last_line].1;
+    let original: Vec<String> = (first_line..=last_line).map(|line| line_string(&chars, lines[line])).collect();
+    let environment = target.name();
+    let ending = format!("\n\\end{{{environment}}}");
+    let replacement = format!("\\begin{{{environment}}}\n{}{ending}", original.join("\n"));
+    let cursor = block_start + replacement.chars().count() - ending.chars().count();
+    Edit { start: block_start, end: block_end, text: replacement, cursor }
 }
 
 fn typst_list_wysiwyg(chars: &[char], lines: &[(usize, usize)], first_line: usize, last_line: usize, numbered: bool) -> Edit {
@@ -465,6 +607,37 @@ mod tests {
         let outside = format!("intro\n{list}");
         let selection_end = outside[..outside.find("one").unwrap()].chars().count();
         assert_eq!(run_wysiwyg(FormatAction::BulletList, &outside, 0, selection_end, false).0, outside);
+    }
+
+    #[test]
+    fn wysiwyg_wrappers_create_convert_and_remove_without_losing_content() {
+        let (centered, cursor) = run(FormatAction::Center, "one\ntwo", 0, 7, false);
+        assert_eq!(centered, "\\begin{center}\none\ntwo\n\\end{center}");
+        assert_eq!(cursor, centered.chars().count() - "\n\\end{center}".chars().count());
+        let inside = centered[..centered.find("one").unwrap()].chars().count() + 1;
+        let (left, cursor) = run(FormatAction::FlushLeft, &centered, inside, inside, false);
+        assert_eq!(left, "\\begin{flushleft}\none\ntwo\n\\end{flushleft}");
+        assert_eq!(cursor, inside + 3);
+        let inside_left = left[..left.find("one").unwrap()].chars().count() + 1;
+        let (right, _) = run(FormatAction::FlushRight, &left, inside_left, inside_left, false);
+        assert_eq!(right, "\\begin{flushright}\none\ntwo\n\\end{flushright}");
+        let inside_right = right[..right.find("one").unwrap()].chars().count() + 1;
+        assert_eq!(run(FormatAction::FlushRight, &right, inside_right, inside_right, false).0, "one\ntwo");
+
+        // Wrapping a complex block is a safe no-op; a nested wrapper/list stays intact on unwrap.
+        let list = "\\begin{itemize}\n  \\item one\n\\end{itemize}";
+        let cursor = list[..list.find("one").unwrap()].chars().count() + 1;
+        assert_eq!(run(FormatAction::Center, list, cursor, cursor, false).0, list);
+        let mixed = format!("before\n{centered}\nafter");
+        let cursor = mixed[..mixed.find("one").unwrap()].chars().count();
+        assert_eq!(run(FormatAction::Center, &mixed, 0, cursor, false).0, mixed);
+        let nested = "\\begin{center}\n\\begin{itemize}\n  \\item one\n\\end{itemize}\n\\end{center}";
+        let cursor = nested[..nested.find("one").unwrap()].chars().count();
+        assert_eq!(run(FormatAction::Center, nested, cursor, cursor, false).0, "\\begin{itemize}\n  \\item one\n\\end{itemize}");
+        let figure = "\\begin{figure}[h]\n\\centering\n\\includegraphics{x}\n\\end{figure}";
+        let cursor = figure[..figure.find("centering").unwrap()].chars().count();
+        assert_eq!(run(FormatAction::Center, figure, cursor, cursor, false).0, figure);
+        assert_eq!(run(FormatAction::Center, "hello", 0, 5, true).0, "hello");
     }
 
     #[test]

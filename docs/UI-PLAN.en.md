@@ -1517,6 +1517,14 @@ exact texture pixel size from a pixel corner, NEAREST filter, test
   Code/Visual. Tests `format::tests::wysiwyg_lists_create_convert_and_remove_without_losing_items`,
   `format::tests::wysiwyg_typst_list_markers_toggle`,
   `wysiwyg_toolbar_lists_create_convert_and_remove_semantically`.
+  **WYSIWYG alignment wrappers (2026-12-20):** Formatter Format menu exposes `Center`, `Flush
+  left`, `Flush right` (hidden for Typst). In LaTeX they create, convert or unwrap
+  `center`/`flushleft`/`flushright` environments semantically, preserve interior lines, and no-op
+  when the selection cuts an existing wrapper/list, touches a fold/structural line, or creates
+  inside a list; only begin/end marker names change on conversion. Tests
+  `format::tests::wysiwyg_wrappers_create_convert_and_remove_without_losing_content`,
+  `wysiwyg_toolbar_wrappers_create_convert_and_remove_semantically`. `\centering` declarations and
+  figure/table interiors remain Code/Visual limitations.
 
 **P8, proposed order** (both reviewers noted or re-checked on screenshots):
 

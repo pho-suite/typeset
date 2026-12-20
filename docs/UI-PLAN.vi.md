@@ -1516,6 +1516,14 @@ mờ ở 71% (**đã sửa 2026-11-29:** trang được dựng ở `zoom × ppp`
   `format::tests::wysiwyg_lists_create_convert_and_remove_without_losing_items`,
   `format::tests::wysiwyg_typst_list_markers_toggle`,
   `wysiwyg_toolbar_lists_create_convert_and_remove_semantically`.
+  **Wrapper căn lề WYSIWYG (2026-12-20):** menu Format có `Center`, `Flush left`, `Flush right`
+  (ẩn với Typst). Với LaTeX, thao tác tạo, đổi hoặc bỏ môi trường
+  `center`/`flushleft`/`flushright` theo ngữ nghĩa, giữ nguyên dòng bên trong, và no-op khi vùng
+  chọn cắt wrapper/list hiện có, chạm fold/dòng cấu trúc, hoặc tạo bên trong list; đổi kiểu chỉ
+  sửa tên marker begin/end. Test
+  `format::tests::wysiwyg_wrappers_create_convert_and_remove_without_losing_content`,
+  `wysiwyg_toolbar_wrappers_create_convert_and_remove_semantically`. Khai báo `\centering` và nội
+  dung figure/table vẫn là giới hạn dùng Code/Visual.
 
 **P8, thứ tự đề xuất** (cả hai reviewer cùng nêu, hoặc đã kiểm lại trên ảnh chụp):
 

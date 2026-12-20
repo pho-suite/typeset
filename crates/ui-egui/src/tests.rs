@@ -4358,6 +4358,64 @@ fn wysiwyg_toolbar_lists_create_convert_and_remove_semantically() {
     assert!(created.contains("\\begin{itemize}\n  \\item Plain line\n\\end{itemize}"), "{}", &created);
 }
 
+/// In WYSIWYG the Format menu's Center/Flush left/Flush right actions create, convert and remove
+/// simple alignment wrappers semantically; raw environment markers stay hidden, and attempting a
+/// wrapper inside a list is a safe no-op.
+#[test]
+fn wysiwyg_toolbar_wrappers_create_convert_and_remove_semantically() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\nHello centered\n\\begin{itemize}\n  \\item one\n\\end{itemize}\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let start = source[..source.find("Hello centered").unwrap()].chars().count();
+    let end = start + "Hello centered".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(end), egui::text::CCursor::new(start))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+
+    app.apply_format(format::FormatAction::Center);
+    let tree = frames.step(&mut app, vec![]);
+    let centered = app.session.active_document().unwrap().text.clone();
+    assert!(centered.contains("\\begin{center}\nHello centered\n\\end{center}"), "{}", &centered);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(!runs.iter().any(|run| run.contains("\\begin{center}") || run.contains("\\end{center}")), "{runs:?}");
+    assert!(runs.iter().any(|run| run.contains("Hello centered")), "{runs:?}");
+
+    app.apply_format(format::FormatAction::FlushRight);
+    frames.step(&mut app, vec![]);
+    let right = app.session.active_document().unwrap().text.clone();
+    assert!(right.contains("\\begin{flushright}\nHello centered\n\\end{flushright}"), "{}", &right);
+    app.apply_format(format::FormatAction::FlushRight);
+    frames.step(&mut app, vec![]);
+    let plain = app.session.active_document().unwrap().text.clone();
+    assert!(plain.contains("\\section{Intro}\nHello centered\n\\begin{itemize}"), "{}", &plain);
+    assert!(!plain.contains("\\begin{flushright}") && !plain.contains("\\begin{center}"), "{}", &plain);
+
+    // Inside a list the wrapper action is a safe no-op.
+    let one = plain[..plain.find("one").unwrap()].chars().count() + 1;
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(one))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    app.apply_format(format::FormatAction::Center);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, plain);
+}
+
 /// WYSIWYG keeps the preamble folded when the caret reaches it; its bar remains an explicit
 /// disclosure button that opens the raw preamble source (still editable) only when activated.
 #[test]

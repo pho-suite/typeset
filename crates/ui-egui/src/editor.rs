@@ -1639,7 +1639,7 @@ pub(crate) fn heading_menu(ui: &mut Ui) -> Option<format::FormatAction> {
     chosen
 }
 
-pub(crate) fn format_menu(ui: &mut Ui) -> Option<format::FormatAction> {
+pub(crate) fn format_menu(ui: &mut Ui, typst: bool) -> Option<format::FormatAction> {
     let mut chosen = None;
     // Ctrl/⌘ B and I, as Overleaf binds them.
     for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italics", format::FormatAction::Italic, "I")] {
@@ -1663,6 +1663,19 @@ pub(crate) fn format_menu(ui: &mut Ui) -> Option<format::FormatAction> {
     components::menu_separator(ui);
     if let Some(action) = heading_menu(ui) {
         chosen = Some(action);
+    }
+    if !typst {
+        components::menu_separator(ui);
+        for (label, action) in [
+            ("Center", format::FormatAction::Center),
+            ("Flush left", format::FormatAction::FlushLeft),
+            ("Flush right", format::FormatAction::FlushRight),
+        ] {
+            if components::menu_item(ui, i18n::t(label), true).clicked() {
+                chosen = Some(action);
+                ui.close();
+            }
+        }
     }
     chosen
 }
