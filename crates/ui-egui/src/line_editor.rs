@@ -124,6 +124,9 @@ struct Slot {
     /// displayed character's source span (`None` for generated decoration).
     caret: Option<Arc<Vec<usize>>>,
     spans: Option<Arc<Vec<Option<Range<usize>>>>>,
+    /// A WYSIWYG formatted line that is generated from elsewhere (`\maketitle`): its shown text
+    /// is not source, so the caret stays at its end and edits do not touch the line's markup.
+    locked: bool,
     /// A folded line's height when it is not the galley's: 0 inside a closed fold, the block's
     /// height on its first line.
     height: Option<f32>,
@@ -582,6 +585,7 @@ impl LineEditor {
                 hidden: false,
                 caret: None,
                 spans: None,
+                locked: false,
                 height: Some(0.0),
                 block: None,
             });
@@ -629,6 +633,7 @@ impl LineEditor {
             hidden: false,
             caret: None,
             spans: None,
+            locked: false,
             height,
             block,
         });
@@ -728,6 +733,7 @@ impl LineEditor {
         let mut hidden = false;
         let mut caret = None;
         let mut spans = None;
+        let mut locked = false;
         let mut height = None;
         // In Visual, the caret's line and the open fold (the block being edited) are source.
         // In WYSIWYG the caret's line is formatted too when its text maps back to source.
@@ -745,8 +751,12 @@ impl LineEditor {
                 crate::visual::latex_line(&source.1.text, &look, &self.scan.info(line), &self.scan)
             };
             let empty_display = visual.job.text.trim().is_empty() && !source.1.text.trim().is_empty();
+            // A generated block (`\maketitle`) is not editable source on its line, but WYSIWYG
+            // still draws it formatted: it is a read-only semantic line whose caret stays at the
+            // command's end, never exposing the raw `\maketitle`.
+            let generated = !visual.editable && !empty_display;
             let structural_hidden = self.wysiwyg && visual.editable && empty_display;
-            let semantic = self.wysiwyg && visual.editable && !empty_display;
+            let semantic = self.wysiwyg && (visual.editable || generated) && !empty_display;
             if semantic || structural_hidden || !self.wysiwyg || !active {
                 visual.job.wrap.max_width = self.wrap_width.unwrap_or(f32::INFINITY);
                 // A line of markup alone (`\begin{itemize}`, `\centering`) shows nothing and takes
@@ -759,11 +769,10 @@ impl LineEditor {
                 if self.wysiwyg && semantic {
                     caret = Some(Arc::new(visual.caret));
                     spans = Some(Arc::new(visual.spans));
+                    locked = generated;
                 }
                 visual.job
             } else {
-                // WYSIWYG falls back to source for text that does not represent editable source
-                // (a generated title block, or markup-only lines).
                 let (job, underlined_now) = self.source_job(source, opts);
                 underlined = underlined_now;
                 job
@@ -777,7 +786,7 @@ impl LineEditor {
             LayoutJob::simple(String::new(), opts.font.clone(), opts.palette.text, self.wrap_width.unwrap_or(f32::INFINITY))
         };
         let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
-        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, hidden, caret, spans, height, block: None });
+        self.galleys[line] = Some(Slot { galley: galley.clone(), underlined, map, hidden, caret, spans, locked, height, block: None });
         galley
     }
 
@@ -887,6 +896,64 @@ impl LineEditor {
             self.galley(ctx, cache, line, opts);
         }
         self.galleys.get(line).and_then(Option::as_ref).is_some_and(|slot| slot.hidden)
+    }
+
+    /// Whether a laid-out WYSIWYG line is a generated, read-only block (`\maketitle`).
+    fn line_locked(&self, line: usize) -> bool {
+        self.wysiwyg && self.galleys.get(line).and_then(Option::as_ref).is_some_and(|slot| slot.locked)
+    }
+
+    /// Whether the caret sits on a generated, read-only WYSIWYG line.
+    fn cursor_on_locked(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
+        if !self.wysiwyg {
+            return false;
+        }
+        let line = index.line_of_byte(self.cursor);
+        if line >= self.galleys.len() {
+            return false;
+        }
+        if self.galleys[line].is_none() {
+            self.galley(ctx, cache, line, opts);
+        }
+        self.line_locked(line)
+    }
+
+    /// Moves the caret and anchor off the inside of a generated read-only line to its end
+    /// boundary, where the source command is whole.
+    fn snap_locked_cursor(&mut self, ctx: &egui::Context, cache: &highlight::Cache, index: &TextIndex, opts: &Options) -> bool {
+        if !self.wysiwyg || self.galleys.is_empty() {
+            return false;
+        }
+        let mut snapped = false;
+        let byte = self.cursor;
+        let line = index.line_of_byte(byte);
+        if line < self.galleys.len() {
+            if self.galleys[line].is_none() {
+                self.galley(ctx, cache, line, opts);
+            }
+            if self.line_locked(line) {
+                let at = self.semantic_line_boundary(ctx, cache, index, line, false, opts);
+                if at != self.cursor {
+                    self.cursor = at;
+                    snapped = true;
+                }
+            }
+        }
+        let byte = self.anchor;
+        let line = index.line_of_byte(byte);
+        if line < self.galleys.len() {
+            if self.galleys[line].is_none() {
+                self.galley(ctx, cache, line, opts);
+            }
+            if self.line_locked(line) {
+                let at = self.semantic_line_boundary(ctx, cache, index, line, false, opts);
+                if at != self.anchor {
+                    self.anchor = at;
+                    snapped = true;
+                }
+            }
+        }
+        snapped
     }
 
     /// The next non-hidden line at or after `start` in `forward` direction.
@@ -1047,6 +1114,9 @@ impl LineEditor {
         let line = index.line_of_byte(at);
         let bytes = index.line_bytes(line);
         let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
+        if self.line_locked(line) {
+            return Some(None);
+        }
         let offset = (at.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
         let col = Self::semantic_column(&caret, offset);
         let span = if backspace {
@@ -1107,15 +1177,22 @@ impl LineEditor {
             let bytes = index.line_bytes(line);
             if !self.structural_hidden(ctx, cache, line, opts) {
                 let (_, spans) = self.semantic_line(ctx, cache, line, opts)?;
-                for span in spans.iter().flatten() {
-                    let absolute = bytes.start + span.start..bytes.start + span.end;
-                    if absolute.start >= selected.start && absolute.end <= selected.end {
-                        chosen.push(absolute);
+                if !self.line_locked(line) {
+                    for span in spans.iter().flatten() {
+                        let absolute = bytes.start + span.start..bytes.start + span.end;
+                        if absolute.start >= selected.start && absolute.end <= selected.end {
+                            chosen.push(absolute);
+                        }
                     }
                 }
             }
             let newline = bytes.end;
-            if newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n') {
+            if !self.line_locked(line)
+                && newline < text.len()
+                && newline >= selected.start
+                && newline < selected.end
+                && text.as_bytes().get(newline) == Some(&b'\n')
+            {
                 newlines.push(newline);
             }
         }
@@ -1189,7 +1266,12 @@ impl LineEditor {
                 }
             }
             let newline = bytes.end;
-            if newline < text.len() && newline >= selected.start && newline < selected.end && text.as_bytes().get(newline) == Some(&b'\n') {
+            if !self.line_locked(line)
+                && newline < text.len()
+                && newline >= selected.start
+                && newline < selected.end
+                && text.as_bytes().get(newline) == Some(&b'\n')
+            {
                 visible.push('\n');
             }
         }
@@ -1273,6 +1355,9 @@ impl LineEditor {
         let line = index.line_of_byte(self.cursor);
         let bytes = index.line_bytes(line);
         let (caret, spans) = self.semantic_line(ctx, cache, line, opts)?;
+        if self.line_locked(line) {
+            return Some(bytes.end..bytes.end);
+        }
         let offset = (self.cursor.clamp(bytes.start, bytes.end) - bytes.start).min(bytes.end.saturating_sub(bytes.start));
         let col = Self::semantic_column(&caret, offset);
         (col >= spans.len() && caret.last().copied() == Some(offset)).then_some(bytes.end..bytes.end)
@@ -1586,6 +1671,10 @@ impl LineEditor {
         self.set_raw_line(has_focus.then(|| index.line_of_byte(self.cursor)));
         self.ensure_tops(&ctx, cache, opts);
         if self.snap_hidden_cursor(&ctx, cache, index, opts) {
+            self.set_raw_line(has_focus.then(|| index.line_of_byte(self.cursor)));
+            self.ensure_tops(&ctx, cache, opts);
+        }
+        if self.snap_locked_cursor(&ctx, cache, index, opts) {
             self.set_raw_line(has_focus.then(|| index.line_of_byte(self.cursor)));
             self.ensure_tops(&ctx, cache, opts);
         }
@@ -2090,6 +2179,9 @@ impl LineEditor {
                     Event::Key { key: Key::Backspace | Key::Delete | Key::Enter | Key::Tab, pressed: true, .. } if self.vim && self.vim_normal => {}
                     Event::Text(typed) if !typed.is_empty() && !typed.chars().any(char::is_control) && self.preedit.is_none() => {
                         let selected = self.selection();
+                        if selected.is_empty() && self.extras.is_empty() && self.cursor_on_locked(&ctx, cache, index, opts) {
+                            continue;
+                        }
                         let semantic = (self.extras.is_empty() && !selected.is_empty())
                             .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: typed, typed: true }))
                             .flatten();
@@ -2104,6 +2196,9 @@ impl LineEditor {
                     Event::Paste(pasted) => {
                         let pasted = pasted.replace("\r\n", "\n");
                         let selected = self.selection();
+                        if selected.is_empty() && self.extras.is_empty() && self.cursor_on_locked(&ctx, cache, index, opts) {
+                            continue;
+                        }
                         let semantic = (self.extras.is_empty() && !selected.is_empty())
                             .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: &pasted, typed: false }))
                             .flatten();
@@ -2138,6 +2233,9 @@ impl LineEditor {
                     Event::Ime(ime_event) => {
                         self.extras.clear();
                         self.multi_pattern = None;
+                        if self.preedit.is_none() && self.selection().is_empty() && self.cursor_on_locked(&ctx, cache, index, opts) {
+                            continue;
+                        }
                         let committed =
                             |editor: &Self, text: &str| ImeMutationStamp::from_committed(text, editor.cursor, editor.anchor, editor.preedit.clone());
                         match ime_event {
@@ -2247,6 +2345,9 @@ impl LineEditor {
                                 }
                             }
                             Key::Tab if modifiers.is_none() => {
+                                if selected.is_empty() && self.extras.is_empty() && self.cursor_on_locked(&ctx, cache, index, opts) {
+                                    continue;
+                                }
                                 let semantic = (self.extras.is_empty() && !selected.is_empty())
                                     .then(|| self.semantic_replace(&ctx, cache, index, opts, SemanticEdit { text, insert: "\t", typed: true }))
                                     .flatten();
@@ -2259,6 +2360,9 @@ impl LineEditor {
                                 }
                             }
                             Key::Backspace | Key::Delete => {
+                                if selected.is_empty() && self.extras.is_empty() && self.cursor_on_locked(&ctx, cache, index, opts) {
+                                    continue;
+                                }
                                 let mut selections = vec![selected.clone()];
                                 selections.extend(self.extras.iter().cloned());
                                 let backspace = *key == Key::Backspace;
@@ -2389,6 +2493,7 @@ impl LineEditor {
 
         // The caret may have moved to another line: draw that one as source.
         self.snap_hidden_cursor(&ctx, cache, index, opts);
+        self.snap_locked_cursor(&ctx, cache, index, opts);
         self.set_raw_line(ctx.memory(|memory| memory.has_focus(id)).then(|| index.line_of_byte(self.cursor)));
         self.ensure_tops(&ctx, cache, opts);
         // Paint the lines on screen: active line, selection, text, pre-edit underline, numbers.

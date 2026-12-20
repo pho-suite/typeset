@@ -4168,6 +4168,53 @@ fn wysiwyg_skips_hidden_structural_lines() {
     assert!(edited.lines().any(|line| line.starts_with("After") && line.contains('Z')), "{}", &edited);
 }
 
+/// WYSIWYG draws `\maketitle` as the generated title/author/date block even while the caret is on
+/// its line, never exposing the raw command: the caret stays at the command's end, typing and
+/// Backspace/Delete leave the source intact, and Enter starts a new line after the command.
+#[test]
+fn wysiwyg_draws_maketitle_formatted_and_keeps_command_intact() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\documentclass{article}\n\\title{A \\textbf{Study}}\n\\author{Ann \\and Bo}\n\\date{2026}\n\\begin{document}\n\\maketitle\nHello\n\\end{document}\n";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.editor_mode = EditorMode::Wysiwyg;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let (_, id) = app.editor_id.clone().unwrap();
+    let start = source[..source.find("\\maketitle").unwrap()].chars().count();
+    let end = start + "\\maketitle".chars().count();
+    let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(start + 3))));
+    state.store(&ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    let tree = frames.step(&mut app, vec![]);
+    let runs: Vec<String> =
+        tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).filter_map(|(_, node)| node.value().map(str::to_owned)).collect();
+    assert!(runs.iter().any(|run| run.contains("A Study")), "{runs:?}");
+    assert!(runs.iter().any(|run| run.contains("Ann, Bo")), "{runs:?}");
+    assert!(runs.iter().any(|run| run.contains("2026")), "{runs:?}");
+    assert!(!runs.iter().any(|run| run.contains("\\maketitle")), "{runs:?}");
+    assert_eq!(app.cursor_char, end);
+
+    let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![egui::Event::Text("X".into())]);
+    frames.step(&mut app, vec![key(egui::Key::Backspace)]);
+    frames.step(&mut app, vec![key(egui::Key::Delete)]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+
+    frames.step(&mut app, vec![key(egui::Key::Enter)]);
+    frames.step(&mut app, vec![egui::Event::Text("Note".into())]);
+    let edited = app.session.active_document().unwrap().text.clone();
+    assert!(edited.contains("\\maketitle\nNote\nHello"), "{}", &edited);
+    assert!(edited.contains("\\title{A \\textbf{Study}}"), "{}", &edited);
+}
+
 /// The folded preamble is a disclosure button of its own: named, collapsed, and pressing it (here
 /// through a screen reader) opens the preamble as source.
 #[test]

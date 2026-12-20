@@ -439,12 +439,15 @@ fn latex_rest<'a>(line: &str, start: usize, mut out: Builder<'a>, look: &'a Look
                     }
                     "maketitle" if doc.title.is_some() => {
                         // The title block the command typesets: title, then author and date, quiet.
+                        // It stands for the preamble's fields, not editable source on this line:
+                        // every caret boundary stays at the command's end, so WYSIWYG shows the
+                        // generated block without exposing `\maketitle` and edits outside it.
                         out.editable = false;
                         let title = doc.title.as_deref().unwrap_or_default();
-                        out.push_str(title, at, Style { scale: 1.7, bold: true, ..current });
+                        out.push_decoration(title, at, end, end, Style { scale: 1.7, bold: true, ..current });
                         for part in [doc.author.as_deref(), doc.date.as_deref()].into_iter().flatten().filter(|part| !part.is_empty()) {
-                            out.push('\n', at, current);
-                            out.push_str(part, at, Style { color: Some(palette.gutter), ..current });
+                            out.push_decoration("\n", at, end, end, current);
+                            out.push_decoration(part, at, end, end, Style { color: Some(palette.gutter), ..current });
                         }
                         at = end;
                     }
@@ -1144,6 +1147,10 @@ mod tests {
 
         let title = latex_line("\\maketitle", &look, &info, &Scan { title: Some("T".into()), ..doc });
         assert!(!title.editable);
+        assert_eq!(title.job.text, "T");
+        // The generated block's every caret boundary stays at the command's end.
+        assert_eq!(title.caret, vec![10, 10]);
+        assert_eq!(title.spans, vec![None]);
 
         let typst_heading = typst_line("= Intro", &look);
         assert_eq!(typst_heading.job.text, "Intro");

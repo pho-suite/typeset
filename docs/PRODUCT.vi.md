@@ -23,9 +23,9 @@ Trình soạn LaTeX và Typst **chạy trên máy, một người dùng**, trả
 Visual sửa chính mã nguồn: dòng không có con trỏ vẽ đã định dạng, dòng đang sửa hiện mã thô. WYSIWYG
 vẽ cả dòng có con trỏ, ánh xạ di chuyển con trỏ, gõ, Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut
 và vùng chọn nhiều dòng trên các dòng ngữ nghĩa qua ký tự hiển thị nhưng giữ nguyên markup ẩn;
-dòng chỉ có markup cấu trúc được ẩn và con trỏ bỏ qua, còn khối gập và `\maketitle` vẫn mở thành
-mã nguồn. Không có mô hình tài liệu
-riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
+dòng chỉ có markup cấu trúc được ẩn và con trỏ bỏ qua, còn khối gập vẫn mở thành mã nguồn;
+`\maketitle` được vẽ thành khối tiêu đề/tác giả/ngày sinh ra với con trỏ ở cuối dòng, và sửa trên
+đó giữ nguyên lệnh. Không có mô hình tài liệu riêng, không dựng trang như TeX (xem UI-PLAN, phase V).
 
 ## 2. Hai màn hình
 
