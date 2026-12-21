@@ -6,7 +6,7 @@ fn main() -> eframe::Result {
     if let Some(code) = pho_typeset_tex::worker_entry() {
         std::process::exit(if code == std::process::ExitCode::SUCCESS { 0 } else { 1 });
     }
-    // The window and taskbar icon, drawn from assets/brand/PHOTypeset-AppIcon.svg.
+    // The window and taskbar icon, drawn from assets/brand/pho-typeset.svg.
     let mut viewport = egui::ViewportBuilder::default();
     if let Some(icon) = pho_typeset_ui_egui::window_icon(256) {
         viewport = viewport.with_icon(icon);

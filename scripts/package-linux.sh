@@ -20,7 +20,7 @@ install -Dm755 target/release/pho-typeset-cli "$stage/usr/bin/pho-typeset-cli"
 strip "$stage/usr/bin/pho-typeset" "$stage/usr/bin/pho-typeset-cli"
 install -Dm644 packaging/linux/ai.storyteller.pho-typeset.desktop "$stage/usr/share/applications/ai.storyteller.pho-typeset.desktop"
 desktop-file-validate "$stage/usr/share/applications/ai.storyteller.pho-typeset.desktop"
-install -Dm644 assets/brand/PHOTypeset-AppIcon.svg "$stage/usr/share/icons/hicolor/scalable/apps/ai.storyteller.pho-typeset.svg"
+install -Dm644 assets/brand/pho-typeset.svg "$stage/usr/share/icons/hicolor/scalable/apps/ai.storyteller.pho-typeset.svg"
 for file in LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md; do
   install -Dm644 "$file" "$stage/usr/share/doc/pho-typeset/$file"
 done

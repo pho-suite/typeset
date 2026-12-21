@@ -102,31 +102,31 @@ pub fn button(ui: &mut Ui, label: &str, kind: Kind) -> ButtonOutput {
     button_with(ui, label, kind, None, Density::Regular, true)
 }
 
-/// The app's mark (`assets/brand/`) in a square of the control height, on the window frame:
-/// the top bar.
+/// The app's mark (`assets/brand/pho-typeset.svg`) in a square of the control height, on the
+/// window frame: the top bar.
 pub fn brand_mark(ui: &mut Ui) {
     let background = theme::tokens(ui).frame;
     brand_mark_on(ui, background);
 }
 
-/// [`brand_mark`] on `background`, the fill behind it (the nib's details are cut in it).
-pub fn brand_mark_on(ui: &mut Ui, background: egui::Color32) {
+/// [`brand_mark`] on `background`. Kept for callers that pass a panel's surface; the logo paints
+/// in its supplied colours.
+pub fn brand_mark_on(ui: &mut Ui, _background: egui::Color32) {
     let side = theme::size::SLIM;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "PHO Typeset"));
     if ui.is_rect_visible(rect) {
-        crate::icons::paint_mark(ui.painter(), rect, crate::icons::MarkColors::brand(ui, background));
+        crate::icons::paint_mark(ui.painter(), rect);
     }
 }
 
-/// The mark at `side` px beside the name, as the horizontal wordmark sets it: "PHO" bold,
-/// "Typeset" regular. Text, not the SVG's own `<text>`, so it uses the bundled Inter.
-pub fn wordmark(ui: &mut Ui, side: f32, background: egui::Color32) {
+/// The logo at `side` px beside the name: "PHO" bold, "Typeset" regular, set in the bundled Inter.
+pub fn wordmark(ui: &mut Ui, side: f32, _background: egui::Color32) {
     let tokens = theme::tokens(ui);
     ui.horizontal(|ui| {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "PHO Typeset"));
-        crate::icons::paint_mark(ui.painter(), rect, crate::icons::MarkColors::brand(ui, background));
+        crate::icons::paint_mark(ui.painter(), rect);
         ui.spacing_mut().item_spacing.x = 0.0;
         // The heading style is already semibold; "Typeset" takes the regular face at its size.
         let size = egui::TextStyle::Heading.resolve(ui.style()).size;

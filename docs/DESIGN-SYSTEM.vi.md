@@ -137,7 +137,7 @@ Bộ component ("kit") ở `components.rs`; mọi màn hình chỉ dùng kit và
 | `section_title`, `card`, `empty_state`, `empty_state_with`, `skeleton` | tự vẽ từ token | Tiêu đề nhóm, vùng chứa, trạng thái rỗng (một hoặc nhiều hành động), đang tải |
 | `problem_card` | `card` + `badge` | Một lỗi build: mức độ, file:dòng, thông điệp, chi tiết; cả thẻ là một nút |
 | `chip` | tự vẽ (egui) | Gợi ý lệnh khi gõ; focus theo id egui |
-| `brand_mark` | tự vẽ từ token | Logo "T", ô vuông 24 px |
+| `brand_mark` | rasterize logo bundle (`assets/brand/pho-typeset.svg`) | Mark PHO Typeset, ô vuông 24 px |
 | `menu_item`, `menu_item_key`, `menu_check`, `menu_radio`, `menu_separator`, `menu_heading`, `chord` | tự vẽ từ token | Mọi hàng trong menu: nhãn, cột dấu tick/chấm, phím tắt theo nền tảng (`chord("S")` = Ctrl+S / ⌘S); role MenuItem/MenuItemCheckBox/MenuItemRadio |
 
 Kit còn có `button_icon`, `multiline_field`, `wordmark`, `brand_mark_on`, `theme_menu`, `source_snapshot` và `menu_for` trong `components.rs`.
