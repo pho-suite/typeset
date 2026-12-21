@@ -1,9 +1,5 @@
 <h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/PHOTypeset-Horizontal-Dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/brand/PHOTypeset-Horizontal-Light.svg">
-    <img alt="PHO Typeset" src="assets/brand/PHOTypeset-Horizontal-Light.svg" width="340">
-  </picture>
+  <img alt="PHO Typeset" src="assets/brand/pho-typeset-animated.svg" width="220">
 </h1>
 
 > **Independent prototype.** PHO Typeset is a personal project. It is not an official app.

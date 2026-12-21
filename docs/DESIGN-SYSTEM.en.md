@@ -141,7 +141,7 @@ widgets in `widgets.rs`. See them all, in every state, in both themes:
 | `section_title`, `card`, `empty_state`, `empty_state_with`, `skeleton` | hand-drawn from tokens | Group title, container, empty state (one or more actions), loading |
 | `problem_card` | `card` + `badge` | One build error: severity, file:line, message, detail; the whole card is a button |
 | `chip` | hand-drawn (egui) | Command suggestion while typing; focus by egui id |
-| `brand_mark` | hand-drawn from tokens | "T" logo, 24 px square |
+| `brand_mark` | rasterised bundled logo (`assets/brand/pho-typeset.svg`) | PHO Typeset mark, 24 px square |
 | `menu_item`, `menu_item_key`, `menu_check`, `menu_radio`, `menu_separator`, `menu_heading`, `chord` | hand-drawn from tokens | Every menu row: label, tick/dot column, platform shortcut (`chord("S")` = Ctrl+S / ⌘S); MenuItem/MenuItemCheckBox/MenuItemRadio roles |
 
 The kit also has `button_icon`, `multiline_field`, `wordmark`, `brand_mark_on`, `theme_menu`,

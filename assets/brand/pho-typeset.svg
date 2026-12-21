@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PHO Typeset">
+  <title>PHO Typeset</title>
+  <defs>
+    <clipPath id="rim-clip"><rect x="0" y="0" width="512" height="316" /></clipPath>
+    <mask id="pen-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="white" />
+      <path d="M 174.0 189.1 L 447.3 86.4 A 9.0 9.0 0 0 0 440.7 69.6 L 170.0 178.9 A 5.5 5.5 0 0 0 174.0 189.1 Z" fill="black" stroke="black" stroke-width="10" stroke-linejoin="round" />
+      <path d="M 181.2 210.8 L 466.0 141.9 A 8.2 8.2 0 0 0 462.0 126.1 L 178.8 201.2 A 5.0 5.0 0 0 0 181.2 210.8 Z" fill="black" stroke="black" stroke-width="10" stroke-linejoin="round" />
+    </mask>
+  </defs>
+  <g id="steam" fill="#C4B5FD">
+    <path d="M 134 294 C 148 278 118 254 138 222 C 132 252 162 276 134 294 Z" />
+    <path d="M 162 300 C 172 288 152 274 165 254 C 160 274 181 288 162 300 Z" />
+  </g>
+  <g id="noodles" clip-path="url(#rim-clip)" fill="none" stroke-linecap="round">
+    <path d="M 228 286 C 228 298 214 310 194 326" stroke="#6D28D9" stroke-width="9.5" />
+  </g>
+  <g id="tool" mask="url(#pen-gap)">
+    <path d="M 206 94 C 206 66 250 66 250 94 L 252 104 L 204 104 Z" fill="#6D28D9" />
+    <path d="M 203 114 L 253 114 C 258 142 259 174 256 196 L 200 196 C 197 174 198 142 203 114 Z" fill="#6D28D9" />
+    <path d="M 213 122 L 222 122 C 218 145 218 168 219 188 L 210 188 C 208 168 209 144 213 122 Z" fill="#C4B5FD" />
+    <path d="M 205 206 L 251 206 L 263 231 C 248 249 235 268 228 286 C 221 268 208 249 193 231 Z M 225.5 245.7 A 7.2 7.2 0 1 1 230.5 245.7 L 230.5 287 L 225.5 287 Z" fill="#6D28D9" fill-rule="evenodd" />
+  </g>
+  <g id="chopsticks" fill="#6D28D9">
+    <path d="M 174.0 189.1 L 447.3 86.4 A 9.0 9.0 0 0 0 440.7 69.6 L 170.0 178.9 A 5.5 5.5 0 0 0 174.0 189.1 Z" />
+    <path d="M 181.2 210.8 L 466.0 141.9 A 8.2 8.2 0 0 0 462.0 126.1 L 178.8 201.2 A 5.0 5.0 0 0 0 181.2 210.8 Z" />
+  </g>
+  <g id="bowl-group">
+    <path d="M 84 314 L 372 314 Q 380 314 380 322 C 380 380 350 434 301 442 L 295 460 Q 294 468 285 468 L 171 468 Q 162 468 161 460 L 155 442 C 106 434 76 380 76 322 Q 76 314 84 314 Z" fill="#6D28D9" />
+    <path d="M 103 336 L 128 336 C 131 369 148 406 176 429 C 134 414 106 378 103 336 Z" fill="#C4B5FD" />
+  </g>
+</svg>
