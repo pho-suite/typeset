@@ -441,7 +441,8 @@ impl PhoTypesetApp {
         let mut tree_action = None;
         let tokens = theme::tokens(ui);
         let mut close = false;
-        let mut expanded = self.show_left;
+        let was_expanded = self.show_left;
+        let mut expanded = was_expanded;
         let reserve = theme::size::MIN_EDITOR + if self.pane_layout == PaneLayout::Split { theme::size::MIN_PDF } else { 0.0 };
         let max = (ui.available_width() - reserve).clamp(192.0, 480.0);
         let panel_id = ui.scope_id().with("pho-typeset-left");
@@ -598,7 +599,9 @@ impl PhoTypesetApp {
         {
             self.workspace_panels[0] = panel.response.rect.width().clamp(192.0, max);
         }
-        self.workspace_panels_pending[0] = !expanded || self.workspace_panels[0] > max;
+        // An edge handle can reopen the panel inside show_collapsible, before its old
+        // PanelState has been cleared. Apply the project's preferred size on the next frame.
+        self.workspace_panels_pending[0] = !was_expanded || !expanded || self.workspace_panels[0] > max;
         self.show_left = expanded && !close;
     }
 

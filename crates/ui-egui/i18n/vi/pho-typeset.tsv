@@ -310,6 +310,7 @@
 	Project path is not valid UTF-8	Đường dẫn dự án không phải UTF-8 hợp lệ
 	Recovery drafts discarded	Đã bỏ các bản nháp khôi phục
 	Restored snapshot ({count} files)	Đã khôi phục bản chụp ({count} tệp)
+	Restored snapshot ({count} files), but recovery refresh failed: {error}	Đã khôi phục bản chụp ({count} tệp), nhưng không thể cập nhật bản nháp khôi phục: {error}
 	Sample project not found	Không tìm thấy dự án mẫu
 	Saved	Đã lưu
 	Saved all files	Đã lưu tất cả tệp

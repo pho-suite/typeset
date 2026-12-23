@@ -911,31 +911,41 @@ impl PhoTypesetApp {
                     self.undo_redo(ui.ctx(), true);
                 }
                 let compact = ui.available_width() < 438.0;
-                let format_buttons = |ui: &mut Ui, toolbar_format: &mut Option<format::FormatAction>| {
+                if !compact {
                     theme::vrule(ui);
                     // As in Overleaf: heading level ▾, bold, italic, then the rest behind "…".
                     let heading = components::menu_button(ui, "H", None);
                     heading.response.clone().on_hover_text(i18n::t("Section heading level"));
                     components::menu_for(&heading).show(|ui| {
                         if let Some(action) = heading_menu(ui) {
-                            *toolbar_format = Some(action);
+                            toolbar_format = Some(action);
                         }
                     });
                     theme::vrule(ui);
                     if icons::icon_button(ui, icons::BOLD, i18n::t("Bold")).clicked() {
-                        *toolbar_format = Some(format::FormatAction::Bold);
+                        toolbar_format = Some(format::FormatAction::Bold);
                     }
                     if icons::icon_button(ui, icons::ITALIC, i18n::t("Italic")).clicked() {
-                        *toolbar_format = Some(format::FormatAction::Italic);
+                        toolbar_format = Some(format::FormatAction::Italic);
                     }
-                };
-                if !compact {
-                    format_buttons(ui, &mut toolbar_format);
                 }
                 let more = icons::icon_button(ui, icons::MORE, i18n::t("More editor toolbar items"));
                 components::menu_for(&more).show(|ui| {
                     if compact {
-                        ui.horizontal(|ui| format_buttons(ui, &mut toolbar_format));
+                        // A separate heading popup would close this popup as soon as it opened.
+                        // Keep the heading choices and the other hidden formatting actions in More itself.
+                        components::menu_heading(ui, i18n::t("Section heading level"));
+                        if let Some(action) = heading_menu(ui) {
+                            toolbar_format = Some(action);
+                        }
+                        components::menu_separator(ui);
+                        for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italic", format::FormatAction::Italic, "I")] {
+                            if components::menu_item_key(ui, i18n::t(label), &components::chord(key), true).clicked() {
+                                toolbar_format = Some(action);
+                                ui.close();
+                            }
+                        }
+                        components::menu_separator(ui);
                     }
                     let typst = self.is_typst();
                     ui.horizontal(|ui| {

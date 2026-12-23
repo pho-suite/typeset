@@ -2116,15 +2116,19 @@ impl Session {
                 document.dirty = false;
             }
         }
+        // The restore has already committed to disk and the buffers. Checkpoint failure
+        // must not hide that fact or skip the revision/index refresh; keep the dirty flag
+        // so the existing recovery retry can finish the cleanup.
         self.recovery_dirty = true;
-        self.checkpoint_recovery()?;
+        let recovery_warning = self.checkpoint_recovery().err().map(|error| error.to_string());
         if let Some(project) = self.project.as_mut() {
             project.refresh_files()?;
         }
         self.refresh_labels();
         self.refresh_bibliography();
         self.revision = self.revision.wrapping_add(1);
-        Ok(json!({ "restored": restored.len() }))
+        let recovery_refreshed = self.recovery.is_some() && recovery_warning.is_none();
+        Ok(json!({ "restored": restored.len(), "recovery_warning": recovery_warning, "recovery_refreshed": recovery_refreshed }))
     }
 
     /// Saves every edited document and takes one history snapshot for them all.
@@ -7268,7 +7272,9 @@ mod tests {
         session.execute("file.insert", &json!({ "text": "unsaved " })).unwrap();
         assert!(session.active_document().unwrap().dirty);
         session.checkpoint_recovery().unwrap();
-        session.execute("history.restore", &json!({ "id": saved })).unwrap();
+        let result = session.execute("history.restore", &json!({ "id": saved })).unwrap();
+        assert_eq!(result["recovery_refreshed"], true);
+        assert!(result["recovery_warning"].is_null());
         assert_eq!(session.active_document().unwrap().text, "saved one\n");
         // The edit that was only in the editor is now the newest snapshot, so it can be restored.
         let newest = session.execute("history.list", &json!({})).unwrap()["entries"][0]["id"].as_str().unwrap().to_string();
@@ -7277,6 +7283,43 @@ mod tests {
         assert_eq!(files["files"][0]["text"], "unsaved saved one\n");
         drop(session);
         let mut reopened = Session::with_recovery(storage.path().to_path_buf());
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 0);
+    }
+
+    #[test]
+    fn history_restore_reports_checkpoint_failure_without_hiding_committed_restore() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let recovery = storage.path().join("recovery");
+        let source = root.path().join("main.tex");
+        fs::write(&source, "one\n").unwrap();
+        let mut session = Session::with_recovery(recovery.clone());
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({ "text": "saved " })).unwrap();
+        session.save_active().unwrap();
+        let saved = session.execute("history.list", &json!({})).unwrap()["entries"][0]["id"].as_str().unwrap().to_string();
+        session.execute("file.insert", &json!({ "text": "unsaved " })).unwrap();
+        session.checkpoint_recovery().unwrap();
+        let draft = fs::read_dir(&recovery).unwrap().next().unwrap().unwrap().path().join("drafts.json");
+        let original_draft = draft.with_extension("saved");
+        fs::rename(&draft, &original_draft).unwrap();
+        fs::create_dir(&draft).unwrap();
+        let previous_revision = session.revision();
+        let result = session.execute("history.restore", &json!({ "id": saved })).unwrap();
+        assert_eq!(result["restored"], 1);
+        assert!(result["recovery_warning"].is_string());
+        assert_eq!(result["recovery_refreshed"], false);
+        assert_eq!(fs::read_to_string(&source).unwrap(), "saved one\n");
+        assert_eq!(session.active_document().unwrap().text, "saved one\n");
+        assert_ne!(session.revision(), previous_revision);
+        assert!(session.needs_recovery_checkpoint());
+        fs::remove_dir(&draft).unwrap();
+        fs::rename(&original_draft, &draft).unwrap();
+        session.checkpoint_recovery().unwrap();
+        assert!(!session.needs_recovery_checkpoint());
+        drop(session);
+        let mut reopened = Session::with_recovery(recovery);
         reopened.open_project(root.path()).unwrap();
         assert_eq!(reopened.pending_recovery_count(), 0);
     }

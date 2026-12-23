@@ -1811,6 +1811,12 @@ Không thêm dịch vụ, dependency hay quyền chạy compiler.
   bộ lọc log chuyển sang danh sách. Menu zoom có ô nhập 25–400%, vừa chiều cao, vừa trang và 125%.
   Dùng lại texture khi kéo thay vì xếp hàng render theo từng pixel. Không thay thuật toán biên dịch.
 
+**Sửa theo review độc lập:** ở editor hẹp, các mức tiêu đề hiện trực tiếp trong menu More;
+menu zoom PDF cuộn trong khung nhìn. Khi mở lại đường chia đã thu, giữ độ rộng ưu tiên của
+đúng dự án thay vì kích thước nằm trong bộ nhớ egui của dự án trước. Nếu đã khôi phục lịch sử
+nhưng checkpoint bản nháp lỗi, báo cảnh báo và vẫn cập nhật editor/chỉ mục; giữ yêu cầu thử
+lại đến khi bản nháp khôi phục được cập nhật. Mỗi nhánh xử lý có test hồi quy.
+
 **Nghiệm thu tiếp:** xem ảnh ở 900×600, 1366×768 và 1920×1080, cả hai giao diện; thử thu/mở
 với chuột, bàn phím, AccessKit; đổi dự án, thu hẹp rồi phóng to, kiểm tra lại vị trí đọc. Kiểm tra
 riêng IME tiếng Việt, DPI 125/150%, menu dài và độ trễ PDF nhiều trang trên máy thật. Các đợt sau

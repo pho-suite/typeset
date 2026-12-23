@@ -438,10 +438,21 @@ impl PhoTypesetApp {
                             self.load_pdf();
                             // Back to the editor to see the restored files, as Overleaf does.
                             self.history_view = None;
-                            self.notify(i18n::tf(
-                                "Restored snapshot ({count} files)",
-                                &[("count", &value["restored"].as_u64().unwrap_or(0).to_string())],
-                            ));
+                            let count = value["restored"].as_u64().unwrap_or(0).to_string();
+                            if let Some(error) = value["recovery_warning"].as_str() {
+                                let warning = i18n::tf(
+                                    "Restored snapshot ({count} files), but recovery refresh failed: {error}",
+                                    &[("count", &count), ("error", error)],
+                                );
+                                self.recovery_error = Some(warning.clone());
+                                self.notify_error(warning);
+                            } else {
+                                if value["recovery_refreshed"] == true {
+                                    self.recovery_error = None;
+                                    self.recovery_deadline = None;
+                                }
+                                self.notify(i18n::tf("Restored snapshot ({count} files)", &[("count", &count)]));
+                            }
                         }
                         Err(error) => self.notify_error(error.to_string()),
                     }

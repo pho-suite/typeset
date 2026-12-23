@@ -1813,6 +1813,12 @@ current, linked PDF. No new services, dependencies or compiler privileges.
   and show a compact log filter. PDF zoom adds 25–400% entry, fit height, fit page and a 125% preset.
   Dragging reuses textures rather than queuing every intermediate scale. Build semantics are unchanged.
 
+**Independent-review fixes:** compact editor heading choices are inline in More, the PDF zoom
+menu scrolls within the viewport, and reopening a collapsed edge retains the current project's
+preferred width rather than an earlier project's cached egui panel width. A completed history restore
+reports recovery-checkpoint failure as a warning while refreshing the editor/indexes; retry remains
+pending until the recovery store is refreshed. Regression tests cover each path.
+
 **Acceptance follow-up:** review renders at 900×600, 1366×768 and 1920×1080 in both themes; check
 mouse, keyboard and AccessKit, project switching, resizing and reading position. Verify Vietnamese IME,
 125/150% scaling, long menus and multi-page PDF latency on desktop. Follow with project search, review

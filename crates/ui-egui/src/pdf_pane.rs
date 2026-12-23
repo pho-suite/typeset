@@ -87,7 +87,8 @@ pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
 impl PhoTypesetApp {
     pub(crate) fn show_right_panel(&mut self, ui: &mut Ui) -> Option<egui::Rect> {
         let tokens = theme::tokens(ui);
-        let mut expanded = self.pane_layout == PaneLayout::Split;
+        let was_expanded = self.pane_layout == PaneLayout::Split;
+        let mut expanded = was_expanded;
         let max = (ui.available_width() - theme::size::MIN_EDITOR).max(theme::size::MIN_PDF);
         let panel_id = ui.scope_id().with("pho-typeset-pdf");
         if expanded && std::mem::take(&mut self.balance_split) {
@@ -116,7 +117,9 @@ impl PhoTypesetApp {
         {
             self.workspace_panels[1] = panel.response.rect.width().clamp(theme::size::MIN_PDF, max.min(4096.0));
         }
-        self.workspace_panels_pending[1] = !expanded || self.workspace_panels[1] > max;
+        // An edge handle can reopen the panel inside show_collapsible, before its old
+        // PanelState has been cleared. Apply the project's preferred size on the next frame.
+        self.workspace_panels_pending[1] = !was_expanded || !expanded || self.workspace_panels[1] > max;
         panel.filter(|_| expanded).map(|panel| panel.response.rect)
     }
 
