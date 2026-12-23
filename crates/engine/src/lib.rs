@@ -2116,6 +2116,8 @@ impl Session {
                 document.dirty = false;
             }
         }
+        self.recovery_dirty = true;
+        self.checkpoint_recovery()?;
         if let Some(project) = self.project.as_mut() {
             project.refresh_files()?;
         }
@@ -7265,6 +7267,7 @@ mod tests {
         let saved = session.execute("history.list", &json!({})).unwrap()["entries"][0]["id"].as_str().unwrap().to_string();
         session.execute("file.insert", &json!({ "text": "unsaved " })).unwrap();
         assert!(session.active_document().unwrap().dirty);
+        session.checkpoint_recovery().unwrap();
         session.execute("history.restore", &json!({ "id": saved })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "saved one\n");
         // The edit that was only in the editor is now the newest snapshot, so it can be restored.
@@ -7272,6 +7275,10 @@ mod tests {
         assert_ne!(newest, saved);
         let files = session.execute("history.files", &json!({ "id": newest })).unwrap();
         assert_eq!(files["files"][0]["text"], "unsaved saved one\n");
+        drop(session);
+        let mut reopened = Session::with_recovery(storage.path().to_path_buf());
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 0);
     }
 
     #[cfg(unix)]
