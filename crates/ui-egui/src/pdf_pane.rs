@@ -85,16 +85,22 @@ pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
 }
 
 impl PhoTypesetApp {
-    pub(crate) fn show_right_panel(&mut self, ui: &mut Ui) -> egui::Rect {
+    pub(crate) fn show_right_panel(&mut self, ui: &mut Ui) -> Option<egui::Rect> {
         let tokens = theme::tokens(ui);
+        let mut expanded = self.pane_layout == PaneLayout::Split;
+        let max = (ui.available_width() - theme::size::MIN_EDITOR).max(theme::size::MIN_PDF);
         let panel_id = ui.scope_id().with("pho-typeset-pdf");
-        if std::mem::take(&mut self.workspace_panels_pending[1]) {
+        if expanded && std::mem::take(&mut self.balance_split) {
+            self.workspace_panels[1] = (ui.available_width() * 0.5).round().clamp(theme::size::MIN_PDF, max.min(4096.0));
+        }
+        if expanded && std::mem::take(&mut self.workspace_panels_pending[1]) {
             ui.ctx().data_mut(|data| data.remove::<egui::containers::panel::PanelState>(panel_id));
         }
         let panel = egui::Panel::right("pho-typeset-pdf")
             .show_separator_line(false)
             .resizable(true)
             .default_size(self.workspace_panels[1])
+            .size_range(theme::size::MIN_PDF..=max)
             .frame(
                 Frame::new()
                     .fill(if self.right_tab == RightTab::Preview { tokens.canvas } else { tokens.surface })
@@ -102,11 +108,16 @@ impl PhoTypesetApp {
                     // The editor's card keeps the gap before this one.
                     .outer_margin(shell::pane_margin(false, true)),
             )
-            .show(ui, |ui| self.show_pdf_pane(ui));
-        if crate::shell::splitter_moved(ui, "pho-typeset-pdf") {
-            self.workspace_panels[1] = panel.response.rect.width().clamp(80.0, 4096.0);
+            .show_collapsible(ui, &mut expanded, |ui| self.show_pdf_pane(ui));
+        self.pane_layout = if expanded { PaneLayout::Split } else { PaneLayout::EditorOnly };
+        if expanded
+            && let Some(panel) = &panel
+            && shell::splitter_moved(ui, "pho-typeset-pdf")
+        {
+            self.workspace_panels[1] = panel.response.rect.width().clamp(theme::size::MIN_PDF, max.min(4096.0));
         }
-        panel.response.rect
+        self.workspace_panels_pending[1] = !expanded || self.workspace_panels[1] > max;
+        panel.filter(|_| expanded).map(|panel| panel.response.rect)
     }
 
     /// The Compile toolbar, then the log or the PDF: the right pane in Split, the whole centre in PDF only.
@@ -137,10 +148,20 @@ impl PhoTypesetApp {
         let height = theme::size::TAB_BAR;
         ui.horizontal(|ui| {
             ui.set_min_height(height);
+            let narrow = ui.available_width() < 400.0;
+            if narrow {
+                ui.spacing_mut().item_spacing.x = theme::spacing::XS;
+            }
             // Compile, or Cancel build while one runs; the arrow holds the build options and engines.
             let busy = self.session.status().is_running();
             let entries = self.build_entries();
-            let (label, icon) = if busy { (i18n::t("Stop compiling"), icons::CLOSE) } else { (i18n::t("Compile"), icons::BUILD) };
+            let (label, icon) = if busy {
+                (i18n::t("Stop compiling"), icons::CLOSE)
+            } else if self.loaded_pdf.is_some() {
+                (i18n::t("Recompile"), icons::BUILD)
+            } else {
+                (i18n::t("Compile"), icons::BUILD)
+            };
             let split = widgets::split_action(ui, "compile", icon, label, i18n::t("Compile options"), &entries, true);
             if split.activated {
                 let command = if busy { palette::Command::CancelBuild } else { palette::Command::Compile };
@@ -151,7 +172,7 @@ impl PhoTypesetApp {
             if let Some(pick) = split.chosen {
                 self.apply_build_pick(ui.ctx(), pick);
             }
-            if busy {
+            if busy && !narrow {
                 components::spinner(ui);
             }
             let (errors, warnings) =
@@ -174,7 +195,9 @@ impl PhoTypesetApp {
                 };
                 // A hairline after Compile, then the log and export, the same size; the log's count
                 // sits on its corner, as on Overleaf's logs button.
-                theme::vrule(ui);
+                if !narrow {
+                    theme::vrule(ui);
+                }
                 let log = icons::icon_button(ui, icons::LOG, &log_label);
                 let tokens = theme::tokens(ui);
                 if errors > 0 {
@@ -199,6 +222,23 @@ impl PhoTypesetApp {
     pub(crate) fn show_pdf_body(&mut self, ui: &mut Ui) {
         if self.right_tab == RightTab::Log {
             self.show_log_cards(ui);
+            return;
+        }
+        if self.loaded_pdf.is_none() && self.session.project().is_some() && self.pdf.page_count() == 0 {
+            let status = self.session.status();
+            let failed = status == BuildStatus::Failed;
+            let title = if status == BuildStatus::Idle { i18n::t("PDF preview") } else { i18n::t(status.label()) };
+            let body = if failed {
+                i18n::t("Open the log to find the first error.")
+            } else if status.is_running() {
+                i18n::t("The preview will appear when compilation finishes.")
+            } else {
+                i18n::t("No PDF yet. Compile the project to see the preview.")
+            };
+            let action = if failed { Some(i18n::t("Show compile log")) } else { None };
+            if components::empty_state(ui, if failed { icons::LOG } else { icons::FILE }, title, body, action) {
+                self.right_tab = RightTab::Log;
+            }
             return;
         }
         match self.pdf_freshness {
@@ -345,7 +385,11 @@ impl PhoTypesetApp {
                 Entry::new(LogFilter::Warnings, format!("{} {}", i18n::t("Warnings"), count(Severity::Warning))),
                 Entry::new(LogFilter::Info, format!("{} {}", i18n::t("Info"), count(Severity::Info))),
             ];
-            components::segmented(ui, i18n::t("Problem filter"), &mut self.log_filter, &filters);
+            if ui.available_width() >= 384.0 {
+                components::segmented(ui, i18n::t("Problem filter"), &mut self.log_filter, &filters);
+            } else {
+                components::select(ui, i18n::t("Problem filter"), &mut self.log_filter, &filters);
+            }
         }
         ui.add_space(theme::spacing::XS);
         let shown: Vec<(usize, &pho_typeset_log::Diagnostic)> =

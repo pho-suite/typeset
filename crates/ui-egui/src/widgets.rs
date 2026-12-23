@@ -175,7 +175,9 @@ pub(crate) fn toolbar_switch(ui: &mut Ui, id_salt: &str, labels: &[&str], select
     // Laid out without a colour, so each segment paints its text in its own state's colour.
     let galleys: Vec<_> = labels.iter().map(|label| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), Color32::PLACEHOLDER)).collect();
     let inset = 2.0;
-    let widths: Vec<f32> = galleys.iter().map(|galley| galley.size().x + spacing::MD * 2.0).collect();
+    let text_width: f32 = galleys.iter().map(|galley| galley.size().x).sum();
+    let padding = ((ui.available_width() - text_width - inset * 2.0) / labels.len() as f32).clamp(spacing::XS, spacing::MD * 2.0);
+    let widths: Vec<f32> = galleys.iter().map(|galley| galley.size().x + padding).collect();
     // Overleaf's Code | Visual: a filled pill track, the chosen side an accent pill in it.
     let size = vec2(widths.iter().sum::<f32>() + inset * 2.0, size::SWITCH);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

@@ -2695,10 +2695,65 @@ fn project_workspace_does_not_replace_global_layout_defaults() {
 }
 
 #[test]
+fn focus_mode_is_temporary_and_show_log_reopens_a_collapsed_preview() {
+    let ctx = host_context();
+    let copy = sample_copy();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(copy.path().into(), None, false);
+    app.screen = Screen::Editor;
+    app.workspace_panels = [245.0, 455.0];
+    app.balance_split = false;
+    app.pane_layout = PaneLayout::Split;
+    let mut frames = Frames::new(&ctx);
+    let key = |key, modifiers| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
+    let mods = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    frames.step_with(&mut app, key(egui::Key::M, mods), mods);
+    assert!(app.focus_mode);
+    frames.step(&mut app, key(egui::Key::Escape, egui::Modifiers::NONE));
+    assert!(!app.focus_mode);
+    assert!(app.show_left && app.pane_layout == PaneLayout::Split);
+    assert_eq!(app.workspace_panels, [245.0, 455.0]);
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.run_command(&ctx, palette::Command::ShowLog);
+    assert!(app.pane_layout == PaneLayout::Split && app.right_tab == RightTab::Log);
+}
+
+#[test]
+fn dragging_the_sidebar_closed_keeps_its_width_for_reopening() {
+    let ctx = host_context();
+    let mut app = PhoTypesetApp::empty();
+    app.workspace_panels[0] = 280.0;
+    let step = |app: &mut PhoTypesetApp, width, events| {
+        let mut edge = 0.0;
+        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 720.0)));
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+            ui.style_mut().animation_time = 0.0;
+            app.show_left_panel(ui);
+            edge = ui.available_rect_before_wrap().left();
+        });
+        output.textures_delta.clear();
+        edge
+    };
+    let edge = step(&mut app, 1300.0, vec![]);
+    let start = pos2(edge, 250.0);
+    let end = pos2(80.0, 250.0);
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    step(&mut app, 1300.0, vec![egui::Event::PointerMoved(start), button(start, true)]);
+    step(&mut app, 1300.0, vec![egui::Event::PointerMoved(end)]);
+    step(&mut app, 1300.0, vec![button(end, false)]);
+    assert!(!app.show_left);
+    assert_eq!(app.workspace_panels[0], 280.0);
+    app.show_left = true;
+    assert!(step(&mut app, 900.0, vec![]) < edge);
+    assert_eq!(step(&mut app, 1300.0, vec![]), edge);
+}
+
+#[test]
 fn hidden_splitters_keep_restore_pending_until_each_panel_is_shown() {
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();
     app.workspace_panels = [310.0, 610.0];
+    app.balance_split = false;
     app.workspace_panels_pending = [true, true];
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         app.show_left_panel(ui);
@@ -4867,5 +4922,30 @@ fn dialogs_raise_no_id_clash_on_their_first_frames() {
                 .collect();
             assert!(clashes.is_empty(), "{name}: {clashes:?}");
         }
+    }
+}
+
+#[test]
+#[ignore = "writes workspace images for review"]
+fn workspace_pictures() {
+    let out = PathBuf::from(std::env::var_os("WORKSPACE_PICTURES").unwrap());
+    let _gpu = crate::snapshots::gpu_lock();
+    for (width, height, theme) in [(900, 600, egui::Theme::Light), (1366, 768, egui::Theme::Dark), (1920, 1080, egui::Theme::Light)] {
+        let (_copy, mut app) = zoomed_pdf_app(0).unwrap();
+        let outline = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
+        app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
+        app.outline_revision = Some(app.session.revision());
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_context(crate::snapshots::context())
+            .with_size(vec2(width as f32, height as f32))
+            .with_theme(theme)
+            .wgpu()
+            .build_ui(|ui| app.ui(ui, &mut frame));
+        for _ in 0..16 {
+            crate::fonts::pho_input(&harness.ctx);
+            harness.step();
+        }
+        crate::snapshots::render(&mut harness).unwrap().save(out.join(format!("workspace-{width}.png"))).unwrap();
     }
 }

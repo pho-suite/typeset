@@ -31,7 +31,11 @@ pub(crate) struct Snapshot {
     pub show_left: bool,
     #[serde(default = "default_panels")]
     pub panels: [f32; 2],
+    #[serde(default)]
+    pub tree_fraction: Option<f32>,
     pub pdf: (usize, f32, bool),
+    #[serde(default)]
+    pub pdf_fit_height: bool,
 }
 pub(crate) fn default_panels() -> [f32; 2] {
     [crate::theme::size::SIDE_PANEL, crate::theme::size::PDF_PANE]
@@ -76,6 +80,7 @@ impl Snapshot {
             && self.tabs.len() <= 64
             && (self.tabs.is_empty() || self.tabs.iter().any(|tab| tab.path == self.active))
             && self.tabs.iter().map(|tab| &tab.path).collect::<std::collections::HashSet<_>>().len() == self.tabs.len()
+            && self.tree_fraction.is_none_or(|fraction| (0.0..=1.0).contains(&fraction))
             && self.panels.iter().all(|size| size.is_finite() && (80.0..=4096.0).contains(size))
             && self.tabs.iter().all(|tab| relative(&tab.path) && tab.scroll.iter().all(|value| value.is_finite() && *value >= 0.0 && *value <= 1e7))
             && self.drafts.len() <= 64
@@ -197,7 +202,9 @@ mod tests {
             view: Default::default(),
             show_left: true,
             panels: default_panels(),
+            tree_fraction: None,
             pdf: (3, 1.5, false),
+            pdf_fit_height: false,
         }
     }
     #[test]
@@ -206,10 +213,17 @@ mod tests {
         let root = dir.path().join("project");
         let mut state = snapshot(&root);
         state.panels = [312.0, 620.0];
+        state.tree_fraction = Some(0.42);
+        state.pdf_fit_height = true;
         save(dir.path(), &state).unwrap();
-        assert_eq!(load(dir.path(), &root, Path::new("main.tex")).unwrap().panels, state.panels);
+        let loaded = load(dir.path(), &root, Path::new("main.tex")).unwrap();
+        assert_eq!(loaded.panels, state.panels);
+        assert_eq!(loaded.tree_fraction, state.tree_fraction);
+        assert!(loaded.pdf_fit_height);
         let mut json = serde_json::to_value(&state).unwrap();
-        json.as_object_mut().unwrap().remove("panels");
+        for key in ["panels", "tree_fraction", "pdf_fit_height"] {
+            json.as_object_mut().unwrap().remove(key);
+        }
         fs::write(filename(dir.path(), &root, Path::new("main.tex")), serde_json::to_vec(&json).unwrap()).unwrap();
         assert_eq!(load(dir.path(), &root, Path::new("main.tex")).unwrap().panels, default_panels());
     }

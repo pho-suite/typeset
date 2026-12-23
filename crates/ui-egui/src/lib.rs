@@ -741,6 +741,8 @@ pub struct PhoTypesetApp {
     hover_since: Option<Instant>,
     hover_semantic: Option<String>,
     pane_layout: PaneLayout,
+    // Transient: never replace the saved layout when entering focus mode.
+    focus_mode: bool,
     /// A separate fullscreen presenter window is open; Escape or closing it stops presenting.
     presenting: bool,
     /// Presenter notes for the frame mapped to the visible PDF page, when available.
@@ -820,6 +822,8 @@ pub struct PhoTypesetApp {
     workspace_scroll_pending: Option<(PathBuf, [f32; 2])>,
     workspace_panels: [f32; 2],
     workspace_panels_pending: [bool; 2],
+    balance_split: bool,
+    tree_fraction: Option<f32>,
     workspace_defaults: Option<(PaneLayout, EditorMode, bool)>,
     workspace_recovery_active: Option<PathBuf>,
     /// A workspace snapshot was applied and its caret waits for the recovery prompt's answer.
@@ -1006,6 +1010,7 @@ impl PhoTypesetApp {
             hover_since: None,
             hover_semantic: None,
             pane_layout: PaneLayout::Split,
+            focus_mode: false,
             presenting: false,
             slide_notes: None,
             slide_overlay: None,
@@ -1073,6 +1078,8 @@ impl PhoTypesetApp {
             workspace_scroll_pending: None,
             workspace_panels: workspace::default_panels(),
             workspace_panels_pending: [true; 2],
+            balance_split: true,
+            tree_fraction: None,
             workspace_defaults: None,
             workspace_recovery_active: None,
             workspace_restore_pending: false,
@@ -1282,6 +1289,8 @@ impl PhoTypesetApp {
             view: self.editor_mode,
             show_left: self.show_left,
             panels: self.workspace_panels,
+            tree_fraction: self.tree_fraction,
+            pdf_fit_height: self.pdf.fit_height,
             pdf: {
                 let mut view = self.pdf.workspace_view();
                 view.0 = self.workspace_pdf_pending.unwrap_or(view.0);
@@ -1323,10 +1332,13 @@ impl PhoTypesetApp {
         self.pdf.restore_workspace_view((1, 1.0, true));
         let defaults =
             *self.workspace_defaults.get_or_insert((self.saved_settings.pane_layout, self.saved_settings.editor_view, self.saved_settings.show_left));
+        self.focus_mode = false;
         self.pane_layout = defaults.0;
         self.editor_mode = defaults.1;
         self.show_left = defaults.2;
         self.workspace_panels = workspace::default_panels();
+        self.balance_split = true;
+        self.tree_fraction = None;
         self.workspace_panels_pending = [true; 2];
         let (Some(dir), Some(project)) = (self.workspace_dir.as_ref(), self.session.project()) else { return };
         let root = project.root().to_path_buf();
@@ -1395,12 +1407,15 @@ impl PhoTypesetApp {
             self.activate_document();
         }
         self.workspace_panels = snapshot.panels;
+        self.balance_split = false;
+        self.tree_fraction = snapshot.tree_fraction;
         self.workspace_panels_pending = [true; 2];
         self.pane_layout = snapshot.layout;
         self.editor_mode = snapshot.view;
         self.show_left = snapshot.show_left;
         self.workspace_pdf_pending = Some(snapshot.pdf.0);
         self.pdf.restore_workspace_view(snapshot.pdf);
+        self.pdf.fit_height = snapshot.pdf_fit_height;
     }
 
     fn open_main_selector(&mut self) {
@@ -2249,6 +2264,7 @@ impl PhoTypesetApp {
     }
 
     fn open_project_search(&mut self) {
+        self.focus_mode = false;
         self.show_left = true;
         self.side_tab = SideTab::Search;
         self.project_search.focus();
