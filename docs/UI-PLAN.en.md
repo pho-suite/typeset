@@ -1819,8 +1819,8 @@ preferred width rather than an earlier project's cached egui panel width. A comp
 reports recovery-checkpoint failure as a warning while refreshing the editor/indexes; retry remains
 pending until the recovery store is refreshed. Regression tests cover each path.
 
-**Acceptance follow-up:** review renders at 900×600, 1366×768 and 1920×1080 in both themes; check
-mouse, keyboard and AccessKit, project switching, resizing and reading position. Verify Vietnamese IME,
+**Acceptance follow-up:** [W01–W08 headless QA evidence and remaining manual matrix](WORKSPACE-QA.en.md);
+check mouse, keyboard and AccessKit, project switching, resizing and reading position on desktop. Verify Vietnamese IME,
 125/150% scaling, long menus and multi-page PDF latency on desktop. Follow with project search, review
 alongside source, then history. Hosted sharing is not a release prerequisite.
 

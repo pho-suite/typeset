@@ -1817,8 +1817,8 @@ menu zoom PDF cuộn trong khung nhìn. Khi mở lại đường chia đã thu, 
 nhưng checkpoint bản nháp lỗi, báo cảnh báo và vẫn cập nhật editor/chỉ mục; giữ yêu cầu thử
 lại đến khi bản nháp khôi phục được cập nhật. Mỗi nhánh xử lý có test hồi quy.
 
-**Nghiệm thu tiếp:** xem ảnh ở 900×600, 1366×768 và 1920×1080, cả hai giao diện; thử thu/mở
-với chuột, bàn phím, AccessKit; đổi dự án, thu hẹp rồi phóng to, kiểm tra lại vị trí đọc. Kiểm tra
+**Nghiệm thu tiếp:** [bằng chứng QA headless W01–W08 và ma trận thủ công còn lại](WORKSPACE-QA.vi.md);
+thử thu/mở với chuột, bàn phím, AccessKit; đổi dự án, resize và kiểm vị trí đọc trên desktop. Kiểm tra
 riêng IME tiếng Việt, DPI 125/150%, menu dài và độ trễ PDF nhiều trang trên máy thật. Các đợt sau
 ưu tiên tìm kiếm, góp ý bên cạnh nguồn, rồi lịch sử. Không coi tính năng chia sẻ trực tuyến là điều kiện phát hành.
 
