@@ -1,0 +1,160 @@
+# PHO Typeset — Overleaf-inspired UI/UX roadmap
+
+**Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).  
+**Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
+**Status:** visual plan only; no style implementation or new native acceptance in this document.
+
+## 1. Goal and evidence
+
+Owner goal: make the writing workspace as familiar to Overleaf users as practical, including the
+button hierarchy, green-accented palette, proportions, menu density, focus/hover/selection and
+interactions. Preserve the PHO name, logo, licensed icons, local-first workflow, native desktop
+lifecycle and EN/VI accessibility. This supersedes the earlier layout-only *design goal*, not the
+prohibition on copying source/assets/branding or on weakening a security boundary.
+
+Inputs inspected locally: the 33 reference captures in `ChatGPTReview/overleaf-ui-2026-12-22/`
+(2026-12-22, 1920×1080, predominantly light) and that folder's prior PLAN/CLASSIFICATION.
+Compare the existing Typeset capture set `ChatGPTReview/workspace-egui-2026-12-24/`
+(900/1366/1920) and synthetic rendered headless workspace evidence from the 2026-12-24
+WORKSPACE-QA run (900×600, 1024×768, 1366×768, 1920×1080, light/dark). Those captures predate
+some merged changes. A fresh synthetic capture on 24 Dec at 14:39 used the main UI from
+79220b4 plus the separately reviewed ProjectStore lock-only candidate (no UI code change),
+via the existing ignored `workspace_pictures` test. Eight actual rendered PNGs at the four
+listed viewports in both themes were inspected; the test passed (1/1), fixture PDF adopted
+unverified and source bytes unchanged, build untrusted/autosave off. This refreshed workspace
+evidence, not a native desktop screenshot: synthetic viewport cannot establish native caption
+visibility or OS behavior. P0 still needs the other matched synthetic states and fresh captures
+for subsequent exact candidates before style changes. Never commit/reproduce the reference images, personal project
+titles, account names, document content, URLs, or private local screenshots in the repo.
+Compare equivalent synthetic UI states, exclude browser/OS frame and document-specific pixels.
+
+The earlier 22 Dec PLAN focused on missing functionality. PR22–46 already delivered collapsible
+Workspace, search options, Code/Visual semantic editor, Review and history, dashboard polish,
+local References, feedback, PDF-fit anchoring, and integrated title bar. Do not reimplement those
+flows or treat cloud-only controls as gaps. This is a separate visual/interaction pass.
+
+### Reference observations (sampled from solid screenshot interiors, not web CSS)
+
+| Role | Overleaf light sample | PHO light sample (fresh 1366 workspace) | Target direction |
+|---|---|---|---|
+| Compile / New project / selected mode | `#098842` | `#1B77D7` | green primary pill, white label |
+| White page/editor/menu | `#FFFFFF` | `#FFFFFF` | restrained white surfaces |
+| PDF/workspace canvas | `#F4F5F6` | `#D6D6D6` PDF, `#F0F0F0` frame | lighter neutral, visible page |
+| Selected tree/nav row | `#EAF6EF`, ink near `#195936` | `#CCCCCC`, blue icon | soft green fill and distinct selected state |
+| Mode track / dividers | `#E7E9EE` | neutral gray | cool subtle divider and track |
+| Main ink | near `#1B222C` | `#2A2C30` editor | readable neutral, never faint active text |
+
+These numbers are sample observations, not a copied colour specification. Use an original PHO
+palette near the observed feel. Initial candidate values for design review: light green primary
+`#0B8545` with white (approx. 4.71:1), hover `#08733C`, pressed `#075E32`, primary ink
+`#1D2730`, secondary `#5E6B78`, surface white, canvas/frame `#F1F3F2`, separator candidate `#DCE4E1` (approx. 1.16:1 on frame),
+raised-surface divider `#E4EAE8`,
+selected `#D9EAE0` with ink `#195B37`, control edge candidate `#70827C`.
+The softer tree selection retains separation even over the pale frame; do not sacrifice the
+current contrast ratchet for exact screenshot tones. Dark mode has no matched Overleaf dark
+reference in the inspected set: propose original charcoal-green layers (`#182422`, `#23312D`,
+`#2B3B35`), bright semantic green (e.g. `#65D49B` with dark ink `#143527`) and readable pale
+text. Validate effective composited colors, not just raw pairs; tune all tokens to satisfy the
+existing contrast test; a separator must retain ≥1.15 on frame/surface (a lighter divider
+used on white is not automatically a separator). PDF paper remains white unless the existing explicit dark-preview option
+is selected. No blanket green recolouring of syntax, warning/error or diff meaning.
+
+## 2. Gap matrix and design intent
+
+| Reference capture group | Current behavior (main or baseline captures) | Visual/interaction target, not a feature rewrite |
+|---|---|---|
+| 01–06 dashboard | Local All/Workspace/Favorites/Templates/Archive/Trash, tags and search; suite styling | near-white navigation + pale canvas; compact rows and soft selected tag, count, search with inline icon, green New project pill; local metadata, no account/owner/upgrade/Shared |
+| 07 editor | rail, resizable file/outline/editor/PDF, Code/Visual, merged native-caption behavior; visible blue compile/mode and gray selection | flat edge-to-edge panels, thin cool rules, visually aligned top/tab/toolbar/PDF rows, less double border, retain the current 4-point pane gap unless separately accepted, green active mode, low-noise icons and high-density source; restore appropriate full toolbar on wide panes (fresh 1920 capture still has many actions in More) |
+| 08 search | case/word/keyboard search and result grouping implemented | compact input + Search button, toggle markers, centered/padded result/empty states, clearly active result |
+| 09–13 side panels | local integration/review/AI/help circuits; review/sidebar and guarded decisions implemented | consistent rail icons and selection surface, clear panel title/close, bottom tab affordance for review Current file/Overview where supported; local-only actions, no collaborator chat or fake integration |
+| 14–19 settings | editor/compiler/appearance/references etc. local settings | roomy but compact two-column tabs/fields, muted descriptions, green on/off states and clear control border; no subscriptions/accounts/notifications beyond existing local truth |
+| 20–26 menus | command catalog, editors, insertion and format actions | unfilled icon/text buttons by default, hover/checked/disabled states, grouped separators, right-aligned shortcuts, bounded popup and predictable menu nesting; no new destructive behavior |
+| 27 history | local timeline, labels and safe compare already shipped | clearly distinct historical view, compact left file list, center read-only diff, right timeline/label filters, safe restore language; no premium gate |
+| 28 layout | split/editor-only/PDF-only/focus, integrated caption | concise checked Layout popover, icon + label + shortcut, keep integrated caption buttons right of Layout on supported desktops; retain native fallback |
+| 29–32 compile/log/PDF | guarded compile/Stop, last-good PDF, logs/zoom/download, F07 in progress | green split compile primary and separate dropdown, compact toolbar, counts/filter/diagnostic hierarchy, clear Back to PDF, page/zoom controls at right, scrollable narrow preset popover; freshness/trust/error not obscured |
+| 33 AI | opt-in existing AI | style existing controls only, no TeXGPT identity, new model/service or automatic send |
+
+## 3. Component and geometry targets
+
+- Measure within application content, not browser chrome. References at 1920 show approximately
+  40 px rail and 280 px file sidebar, with code and PDF sharing the remaining width (~40%/40%
+  of content); the current app must remain responsive and resizable. Treat numbers as logical
+  point targets, not device-pixel assertions. Start rail 40–44 pt, sidebar 240–280 pt at wide
+  sizes, 32–36 pt tab/toolbar rows, 36–40 pt main header, 28–32 pt file/menu rows, 4/8/12 pt rhythm.
+  Keep usable click/focus targets at least 28–32 pt, keyboard/AT names independent of ellipsis,
+  don't reduce accessibility to match a dense screenshot. No horizontal clipping or tiny hit areas.
+- Primary pill/split action (Compile, New project, explicit safe confirm where appropriate):
+  28–32 pt visual height, radius ~half-height, bold readable label, distinct dropdown divider
+  and independently focusable action/chevron. Keep Stop/error/destructive colors semantic.
+  Secondary outline/neutral buttons have 4–6 pt radius, restrained border; icon-only toolbar
+  controls flat when idle, muted hover, clear focus and active state. Code/Visual is one
+  segmented track with green active pill, no third mode. Dialog buttons/inputs keep predictable
+  sizes; menu uses flat lines/selection and modest shadow, no double panel decoration.
+- Pane headers and tabs are aligned horizontally; preserve the established 4 pt inter-pane gap
+(§10.3) by default; test any flatter geometry without closing that gap unless the owner separately
+accepts the geometry change. On the fresh 1920 capture the visible formatting toolbar is still
+mostly Undo/Redo/Heading/B/I/More, while the 900/1024 captures intentionally overflow. VUX-2
+should make the width-dependent affordance deterministic and show more supported actions at wide
+width without reimplementing commands. Slim splitters keep larger disjoint drag/resize
+  targets, accessible names and double-click/focus semantics. At 900/1024 hide or move secondary
+  actions into named overflow; Layout, compile/stop, essential editor mode, close and page controls
+  remain reachable. Keep existing native caption drag/resize/dirty close behavior and OS fallback;
+  never mimic a browser window/header or copy Overleaf branding/icons.
+- Centralize one **Typeset-local** appearance definition in `theme.rs` using existing
+  `craft-theme` pins/`RootEnv` and semantic `Tokens`, so both craft-ui controls and custom
+  `widgets.rs` receive the same palette. Change no shared suite dependency/revision/default
+  for other PHO apps. Existing system/light/dark preference remains functional. If a separate
+  saved classic/suite palette choice is wanted, scope it separately as settings R2; do not add
+  a second global state for this visual pass. Do not change PHO logo or shared asset package.
+- Proposed UI-specific implementation files: `theme.rs`, `components.rs`, `widgets.rs`,
+  `icons.rs`, `shell.rs`, `window_chrome.rs`, `editor.rs`, `dashboard.rs`,
+  `dialogs.rs`/`app_dialogs.rs`, `review_panel.rs`, `review_runtime.rs`,
+  `history_view.rs`, `pdf_pane.rs`, `pdf.rs`, relevant i18n and snapshot/test modules.
+  Keep visual changes separate from F07 PDF worker, F05 metadata and lock fixes; don't rebuild
+  security logic or introduce new backend functionality to match a screenshot.
+
+## 4. Ordered implementation roadmap (separate, reviewable PRs)
+
+| Phase | Priority / risk | Scope and exit criterion |
+|---|---|---|
+| VUX-0 baseline and component inventory | P0 R0 | Workspace headless eight PNGs now refreshed (EN, both themes, 1×); complete matched other states and EN/VI/scale matrix at exact candidate; record sizes, palette roles, UI state/geometry and 33-reference mapping. Native current screenshot only with owner permission; no desktop-wide capture. No code/style changes. |
+| VUX-1 palette + buttons | P1 R1 | Typeset-only green/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Actual component and AccessKit checks, all baseline snapshots reviewed. User taste review before proceeding. |
+| VUX-2 editor chrome and density | P1 R1 | Rail/tree/outline/tab/editor toolbar/PDF toolbar; white flat panels, separators, button family, proportions and compact overflow. Preserve Code/Visual semantic editor, actual split/focus/titlebar; test dirty close, keyboard and no source edit. |
+| VUX-3 dashboard | P1 R1 | Navigation/search/table/tag/empty/count/footer styling and responsive layout (existing local metadata semantics). Favorites/Templates/Archive/Trash remain; no Share/Upgrade/account. Tests include active project/metadata guards, hidden filter and keyboard selection; any new metadata mutation R2 separate. |
+| VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | Panel hierarchy, thin rules, tabs, timeline/diff, separators, menu density/selection shortcuts, scroll/overflow. Test stale generations, guarded Accept/Reject/Undo/Restore and non-destructive paths, no portable format changes. |
+| VUX-5 settings and PDFs/logs | P1 R1 visual, R2 if behavior changes | Grouped fields/tabs/toggles/scroll/footer, consistent popup styles, log and PDF toolbar counts/back/zoom/export affordances. Depends on F07 worker stability; preserve build trust, warnings, stop/freshness, receipt-first/no-clobber exports. |
+| VUX-6 QA and evidence | P0/P1 R0 | Rerender before/after matched synthetic UI states in both themes and scales, inspect all states; exact gate and native QA W01–08 incl accessibility/IME/window manager. Compare content/capture area not project-specific pixels; do not claim 1:1 or native pass from headless. |
+
+The Owner requested a roadmap, not permission to add R2/R3 new features. Any new backend,
+dependency, shared-theme package rev, native extra PDF window, network/account service,
+AI automatic send, source-write semantic change, or new settings/registry field is separate
+scope and required approval. Optional P3 remains in the existing UI plan.
+
+## 5. Acceptance and review rubric
+
+- Every PR: independent reviewer, unchanged full gate (`REQUIRE_SNAPSHOTS=1
+  ./scripts/security-check.sh`), both CI green, no P1/P2 findings, regenerated snapshots
+  only for expected changes and inspected before merge. No raw colors/spacing outside kit,
+  no new unavailable controls, no copied screenshot assets. Local app continues working.
+- Reference comparable visual states: dashboard full/empty/tag/search; editor split/only/PDF-only,
+  code/visual, narrow overflow; search populated/empty, review no/active comments & dirty guard,
+  history snapshot/diff; settings Editor/Compiler/Appearance/References; Layout/Recompile/PDF
+  zoom and menu popovers; logs/errors/warning/compile running/Stop and outdated/unverified PDF.
+  Do not capture actual user document or account data. Capture with synthetic fixtures only.
+- Measurable: existing app contrast ratchet ≥4.5:1 primary/secondary/enabled text & on-primary,
+  >=3:1 control edge/focus/active indicator, existing layer separation tests and syntax/diff
+  readability. Main bars logically aligned with <=2 pt unexplained drift; no menu/header/button
+  clipping at 900×600 and 1024×768 logical with EN/VI 100/125/150% scaling. AccessKit positive
+  bounds, keyboard Tab/Enter/Space/Esc, disabled state and menu shortcuts, no hidden source
+  insertion on Space. Expand tests to verify focus/hover/pressed/selected/disabled states (not all covered by the current contrast test); label icon with tooltip/name.
+- Keep performance budget and responsiveness: no per-frame IO, no added network on style change,
+  track idle CPU, typing latency and PDF render/resize peak memory with existing fixture and F03/F07.
+  Compare p50/p95 before/after, report actual machine/scale and unchanged/meaningful regression.
+- Native: Linux/X11/Wayland + Windows/macOS actual package (drag/min/max/restore/close, snap,
+  monitor DPI, IME, Orca/NVDA/VoiceOver and clean install/recover) required before closing release
+  acceptance, not promised by headless screenshot. Owner can review screenshot styling separately.
+
+Decision: prioritize VUX-0/1/2 so the colour/button/chrome discrepancy improves immediately and
+the existing functionality remains safe. Reconcile the design-system implementation table only
+after each visual PR merges. Keep pending F03/F05/F07/ProjectStore and platform QA as their separate
+work items; no redesign mixed into those R2 patches.

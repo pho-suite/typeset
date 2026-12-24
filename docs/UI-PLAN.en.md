@@ -9,6 +9,8 @@ no compiler architecture change, no bundling TeX/Typst, no unrequested expansion
 **Goal:** one **modern, consistent** style across every screen — looking at any corner still
 recognizes the same product — and **fast**: no CPU spent when idle, typing does not lag on large files.
 
+**New visual roadmap (2026-12-24, plan only):** [Overleaf-inspired UI/UX roadmap](OVERLEAF-UX-ROADMAP.en.md), including Typeset-local palette, buttons, baseline and staged acceptance. Existing reliability and R2 scope stay separate.
+
 This file describes the *destination* and the *order of work*. Anything finished moves into
 [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) (which describes what exists now).
 

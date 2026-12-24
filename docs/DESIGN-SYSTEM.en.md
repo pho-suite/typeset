@@ -14,7 +14,7 @@ keyboard and accessibility. Planned work is in [UI-PLAN.vi.md](UI-PLAN.vi.md).
    rail, tabs, rows, toggles drawn in `widgets.rs`. Screens do not build their own widgets.
 4. **Keyboard and AccessKit** for every control: focus, Enter/Space, name, role, state.
 5. **Both themes** light/dark are always checked together.
-6. **Never copy** code, logos, colours or assets from Overleaf/TexCraft; learn layout only.
+6. **Clean-room PHO identity:** never copy code, logos, exact colour specifications or assets from Overleaf/TexCraft. The owner-requested visual direction may reference observed palette roles, button hierarchy and layout to derive an original accessible PHO palette. See [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md); the implementation rules and current token table stay in force until separately reviewed visual PRs merge.
 7. **Strings** go through `i18n::t`/`i18n::tf`; add the Vietnamese row to
    `crates/ui-egui/i18n/vi/pho-typeset.tsv`; missing rows show English.
 

@@ -14,7 +14,7 @@ phím và accessibility. Việc sẽ làm ở [UI-PLAN.vi.md](UI-PLAN.vi.md).
    tab, row, toggle tự vẽ trong `widgets.rs`. Màn hình không tự dựng widget riêng.
 4. **Bàn phím và AccessKit** cho mọi control: focus, Enter/Space, tên, role, trạng thái.
 5. **Hai theme** sáng/tối luôn được kiểm tra cùng nhau.
-6. **Không sao chép** code, logo, màu hay asset của Overleaf/TexCraft; chỉ học bố cục.
+6. **Bản sắc PHO clean-room:** không sao chép code, logo, specification màu y hệt hay asset của Overleaf/TexCraft. Hướng visual người dùng yêu cầu được tham chiếu vai trò màu quan sát, phân cấp button và bố cục để tạo palette PHO riêng, dễ truy cập. Xem [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md); quy tắc thực thi và bảng token hiện tại còn hiệu lực đến khi PR visual riêng được review và merge.
 7. **Chuỗi** đi qua `i18n::t`/`i18n::tf`; thêm dòng tiếng Việt vào
    `crates/ui-egui/i18n/vi/pho-typeset.tsv`, thiếu thì hiện tiếng Anh.
 
