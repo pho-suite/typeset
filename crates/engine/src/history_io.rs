@@ -200,8 +200,80 @@ impl Directory {
         Ok(file)
     }
 
+    /// Direct, regular .bib names only. Enumerate the opened directory, not a recursively
+    /// resolved pathname. Listing does not open or read any of the candidate files.
+    pub(crate) fn local_bib_names(&self, max_visited: usize, max_bib: usize) -> io::Result<Vec<String>> {
+        self.verify()?;
+        let mut names = Vec::new();
+        let mut add = |name: &OsStr, regular: bool| -> io::Result<()> {
+            if !regular || !Path::new(name).extension().and_then(OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("bib")) {
+                return Ok(());
+            }
+            let name = name.to_str().ok_or_else(invalid)?;
+            if name.len() > 1024 || name.chars().any(char::is_control) || names.len() >= max_bib {
+                return Err(io::Error::other("local bibliography directory exceeds its name or file limit"));
+            }
+            let _ = self.checked_name(OsStr::new(name))?;
+            names.push(name.to_owned());
+            Ok(())
+        };
+        #[cfg(unix)]
+        {
+            use rustix::fs::{AtFlags, Dir, FileType, statat};
+            use std::os::unix::ffi::OsStrExt;
+            for (index, entry) in Dir::read_from(&self.handle)?.enumerate() {
+                if index >= max_visited {
+                    return Err(io::Error::other("local bibliography directory exceeds its listing limit"));
+                }
+                let entry = entry?;
+                let name = OsStr::from_bytes(entry.file_name().to_bytes());
+                if !Path::new(name).extension().and_then(OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("bib")) {
+                    continue;
+                }
+                let meta = statat(&self.handle, name, AtFlags::SYMLINK_NOFOLLOW)?;
+                add(name, FileType::from_raw_mode(meta.st_mode) == FileType::RegularFile)?;
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            // Directory and ancestor no-delete-sharing guards remain live throughout.
+            for (index, entry) in fs::read_dir(&self.path)?.enumerate() {
+                if index >= max_visited {
+                    return Err(io::Error::other("local bibliography directory exceeds its listing limit"));
+                }
+                let entry = entry?;
+                let name = entry.file_name();
+                if !Path::new(&name).extension().and_then(OsStr::to_str).is_some_and(|ext| ext.eq_ignore_ascii_case("bib")) {
+                    continue;
+                }
+                let meta = fs::symlink_metadata(entry.path())?;
+                add(&name, meta.is_file() && meta.file_attributes() & 0x0400 == 0)?;
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        return Err(invalid());
+        self.verify()?;
+        names.sort_unstable();
+        Ok(names)
+    }
+
+    pub(crate) fn pin_regular(&self, name: &OsStr) -> io::Result<RootIdentity> {
+        Ok(RootIdentity(self.open_regular(name)?))
+    }
+
     pub(crate) fn read(&self, name: &OsStr, limit: u64) -> io::Result<CheckedFile> {
+        self.read_pinned(name, limit, None)
+    }
+
+    /// The optional selected-file identity is checked before any bytes are read.
+    pub(crate) fn read_pinned(&self, name: &OsStr, limit: u64, pin: Option<&RootIdentity>) -> io::Result<CheckedFile> {
         let mut file = self.open_regular(name)?;
+        if let Some(pin) = pin
+            && identity(&pin.0)? != identity(&file)?
+        {
+            return Err(invalid());
+        }
         let meta = file.metadata()?;
         if meta.len() > limit {
             return Err(io::Error::other("history file exceeds the size limit"));

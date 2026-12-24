@@ -4570,6 +4570,118 @@ fn tabs_expose_tab_roles() {
 }
 
 #[test]
+fn local_reference_library_accesskit_previews_exact_entry_and_checks_duplicate_without_editing() {
+    use pho_typeset_engine::local_bib::LocalBibKind;
+    let ctx = host_context();
+    let project = tempfile::tempdir().unwrap();
+    let library = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let project = project.path().canonicalize().unwrap();
+    let library = library.path().canonicalize().unwrap();
+    let state = state.path().canonicalize().unwrap();
+    let main = project.join("main.tex");
+    let bib = project.join("refs.bib");
+    let imported = library.join("local.bib");
+    let source = "\\documentclass{article}\n";
+    let original_bib = "@misc{duplicate, title = {Original}}";
+    let external_bib = "@misc{duplicate, title = {Different}}\n@misc{fresh, title = {Nghiên cứu {PHO}}, strange = \"Exact\"}";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&bib, original_bib).unwrap();
+    std::fs::write(&imported, external_bib).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(project.clone(), None, false));
+    let revision = app.session.revision();
+    let active = app.session.active_document().unwrap().path.clone();
+    app.local_references.state_dir = Some(state);
+    // Simulate the authorized native folder-pick result, then drive real dialog controls.
+    app.local_references.choose(LocalBibKind::Folder, library);
+    app.side_tab = SideTab::Bibliography;
+    app.show_left = true;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let mut tree = frames.step(&mut app, vec![]);
+    let click = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+        let target_node = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label))
+            .unwrap_or_else(|| panic!("missing {label:?}"))
+            .0;
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let has = |tree: &egui::accesskit::TreeUpdate, text: &str| {
+        tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|label| label.contains(text)))
+    };
+    frames.step(&mut app, click(&tree, "Local reference library…"));
+    frames.step(&mut app, vec![]);
+    tree = frames.step(&mut app, vec![]);
+    assert!(has(&tree, "Read-only preview."));
+    for (button, expected) in [
+        ("Preview file local.bib", "Preview entry fresh"),
+        ("Preview entry fresh", "No matching key in the checked indexed project bibliography."),
+        ("Back to entries", "Preview entry duplicate"),
+        ("Preview entry duplicate", "Matching citation key in the checked project bibliography."),
+    ] {
+        frames.step(&mut app, click(&tree, button));
+        frames.step(&mut app, vec![]);
+        tree = frames.step(&mut app, vec![]);
+        assert!(has(&tree, expected), "{button:?} did not show {expected:?}");
+        if button == "Preview entry fresh" {
+            assert!(has(&tree, "@misc{fresh, title = {Nghiên cứu {PHO}}, strange = \"Exact\"}"));
+        }
+    }
+    assert!(!has(&tree, "Add to project"));
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().path, active);
+    assert!(!app.session.documents().iter().any(|document| document.dirty));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), original_bib);
+    assert_eq!(std::fs::read_to_string(&imported).unwrap(), external_bib);
+}
+
+#[test]
+fn local_reference_settings_return_preserves_unapplied_preferences() {
+    let ctx = host_context();
+    let mut app = PhoTypesetApp::empty();
+    let original_size = app.editor_font_size;
+    app.open_settings(&ctx, dialogs::SettingsTab::ReferenceLibrary);
+    app.settings_dialog.as_mut().unwrap().font_size = 19.0;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let click = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+        let target_node = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label))
+            .unwrap_or_else(|| panic!("missing {label:?}"))
+            .0;
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    frames.step(&mut app, click(&tree, "Open local reference library…"));
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some("Local reference library")));
+    frames.step(&mut app, click(&tree, "Close"));
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some("Settings")));
+    assert_eq!(app.settings_dialog.as_ref().unwrap().font_size, 19.0);
+    assert_eq!(app.editor_font_size, original_size);
+}
+
+#[test]
 fn bibliography_edit_window_exposes_structured_fields() {
     let ctx = crate::fonts::test_context();
     ctx.enable_accesskit();

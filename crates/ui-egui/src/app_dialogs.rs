@@ -871,6 +871,12 @@ impl PhoTypesetApp {
                 self.insert_citation(&key);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::BibImport(index)) => self.add_bib_import_item(index),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::LocalReference(action)) => self.apply_local_reference(action),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenReferenceSettings(prefs)) => {
+                self.settings_dialog = None;
+                self.local_references.return_settings = Some(*prefs);
+                self.open_local_references();
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ZoteroFetch) => {
                 self.fetch_zotero();
                 self.zotero_open = true;
@@ -1533,6 +1539,7 @@ impl PhoTypesetApp {
                 Some(dialogs::CONFIRMATION) => self.apply_confirmation(ctx, dialogs::ConfirmChoice::Cancel),
                 Some(dialogs::CITE) => self.cite_open = false,
                 Some(dialogs::BIB_IMPORT) => self.bib_import_open = false,
+                Some(dialogs::LOCAL_REFERENCES) => self.close_local_references(),
                 Some(dialogs::ZOTERO) => self.zotero_open = false,
                 Some(dialogs::DOI) => self.doi_open = false,
                 Some(dialogs::DISCOVER) => self.discover_open = false,

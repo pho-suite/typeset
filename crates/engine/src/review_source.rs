@@ -234,6 +234,12 @@ impl Session {
     }
 
     fn review_source_inner(&self, relative: &str, live: bool) -> Result<(PathBuf, String)> {
+        self.review_source_limited(relative, live, MAX_FILE_BYTES)
+    }
+
+    /// Same indexed, pinned and checked source boundary with a smaller caller's read cap.
+    pub(crate) fn review_source_limited(&self, relative: &str, live: bool, limit: u64) -> Result<(PathBuf, String)> {
+        let limit = limit.min(MAX_FILE_BYTES);
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
         let path = indexed_path(project, relative)?;
         let root = project.root();
@@ -241,17 +247,17 @@ impl Session {
         let mut file = archive::open_beneath(&root_handle.directory, root, &path).map_err(|_| unavailable())?.ok_or_else(unavailable)?;
         verify(root, &root_handle.directory, &path, &file).map_err(|_| unavailable())?;
         let text = if let Some(document) = live.then(|| self.documents.iter().find(|doc| doc.path == path)).flatten() {
-            if document.text.len() as u64 > MAX_FILE_BYTES {
+            if document.text.len() as u64 > limit {
                 return Err(unavailable());
             }
             document.text.clone()
         } else {
-            if file.metadata().map_err(|_| unavailable())?.len() > MAX_FILE_BYTES {
+            if file.metadata().map_err(|_| unavailable())?.len() > limit {
                 return Err(unavailable());
             }
             let mut bytes = Vec::new();
-            (&mut file).take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|_| unavailable())?;
-            if bytes.len() as u64 > MAX_FILE_BYTES {
+            (&mut file).take(limit + 1).read_to_end(&mut bytes).map_err(|_| unavailable())?;
+            if bytes.len() as u64 > limit {
                 return Err(unavailable());
             }
             String::from_utf8(bytes).map_err(|_| unavailable())?

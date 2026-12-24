@@ -1105,3 +1105,35 @@
 	Stored label exceeds 120 characters; it is read-only.	Nhãn đã lưu vượt 120 ký tự; chỉ có thể đọc.
 	Restore To snapshot	Khôi phục bản chụp đích
 	Restore To snapshot: {version}	Khôi phục bản chụp đích: {version}
+	Back to entries	Về danh sách mục
+	Back to library files	Về danh sách tệp thư viện
+	Choose .bib file…	Chọn tệp .bib…
+	Choose a local .bib file	Chọn tệp .bib cục bộ
+	Choose a local bibliography folder	Chọn thư mục tài liệu tham khảo cục bộ
+	Choose a machine-local .bib library separately from project bibliography settings.	Chọn thư viện .bib trên máy, tách riêng khỏi thiết lập tài liệu tham khảo của dự án.
+	Current library selection	Thư viện đang chọn
+	Exact entry text (sampled, read-only)	Văn bản mục chính xác (bản đọc mẫu, chỉ đọc)
+	Forget location	Quên vị trí
+	Local reference library	Thư viện tài liệu tham khảo cục bộ
+	Local reference library…	Thư viện tài liệu tham khảo cục bộ…
+	Machine preference unavailable or not verified: {error}	Thiết lập trên máy không khả dụng hoặc chưa xác minh: {error}
+	Machine settings are unavailable; the selection is for this session only.	Không truy cập được thiết lập trên máy; lựa chọn chỉ dùng trong phiên này.
+	Machine-local library, not a project setting. Selecting a folder lists only direct .bib files; choose a file to read it.	Thư viện trên máy, không phải thiết lập dự án. Chọn thư mục chỉ liệt kê tệp .bib trực tiếp; chọn tệp để đọc.
+	No direct regular .bib files in this folder.	Không có tệp .bib thường trực tiếp trong thư mục này.
+	No standalone entries in this file.	Không có mục độc lập trong tệp này.
+	Open local reference library…	Mở thư viện tài liệu tham khảo cục bộ…
+	Open remembered location	Mở vị trí đã nhớ
+	Preview entry {key}	Xem trước mục {key}
+	Preview file {name}	Xem trước tệp {name}
+	Project sampled for duplicate check	Dự án được kiểm tra khóa trùng
+	Read-only preview. Nothing is added to or saved in the project or library.	Xem trước chỉ đọc. Không thêm hay lưu gì vào dự án hoặc thư viện.
+	Recheck citation key	Kiểm tra lại khóa trích dẫn
+	Remembered locations are not opened automatically.	Vị trí đã nhớ không được mở tự động.
+	Remembered on this machine	Đã nhớ trên máy này
+	Sampled bibliography file	Tệp tài liệu tham khảo đã đọc mẫu
+	No open project; duplicate key not checked.	Chưa mở dự án; chưa kiểm tra khóa trùng.
+	No indexed project .bib files; duplicate key not checked.	Không có tệp .bib trong chỉ mục dự án; chưa kiểm tra khóa trùng.
+	Duplicate key status unknown: checked bibliography unavailable or unsupported.	Chưa xác định khóa trùng: tài liệu tham khảo cần kiểm tra không khả dụng hoặc không được hỗ trợ.
+	Matching citation key in the checked project bibliography.	Có khóa trích dẫn trùng trong tài liệu tham khảo dự án đã kiểm tra.
+	No matching key in the checked indexed project bibliography.	Không thấy khóa trùng trong tài liệu tham khảo dự án có chỉ mục đã kiểm tra.
+	This sample checks only currently indexed project .bib files; it is not a guarantee about unindexed files.	Lần kiểm tra này chỉ xét các tệp .bib trong chỉ mục dự án hiện tại; không bảo đảm với tệp ngoài chỉ mục.

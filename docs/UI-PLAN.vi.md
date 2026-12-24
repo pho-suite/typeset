@@ -1999,3 +1999,47 @@ có tên trợ năng; mọi thẻ vẫn có trong menu cuộn. Test thứ tự l
 bộ lọc thẻ, bàn phím/AccessKit chọn và mở, chọn nhiều khi lọc, lưu trữ chỉ metadata và Locate hiện
 có, menu nhiều thẻ và lỗi lưu khi gỡ thẻ. Không đổi schema project store, thao tác tệp nguồn, dependency hay quyền. Nghiệm thu bàn phím,
 trình đọc màn hình, DPI và desktop song ngữ thật vẫn còn mở.
+
+### 10.11. Thư viện tài liệu tham khảo cục bộ (R2-A, đọc nguồn để xem trước)
+
+Settings → Thư viện tài liệu tham khảo cục bộ, menu Edit và panel Bibliography mở trình duyệt
+thư viện riêng trên máy. Chọn tệp .bib để đọc mẫu đúng tệp đó, hoặc chọn thư mục để liệt kê tên
+tệp .bib thường trực tiếp (không đệ quy, không đọc nội dung đến khi chọn tệp).
+Lựa chọn đã nhớ chỉ gồm đường dẫn và loại tệp/thư mục trong
+`local-reference-library.json` có giới hạn và đã kiểm, dưới thư mục state trên máy hiện có,
+không ghi TOML dự án. Mở app hay Settings không mở nguồn đó; người dùng bấm mở rõ ràng vị trí
+đã nhớ đang hiển thị hoặc chọn lại. Nếu lỗi thư mục state/ghi thiết lập thì chỉ dùng lựa chọn
+trong phiên với cảnh báo, không ghi đè state hỏng hoặc bị đổi ngoài app. Không thay reader/writer
+`ui.json` cũ. Quay lại Settings từ thư viện giữ thiết lập chung đang chỉnh nhưng chưa áp dụng.
+
+**Ranh giới:** dùng helper kiểm định danh thư mục và đọc tệp thường hiện có, ghim cho thư mục
+đã chọn và tệp được chọn rõ ràng. Liệt kê thư mục ghim thư mục và tên, không ghim mọi tệp chưa chọn; bấm tên đã liệt kê đọc mẫu tệp thường hiện tại đã kiểm trong thư mục đó. Từ chối symlink/reparse/FIFO, thư mục cha/root thật khác cùng
+đường dẫn, tên không an toàn/mơ hồ (gồm bí danh ADS/thiết bị Windows, UNC/device path) và UTF-8
+lỗi. Không theo link đã chọn sang nguồn khác. Liệt kê trực tiếp dưới handle đã kiểm (Windows
+giữ handle cha), tối đa 4096 mục duyệt/256 tên .bib. Mỗi tệp UTF-8 được chọn tối đa 2 MiB,
+500 mục, 32 KiB/mục thô, 128 trường/mục. Parser local chặt chẽ chấp nhận trường độc lập literal
+ngoặc nhọn/ngoặc kép/số, Unicode, ngoặc lồng, trường literal không biết và comment dấu phần trăm,
+giữ đúng khoảng byte mục. Từ chối delimiter lỗi, khóa/trường trùng không phân biệt hoa/thường
+ASCII, khai báo macro/macro trần/nối chuỗi, preamble, mục phụ thuộc không hỗ trợ và văn bản
+ngoài bản ghi, không dựng lại/mở rộng. Không thay reader bibliography dự án dễ dãi hiện có.
+Thiết lập local tối đa 16 KiB (selection nullable rõ ràng; thiếu trường là lỗi), kiểm đúng byte trước thay metadata đã stage và đọc lại. Không
+tự sửa state hỏng hay ghi thư viện.
+
+Chọn một mục để xem đúng văn bản input thô và mẫu trạng thái khóa trùng trong tệp .bib dự án
+**đang có chỉ mục**: khóa khớp chính xác/không phân biệt hoa thường ASCII, hoặc chưa thấy
+khớp trong tệp đã kiểm, hoặc không khả dụng/chưa kiểm chứng. Kiểm trùng ghim định danh root
+dự án, đọc đĩa mới có giới hạn và buffer chưa lưu tương thích (128 tệp, tổng 16 MiB, 2 MiB/tệp;
+nguồn lỗi/không hỗ trợ, recovery chờ hoặc dirty xung đột đĩa nghĩa là chưa xác định). Không
+chứng minh khóa vắng ở tệp ngoài chỉ mục hay cấp quyền nhập sau. Mở lại dialog xóa mẫu kiểm
+trùng đã chọn trước đó.
+
+R2-A **không có thao tác thêm/lưu nguồn**: không dùng đường mutation RIS/CSL-JSON/DOI/Zotero
+hiện có. Không ghi thư viện hay nguồn, đổi state recovery, biên dịch, gọi API/mạng, dependency
+hay quyền mới. R2-B phải kiểm lại riêng định danh tệp/nguồn/dự án, định danh mẫu tệp và byte thô đã chọn (không chỉ đường dẫn), chỉ mục
+mới và trạng thái trùng, đích (không phải thư viện hay bí danh của nó) cùng xung đột recovery/dirty; chỉ thêm vào buffer .bib hiện có
+đã kiểm với checkpoint bền vững và loại trừ autosave đến khi Save rõ ràng, giữ nguyên nguồn
+thư viện và không viết lại macro. Coi văn bản BibTeX thô (gồm lệnh TeX) là literal không tin cậy; Add không được biên dịch hay cấp quyền build. R2-B chưa triển khai ở đây. Acceptance tối thiểu gồm cha/cuối
+được chọn không an toàn, FIFO, root/tệp bị thay, bí danh ADS/thiết bị, mục quá cỡ/UTF-8 lỗi/
+malformed/trùng, preview UTF-8 thô chính xác, đĩa/buffer dự án cũ, thiết lập hỏng/bị đổi đồng
+thời, AccessKit headless thực sự xem trước/quay lại Settings không thay nguồn/revision/dirty.
+QA picker, screen reader và DPI Windows/macOS/Linux native còn mở.

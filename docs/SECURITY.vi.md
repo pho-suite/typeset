@@ -104,6 +104,21 @@
   tự restore: chỉ restore đúng bản chụp đã chọn sau xác nhận riêng. Test âm gồm thay thư
   mục thật cùng đường dẫn, symlink/FIFO, nháp/xung đột chưa lưu, snapshot không khả dụng
   và giới hạn hiển thị.
+- **Thư viện tài liệu tham khảo cục bộ (R2-A)**: coi kết quả picker, metadata đã nhớ, tên tệp
+  trực tiếp, nội dung .bib, khóa trích dẫn và chỉ mục dự án là không tin cậy. Nguồn là tệp/thư mục
+  local được chọn rõ ràng, không phải quyền từ trường bibliography hay TOML dự án; vị trí đã
+  nhớ hiển thị nhưng chưa mở đến khi có thao tác rõ ràng. Chỉ liệt kê tên .bib thường trực tiếp
+  có giới hạn, chỉ đọc tệp được chọn bằng handle đã kiểm không theo link. Ghim thư mục đã chọn và định danh tệp picker chọn trực tiếp; bấm tên đã liệt kê lấy mẫu tệp thường hiện tại đã kiểm trong thư mục ghim. Từ chối
+  symlink/reparse/FIFO, root/tệp thật bị thay, tên không an toàn/ADS/thiết bị/UNC, UTF-8 lỗi,
+  mục malformed/quá cỡ/mơ hồ hay macro không hỗ trợ. Đọc mẫu mục thô, không viết lại/mở rộng.
+  Chỉ lấy mẫu khóa trùng trong nguồn .bib có chỉ mục đã kiểm trên đĩa và buffer tương thích;
+  recovery chờ, nguồn không khả dụng, đĩa cũ hay cú pháp không hỗ trợ không chứng minh vắng khóa.
+  Không ghi nguồn/thư viện, tự nhập/lưu/biên dịch hay mạng. Chỉ lưu lựa chọn local có giới hạn
+  trong thư mục state riêng trên máy đã kiểm, so đúng byte trước và công bố stage/đọc lại đã
+  bảo vệ; state hỏng/bị đổi không cấp quyền ghi đè. Giới hạn race kiểm-đến-rename giống History
+  ở nền tảng không có exchange; báo lưu metadata không chắc chắn, không tự thử lại.
+  Không thay I/O ui.json chung. R2-B riêng phải được duyệt/triển khai, chứng minh nhập buffer-only
+  mới có bảo vệ, khôi phục được và Save rõ ràng; chưa có thao tác đó ở đây.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

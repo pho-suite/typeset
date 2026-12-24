@@ -113,6 +113,22 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   or history/recovery state or trigger restore: restore the exact selected snapshot only
   after its separate confirmation. Negative tests include same-path root replacement,
   symlink/FIFO, recovery and dirty conflict, unavailable snapshot, and display-size bounds.
+- **Local reference library (R2-A)**: treat picker result, remembered metadata, direct filenames,
+  .bib text, citation keys and project index as untrusted. Source is a deliberate local file or
+  folder selection, not authority supplied by a bibliography field or project TOML; a saved path
+  is displayed but not opened until an explicit action. List bounded direct regular .bib names
+  only, read only the chosen file using checked no-follow handles. Pin the chosen directory and directly picked file identity; a click on a listed filename samples the current checked regular file inside the pinned directory. Reject
+  symlink/reparse/FIFO, replaced real root/file, unsafe names/ADS/device/UNC and invalid UTF-8,
+  malformed/oversize/ambiguous entries or unsupported macros. The raw entry is sampled
+  without rewriting or expansion. Sample duplicate status only over checked indexed .bib disk
+  sources and compatible buffers; pending recovery, unavailable source, stale disk or unsupported
+  syntax cannot establish absence. No source or library writes, no auto-import/save/compile or
+  network. Store only a bounded local choice in the checked private machine state directory,
+  compare exact prior bytes and use the guarded staged publication/readback; invalid/changed
+  state cannot authorize replacement. Same check-to-rename limitation on platforms without
+  exchange as History above; report uncertain metadata save, never auto-retry. No changes to
+  generic ui.json I/O. Separate R2-B approval/implementation must prove a fresh guarded,
+  recoverable buffer-only import and explicit Save; no such action exists here.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
