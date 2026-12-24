@@ -4075,10 +4075,11 @@ fn tab_restore_consumes_saved_viewport_with_caret_in_one_frame() {
 fn pdf_fingerprint_sees_sources_added_outside_the_app() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\documentclass{article}").unwrap();
-    let project = pho_typeset_project::Project::open(root.path()).unwrap();
-    let before = crate::pdf_pane::pdf_fingerprint(&project);
+    let mut session = Session::new();
+    session.open_project(root.path()).unwrap();
+    let before = session.pdf_source_fingerprint().unwrap();
     std::fs::write(root.path().join("extra.tex"), "\\section{Added later}").unwrap();
-    let after = crate::pdf_pane::pdf_fingerprint(&project);
+    let after = session.pdf_source_fingerprint().unwrap();
     assert_ne!(before, after);
 }
 
@@ -4090,7 +4091,7 @@ fn unsaved_edits_mark_the_built_pdf_outdated_and_block_sync() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.loaded_pdf = Some(root.path().join("main.pdf"));
     app.pdf_session_built = true;
-    app.pdf_fingerprint = app.session.project().map(crate::pdf_pane::pdf_fingerprint);
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     app.session.execute("file.insert", &serde_json::json!({"text":"dirty "})).unwrap();
@@ -4337,7 +4338,7 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     let path = app.session.project().unwrap().main().to_path_buf();
     app.loaded_pdf = Some(path);
     app.pdf_session_built = true;
-    app.pdf_fingerprint = app.session.project().map(crate::pdf_pane::pdf_fingerprint);
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     std::fs::write(root.path().join("main.tex"), "changed source").unwrap();
@@ -4352,7 +4353,7 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     app.open_project(root.path().into(), None, false);
     app.loaded_pdf = Some(root.path().join("main.pdf"));
     app.pdf_session_built = true;
-    app.pdf_fingerprint = app.session.project().map(crate::pdf_pane::pdf_fingerprint);
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     std::fs::write(root.path().join("section.tex"), "BBBB").unwrap();
@@ -4368,12 +4369,11 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     std::fs::write(root.path().join("out/main.pdf"), "old").unwrap();
     let mut app = PhoTypesetApp::empty();
     app.open_project(root.path().into(), None, false);
-    let project = app.session.project().unwrap();
-    let before = crate::pdf_pane::pdf_fingerprint(project);
+    let before = app.session.pdf_source_fingerprint().unwrap();
     std::fs::write(root.path().join("out/main.pdf"), "new output").unwrap();
-    assert_eq!(crate::pdf_pane::pdf_fingerprint(app.session.project().unwrap()), before);
+    assert_eq!(app.session.pdf_source_fingerprint().unwrap(), before);
     std::fs::write(root.path().join(".latexmkrc"), "b").unwrap();
-    assert_ne!(crate::pdf_pane::pdf_fingerprint(app.session.project().unwrap()), before);
+    assert_ne!(app.session.pdf_source_fingerprint().unwrap(), before);
 }
 
 #[test]
@@ -8595,4 +8595,113 @@ fn pdf_preview_presenter_notes_require_the_accepted_built_generation() {
     app.refresh_slide_notes();
     assert_eq!(app.slide_notes.as_deref(), Some("Private synthetic note B"));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), source("B"));
+}
+
+#[test]
+fn pdf_fingerprint_scan_limit_cannot_keep_previous_build_current_and_recovers() {
+    let root = tempfile::tempdir().unwrap();
+    let source_path = root.path().join("main.tex");
+    let source = b"source";
+    std::fs::write(&source_path, source).unwrap();
+    std::fs::write(root.path().join("main.pdf"), synthetic_preview_pdf(2)).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    app.pane_layout = PaneLayout::PdfOnly;
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 2);
+    assert!(app.current_pdf_key().is_some());
+    // Supply the real complete fingerprint as the prior build-start sample,
+    // without requiring a TeX compiler for the headless freshness regression.
+    let built = app.session.pdf_source_fingerprint().unwrap();
+    let prior_pdf = app.loaded_pdf_fingerprint.clone().unwrap();
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(built.clone());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    let cached_count = app.session.project().unwrap().files().len();
+
+    // New inputs exceed the real existing 4000-file scan cap while the cached
+    // project list is still entirely unchanged. No cached-list equality proof.
+    let overflow = root.path().join("overflow");
+    std::fs::create_dir(&overflow).unwrap();
+    for index in 0..4001 {
+        std::fs::File::create(overflow.join(format!("{index:04}.tex"))).unwrap();
+    }
+    assert!(matches!(pho_typeset_project::scan_root(app.session.project().unwrap().root()), Err(pho_typeset_project::ProjectError::ScanLimit(_))));
+    assert_eq!(app.session.project().unwrap().files().len(), cached_count);
+    assert!(app.session.pdf_source_fingerprint().is_err());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable);
+    assert_eq!(app.loaded_pdf_fingerprint.as_deref(), Some(prior_pdf.as_str()));
+    assert_eq!(app.pdf.page_count(), 2, "previous checked preview stays visible");
+    assert!(app.current_pdf_key().is_some(), "explicit stale export still has a checked PDF");
+
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Could not verify all PDF source inputs."));
+    app.sync_forward();
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error && toast.message.contains("not current")));
+    app.export_pdf(&ctx);
+    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::ExportStalePdf { .. })));
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
+
+    // Both sides absent is also never proof of freshness.
+    app.pdf_fingerprint = None;
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable);
+    std::fs::remove_dir_all(&overflow).unwrap();
+    assert_eq!(app.session.pdf_source_fingerprint().unwrap(), built);
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable, "no build-start evidence even with a valid current scan");
+    app.pdf_fingerprint = Some(built);
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate, "complete matching sample recovers");
+    assert_eq!(std::fs::read(&source_path).unwrap(), source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.session.pending_recovery_count(), 0);
+}
+
+#[test]
+fn pdf_fingerprint_invalid_config_and_pending_preview_never_current() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"source").unwrap();
+    let path = root.path().join("main.pdf");
+    let bytes = synthetic_preview_pdf(1);
+    std::fs::write(&path, &bytes).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    wait_pdf_preview(&mut app);
+    let captured = app.session.pdf_source_fingerprint().unwrap();
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(captured.clone());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+
+    // The scanner itself succeeds, but the optional config is a directory,
+    // not a genuinely absent regular input. Fail closed at per-input check.
+    let config = root.path().join("pho-typeset.toml");
+    std::fs::create_dir(&config).unwrap();
+    assert!(pho_typeset_project::scan_root(app.session.project().unwrap().root()).is_ok());
+    assert!(app.session.pdf_source_fingerprint().is_err());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable);
+    std::fs::remove_dir(&config).unwrap();
+
+    app.pdf.pause_load_for_test(true);
+    app.load_pdf();
+    app.refresh_pdf_freshness();
+    assert!(app.pending_pdf_load.is_some());
+    assert_eq!(app.pdf_freshness, PdfFreshness::Outdated);
+    assert_eq!(app.pdf.page_count(), 1);
+    assert!(app.current_pdf_key().is_none(), "pending raster is not export authority");
+    app.cancel_pending_pdf_load();
+    app.pdf.pause_load_for_test(false);
+    assert_eq!(app.pdf_freshness, PdfFreshness::Outdated);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"source");
+    assert_eq!(app.session.pending_recovery_count(), 0);
 }

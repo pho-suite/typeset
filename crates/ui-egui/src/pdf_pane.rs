@@ -3,44 +3,6 @@
 use super::*;
 use pho_typeset_synctex::SyncResult;
 
-/// Digest of every file a build can read plus the project config. Small text is hashed by
-/// content; large or binary files use size and mtime.
-pub(crate) fn pdf_fingerprint(project: &Project) -> String {
-    let artifacts = pho_typeset_build::artifact_paths(project).ok();
-    let is_artifact = |path: &Path| {
-        artifacts.as_ref().is_some_and(|artifacts| {
-            path == artifacts.pdf_path || path == artifacts.log_path || path == artifacts.bibliography_log_path || path == artifacts.synctex_path
-        })
-    };
-    // Every scanned input, including `.latexmkrc`/data files of kind Other, except the outputs.
-    // A fresh scan sees sources added outside the app; the cached list would miss them.
-    let scanned = pho_typeset_project::scan_root(project.root()).unwrap_or_else(|_| project.files().to_vec());
-    let mut files: Vec<_> = scanned.iter().filter(|file| !is_artifact(&file.path)).collect();
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    let mut values = Vec::new();
-    for file in files {
-        values.push(digest(&file.path, file.kind.is_text() || file.kind == FileKind::Other));
-    }
-    values.push(digest(&project.root().join("pho-typeset.toml"), true));
-    values.join("|")
-}
-
-fn digest(path: &Path, content: bool) -> String {
-    let Ok(meta) = std::fs::metadata(path) else { return format!("{}:missing", path.display()) };
-    let modified = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |age| age.as_nanos());
-    if content
-        && meta.len() <= 2 * 1024 * 1024
-        && let Ok(bytes) = std::fs::read(path)
-    {
-        let mut hash = 0xcbf29ce484222325_u64;
-        for byte in bytes {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
-        }
-        return format!("{}:{hash:016x}", path.display());
-    }
-    format!("{}:{}:{modified}", path.display(), meta.len())
-}
-
 /// Keep explicit Save As overwrite semantics, but open without truncating
 /// first and verify the actual destination handle before any mutation. New
 /// Unix files start no more permissive than the pinned source and umask;
@@ -319,6 +281,13 @@ impl PhoTypesetApp {
             PdfFreshness::Outdated if !loading && self.pdf_load_notice.is_none() => {
                 let response =
                     ui.label(RichText::new(i18n::t("The sources changed after this PDF was built. Compile again.")).color(theme::warning(ui)));
+                ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+            }
+            PdfFreshness::InputsUnavailable => {
+                let response = ui.label(
+                    RichText::new(i18n::t("Could not verify all PDF source inputs. Resolve scan or read errors and compile again if needed."))
+                        .color(theme::warning(ui)),
+                );
                 ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
             }
             PdfFreshness::Unverified => {
@@ -775,8 +744,20 @@ impl PhoTypesetApp {
         } else {
             // Unsaved buffers are inputs too: the PDF no longer matches what the editor shows.
             let dirty = self.session.documents().iter().any(|document| document.dirty);
-            let current = self.session.project().map(pdf_fingerprint);
-            self.pdf_freshness = if !dirty && current == self.pdf_fingerprint { PdfFreshness::UpToDate } else { PdfFreshness::Outdated };
+            self.pdf_freshness = if dirty {
+                PdfFreshness::Outdated
+            } else if let Some(built) = &self.pdf_fingerprint {
+                // Only compare two complete, positive samples. An absent
+                // build-start capture or failed scan/read cannot equal a
+                // current fingerprint, even when both would be None.
+                match self.session.pdf_source_fingerprint() {
+                    Ok(current) if current == *built => PdfFreshness::UpToDate,
+                    Ok(_) => PdfFreshness::Outdated,
+                    Err(_) => PdfFreshness::InputsUnavailable,
+                }
+            } else {
+                PdfFreshness::InputsUnavailable
+            };
         }
         if self.pdf_freshness != PdfFreshness::UpToDate {
             self.clear_slide_notes();

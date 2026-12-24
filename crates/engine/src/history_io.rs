@@ -344,6 +344,146 @@ impl Directory {
         self.verify()
     }
 
+    /// F01 only: a different spelling must resolve to the same actual checked
+    /// directory entry, never merely a case-folded string or a different hardlink.
+    /// This does not relax the exact-spelling policy of any other checked I/O.
+    fn matches_scanned_alias(&self, actual: &OsStr, requested: &OsStr, held: &File, directory: bool) -> io::Result<bool> {
+        self.verify()?;
+        let actual_path = self.checked_name(actual)?;
+        let requested_path = self.checked_name(requested)?;
+        let held_identity = identity(held)?;
+        let compare = || -> io::Result<bool> {
+            if named_identity(&actual_path, directory)? != held_identity {
+                return Err(invalid());
+            }
+            #[cfg(unix)]
+            {
+                use rustix::fs::{AtFlags, FileType, fstat, statat};
+                let _ = &requested_path;
+                let pinned = fstat(held)?;
+                let actual = statat(&self.handle, actual, AtFlags::SYMLINK_NOFOLLOW)?;
+                if actual.st_dev != pinned.st_dev || actual.st_ino != pinned.st_ino {
+                    return Err(invalid());
+                }
+                let requested = match statat(&self.handle, requested, AtFlags::SYMLINK_NOFOLLOW) {
+                    Ok(meta) => meta,
+                    Err(rustix::io::Errno::NOENT) => return Ok(false),
+                    Err(error) => return Err(error.into()),
+                };
+                let kind = if directory { FileType::Directory } else { FileType::RegularFile };
+                if FileType::from_raw_mode(actual.st_mode) != kind || FileType::from_raw_mode(requested.st_mode) != kind {
+                    return Err(invalid());
+                }
+                Ok(actual.st_dev == requested.st_dev && actual.st_ino == requested.st_ino)
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+                // Hold the actual scanned directory/regular handle throughout;
+                // the alternate lookup is no-follow and does not read bytes.
+                let opened = if directory {
+                    open_directory(&requested_path, 1 | 2)
+                } else {
+                    fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(&requested_path)
+                };
+                let other = match opened {
+                    Ok(file) => file,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+                    Err(error) => return Err(error),
+                };
+                let meta = other.metadata()?;
+                if (if directory { !meta.is_dir() } else { !meta.is_file() }) || meta.file_attributes() & 0x0400 != 0 {
+                    return Err(invalid());
+                }
+                Ok(identity(&other)? == held_identity)
+            }
+            #[cfg(not(any(unix, windows)))]
+            Err(invalid())
+        };
+        if !compare()? {
+            return Ok(false);
+        }
+
+        // A case-sensitive filesystem can contain separate case-variant
+        // hardlink names with the same inode. Likewise an exact requested
+        // entry may have appeared after the source scan. Do not conflate
+        // either with an alias of the scanned spelling. Only this rare
+        // alias path needs a second, bounded, direct name enumeration.
+        const MAX_ALIAS_ENTRIES: usize = 4000;
+        let mut visited = 0;
+        let mut actual_listed = false;
+        let mut requested_listed = false;
+        let mut observe = |name: &OsStr| -> io::Result<()> {
+            if name == OsStr::new(".") || name == OsStr::new("..") {
+                return Ok(());
+            }
+            visited += 1;
+            if visited > MAX_ALIAS_ENTRIES {
+                return Err(io::Error::other("PDF source spelling verification exceeds its listing limit"));
+            }
+            actual_listed |= name == actual;
+            requested_listed |= name == requested;
+            Ok(())
+        };
+        #[cfg(unix)]
+        {
+            use rustix::fs::Dir;
+            use std::os::unix::ffi::OsStrExt;
+            for entry in Dir::read_from(&self.handle)? {
+                observe(OsStr::from_bytes(entry?.file_name().to_bytes()))?;
+            }
+        }
+        #[cfg(windows)]
+        for entry in fs::read_dir(&self.path)? {
+            observe(&entry?.file_name())?;
+        }
+        #[cfg(not(any(unix, windows)))]
+        return Err(invalid());
+        if !actual_listed || !compare()? {
+            return Err(invalid());
+        }
+        self.verify()?;
+        Ok(!requested_listed)
+    }
+
+    /// Verify a case-variant lookup against the same regular file held for
+    /// the actual F01 scan/sample. Do not read the alternate path.
+    pub(crate) fn matches_regular_spelling(&self, actual: &OsStr, requested: &OsStr, held: &File) -> io::Result<bool> {
+        if actual == requested {
+            self.verify_regular_handle(actual, held)?;
+            return Ok(true);
+        }
+        self.matches_scanned_alias(actual, requested, held, false)
+    }
+
+    /// Compare a requested relative path with an already-scanned spelling,
+    /// descending only by checked actual directory entries. Case similarity
+    /// is filtered by the caller; filesystem identity is the authority.
+    pub(crate) fn matches_scanned_regular_spelling(&self, actual: &Path, requested: &Path) -> io::Result<bool> {
+        let mut actual_parts = actual.components().peekable();
+        let mut requested_parts = requested.components().peekable();
+        let mut dir = self.try_clone()?;
+        loop {
+            let (Some(Component::Normal(actual)), Some(Component::Normal(requested))) = (actual_parts.next(), requested_parts.next()) else {
+                return Err(invalid());
+            };
+            match (actual_parts.peek().is_none(), requested_parts.peek().is_none()) {
+                (true, true) => {
+                    let held = dir.open_regular(actual)?;
+                    return dir.matches_regular_spelling(actual, requested, &held);
+                }
+                (false, false) => {
+                    let next = dir.subdirectory(Path::new(actual))?;
+                    if actual != requested && !dir.matches_scanned_alias(actual, requested, &next.handle, true)? {
+                        return Ok(false);
+                    }
+                    dir = next;
+                }
+                _ => return Err(invalid()),
+            }
+        }
+    }
+
     pub(crate) fn read(&self, name: &OsStr, limit: u64) -> io::Result<CheckedFile> {
         self.read_pinned(name, limit, None)
     }

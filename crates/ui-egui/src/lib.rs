@@ -645,6 +645,8 @@ enum PdfFreshness {
     Unknown,
     UpToDate,
     Outdated,
+    /// Build-start or current source evidence is incomplete.
+    InputsUnavailable,
     /// Found on disk without provenance from this session.
     Unverified,
 }
@@ -2148,7 +2150,7 @@ impl PhoTypesetApp {
 
     fn run_build(&mut self, allow_unconfined: bool) {
         // Capture before the compiler starts: a save during the build must leave the PDF Outdated.
-        let fingerprint = self.session.project().map(pdf_pane::pdf_fingerprint);
+        let fingerprint = self.session.pdf_source_fingerprint().ok();
         let backend = if self.build_retex { "retex" } else { "external" };
         match self
             .session

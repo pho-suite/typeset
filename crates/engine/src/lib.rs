@@ -39,6 +39,7 @@ mod local_bib_import;
 pub use local_bib_import::LocalBibImportPlan;
 mod nav;
 mod outline;
+mod pdf_fingerprint;
 pub mod pdf_preview;
 mod preflight;
 mod provider;
