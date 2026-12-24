@@ -3197,7 +3197,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
             harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
             step(&mut harness);
-            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_err());
+            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
             let math = harness.query_by_role_and_label(egui::Role::Button, "Math").unwrap();
             let (old_target, old_tree) = math.accesskit_node().locate();
             // Resizing across a partition closes only its old popup; an old AccessKit action
@@ -3205,7 +3205,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             harness.set_size(vec2(280.0, 650.0));
             step(&mut harness);
             step(&mut harness);
-            assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_err());
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_none());
             harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
                 action: egui::accesskit::Action::Click,
                 target_node: old_target,
@@ -3216,8 +3216,8 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             assert_eq!(harness.state().session.active_document().unwrap().text, source);
             assert_eq!(harness.state().session.revision(), revision);
             assert_eq!(harness.state().session.active_document().unwrap().dirty, dirty);
-            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bold").is_err());
-            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bullet list").is_err());
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bold").is_none());
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bullet list").is_none());
             let code = harness.query_by_role_and_label(egui::Role::RadioButton, "Code").unwrap().rect();
             let visual = harness.query_by_role_and_label(egui::Role::RadioButton, "Visual").unwrap().rect();
             assert!(code.width() > 0.0 && visual.width() > 0.0 && code.right() <= visual.left() + 0.5 && visual.right() <= 280.5);
@@ -3230,14 +3230,14 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
             let cite = harness.query_by_role_and_label(egui::Role::Button, "Citation").unwrap();
             assert_eq!(cite.accesskit_node().is_disabled(), name.ends_with(".typ"));
-            assert_eq!(harness.query_by_role_and_label(egui::Role::Button, "Symbol").is_ok(), name.ends_with(".tex"));
+            assert_eq!(harness.query_by_role_and_label(egui::Role::Button, "Symbol").is_some(), name.ends_with(".tex"));
             // Opening and cancelling the More menu must not change the selection or source.
             harness.key_press(egui::Key::Escape);
             step(&mut harness);
             step(&mut harness);
             assert_eq!(harness.state().session.active_document().unwrap().text, source);
             assert_eq!(harness.state().session.revision(), revision);
-            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_err());
+            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
             // The same action through an overflow AccessKit row produces the same existing
             // format/Undo result. The earlier pointer path and this AT path share one intent.
             select(&mut harness, count);
@@ -3359,7 +3359,7 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
         step(harness);
     };
     step(&mut harness);
-    assert!(harness.query_by_role_and_label(egui::Role::Button, "H").is_err());
+    assert!(harness.query_by_role_and_label(egui::Role::Button, "H").is_none());
     let compact_width = 280.0;
     // Find a genuine intermediate partition from actual controls, not a
     // mock planner. The first two More rows here are Bold and Italic.
@@ -3367,7 +3367,8 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
     for width in (285..=550).step_by(5) {
         harness.set_size(vec2(width as f32, 650.0));
         step(&mut harness);
-        if harness.query_by_role_and_label(egui::Role::Button, "H").is_ok() && harness.query_by_role_and_label(egui::Role::Button, "Bold").is_err() {
+        if harness.query_by_role_and_label(egui::Role::Button, "H").is_some() && harness.query_by_role_and_label(egui::Role::Button, "Bold").is_none()
+        {
             found = true;
             break;
         }
@@ -3375,11 +3376,11 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
     assert!(found, "no measured H-direct/emphasis-overflow partition");
     let before = snapshot(&harness);
     open_more(&mut harness);
-    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_err());
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none());
     let retired = harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").unwrap().accesskit_node().locate();
     harness.set_size(vec2(compact_width, 650.0));
     step(&mut harness);
-    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").is_err(), "old More still open after resize");
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").is_none(), "old More still open after resize");
     open_more(&mut harness);
     // These rows now occupy a substantially different menu partition.
     for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic"]) {
@@ -3391,21 +3392,21 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
 
     // Hold a request from the same compact partition, switch the active
     // document with a real tab action while More is open, then reopen.
-    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_err() {
+    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none() {
         open_more(&mut harness);
     }
     let old_main = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();
     harness.query_by_role_and_label(egui::Role::Tab, "other.tex").unwrap().click_accesskit();
     step(&mut harness);
     assert_eq!(harness.state().session.active_document().unwrap().relative, "other.tex");
-    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_err(), "old document's popup stayed open");
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none(), "old document's popup stayed open");
     assert_eq!(snapshot(&harness), before);
     open_more(&mut harness);
     let current = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();
     assert_ne!(old_main, current);
     replay(&mut harness, old_main);
     assert_eq!(snapshot(&harness), before, "retired main.tex row edited other.tex");
-    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_err() {
+    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none() {
         open_more(&mut harness);
     }
     harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().click_accesskit();
@@ -3465,12 +3466,12 @@ fn adaptive_editor_toolbar_compact_popup_keeps_last_action_pointer_reachable() {
             step(&mut harness);
             assert!((harness.ctx.pixels_per_point() - scale).abs() < 0.001);
             assert_eq!(harness.ctx.viewport_rect().size(), vec2(900.0, 600.0));
-            let direct_heading = harness.query_by_role_and_label(egui::Role::Button, "H").is_ok();
-            let direct_bold = harness.query_by_role_and_label(egui::Role::Button, i18n::t("Bold")).is_ok();
-            assert_eq!(direct_bold, harness.query_by_role_and_label(egui::Role::Button, i18n::t("Italic")).is_ok());
+            let direct_heading = harness.query_by_role_and_label(egui::Role::Button, "H").is_some();
+            let direct_bold = harness.query_by_role_and_label(egui::Role::Button, i18n::t("Bold")).is_some();
+            assert_eq!(direct_bold, harness.query_by_role_and_label(egui::Role::Button, i18n::t("Italic")).is_some());
             for label in ["Bullet list", "Numbered list"] {
                 assert!(
-                    harness.query_by_role_and_label(egui::Role::Button, i18n::t(label)).is_err(),
+                    harness.query_by_role_and_label(egui::Role::Button, i18n::t(label)).is_none(),
                     "{language} {scale}: expected compact lists in More"
                 );
             }
@@ -3496,14 +3497,14 @@ fn adaptive_editor_toolbar_compact_popup_keeps_last_action_pointer_reachable() {
             };
             for label in format::HEADING_LABELS {
                 if direct_heading {
-                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_err());
+                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_none());
                 } else {
                     record(egui::Role::MenuItem, label);
                 }
             }
             for label in ["Bold", "Italic"] {
                 if direct_bold {
-                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_err());
+                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_none());
                 } else {
                     record(egui::Role::MenuItem, label);
                 }
