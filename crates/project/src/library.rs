@@ -5,6 +5,7 @@
 //! time from writing the registry.
 
 use std::{
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -78,6 +79,22 @@ impl Drop for LibraryLock {
     }
 }
 
+/// The registry replacement was published by rename. A directory sync
+/// failure is surfaced separately: the candidate is visible now, but its
+/// durability was not verified, so callers must not retry the old plan.
+#[derive(Debug)]
+pub enum RegistryPublication {
+    Published,
+    DurabilityUncertain(io::Error),
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+enum DirectorySyncFailure {
+    Open,
+    Sync,
+}
+
 /// An open project library. Mutations are in memory until [`ProjectStore::save`].
 #[derive(Debug)]
 pub struct ProjectStore {
@@ -85,6 +102,8 @@ pub struct ProjectStore {
     records: Vec<ProjectRecord>,
     /// Held for the lifetime of the store to keep other processes out.
     _lock: LibraryLock,
+    #[cfg(test)]
+    fail_directory_sync: Option<DirectorySyncFailure>,
 }
 
 impl ProjectStore {
@@ -117,7 +136,13 @@ impl ProjectStore {
         };
 
         let records = load_records(&base.join("projects.json"))?;
-        Ok(Self { base, records, _lock: lock })
+        Ok(Self {
+            base,
+            records,
+            _lock: lock,
+            #[cfg(test)]
+            fail_directory_sync: None,
+        })
     }
 
     /// The library directory.
@@ -276,6 +301,58 @@ impl ProjectStore {
         Ok(())
     }
 
+    /// Check an explicit removal preview against the exact in-memory registry
+    /// held under this store's lock. Ambiguous identities (even if unrelated)
+    /// or changed/missing records reject the entire request before any write.
+    /// This never resolves or accesses a project root.
+    pub fn validate_removal(&self, expected: &[ProjectRecord]) -> io::Result<()> {
+        if expected.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "no project records selected for removal"));
+        }
+        let mut by_id = HashMap::with_capacity(self.records.len());
+        let mut roots = HashSet::with_capacity(self.records.len());
+        for record in &self.records {
+            if by_id.insert(record.id.as_str(), record).is_some() || !roots.insert(record.root.as_path()) {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "ambiguous project library identities; nothing removed"));
+            }
+        }
+        let mut ids = HashSet::with_capacity(expected.len());
+        for record in expected {
+            if !ids.insert(record.id.as_str()) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "duplicate project removal identity; nothing removed"));
+            }
+            if !record.root.is_absolute()
+                || record.root.components().any(|part| matches!(part, std::path::Component::CurDir | std::path::Component::ParentDir))
+                || record.id != id_for(&record.root)
+            {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid project removal identity; nothing removed"));
+            }
+            let current = by_id.get(record.id.as_str()).copied();
+            if current != Some(record)
+                || current.is_some_and(|current| {
+                    current.root.as_os_str() != record.root.as_os_str()
+                        || current.main.as_deref().map(Path::as_os_str) != record.main.as_deref().map(Path::as_os_str)
+                })
+            {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "project removal preview changed; nothing removed"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Publish a whole, checked metadata removal in one existing atomic
+    /// registry replacement. Keep the original in-memory records on any
+    /// pre-publication error. If rename succeeded, adopt that candidate even
+    /// if directory sync was uncertain; never blindly repeat the old plan.
+    pub fn remove_records_and_save(&mut self, expected: &[ProjectRecord]) -> io::Result<RegistryPublication> {
+        self.validate_removal(expected)?;
+        let ids: HashSet<_> = expected.iter().map(|record| record.id.as_str()).collect();
+        let candidate: Vec<_> = self.records.iter().filter(|record| !ids.contains(record.id.as_str())).cloned().collect();
+        let publication = self.save_records(&candidate, true)?;
+        self.records = candidate;
+        Ok(publication)
+    }
+
     /// Point a record at a moved project root; the id follows the new canonical root.
     pub fn relocate(&mut self, id: &str, new_root: impl AsRef<Path>) -> io::Result<()> {
         let new_root = new_root.as_ref();
@@ -311,27 +388,54 @@ impl ProjectStore {
 
     /// Write the registry atomically: temp file in the library directory, sync, rename.
     pub fn save(&self) -> io::Result<()> {
+        // Preserve the historical best-effort directory sync behavior for
+        // legacy callers. Checked removal consumes the richer outcome.
+        self.save_records(&self.records, false).map(|_| ())
+    }
+
+    fn save_records(&self, records: &[ProjectRecord], require_readable: bool) -> io::Result<RegistryPublication> {
         let path = self.base.join("projects.json");
-        let mut json = serde_json::to_vec_pretty(&self.records)
+        let mut json = serde_json::to_vec_pretty(records)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("could not encode project library: {error}")))?;
         json.push(b'\n');
+        if require_readable && json.len() as u64 > MAX_STORE_BYTES {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "project removal candidate exceeds the readable registry limit"));
+        }
 
         let temp = self.base.join(format!("projects.json.{}.{}.tmp", std::process::id(), unix_nanos()));
-        let result = (|| -> io::Result<()> {
-            let mut options = OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let mut file = options.open(&temp).map_err(|error| io_at(&temp, "create temporary library", error))?;
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        // A failed exclusive create did not acquire this name; do not run
+        // cleanup for a name the cooperating writer did not create.
+        let mut file = options.open(&temp).map_err(|error| io_at(&temp, "create temporary library", error))?;
+        let result = (|| -> io::Result<RegistryPublication> {
             file.write_all(&json).map_err(|error| io_at(&temp, "write temporary library", error))?;
             file.sync_all().map_err(|error| io_at(&temp, "sync temporary library", error))?;
             drop(file);
             fs::rename(&temp, &path).map_err(|error| io_at(&path, "replace project library", error))?;
-            #[cfg(unix)]
-            if let Ok(dir) = File::open(&self.base) {
-                let _ = dir.sync_all();
-            }
-            Ok(())
+            // Rename is the publication point. A later error cannot truthfully
+            // be returned as a pre-publication failure or trigger temp cleanup.
+            let durability = (|| -> io::Result<()> {
+                #[cfg(test)]
+                if matches!(self.fail_directory_sync, Some(DirectorySyncFailure::Open)) {
+                    return Err(io::Error::other("synthetic registry directory open failure"));
+                }
+                #[cfg(unix)]
+                let dir = File::open(&self.base)?;
+                #[cfg(test)]
+                if matches!(self.fail_directory_sync, Some(DirectorySyncFailure::Sync)) {
+                    return Err(io::Error::other("synthetic registry directory sync failure"));
+                }
+                #[cfg(unix)]
+                dir.sync_all()?;
+                Ok(())
+            })();
+            Ok(match durability {
+                Ok(()) => RegistryPublication::Published,
+                Err(error) => RegistryPublication::DurabilityUncertain(io_at(&self.base, "sync project library directory", error)),
+            })
         })();
 
         if result.is_err() {
@@ -678,6 +782,142 @@ mod tests {
         let error = ProjectStore::open(base.path()).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
         assert!(error.to_string().contains("another process"));
+    }
+
+    #[test]
+    fn remove_records_checks_exact_unique_preview_then_publishes_only_selected_metadata() {
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(library.path()).unwrap();
+        for name in ["Alpha", "Keep", "Archived", "Trash"] {
+            let root = project_dir(roots.path(), name);
+            fs::write(root.join("main.tex"), name).unwrap();
+            store.upsert(&root, Some(name.into())).unwrap();
+        }
+        let alpha = store.list()[0].id.clone();
+        let archived = store.list()[2].id.clone();
+        let trash = store.list()[3].id.clone();
+        store.archive(&archived).unwrap();
+        store.trash(&trash).unwrap();
+        store.save().unwrap();
+        let initial = store.list().to_vec();
+        let registry = library.path().join("projects.json");
+        let bytes = fs::read(&registry).unwrap();
+
+        // Duplicate request and stale record must reject the whole plan.
+        assert!(store.remove_records_and_save(&[initial[0].clone(), initial[0].clone()]).is_err());
+        let mut stale = initial[2].clone();
+        stale.title = "Old title".into();
+        assert!(store.remove_records_and_save(&[initial[0].clone(), stale]).is_err());
+        assert_eq!(store.list(), initial);
+        assert_eq!(fs::read(&registry).unwrap(), bytes);
+
+        // Don't resolve ambiguity in a malformed registry by deleting one of
+        // two records with the same ID, or a normalized path spelling.
+        store.records.push(initial[0].clone());
+        let duplicate = store.records.clone();
+        assert!(store.remove_records_and_save(&[initial[0].clone(), initial[2].clone()]).is_err());
+        assert_eq!(store.list(), duplicate);
+        assert_eq!(fs::read(&registry).unwrap(), bytes);
+        store.records = initial.clone();
+        #[cfg(unix)]
+        {
+            store.records[0].root.push(".");
+            assert_ne!(store.records[0].root.as_os_str(), initial[0].root.as_os_str());
+            assert!(store.remove_records_and_save(&[initial[0].clone(), initial[2].clone()]).is_err());
+            assert_eq!(fs::read(&registry).unwrap(), bytes);
+            store.records = initial.clone();
+        }
+
+        let remove = vec![store.get(&alpha).unwrap().clone(), store.get(&archived).unwrap().clone()];
+        assert!(matches!(store.remove_records_and_save(&remove).unwrap(), RegistryPublication::Published));
+        let remaining = vec![initial[1].clone(), initial[3].clone()];
+        assert_eq!(store.list(), remaining);
+        // No stale-plan retry, and no implicit deletion of the trashed row.
+        assert!(store.remove_records_and_save(&remove).is_err());
+        drop(store);
+        assert_eq!(ProjectStore::open(library.path()).unwrap().list(), remaining);
+        for name in ["Alpha", "Keep", "Archived", "Trash"] {
+            assert_eq!(fs::read_to_string(roots.path().join(name).join("main.tex")).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn remove_records_prepublication_failure_and_oversize_keep_memory_and_prior_registry() {
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut store = ProjectStore::open(library.path()).unwrap();
+        let a = project_dir(roots.path(), "a");
+        let b = project_dir(roots.path(), "b");
+        fs::write(a.join("main.tex"), "a source").unwrap();
+        let a_id = store.upsert(&a, None).unwrap().id.clone();
+        let b_id = store.upsert(&b, None).unwrap().id.clone();
+        store.save().unwrap();
+        let registry = library.path().join("projects.json");
+        let bytes = fs::read(&registry).unwrap();
+        let initial = store.list().to_vec();
+        let remove = vec![store.get(&a_id).unwrap().clone()];
+
+        // A candidate must fit the registry reader, even if an unrelated
+        // in-memory edit would make the remaining pretty JSON too large.
+        store.rename_title(&b_id, "x".repeat(MAX_STORE_BYTES as usize)).unwrap();
+        let oversized = store.list().to_vec();
+        assert!(store.remove_records_and_save(&remove).is_err());
+        assert_eq!(store.list(), oversized);
+        assert_eq!(fs::read(&registry).unwrap(), bytes);
+        store.records = initial.clone();
+
+        let original = library.path().join("original.json");
+        fs::rename(&registry, &original).unwrap();
+        fs::create_dir(&registry).unwrap();
+        let sentinel = registry.join("keep");
+        fs::write(&sentinel, b"untouched").unwrap();
+        assert!(store.remove_records_and_save(&remove).is_err());
+        assert_eq!(store.list(), initial);
+        assert_eq!(fs::read(&original).unwrap(), bytes);
+        assert_eq!(fs::read(&sentinel).unwrap(), b"untouched");
+        assert_eq!(fs::read_to_string(a.join("main.tex")).unwrap(), "a source");
+        assert_eq!(ProjectStore::open(library.path()).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        fs::remove_file(sentinel).unwrap();
+        fs::remove_dir(&registry).unwrap();
+        fs::rename(&original, &registry).unwrap();
+        drop(store);
+        assert_eq!(ProjectStore::open(library.path()).unwrap().list(), initial);
+    }
+
+    #[test]
+    fn remove_records_postrename_directory_open_and_sync_uncertainty_adopts_published_candidate() {
+        for fault in [DirectorySyncFailure::Open, DirectorySyncFailure::Sync] {
+            let library = tempfile::tempdir().unwrap();
+            let roots = tempfile::tempdir().unwrap();
+            let mut store = ProjectStore::open(library.path()).unwrap();
+            let a = project_dir(roots.path(), "remove");
+            let b = project_dir(roots.path(), "keep");
+            fs::write(a.join("main.tex"), "source").unwrap();
+            store.upsert(&a, None).unwrap();
+            store.upsert(&b, None).unwrap();
+            store.save().unwrap();
+            let remove = vec![store.list()[0].clone()];
+            let remain = vec![store.list()[1].clone()];
+            // Both faults occur after the real rename, before a verified
+            // directory sync. Neither may roll back the in-memory list.
+            store.fail_directory_sync = Some(fault);
+            let publication = store.remove_records_and_save(&remove).unwrap();
+            let RegistryPublication::DurabilityUncertain(error) = publication else { panic!("expected post-publication sync uncertainty") };
+            assert!(error.to_string().contains(match fault {
+                DirectorySyncFailure::Open => "open failure",
+                DirectorySyncFailure::Sync => "sync failure",
+            }));
+            assert_eq!(store.list(), remain);
+            let registry = library.path().join("projects.json");
+            let published = fs::read(&registry).unwrap();
+            assert_eq!(load_records(&registry).unwrap(), remain);
+            assert!(store.remove_records_and_save(&remove).is_err(), "old removal cannot publish again");
+            assert_eq!(fs::read(&registry).unwrap(), published);
+            assert_eq!(fs::read_to_string(a.join("main.tex")).unwrap(), "source");
+            drop(store);
+            assert_eq!(ProjectStore::open(library.path()).unwrap().list(), remain);
+        }
     }
 
     #[test]

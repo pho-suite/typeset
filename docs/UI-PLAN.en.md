@@ -362,7 +362,20 @@ before polish:
     **Local increment (2026-12-10):** section bulk buttons — Archive/Unarchive/Trash in
     All/Workspace, Unarchive in Archive, Restore in Trash; mixed selection only changes records the action
     applies to, count reports exact number changed; active-project guard runs only on applicable list. Has
-    unit test for policy. Bulk Remove and behavior on hidden tabs remain open.
+    unit test for policy.
+    **F05 metadata Remove increment:** single and bulk Remove form one exact,
+    paged title/root/ID confirmation over the selected visible records. Available
+    in every real project section, including Archive and Trash (All still hides
+    Trash); mixed visible states can be removed, never silently skip targets.
+    Filter/section/selection changes cancel the plan; the template page clears
+    hidden project selection. Reject the whole batch if any target is active or
+    in an open project tab, changed, unavailable to verify or ambiguous.
+    One checked atomic registry replacement; pre-publication error preserves
+    records and selection, verified rename adopts the candidate even if
+    directory sync is uncertain (explicit warning, no retry). No source/project
+    directory or recovery draft changes. AccessKit cancel/confirm, mixed/
+    hidden, open-tabs, stale and error regressions, plus compact VI layout.
+    Other bulk flag commands retain their existing separate policy.
 11. **P2 — Workspace identity + bibliography buffer.** Project identity token in snapshot so a
     recreated project at the same path is not restored by mistake; `\cite` sees entries in the open `.bib`.
     **Bibliography buffer (2026-12-10):** `Bibliography::load_with_buffers` (bib crate) accepts

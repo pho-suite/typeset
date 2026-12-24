@@ -1368,3 +1368,15 @@
 	The packet contains only selected feedback, relative source paths/versions, quotes, proposals and replies. These may be private.	Gói chỉ chứa góp ý đã chọn, đường dẫn/phiên bản nguồn tương đối, trích dẫn, đề xuất và trả lời. Chúng có thể riêng tư.
 	This candidate may remain or belong to another process. Do not automatically remove it.	Ứng viên này có thể còn tồn tại hoặc thuộc tiến trình khác. Không tự xóa.
 	This explicit enrollment assigns portable IDs.	Đăng ký rõ ràng này gán ID di động.
+	Choose one removal action at a time.	Chỉ chọn một thao tác xoá khỏi danh sách mỗi lần.
+	Close any selected open project before removing it from the list.	Hãy đóng mọi dự án đang mở được chọn trước khi xoá chúng khỏi danh sách.
+	Could not verify an open or selected project path. Close open projects or reopen the library before removing records.	Không thể xác minh đường dẫn dự án đang mở hoặc được chọn. Hãy đóng dự án đang mở hoặc mở lại thư viện trước khi xoá bản ghi.
+	Project ID: {id}	ID dự án: {id}
+	Recovery drafts stay on disk.	Bản nháp khôi phục vẫn nằm trên đĩa.
+	Removal confirmation changed; nothing was removed. Select the visible projects again.	Xác nhận xoá khỏi danh sách đã thay đổi; chưa xoá mục nào. Hãy chọn lại các dự án đang hiển thị.
+	Removal published, but registry durability could not be verified: {error}. Reopen the library before relying on persistence; do not repeat the old removal.	Đã cập nhật danh sách, nhưng không thể xác minh lưu bền registry: {error}. Hãy mở lại thư viện để kiểm tra trước khi dựa vào dữ liệu đã lưu; không lặp lại thao tác xoá cũ.
+	Remove selected from list…	Xoá mục đã chọn khỏi danh sách…
+	Remove selected from list	Xoá mục đã chọn khỏi danh sách
+	Remove {count} selected project(s) from the list? Project files and recovery drafts stay on disk.	Xoá {count} dự án đã chọn khỏi danh sách? Tệp dự án và bản nháp khôi phục vẫn nằm trên đĩa.
+	Removed {count} selected project(s) from the list. Files were not deleted.	Đã xoá {count} dự án đã chọn khỏi danh sách. Tệp không bị xoá.
+	Save or cancel the project edit before removing records.	Hãy lưu hoặc huỷ chỉnh sửa dự án trước khi xoá bản ghi.

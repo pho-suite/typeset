@@ -10,7 +10,7 @@ use std::{
 };
 
 use egui::{Grid, Key, RichText, Ui};
-use pho_typeset_project::{ProjectRecord, ProjectStore};
+use pho_typeset_project::{ProjectRecord, ProjectStore, RegistryPublication};
 
 use crate::{TemplateKind, components, theme};
 
@@ -95,7 +95,7 @@ enum RowAction {
     Favorite(String, bool),
     Archive(String, bool),
     Trash(String, bool),
-    Remove(String, String),
+    Remove(Box<ProjectRecord>),
     Locate(String),
 }
 
@@ -107,6 +107,31 @@ enum SortBy {
     Title,
 }
 
+/// Current active session and every open project tab. Removal must not
+/// discard the registry identity of a project the editor still holds.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct OpenRoots<'a> {
+    pub(crate) active: Option<&'a Path>,
+    pub(crate) tabs: &'a [&'a Path],
+}
+
+#[derive(PartialEq, Eq)]
+struct RemoveView {
+    section: Section,
+    tag: Option<String>,
+    search: String,
+}
+
+/// Confirmation data, not a mutation authority. Every record, visibility and
+/// open-session guard is rechecked before one atomic metadata publication.
+struct RemovePlan {
+    view: RemoveView,
+    records: Vec<ProjectRecord>,
+    /// Some for bulk; None for the existing individual row action.
+    selected: Option<BTreeSet<String>>,
+    page: usize,
+}
+
 #[derive(Default)]
 pub(crate) struct DashboardState {
     search: String,
@@ -116,7 +141,9 @@ pub(crate) struct DashboardState {
     selected: BTreeSet<String>,
     status: Option<Status>,
     edit: Option<Edit>,
-    confirm_remove: Option<(String, String)>,
+    confirm_remove: Option<RemovePlan>,
+    #[cfg(test)]
+    simulate_remove_sync_error: bool,
     needs_refresh: bool,
     focus_search: bool,
     sort: SortBy,
@@ -130,6 +157,9 @@ impl DashboardState {
         self.needs_refresh = true;
         self.focus_search = true;
         self.status = None;
+        // A pending destructive metadata decision never survives leaving and
+        // re-entering the dashboard or changing editor sessions.
+        self.confirm_remove = None;
     }
 
     /// Show the dashboard and return a request for the shell, if any.
@@ -138,7 +168,7 @@ impl DashboardState {
         ui: &mut Ui,
         store: &mut Option<ProjectStore>,
         store_error: Option<&str>,
-        active_root: Option<&Path>,
+        open_roots: OpenRoots<'_>,
         previews: &HashMap<TemplateKind, egui::TextureHandle>,
     ) -> Option<DashboardAction> {
         self.refresh_if_needed(store);
@@ -146,7 +176,8 @@ impl DashboardState {
             self.thumbnails.cache = crate::recovery_directory().map(|recovery| recovery.with_file_name("thumbnails"));
         }
         self.thumbnails.update(ui.ctx());
-        let can_resume = active_root
+        let can_resume = open_roots
+            .active
             .is_some_and(|root| store.as_ref().and_then(|store| store.list().iter().find(|record| record.root == root)).is_none_or(can_open));
         let mut action = None;
         egui::Panel::top("pho-typeset-dashboard-top").show(ui, |ui| {
@@ -172,7 +203,7 @@ impl DashboardState {
                     ui.add_space(margin);
                     ui.vertical(|ui| {
                         ui.set_width(width);
-                        self.main(ui, store, store_error, active_root, &mut action, previews);
+                        self.main(ui, store, store_error, open_roots, &mut action, previews);
                     });
                 });
             });
@@ -381,7 +412,7 @@ impl DashboardState {
         ui: &mut Ui,
         store: &mut Option<ProjectStore>,
         store_error: Option<&str>,
-        active_root: Option<&Path>,
+        open_roots: OpenRoots<'_>,
         action: &mut Option<DashboardAction>,
         previews: &HashMap<TemplateKind, egui::TextureHandle>,
     ) {
@@ -397,7 +428,14 @@ impl DashboardState {
         let enter_search = self.header(ui, action);
         ui.add_space(crate::theme::spacing::LG);
 
+        if self.confirm_remove.as_ref().is_some_and(|plan| plan.view != self.remove_view()) {
+            self.confirm_remove = None;
+            self.set_error(crate::i18n::t("Removal confirmation changed; nothing was removed. Select the visible projects again."));
+        }
         if self.section == Section::Templates {
+            // No project rows are visible on the template page. Do not
+            // retain hidden project selections when returning to the library.
+            self.selected.clear();
             ui.label(RichText::new(crate::i18n::t("START FROM A TEMPLATE")).small().strong().color(tokens.text_muted));
             ui.add_space(crate::theme::spacing::SM);
             let templates: Vec<_> = crate::dialogs::TEMPLATES.into_iter().filter(|kind| template_matches(*kind, &self.template_search)).collect();
@@ -431,8 +469,9 @@ impl DashboardState {
             let response = ui.label(RichText::new(&status.text).color(color));
             ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
         }
-        self.show_edit_bar(ui, store);
-        self.show_remove_bar(ui, store);
+        if self.confirm_remove.is_none() {
+            self.show_edit_bar(ui, store);
+        }
 
         let mut rows: Vec<ProjectRecord> = store.as_ref().map(|store| store.list().to_vec()).unwrap_or_default();
         // Disambiguation is based on the library, not the visible subset, so filtering does
@@ -445,11 +484,19 @@ impl DashboardState {
         rows.retain(|record| record_matches(record, self.section, self.tag.as_deref(), &self.search));
         self.selected.retain(|id| rows.iter().any(|record| &record.id == id));
         sort_records(&mut rows, self.section, self.sort);
+        if self.confirm_remove.is_some() {
+            // Show only the explicit removal card until resolved: no row,
+            // tag-edit or bulk action can compete with Confirm in this frame.
+            self.show_remove_bar(ui, store, open_roots);
+            return;
+        }
         if enter_search && rows.len() == 1 && can_open(&rows[0]) {
             *action = Some(DashboardAction::Open { root: rows[0].root.clone() });
         }
 
         let mut bulk = None;
+        let mut requested_remove = None;
+        let mut ambiguous_remove = false;
         if !self.selected.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(crate::i18n::tf("{count} selected", &[("count", &self.selected.len().to_string())]));
@@ -464,6 +511,17 @@ impl DashboardState {
                     if components::button_with(ui, crate::i18n::t(label), kind, None, density, true).clicked() {
                         bulk = Some(action);
                     }
+                }
+                if components::button_with(ui, crate::i18n::t("Remove selected from list…"), components::Kind::Danger, None, density, true).clicked()
+                {
+                    // Capture only the visible selection at the actual click,
+                    // not any additional checkbox action later in the frame.
+                    requested_remove = Some(RemovePlan {
+                        view: self.remove_view(),
+                        records: rows.iter().filter(|record| self.selected.contains(&record.id)).cloned().collect(),
+                        selected: Some(self.selected.clone()),
+                        page: 0,
+                    });
                 }
                 if components::button_with(ui, crate::i18n::t("Clear selection"), components::Kind::Ghost, None, density, true).clicked() {
                     self.selected.clear();
@@ -812,7 +870,7 @@ impl DashboardState {
                                     }
                                     components::menu_separator(ui);
                                     if components::menu_item(ui, crate::i18n::t("Remove from list…"), true).clicked() {
-                                        chosen = Some(RowAction::Remove(record.id.clone(), record.title.clone()));
+                                        chosen = Some(RowAction::Remove(Box::new(record.clone())));
                                         ui.close();
                                     }
                                     chosen
@@ -883,15 +941,29 @@ impl DashboardState {
                     let saved =
                         crate::i18n::t(if trashed { "Project moved to Trash. Files were not deleted." } else { "Project restored from Trash." });
                     self.mutate(store, saved, |store| {
-                        guard_active_trash(store, std::iter::once(id.as_str()), trashed, active_root)?;
+                        guard_active_trash(store, std::iter::once(id.as_str()), trashed, open_roots.active)?;
                         store.set_trashed(&id, trashed)
                     });
                 }
-                RowAction::Remove(id, title) => self.confirm_remove = Some((id, title)),
+                RowAction::Remove(record) => {
+                    if requested_remove.is_some() {
+                        ambiguous_remove = true;
+                    } else {
+                        requested_remove = Some(RemovePlan { view: self.remove_view(), records: vec![*record], selected: None, page: 0 });
+                    }
+                }
                 RowAction::Locate(id) => self.locate(store, &id),
             }
         }
 
+        if let Some(plan) = requested_remove {
+            if ambiguous_remove || bulk.is_some() {
+                self.set_error(crate::i18n::t("Choose one removal action at a time."));
+            } else {
+                self.request_remove(store, plan, open_roots);
+            }
+            return;
+        }
         if let Some(bulk) = bulk {
             let applicable: Vec<String> =
                 rows.iter().filter(|record| self.selected.contains(&record.id) && bulk.applies(record)).map(|record| record.id.clone()).collect();
@@ -909,7 +981,7 @@ impl DashboardState {
                 BulkAction::Restore => crate::i18n::tf("Restored {count} selected project(s) from Trash.", &[("count", &count.to_string())]),
             };
             self.mutate(store, &saved, move |store| {
-                guard_active_trash(store, applicable.iter().map(String::as_str), bulk == BulkAction::Trash, active_root)?;
+                guard_active_trash(store, applicable.iter().map(String::as_str), bulk == BulkAction::Trash, open_roots.active)?;
                 for id in &applicable {
                     match bulk {
                         BulkAction::Archive => store.set_archived(id, true)?,
@@ -987,14 +1059,109 @@ impl DashboardState {
         }
     }
 
-    fn show_remove_bar(&mut self, ui: &mut Ui, store: &mut Option<ProjectStore>) {
-        let mut remove = None;
-        let mut cancel = self.confirm_remove.is_some() && crate::widgets::escape_pressed(ui);
-        if let Some((id, title)) = &self.confirm_remove {
+    fn remove_view(&self) -> RemoveView {
+        RemoveView { section: self.section, tag: self.tag.clone(), search: self.search.clone() }
+    }
+
+    fn validate_remove_plan(&self, store: &ProjectStore, plan: &RemovePlan, open_roots: OpenRoots<'_>) -> io::Result<()> {
+        let stale = || io::Error::other(crate::i18n::t("Removal confirmation changed; nothing was removed. Select the visible projects again."));
+        if plan.view != self.remove_view()
+            || plan.selected.as_ref().is_some_and(|selected| {
+                selected != &self.selected || selected.len() != plan.records.len() || plan.records.iter().any(|record| !selected.contains(&record.id))
+            })
+            || plan.records.iter().any(|record| !record_matches(record, self.section, self.tag.as_deref(), &self.search))
+        {
+            return Err(stale());
+        }
+        store.validate_removal(&plan.records)?;
+        guard_open_remove(&plan.records, open_roots)
+    }
+
+    fn request_remove(&mut self, store: &Option<ProjectStore>, plan: RemovePlan, open_roots: OpenRoots<'_>) {
+        if self.edit.is_some() {
+            self.set_error(crate::i18n::t("Save or cancel the project edit before removing records."));
+            return;
+        }
+        let result = store
+            .as_ref()
+            .ok_or_else(|| io::Error::other(crate::i18n::t("the project library is unavailable")))
+            .and_then(|store| self.validate_remove_plan(store, &plan, open_roots));
+        match result {
+            Ok(()) => {
+                self.status = None;
+                self.confirm_remove = Some(plan);
+            }
+            Err(error) => self.set_error(error.to_string()),
+        }
+    }
+
+    fn show_remove_bar(&mut self, ui: &mut Ui, store: &mut Option<ProjectStore>, open_roots: OpenRoots<'_>) {
+        // An explicit filter/selection change cancels an existing confirmation,
+        // rather than silently removing only the still-visible subset.
+        if self
+            .confirm_remove
+            .as_ref()
+            .is_some_and(|plan| plan.view != self.remove_view() || plan.selected.as_ref().is_some_and(|selected| selected != &self.selected))
+        {
+            self.confirm_remove = None;
+            self.set_error(crate::i18n::t("Removal confirmation changed; nothing was removed. Select the visible projects again."));
+            return;
+        }
+        let mut confirm = false;
+        let mut cancel = crate::widgets::escape_pressed(ui);
+        if let Some(plan) = &mut self.confirm_remove {
+            let count = plan.records.len();
+            let bulk = plan.selected.is_some();
+            if bulk {
+                ui.add(
+                    egui::Label::new(crate::i18n::tf(
+                        "Remove {count} selected project(s) from the list? Project files and recovery drafts stay on disk.",
+                        &[("count", &count.to_string())],
+                    ))
+                    .wrap(),
+                );
+            } else if let Some(record) = plan.records.first() {
+                ui.add(
+                    egui::Label::new(crate::i18n::tf("Remove “{title}” from the list? The project files stay on disk.", &[("title", &record.title)]))
+                        .wrap(),
+                );
+                ui.label(crate::i18n::t("Recovery drafts stay on disk."));
+            }
+            // Keep exact identities and the confirmation footer separate even
+            // for many long names/paths in a compact logical viewport.
+            const PER_PAGE: usize = 8;
+            let pages = count.div_ceil(PER_PAGE).max(1);
+            plan.page = plan.page.min(pages - 1);
+            if pages > 1 {
+                ui.horizontal_wrapped(|ui| {
+                    let density = components::Density::Compact;
+                    if components::button_with(ui, crate::i18n::t("Previous"), components::Kind::Secondary, None, density, plan.page > 0).clicked() {
+                        plan.page -= 1;
+                    }
+                    ui.label(crate::i18n::tf("Page {index} of {count}", &[("index", &(plan.page + 1).to_string()), ("count", &pages.to_string())]));
+                    if components::button_with(ui, crate::i18n::t("Next"), components::Kind::Secondary, None, density, plan.page + 1 < pages)
+                        .clicked()
+                    {
+                        plan.page += 1;
+                    }
+                });
+            }
+            let start = plan.page * PER_PAGE;
+            egui::ScrollArea::vertical().id_salt(("dashboard-remove-identities", plan.page)).max_height(5.0 * theme::size::ROW).show(ui, |ui| {
+                for record in &plan.records[start..(start + PER_PAGE).min(count)] {
+                    ui.add(egui::Label::new(format!("{} — {}", record.title, record.root.display())).wrap().selectable(true));
+                    ui.add(egui::Label::new(crate::i18n::tf("Project ID: {id}", &[("id", &record.id)])).wrap().selectable(true));
+                }
+            });
             ui.horizontal_wrapped(|ui| {
-                ui.label(crate::i18n::tf("Remove “{title}” from the list? The project files stay on disk.", &[("title", &title.to_string())]));
-                if components::button(ui, crate::i18n::t("Remove from list"), components::Kind::Danger).clicked() {
-                    remove = Some(id.clone());
+                if components::button(
+                    ui,
+                    crate::i18n::t(if bulk { "Remove selected from list" } else { "Remove from list" }),
+                    components::Kind::Danger,
+                )
+                .clicked()
+                {
+                    confirm = true;
                 }
                 if components::button(ui, crate::i18n::t("Cancel"), components::Kind::Ghost).clicked() {
                     cancel = true;
@@ -1003,11 +1170,46 @@ impl DashboardState {
         }
         if cancel {
             self.confirm_remove = None;
+            return;
         }
-        if let Some(id) = remove {
-            self.confirm_remove = None;
-            self.selected.remove(&id);
-            self.mutate(store, crate::i18n::t("Removed the project from the list. Its files were not deleted."), |store| store.remove_record(&id));
+        if confirm && let Some(plan) = self.confirm_remove.take() {
+            let result = (|| {
+                let store = store.as_mut().ok_or_else(|| io::Error::other(crate::i18n::t("the project library is unavailable")))?;
+                self.validate_remove_plan(store, &plan, open_roots)?;
+                store.remove_records_and_save(&plan.records)
+            })();
+            #[cfg(test)]
+            let result = if self.simulate_remove_sync_error {
+                result.map(|publication| match publication {
+                    RegistryPublication::Published => {
+                        RegistryPublication::DurabilityUncertain(io::Error::other("synthetic registry directory sync failure"))
+                    }
+                    uncertain => uncertain,
+                })
+            } else {
+                result
+            };
+            match result {
+                Ok(publication) => {
+                    for record in &plan.records {
+                        self.selected.remove(&record.id);
+                    }
+                    match publication {
+                        RegistryPublication::Published => {
+                            if plan.selected.is_some() {
+                                self.set_ok(crate::i18n::tf("Removed {count} selected project(s) from the list. Files were not deleted.", &[("count", &plan.records.len().to_string())]));
+                            } else {
+                                self.set_ok(crate::i18n::t("Removed the project from the list. Its files were not deleted."));
+                            }
+                        }
+                        RegistryPublication::DurabilityUncertain(error) => self.set_error(crate::i18n::tf(
+                            "Removal published, but registry durability could not be verified: {error}. Reopen the library before relying on persistence; do not repeat the old removal.",
+                            &[("error", &error.to_string())],
+                        )),
+                    }
+                }
+                Err(error) => self.set_error(crate::i18n::tf("Could not update the project library: {error}", &[("error", &error.to_string())])),
+            }
         }
     }
 
@@ -1075,6 +1277,42 @@ fn nav_item(ui: &mut Ui, icon: &'static str, text: &str, selected: bool) -> egui
 fn guard_active_trash<'a>(store: &ProjectStore, ids: impl IntoIterator<Item = &'a str>, trashed: bool, active_root: Option<&Path>) -> io::Result<()> {
     if trashed && ids.into_iter().any(|id| store.get(id).is_some_and(|record| Some(record.root.as_path()) == active_root)) {
         return Err(io::Error::other(crate::i18n::t("Close the open project before moving it to Trash.")));
+    }
+    Ok(())
+}
+
+fn guard_open_remove(records: &[ProjectRecord], open_roots: OpenRoots<'_>) -> io::Result<()> {
+    let blocked = || io::Error::other(crate::i18n::t("Close any selected open project before removing it from the list."));
+    let uncertain = || {
+        io::Error::other(crate::i18n::t(
+            "Could not verify an open or selected project path. Close open projects or reopen the library before removing records.",
+        ))
+    };
+    let opened: BTreeSet<&Path> = open_roots.tabs.iter().copied().chain(open_roots.active).collect();
+    if records.iter().any(|record| opened.contains(record.root.as_path())) {
+        return Err(blocked());
+    }
+    if opened.is_empty() {
+        return Ok(());
+    }
+    // Session/tab roots were canonical when opened. Resolve only these and
+    // the explicitly selected root names; no scans or reads of source files.
+    // If any open root has disappeared or changed spelling, fail closed.
+    for root in &opened {
+        if root.canonicalize().ok().as_deref() != Some(*root) {
+            return Err(uncertain());
+        }
+    }
+    for record in records {
+        match record.root.canonicalize() {
+            Ok(root) if opened.contains(root.as_path()) => return Err(blocked()),
+            Ok(root) if root != record.root => return Err(uncertain()),
+            Ok(_) => (),
+            // Missing records are remove-from-list eligible; exact root
+            // equality was already checked before attempting resolution.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(_) => return Err(uncertain()),
+        }
     }
     Ok(())
 }
@@ -1426,7 +1664,7 @@ mod tests {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
         let run = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-                state.show(ui, store, None, Some(&active_record.root), &HashMap::new());
+                state.show(ui, store, None, OpenRoots { active: Some(&active_record.root), ..Default::default() }, &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update.expect("accesskit tree")
@@ -1486,7 +1724,7 @@ mod tests {
         let mut output = ctx.run_ui(
             egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() },
             |ui| {
-                state.show(ui, &mut store, None, None, &HashMap::new());
+                state.show(ui, &mut store, None, OpenRoots::default(), &HashMap::new());
             },
         );
         output.textures_delta.clear();
@@ -1513,7 +1751,7 @@ mod tests {
         let mut action = None;
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
         let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-            action = state.show(ui, store, None, None, &HashMap::new());
+            action = state.show(ui, store, None, OpenRoots::default(), &HashMap::new());
         });
         output.textures_delta.clear();
         (action, output.platform_output.accesskit_update.expect("accesskit tree"))
@@ -1684,6 +1922,395 @@ mod tests {
             assert_eq!(std::fs::read_to_string(root.join("main.tex")).unwrap(), "unchanged Paper");
         }
         assert_eq!(std::fs::read_to_string(other.join("main.tex")).unwrap(), "unchanged Other");
+    }
+
+    #[test]
+    fn dashboard_bulk_remove_accesskit_filters_confirms_mixed_flags_and_keeps_files() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for (name, title, archived, trashed, tag) in [
+            ("alpha", "Paper", false, false, "Research"),
+            ("beta", "Paper", true, false, "Research"),
+            ("hidden", "Hidden", false, false, "Other"),
+            ("bin", "Trashed", false, true, "Trash tag"),
+            ("both", "Both", true, true, "Trash tag"),
+        ] {
+            let root = roots.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(root.join("main.tex"), name).unwrap();
+            let id = opened.upsert(&root, Some(title.into())).unwrap().id.clone();
+            opened.set_archived(&id, archived).unwrap();
+            opened.set_trashed(&id, trashed).unwrap();
+            opened.add_tag(&id, tag).unwrap();
+            // A synthetic draft next to the private registry is deliberately
+            // independent of removal; it must survive byte-for-byte.
+            let recovery = library.path().join("recovery").join(&id);
+            std::fs::create_dir_all(&recovery).unwrap();
+            std::fs::write(recovery.join("drafts.json"), name).unwrap();
+        }
+        opened.save().unwrap();
+        let initial = opened.list().to_vec();
+        let before = std::fs::read(library.path().join("projects.json")).unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let frame = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| dashboard_frame(&ctx, state, store, 900.0, events);
+        let click = |state: &mut DashboardState, store: &mut Option<ProjectStore>, name: &str| {
+            let (_, tree) = frame(state, store, vec![]);
+            frame(state, store, vec![dashboard_action(named_node(&tree, name), accesskit::Action::Click)]);
+        };
+        frame(&mut state, &mut store, vec![]);
+        let select_a = format!("Select Paper — {}", initial[0].root.display());
+        let select_b = format!("Select Paper — {}", initial[1].root.display());
+        click(&mut state, &mut store, &select_a);
+        click(&mut state, &mut store, &select_b);
+        click(&mut state, &mut store, "Select Hidden");
+        assert_eq!(state.selected.len(), 3);
+        click(&mut state, &mut store, "Research (2)");
+        let selected = BTreeSet::from([initial[0].id.clone(), initial[1].id.clone()]);
+        assert_eq!(state.selected, selected);
+        click(&mut state, &mut store, "Remove selected from list…");
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        assert_eq!(state.confirm_remove.as_ref().unwrap().records.len(), 2);
+        assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|text| text.contains("Remove 2 selected project(s)"))));
+        for record in &initial[..2] {
+            assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|text| text.contains(&record.id))));
+        }
+        click(&mut state, &mut store, "Cancel");
+        assert!(state.confirm_remove.is_none());
+        assert_eq!(state.selected, selected);
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), before);
+
+        // The template screen has no visible projects and may not preserve
+        // a hidden selection for a later bulk action.
+        click(&mut state, &mut store, "Templates");
+        assert!(state.selected.is_empty());
+        click(&mut state, &mut store, "All projects");
+        click(&mut state, &mut store, "Research (2)");
+        click(&mut state, &mut store, "Select all projects");
+        assert_eq!(state.selected, selected);
+        // Real text input changing the project search cancels the plan and
+        // prunes all targets no longer visible under the tag + search.
+        click(&mut state, &mut store, "Remove selected from list…");
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, "Search projects"), accesskit::Action::Focus)]);
+        frame(&mut state, &mut store, vec![egui::Event::Text("Hidden".into())]);
+        assert_eq!(state.search, "Hidden");
+        assert!(state.confirm_remove.is_none() && state.selected.is_empty());
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), before);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, "Search projects"), accesskit::Action::Focus)]);
+        frame(
+            &mut state,
+            &mut store,
+            vec![egui::Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+        );
+        assert!(state.search.is_empty());
+        click(&mut state, &mut store, "Select all projects");
+        assert_eq!(state.selected, selected);
+        // Navigation during confirmation must never remove now-hidden rows.
+        click(&mut state, &mut store, "Remove selected from list…");
+        click(&mut state, &mut store, "Other (1)");
+        assert!(state.confirm_remove.is_none());
+        assert!(state.selected.is_empty());
+        assert_eq!(store.as_ref().unwrap().list(), initial);
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), before);
+        click(&mut state, &mut store, "Research (2)");
+        click(&mut state, &mut store, "Select all projects");
+        assert_eq!(state.selected, selected);
+        click(&mut state, &mut store, "Remove selected from list…");
+        click(&mut state, &mut store, "Remove selected from list");
+        assert!(state.selected.is_empty());
+        assert_eq!(store.as_ref().unwrap().list(), &initial[2..]);
+
+        // Trash offers metadata removal too, including a row with both flags;
+        // the non-trash record cannot be hidden-selected into this operation.
+        click(&mut state, &mut store, "Trash");
+        click(&mut state, &mut store, "Select all projects");
+        assert_eq!(state.selected, BTreeSet::from([initial[3].id.clone(), initial[4].id.clone()]));
+        click(&mut state, &mut store, "Remove selected from list…");
+        click(&mut state, &mut store, "Remove selected from list");
+        assert!(state.selected.is_empty());
+        drop(store.take());
+        assert_eq!(ProjectStore::open(library.path()).unwrap().list(), &initial[2..3]);
+        for record in &initial {
+            let name = record.root.file_name().unwrap().to_str().unwrap();
+            assert_eq!(std::fs::read_to_string(record.root.join("main.tex")).unwrap(), name);
+            assert_eq!(std::fs::read_to_string(library.path().join("recovery").join(&record.id).join("drafts.json")).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn dashboard_remove_accesskit_guards_open_tabs_and_changed_preview() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for title in ["Active", "Other open tab", "Closed"] {
+            let root = roots.path().join(title);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(root.join("main.tex"), title).unwrap();
+            opened.upsert(&root, Some(title.into())).unwrap();
+        }
+        opened.save().unwrap();
+        let initial = opened.list().to_vec();
+        let before = std::fs::read(library.path().join("projects.json")).unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let tabs = [initial[1].root.as_path()];
+        let open = OpenRoots { active: Some(&initial[0].root), tabs: &tabs };
+        let run = |state: &mut DashboardState, store: &mut Option<ProjectStore>, roots: OpenRoots<'_>, events| {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 800.0));
+            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+                state.show(ui, store, None, roots, &HashMap::new());
+            });
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let click = |state: &mut DashboardState, store: &mut Option<ProjectStore>, roots, name: &str| {
+            let tree = run(state, store, roots, vec![]);
+            run(state, store, roots, vec![dashboard_action(named_node(&tree, name), accesskit::Action::Click)]);
+        };
+        run(&mut state, &mut store, open, vec![]);
+        click(&mut state, &mut store, open, "Select Closed");
+        click(&mut state, &mut store, open, "Select Other open tab");
+        click(&mut state, &mut store, open, "Remove selected from list…");
+        let tree = run(&mut state, &mut store, open, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.live() == Some(accesskit::Live::Polite)
+            && node.label().or(node.value()).is_some_and(|text| text.contains("Close any selected open project"))));
+        assert!(state.confirm_remove.is_none());
+        assert_eq!(state.selected.len(), 2);
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), before);
+        click(&mut state, &mut store, open, "Select Other open tab");
+        click(&mut state, &mut store, open, "Select Active");
+        click(&mut state, &mut store, open, "Remove selected from list…");
+        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close any selected open project")));
+        assert!(state.confirm_remove.is_none());
+        assert_eq!(store.as_ref().unwrap().list(), initial);
+
+        // The existing individual row action uses the same open-tab guard.
+        click(&mut state, &mut store, open, "Actions for Other open tab");
+        click(&mut state, &mut store, open, "Remove from list…");
+        assert!(state.confirm_remove.is_none());
+        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close any selected open project")));
+        click(&mut state, &mut store, open, "Select Active");
+        assert_eq!(state.selected, BTreeSet::from([initial[2].id.clone()]));
+        click(&mut state, &mut store, open, "Remove selected from list…");
+        assert!(state.confirm_remove.is_some());
+        store.as_mut().unwrap().rename_title(&initial[2].id, "Changed title").unwrap();
+        store.as_ref().unwrap().save().unwrap();
+        let changed = std::fs::read(library.path().join("projects.json")).unwrap();
+        click(&mut state, &mut store, open, "Remove selected from list");
+        assert!(state.confirm_remove.is_none());
+        assert!(state.status.as_ref().is_some_and(|status| status.error));
+        assert_eq!(state.selected, BTreeSet::from([initial[2].id.clone()]));
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), changed);
+
+        // A target that becomes open after preview is rejected at confirm,
+        // independently of the already checked initial open-tab guard.
+        click(&mut state, &mut store, open, "Remove selected from list…");
+        let newly_open = [initial[1].root.as_path(), initial[2].root.as_path()];
+        let current_open = OpenRoots { active: Some(&initial[0].root), tabs: &newly_open };
+        click(&mut state, &mut store, current_open, "Remove selected from list");
+        assert!(state.confirm_remove.is_none());
+        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close any selected open project")));
+        assert_eq!(store.as_ref().unwrap().list().len(), 3);
+        assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), changed);
+        #[cfg(unix)]
+        {
+            // A previously canonical, explicitly previewed closed root
+            // can become an alias of an open root without changing any
+            // registry metadata. Confirm must still reject the whole plan.
+            let parked = roots.path().join("parked");
+            click(&mut state, &mut store, open, "Remove selected from list…");
+            assert!(state.confirm_remove.is_some());
+            std::fs::rename(&initial[2].root, &parked).unwrap();
+            std::os::unix::fs::symlink(&initial[0].root, &initial[2].root).unwrap();
+            click(&mut state, &mut store, open, "Remove selected from list");
+            assert!(state.confirm_remove.is_none());
+            assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close any selected open project")));
+            assert_eq!(state.selected, BTreeSet::from([initial[2].id.clone()]));
+            assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), changed);
+            std::fs::remove_file(&initial[2].root).unwrap();
+            std::fs::rename(&parked, &initial[2].root).unwrap();
+
+            // An unrelated vanished open root makes alias checking
+            // uncertain; it does not authorize fallback to spelling-only.
+            click(&mut state, &mut store, open, "Remove selected from list…");
+            assert!(state.confirm_remove.is_some());
+            std::fs::rename(&initial[0].root, &parked).unwrap();
+            click(&mut state, &mut store, open, "Remove selected from list");
+            assert!(state.confirm_remove.is_none());
+            assert!(
+                state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Could not verify an open or selected project path"))
+            );
+            assert_eq!(state.selected, BTreeSet::from([initial[2].id.clone()]));
+            assert_eq!(store.as_ref().unwrap().list().len(), 3);
+            assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), changed);
+            std::fs::rename(&parked, &initial[0].root).unwrap();
+        }
+        for record in &initial {
+            assert_eq!(std::fs::read_to_string(record.root.join("main.tex")).unwrap(), record.title);
+        }
+    }
+
+    #[test]
+    fn dashboard_remove_accesskit_prepublication_failure_and_uncertain_keeps_exact_selection() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for title in ["Remove", "Keep"] {
+            let root = roots.path().join(title);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(root.join("main.tex"), title).unwrap();
+            opened.upsert(&root, Some(title.into())).unwrap();
+        }
+        opened.save().unwrap();
+        let initial = opened.list().to_vec();
+        for record in &initial {
+            let recovery = library.path().join("recovery").join(&record.id);
+            std::fs::create_dir_all(&recovery).unwrap();
+            std::fs::write(recovery.join("drafts.json"), &record.title).unwrap();
+        }
+        let registry = library.path().join("projects.json");
+        let bytes = std::fs::read(&registry).unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let frame = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| dashboard_frame(&ctx, state, store, 900.0, events);
+        let click = |state: &mut DashboardState, store: &mut Option<ProjectStore>, name: &str| {
+            let (_, tree) = frame(state, store, vec![]);
+            frame(state, store, vec![dashboard_action(named_node(&tree, name), accesskit::Action::Click)]);
+        };
+        frame(&mut state, &mut store, vec![]);
+        click(&mut state, &mut store, "Select all projects");
+        click(&mut state, &mut store, "Remove selected from list…");
+        let old = library.path().join("old-registry.json");
+        std::fs::rename(&registry, &old).unwrap();
+        std::fs::create_dir(&registry).unwrap();
+        let sentinel = registry.join("keep");
+        std::fs::write(&sentinel, b"untouched").unwrap();
+        click(&mut state, &mut store, "Remove selected from list");
+        assert!(state.confirm_remove.is_none());
+        assert!(state.status.as_ref().is_some_and(|status| status.error));
+        assert_eq!(state.selected, BTreeSet::from([initial[0].id.clone(), initial[1].id.clone()]));
+        assert_eq!(store.as_ref().unwrap().list(), initial);
+        assert_eq!(std::fs::read(&old).unwrap(), bytes);
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"untouched");
+        std::fs::remove_file(sentinel).unwrap();
+        std::fs::remove_dir(&registry).unwrap();
+        std::fs::rename(&old, &registry).unwrap();
+
+        // Individual removal with another unrelated selected row. Inject only
+        // the UI's returned sync uncertainty *after* real candidate publish;
+        // engine tests separately inject both directory open and sync faults.
+        click(&mut state, &mut store, "Select Remove");
+        assert_eq!(state.selected, BTreeSet::from([initial[1].id.clone()]));
+        click(&mut state, &mut store, "Actions for Remove");
+        click(&mut state, &mut store, "Remove from list…");
+        state.simulate_remove_sync_error = true;
+        click(&mut state, &mut store, "Remove from list");
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("do not repeat the old removal")));
+        assert!(tree.nodes.iter().any(|(_, node)| node.live() == Some(accesskit::Live::Polite)
+            && node.label().or(node.value()).is_some_and(|text| text.contains("registry durability could not be verified"))));
+        assert!(state.confirm_remove.is_none());
+        assert_eq!(state.selected, BTreeSet::from([initial[1].id.clone()]));
+        assert_eq!(store.as_ref().unwrap().list(), &initial[1..]);
+        drop(store.take());
+        assert_eq!(ProjectStore::open(library.path()).unwrap().list(), &initial[1..]);
+        for record in &initial {
+            assert_eq!(std::fs::read_to_string(record.root.join("main.tex")).unwrap(), record.title);
+            assert_eq!(std::fs::read_to_string(library.path().join("recovery").join(&record.id).join("drafts.json")).unwrap(), record.title);
+        }
+    }
+
+    #[test]
+    fn dashboard_bulk_remove_compact_vi_accesskit_footer_keeps_confirm_cancel_reachable() {
+        assert!(crate::i18n::set_language("vi"));
+        for scale in [1.25, 1.5] {
+            let ctx = crate::fonts::test_context();
+            ctx.enable_accesskit();
+            let library = tempfile::tempdir().unwrap();
+            let roots = tempfile::tempdir().unwrap();
+            let mut opened = ProjectStore::open(library.path()).unwrap();
+            // Enough long titled/path records to exercise a page of exact
+            // identities, with the confirmation footer outside that scroller.
+            for index in 0..10 {
+                let root = roots.path().join(format!("{index}-{}", "thu-muc-dai-".repeat(10)));
+                std::fs::create_dir(&root).unwrap();
+                std::fs::write(root.join("main.tex"), "unchanged").unwrap();
+                opened.upsert(&root, Some(format!("{index} — {}", "Tên dự án dài ".repeat(12)))).unwrap();
+            }
+            opened.save().unwrap();
+            let initial = opened.list().to_vec();
+            let bytes = std::fs::read(library.path().join("projects.json")).unwrap();
+            let mut store = Some(opened);
+            let mut state = DashboardState::default();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+            let frame = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| {
+                let mut input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+                input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                let mut output = ctx.run_ui(input, |ui| {
+                    state.show(ui, store, None, OpenRoots::default(), &HashMap::new());
+                });
+                output.textures_delta.clear();
+                output.platform_output.accesskit_update.unwrap()
+            };
+            let click = |tree: &accesskit::TreeUpdate, role, label: &str| {
+                let (id, node) = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, node)| node.role() == role && node.label() == Some(label) && !node.is_disabled())
+                    .unwrap_or_else(|| panic!("no enabled compact control {label:?} at {scale}"));
+                let bounds = node.bounds().unwrap();
+                assert!(
+                    bounds.x0 >= 0.0
+                        && bounds.y0 >= 0.0
+                        && bounds.x1 <= 900.0
+                        && bounds.y1 <= 600.0
+                        && bounds.x1 > bounds.x0
+                        && bounds.y1 > bounds.y0,
+                    "clipped {label:?} at VI {scale}: {bounds:?}"
+                );
+                vec![dashboard_action(*id, accesskit::Action::Click)]
+            };
+            frame(&mut state, &mut store, vec![]);
+            let tree = frame(&mut state, &mut store, vec![]);
+            assert!((ctx.pixels_per_point() - scale).abs() < 0.001);
+            frame(&mut state, &mut store, click(&tree, accesskit::Role::CheckBox, crate::i18n::t("Select all projects")));
+            for publish in [false, true] {
+                let tree = frame(&mut state, &mut store, vec![]);
+                frame(&mut state, &mut store, click(&tree, accesskit::Role::Button, crate::i18n::t("Remove selected from list…")));
+                frame(&mut state, &mut store, vec![]);
+                let tree = frame(&mut state, &mut store, vec![]);
+                assert_eq!(state.confirm_remove.as_ref().unwrap().records.len(), 10);
+                let _ = click(&tree, accesskit::Role::Button, crate::i18n::t("Cancel"));
+                let _ = click(&tree, accesskit::Role::Button, crate::i18n::t("Remove selected from list"));
+                frame(&mut state, &mut store, click(&tree, accesskit::Role::Button, crate::i18n::t("Next")));
+                let tree = frame(&mut state, &mut store, vec![]);
+                assert_eq!(state.confirm_remove.as_ref().unwrap().page, 1);
+                let cancel = click(&tree, accesskit::Role::Button, crate::i18n::t("Cancel"));
+                let confirm = click(&tree, accesskit::Role::Button, crate::i18n::t("Remove selected from list"));
+                frame(&mut state, &mut store, if publish { confirm } else { cancel });
+                assert!(state.confirm_remove.is_none());
+                if !publish {
+                    assert_eq!(state.selected.len(), 10);
+                    assert_eq!(std::fs::read(library.path().join("projects.json")).unwrap(), bytes);
+                }
+            }
+            assert!(state.selected.is_empty());
+            drop(store.take());
+            assert!(ProjectStore::open(library.path()).unwrap().list().is_empty());
+            for record in &initial {
+                assert_eq!(std::fs::read_to_string(record.root.join("main.tex")).unwrap(), "unchanged");
+            }
+        }
+        assert!(crate::i18n::set_language("en"));
     }
 
     #[test]
@@ -1867,7 +2494,7 @@ mod tests {
         let mut store: Option<ProjectStore> = None;
         let mut run = || {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None, &HashMap::new());
+                state.show(ui, &mut store, None, OpenRoots::default(), &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update
@@ -1893,7 +2520,7 @@ mod tests {
         let mut state = DashboardState::default();
         let mut run = |state: &mut DashboardState, events: Vec<egui::Event>| {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None, &HashMap::new());
+                state.show(ui, &mut store, None, OpenRoots::default(), &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update.expect("accesskit tree")
@@ -1925,7 +2552,7 @@ mod tests {
         let mut store: Option<ProjectStore> = None;
         let mut run = || {
             let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                state.show(ui, &mut store, None, None, &HashMap::new());
+                state.show(ui, &mut store, None, OpenRoots::default(), &HashMap::new());
             });
             output.textures_delta.clear();
             output.platform_output.accesskit_update

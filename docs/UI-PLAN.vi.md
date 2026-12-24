@@ -360,7 +360,19 @@ trước polish:
     **Increment local (2026-12-10):** nút bulk theo section — Archive/Unarchive/Trash ở
     All/Workspace, Unarchive ở Archive, Restore ở Trash; mixed selection chỉ đổi record mà action
     áp dụng, count báo đúng số đổi; guard active-project chỉ chạy trên danh sách áp dụng. Có
-    unit test cho policy. Bulk Remove và hành vi trên tab bị ẩn vẫn mở.
+    unit test cho policy.
+    **Increment xoá metadata F05:** xoá một hay nhiều dùng cùng xác nhận
+    title/root/ID chính xác theo trang cho các bản ghi được chọn đang hiện.
+    Có ở mọi section dự án thật, gồm Archive và Trash (All vẫn ẩn Trash);
+    cho xoá trạng thái trộn đang hiện, không tự bỏ qua đích. Đổi filter/
+    section/lựa chọn hủy plan; trang mẫu xoá lựa chọn dự án ẩn. Từ chối cả
+    nhóm nếu có đích đang hoạt động hoặc tab dự án đang mở, đã đổi, không
+    xác minh được hay mơ hồ. Một thay thế registry atomic đã kiểm; lỗi trước
+    công bố giữ bản ghi/lựa chọn, rename thành công nhận candidate dù sync
+    thư mục chưa chắc chắn (cảnh báo rõ, không retry). Không đổi nguồn/thư
+    mục dự án hay nháp recovery. Regression AccessKit hủy/xác nhận, trạng thái
+    trộn/ẩn, tab mở, plan cũ/lỗi, layout VI gọn. Các lệnh bulk đổi cờ khác
+    giữ policy riêng hiện có.
 11. **P2 — Workspace identity + bibliography buffer.** Token nhận dạng project trong snapshot để
     không khôi phục nhầm project tạo lại cùng path; `\cite` thấy entry trong `.bib` đang mở.
     **Bibliography buffer (2026-12-10):** `Bibliography::load_with_buffers` (bib crate) nhận

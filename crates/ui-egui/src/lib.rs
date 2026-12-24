@@ -1907,13 +1907,15 @@ impl PhoTypesetApp {
         let blocked = self.lifecycle_blocked();
         self.load_cached_template_previews(ui.ctx());
         let active_root = self.session.project().map(|project| project.root().to_path_buf());
+        let tabs: Vec<_> = self.open_projects.iter().map(|project| project.root.as_path()).collect();
+        let open_roots = dashboard::OpenRoots { active: active_root.as_deref(), tabs: &tabs };
         let (dashboard, store, store_error) = (&mut self.dashboard, &mut self.store, self.store_error.as_deref());
         let action = ui
             .scope(|ui| {
                 if blocked {
                     ui.disable();
                 }
-                dashboard.show(ui, store, store_error, active_root.as_deref(), &self.template_previews)
+                dashboard.show(ui, store, store_error, open_roots, &self.template_previews)
             })
             .inner;
         if let Some(action) = action {
