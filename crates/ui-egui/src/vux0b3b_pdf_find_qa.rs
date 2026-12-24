@@ -22,7 +22,7 @@ struct Probe {
     focused: bool,
 }
 
-fn control(h: &Harness<'_, PhoTypesetApp>, role: egui::Role, label: &str) -> Probe {
+fn control(h: &Harness<'_, PhoTypesetApp>, role: egui::Role, label: &'static str) -> Probe {
     let Some(node) = h.query_by_role_and_label(role, i18n::t(label)) else {
         return Probe { record: json!({"present": false}), hit: false, focused: false };
     };
@@ -90,7 +90,7 @@ fn open_find(h: &mut Harness<'_, PhoTypesetApp>) {
     assert!(h.state().right_tab == RightTab::Preview);
 }
 
-fn click_if_hit(h: &mut Harness<'_, PhoTypesetApp>, role: egui::Role, label: &str) -> bool {
+fn click_if_hit(h: &mut Harness<'_, PhoTypesetApp>, role: egui::Role, label: &'static str) -> bool {
     if !control(h, role, label).hit {
         return false;
     }
