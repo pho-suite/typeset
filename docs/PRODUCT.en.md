@@ -20,20 +20,20 @@ A **local, single-user** LaTeX and Typst editor with an experience close to Over
 **Out of scope (decided):** real-time collaboration, cloud/shared history, automatic tracking of
   every keystroke, bundling or linking the TeX/Typst compilers, TexLab.
 
-**In scope since 2026-11-28:** **Visual** mode like Overleaf (Code | Visual | WYSIWYG switch).
-Visual edits the source itself: lines outside the caret are drawn formatted, the line being edited
-shows raw source. WYSIWYG also draws the caret's line formatted and maps caret moves, typing,
+**Editor modes (updated 2026-12-24):** **Code | Visual**, with Visual using the semantic rich-text
+behavior formerly named WYSIWYG. Visual edits the same source: every supported prose line,
+including the caret's, is formatted and maps caret moves, typing,
 Paste, IME preedit/commit/delete-surrounding, Backspace/Delete, Enter, Copy/Cut and multi-line
 selections on semantic lines through the displayed characters while keeping hidden markup; lines
 holding only structural markup stay hidden and caret movement skips them, folded blocks stay
 rendered read-only with their source hidden (the preamble bar remains an explicit disclosure to
 edit the preamble source), and `\maketitle` is drawn as the generated title/author/date block with
 the caret at its end, edits leaving the command intact. No separate document model, no TeX page
-typesetting (see UI-PLAN, phase V). In WYSIWYG, the Bullet list/Numbered list toolbar actions
+typesetting (see UI-PLAN, phase V). In Visual, the Bullet list/Numbered list toolbar actions
 create, convert and remove simple list environments/markers semantically; Format menu's
 Center/Flush left/Flush right create, convert and remove `center`/`flushleft`/`flushright`
 wrappers (LaTeX only) while leaving lists, folds and complex selections untouched. The `\centering`
-declaration and figure/table internals still require Code/Visual.
+declaration and figure/table internals still require Code. Older saved Visual/WYSIWYG settings and workspace snapshots both open in Visual; Code remains the default.
 
 ## 2. Two screens
 
@@ -42,7 +42,7 @@ declaration and figure/table internals still require Code/Visual.
    letter, book, Beamer slides, Typst note/report/letter) with previews. The registry is metadata
    only: archive/trash/removing from the list never deletes files.
 2. **Editor** — left rail, side panel (file tree + outline, project search, bibliography), file tabs,
-   formatting toolbar, Code, Visual or WYSIWYG editor, PDF pane, status bar.
+   formatting toolbar, Code or Visual editor, PDF pane, status bar.
    Drag a divider to resize; drag toward the edge or double-click to collapse the sidebar or PDF.
    Pull from the edge or double-click again to reopen. Drag the horizontal divider to resize the tree and outline.
    `Ctrl/⌘+Shift+M` toggles focus mode without replacing the saved layout. Use **Layout → Reset layout**
@@ -53,7 +53,7 @@ declaration and figure/table internals still require Code/Visual.
 | Area | What it does | Known limits |
 |---|---|---|
 | Project | Main-file detection (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; download source `.zip` (without build output); optional `typst-version`/`tex-version` pins in `pho-typeset.toml` checked before building | One app instance (locked registry); up to 16 project tabs per window |
-| Editing | LaTeX/Typst syntax colours, line numbers, tabs, project-wide outline, breadcrumbs, go to definition (`F12`), completion for commands/environments/citations/labels/files, equation preview on hover, Insert snippets, math symbol table, formatting toolbar (`Ctrl+B`, `Ctrl+I`), command palette `Ctrl+K`, Vim keys for the Code editor (Normal/Insert/Visual, registers, macros, `/` `?` search; View → Vim keys, `--vim` or `TYPESETCRAFT_VIM`), Visual/WYSIWYG mode: edit source in place, formatted headings/lists/references, WYSIWYG edits the caret's formatted line and semantic-line selections through displayed characters while preserving hidden markup, IME and Copy/Cut use visible text, preamble/equations/tables/figures folded into blocks (equations typeset by TeX after approving compiling; PNG/JPEG/PDF figures); Insert → Figure/Table/Equation designer builds LaTeX/Typst source for a figure, table (booktabs, paste CSV/TSV) and equation (with TeX preview) | 5,000-line file: typing ~3.5 ms/frame (median), p95 ~5 ms, not yet within the 4 ms budget (UI-PLAN P2b) |
+| Editing | LaTeX/Typst syntax colours, line numbers, tabs, project-wide outline, breadcrumbs, go to definition (`F12`), completion for commands/environments/citations/labels/files, equation preview on hover, Insert snippets, math symbol table, formatting toolbar (`Ctrl+B`, `Ctrl+I`), command palette `Ctrl+K`, Vim keys for the Code editor (Normal/Insert/Visual, registers, macros, `/` `?` search; View → Vim keys, `--vim` or `TYPESETCRAFT_VIM`), Visual mode: edit source in place, formatted headings/lists/references, Visual edits the caret's formatted line and semantic-line selections through displayed characters while preserving hidden markup, IME and Copy/Cut use visible text, preamble/equations/tables/figures folded into blocks (equations typeset by TeX after approving compiling; PNG/JPEG/PDF figures); Insert → Figure/Table/Equation designer builds LaTeX/Typst source for a figure, table (booktabs, paste CSV/TSV) and equation (with TeX preview) | 5,000-line file: typing ~3.5 ms/frame (median), p95 ~5 ms, not yet within the 4 ms budget (UI-PLAN P2b) |
 | Search | Find/Replace in file (`Ctrl+F`, `Ctrl+Shift+F`), find in project (`Ctrl+Shift+G`) including unsaved buffers, Match case (Aa, on by default), Whole word (off), per-file returned-hit counts and keyboard navigation; replace across the project with preview/confirm (regex supported only for replace) | ≤ 500 results / 64 MiB; pattern compile budget 10 MiB; no accent stripping or Unicode normalization |
 | Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with labels, diff and restore | Edits after the last checkpoint cannot be recovered |
 | Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |

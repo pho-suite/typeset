@@ -1849,3 +1849,16 @@ Regression coverage targets Vietnamese and combining marks, Unicode byte-length 
 commands, regex punctuation treated literally, unsaved edits, cancellation, cap, and keyboard
 navigation. Desktop verification (narrow panes in en/vi, scaling, real keyboard/IME and screen
 readers) remains pending. The next slices are review alongside source and history comparison.
+
+
+### 10.5. Two editor modes (2026-12-24, R1)
+
+The owner requested only **Code | Visual**, with Visual using the former semantic WYSIWYG
+behavior (not the earlier mode that exposed raw source on the active line). The source remains
+the single document model; no unsupported fold is made editable by changing the label. Open
+preamble source via its explicit disclosure, and use Code for complex structures. Old settings
+and workspace snapshots storing `visual` or `wysiwyg` both open as Visual; new snapshots use
+`visual`. Code stays the default. No file-format, dependency, network or save behavior changes.
+This supersedes the historical three-mode descriptions in the earlier dated entries. Test the
+mode switch, legacy settings/snapshot migration, undo, IME, caret and hidden-markup invariants;
+manual native IME/accessibility/scaling verification remains open.

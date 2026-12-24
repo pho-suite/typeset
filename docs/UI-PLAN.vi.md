@@ -1846,3 +1846,15 @@ Test hồi quy nhắm tới tiếng Việt và dấu tổ hợp, biến thể Un
 TeX, dấu câu regex được tìm nguyên văn, buffer chưa lưu, hủy, giới hạn và điều hướng bàn
 phím. Nghiệm thu trên desktop (panel hẹp en/vi, DPI, bàn phím/bộ gõ và trình đọc màn hình
 thật) vẫn còn lại. Tiếp theo: góp ý bên cạnh nguồn và so sánh mốc lịch sử.
+
+
+### 10.5. Hai chế độ soạn thảo (2026-12-24, R1)
+
+Chủ dự án yêu cầu chỉ còn **Code | Visual**; Visual dùng cách sửa WYSIWYG ngữ nghĩa trước đây,
+không còn kiểu hiện mã thô khi con trỏ nằm trên dòng đang sửa. Mã nguồn vẫn là mô hình tài liệu
+duy nhất; đổi nhãn không làm các khối phức tạp trở thành khối sửa được. Mở mã preamble bằng
+nút mở rõ ràng, dùng Code cho cấu trúc phức tạp. Thiết lập/snapshot cũ lưu `visual` hoặc
+`wysiwyg` đều mở thành Visual; bản lưu mới dùng `visual`. Code vẫn mặc định. Không thay định
+dạng tệp nguồn, dependency, quyền mạng hoặc cách lưu. Mục này thay thế mô tả ba chế độ ở các
+mốc trước. Test công tắc, tương thích bản lưu cũ, Undo, IME, caret và markup ẩn; nghiệm thu bộ gõ,
+trợ năng và DPI trên máy thật vẫn mở.

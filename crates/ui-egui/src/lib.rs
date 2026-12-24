@@ -600,16 +600,15 @@ enum BuildPick {
 pub(crate) enum EditorMode {
     #[default]
     Source,
-    /// Overleaf's Visual: the source edited in place, lines away from the caret drawn formatted.
+    /// Visual (semantic rich text): the caret's line stays formatted and edits map to source.
+    /// Older settings and workspace snapshots named this mode `wysiwyg`.
+    #[serde(alias = "wysiwyg", alias = "WYSIWYG")]
     Visual,
-    /// WYSIWYG semantic: every prose line is drawn formatted, including the caret's, and edits
-    /// go through the displayed characters while keeping hidden markup.
-    Wysiwyg,
 }
 
 impl EditorMode {
     pub(crate) fn is_visual(self) -> bool {
-        matches!(self, Self::Visual | Self::Wysiwyg)
+        matches!(self, Self::Visual)
     }
 }
 

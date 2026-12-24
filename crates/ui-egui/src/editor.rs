@@ -789,7 +789,7 @@ impl PhoTypesetApp {
             Some((selected, start, end)) if *selected == path => (*start, *end),
             _ => (self.cursor_char, self.cursor_char),
         };
-        let edit = if self.editor_mode == EditorMode::Wysiwyg {
+        let edit = if self.editor_mode.is_visual() {
             format::apply_wysiwyg(action, &text, start, end, typst)
         } else {
             format::apply(action, &text, start, end, typst)
@@ -1003,20 +1003,10 @@ impl PhoTypesetApp {
                     if !compact {
                         theme::vrule(ui);
                     }
-                    // Keep all three modes available on narrow panes.
-                    let selected = match self.editor_mode {
-                        EditorMode::Source => 0,
-                        EditorMode::Visual => 1,
-                        EditorMode::Wysiwyg => 2,
-                    };
-                    if let Some(index) =
-                        widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual"), i18n::t("WYSIWYG")], selected)
-                    {
-                        self.editor_mode = match index {
-                            1 => EditorMode::Visual,
-                            2 => EditorMode::Wysiwyg,
-                            _ => EditorMode::Source,
-                        };
+                    // Only two user-facing modes: source Code and semantic Visual.
+                    let selected = usize::from(self.editor_mode.is_visual());
+                    if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual")], selected) {
+                        self.editor_mode = if index == 1 { EditorMode::Visual } else { EditorMode::Source };
                     }
                     // The file and section path fills the space between the two groups.
                     if self.show_breadcrumbs && ui.available_width() >= 96.0 {
@@ -1209,7 +1199,7 @@ impl PhoTypesetApp {
                     if let Some(line_editor) = editor {
                         let options = line_editor::Options {
                             visual,
-                            wysiwyg: self.editor_mode == EditorMode::Wysiwyg,
+                            wysiwyg: self.editor_mode.is_visual(),
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
