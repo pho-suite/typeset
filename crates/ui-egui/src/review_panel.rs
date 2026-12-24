@@ -281,10 +281,8 @@ impl ReviewPanel {
                             action = Some(ReviewAction::Reconcile(comment.clone(), true));
                         }
                     }
-                    Some(Decision::Accepted | Decision::Rejected) => {
-                        if button(ui, "Reopen proposal", true) {
-                            action = Some(ReviewAction::Reconcile(comment.clone(), false));
-                        }
+                    Some(Decision::Accepted | Decision::Rejected) if button(ui, "Reopen proposal", true) => {
+                        action = Some(ReviewAction::Reconcile(comment.clone(), false));
                     }
                     _ => {}
                 }
