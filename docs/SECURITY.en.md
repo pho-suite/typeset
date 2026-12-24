@@ -198,6 +198,25 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   cover stale same-text revision, duplicate stable IDs, retained displaced branches,
   reply identity/tombstones, detached/ambiguous source and frozen local decisions.
   No runtime activation, source/recovery I/O, new dependency, API or network.
+- **Feedback local checked adapter (R2-3B1)**: inert exact snapshot-owned
+  presentation/one-shot upgrade and local-action previews; cancel does not
+  write, confirm revalidates the same pinned file even for identical bytes,
+  and upgrade backs up raw local records via the checked existing publisher.
+  Stable row/reply/parent ID and full expected row/state, no generic list save.
+  Explicit selected anchor source only, bounded indexed saved read, compare
+  live original and clean text with saved disk, reject pending recovery/unsafe
+  source, recheck exact sample and dirty/baseline at confirm. At most 8 MiB each,
+  64 MiB aggregate sampled work, no broad file scan. Pending preview publishes
+  only the no-reapply marker and blocks unresolved flagged References recovery
+  or unverified post-Save recovery cleanup, even on unrelated files; other
+  named decision publication depends on the
+  future independently verified live controller. No source/recovery I/O writes,
+  runtime migration/v2 UI/new command/network/dependency. Separately tighten the
+  existing v1 Review Accept guard to the same full pending References predicate;
+  headless real legacy Accept activation blocks both non-live states before marking
+  Pending and preserves proposal, source and recovery. B2 must discard previews
+  on project/session changes and atomically switch all legacy callers before
+  enabling upgrade (including receipt/checkpoint/Undo/explicit Save).
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

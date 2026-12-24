@@ -360,6 +360,101 @@ fn review_sidebar_accessible_accept_undo_and_reject_buttons_change_only_intended
 }
 
 #[test]
+fn review_legacy_accept_accesskit_refuses_flagged_reference_recovery_and_uncertain_cleanup() {
+    use pho_typeset_engine::local_bib::{LocalBibKind, LocalBibLibrary, LocalBibSelection};
+
+    let original = "@misc{old,}\n";
+    let raw = "@misc{new, title = {Synthetic reference}}";
+    for cleanup_uncertain in [false, true] {
+        // The real folder-swap failure seam uses Unix's rename of a held
+        // recovery directory. The flagged crash/reopen case is portable.
+        if cleanup_uncertain && !cfg!(unix) {
+            continue;
+        }
+        let (root, recovery, mut app, comment, store) = review_fixture("text", "replacement");
+        let project = app.session.project().unwrap().root().to_path_buf();
+        let storage = recovery.path().join("recovery");
+        let bib = project.join("refs.bib");
+        std::fs::write(&bib, original).unwrap();
+        app.session.open_project(&project).unwrap();
+        let library_dir = tempfile::tempdir().unwrap();
+        let external = library_dir.path().canonicalize().unwrap().join("local.bib");
+        std::fs::write(&external, raw).unwrap();
+        let library = LocalBibLibrary::open(LocalBibSelection::new(LocalBibKind::File, external.clone()).unwrap()).unwrap();
+        let preview = library.preview("local.bib").unwrap();
+        let plan = app.session.prepare_local_bib_import(&library, &preview, "new", "refs.bib").unwrap();
+        app.session.apply_local_bib_import(&library, &preview, plan).unwrap();
+        let folder = std::fs::read_dir(&storage).unwrap().next().unwrap().unwrap().path();
+        let recovery_before = std::fs::read(folder.join("drafts.json")).unwrap();
+        assert_eq!(app.session.local_reference_pending_path(), Some(bib.as_path()));
+        if cleanup_uncertain {
+            // Source Save succeeds, but the checked recovery cleanup cannot
+            // publish to the replaced directory. Restore the original directory
+            // without clearing the uncertainty latch.
+            let moved = folder.with_extension("previous");
+            std::fs::rename(&folder, &moved).unwrap();
+            std::fs::create_dir(&folder).unwrap();
+            let error = app.session.save_active().unwrap_err();
+            assert!(matches!(error, pho_typeset_engine::EngineError::LocalReferenceSavePartial { recovery_unverified: true, .. }));
+            std::fs::remove_dir(&folder).unwrap();
+            std::fs::rename(&moved, &folder).unwrap();
+            assert_eq!(app.session.reference_cleanup_unverified_path(), Some(bib.as_path()));
+            assert_eq!(std::fs::read_to_string(&bib).unwrap(), format!("{original}\n{raw}\n"));
+        } else {
+            drop(std::mem::replace(&mut app.session, Session::new()));
+            app.session = Session::with_recovery(storage);
+            app.session.open_project(&project).unwrap();
+            assert_eq!(app.session.pending_recovery_count(), 1);
+            assert!(app.session.has_pending_draft(&bib));
+            assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
+        }
+        assert!(app.session.local_reference_pending_path().is_none());
+        assert!(app.session.has_pending_local_reference());
+        assert!(!app.session.has_pending_draft(&project.join("main.tex")));
+        assert_eq!(app.session.review_source("main.tex").unwrap().1, "text");
+        app.set_active_document(0);
+        let before = std::fs::read(&store).unwrap();
+        let ctx = host_context();
+        let mut frames = Frames::new(&ctx);
+        let click = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+            let node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == role && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing enabled {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, egui::Role::Tab, "Review comments"));
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, egui::Role::ListItem, "main.tex · Unresolved: Review note"));
+        let tree = frames.step(&mut app, vec![]);
+        let revision = app.session.revision();
+        frames.step(&mut app, click(&tree, egui::Role::Button, "Accept suggestion"));
+        let toast = app.toast.as_ref().unwrap();
+        assert!(toast.error);
+        assert_eq!(toast.message, i18n::t("Save, undo, or discard the pending reference draft before applying review changes."));
+        assert_eq!(app.session.revision(), revision);
+        assert!(app.review_acceptance.is_none());
+        assert_eq!(app.session.active_document().unwrap().text, "text");
+        assert!(!app.session.active_document().unwrap().dirty);
+        assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
+        assert_eq!(std::fs::read(&store).unwrap(), before);
+        assert!(app.session.has_pending_local_reference());
+        assert_eq!(std::fs::read(folder.join("drafts.json")).unwrap(), recovery_before);
+        assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+        assert_eq!(std::fs::read_to_string(&external).unwrap(), raw);
+    }
+}
+
+#[test]
 fn review_refuses_same_path_replaced_project_before_accept_or_live_save_and_undo() {
     for accepted in [false, true] {
         let (root, _recovery, mut app, comment, store) = review_fixture("text", "replacement");

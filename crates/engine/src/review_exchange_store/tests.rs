@@ -1177,3 +1177,387 @@ fn review_exchange_store_local_malformed_binding_override_and_tombstone_fail_clo
     bad.rows[0].local_source.as_mut().unwrap().byte_len = wire::MAX_SOURCE_BYTES + 1;
     assert!(validate::state(&bad).is_err());
 }
+
+fn adapter_view(session: &Session) -> VersionedReviewView {
+    ReviewStoreView::load(session).unwrap().into_versioned().unwrap()
+}
+
+fn adapter_upgrade(session: &Session) -> Publication {
+    ReviewStoreView::load(session).unwrap().prepare_upgrade(session, false).unwrap().confirm(session, false).unwrap()
+}
+
+fn adapter_draft(start: u64, end: u64, quote: &str, bind_current: bool) -> LocalDraftRequest {
+    LocalDraftRequest {
+        anchor: AnchorRequest { file: "main.tex".into(), start, end, quote: quote.into() },
+        text: "Synthetic review proposal".into(),
+        suggestion: Some("replacement".into()),
+        bind_current,
+    }
+}
+
+fn adapter_add(session: &Session, draft: &LocalDraftRequest) -> LocalRow {
+    let preview = adapter_view(session).prepare_change(session, LocalChange::Add(std::slice::from_ref(draft))).unwrap();
+    let row = preview.proposed().rows().last().unwrap().clone();
+    preview.confirm(session).unwrap();
+    row
+}
+
+#[test]
+fn review_exchange_adapter_upgrade_preview_cancel_exact_backup_and_stable_duplicate_projection() {
+    let original = raw_record();
+    let mut accepted = original.clone();
+    accepted["decision"] = json!("accepted");
+    accepted["resolved"] = json!(true);
+    let mut pending = original.clone();
+    pending["decision"] = json!("pending");
+    let raw = serde_json::to_vec_pretty(&json!([original.clone(), original, accepted, pending])).unwrap();
+    let fixture = fixture(Some(&raw));
+    let view = ReviewStoreView::load(&fixture.session).unwrap();
+    assert!(matches!(view.contents(), StoreContents::Legacy(records) if records.len() == 4));
+    assert!(ReviewStoreView::load(&fixture.session).unwrap().into_versioned().is_err());
+    let preview = view.prepare_upgrade(&fixture.session, false).unwrap();
+    assert_eq!(preview.summary(), UpgradeSummary { comments: 4, replies: 8, accepted: 1, pending: 1, backup_required: true, ..Default::default() });
+    assert!(preview.proposed().rows().iter().all(|row| row.local_source.is_none()));
+    let proposed = preview.proposed().clone();
+    assert_eq!(fs::read(&fixture.file).unwrap(), raw);
+    drop(preview);
+    assert_eq!(
+        fs::read_dir(&fixture.directory).unwrap().filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "bak")).count(),
+        0
+    );
+    // A live UI receipt blocks both preview and a subsequently opened confirm.
+    assert!(ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, true).is_err());
+    let preview = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    assert!(preview.confirm(&fixture.session, true).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), raw);
+
+    let preview = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    let confirmed = preview.proposed().clone();
+    let Publication::Published { backup: Some(backup) } = preview.confirm(&fixture.session, false).unwrap() else { panic!("expected exact backup") };
+    assert_eq!(fs::read(backup).unwrap(), raw);
+    let view = adapter_view(&fixture.session);
+    assert_eq!(view.state(), &confirmed);
+    assert_ne!(confirmed.rows()[0].local_id, confirmed.rows()[1].local_id);
+    assert_eq!(proposed.rows()[0].projection, confirmed.rows()[0].projection);
+    let rows: Vec<_> = view.rows().collect();
+    assert_eq!(rows[0].expected().projection, rows[1].expected().projection);
+    assert_ne!(rows[0].expected().local_id, rows[1].expected().local_id);
+    assert_eq!(rows[2].expected().decision, Some(LocalDecision::Accepted));
+    assert_eq!(rows[3].expected().decision, Some(LocalDecision::Pending));
+    assert!(rows[0].asserted_source().is_none() && rows[2].shared_status().is_none());
+    let replies: Vec<_> = rows[0].replies().collect();
+    assert_eq!(replies[1].parent_local_id, Some(replies[0].local_id));
+    let duplicate_replies: Vec<_> = rows[1].replies().collect();
+    assert_ne!(replies[0].local_id, duplicate_replies[0].local_id);
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+    assert!(ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).is_err());
+}
+
+#[test]
+fn review_exchange_adapter_stale_upgrade_changed_bytes_and_live_engine_receipt_are_refused() {
+    let raw = small_raw();
+    let mut fixture = fixture(Some(&raw));
+    let preview = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    let mut changed = raw.clone();
+    changed.push(b'\n');
+    fs::write(&fixture.file, &changed).unwrap();
+    assert!(preview.confirm(&fixture.session, false).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), changed);
+    let preview = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    let _token = fixture.session.apply_review_edit("main.tex", "source", 0..6, "source", "after").unwrap();
+    assert!(preview.confirm(&fixture.session, false).is_err());
+    assert!(ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), changed);
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_exchange_adapter_same_bytes_replacement_invalidates_upgrade_and_action_preview() {
+    let raw = small_raw();
+    let fixture = fixture(Some(&raw));
+    let preview = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    let old = fixture.directory.join("old-legacy");
+    fs::rename(&fixture.file, &old).unwrap();
+    fs::write(&fixture.file, &raw).unwrap();
+    assert!(preview.confirm(&fixture.session, false).is_err());
+    assert_eq!(fs::read(&old).unwrap(), raw);
+    assert_eq!(fs::read(&fixture.file).unwrap(), raw);
+    adapter_upgrade(&fixture.session);
+    let view = adapter_view(&fixture.session);
+    let row = view.state().rows()[0].clone();
+    let preview = view.prepare_change(&fixture.session, LocalChange::EditCore(&row, &edit_text("New body"))).unwrap();
+    let bytes = fs::read(&fixture.file).unwrap();
+    // Unlink/recreate exact identical bytes; the preview holds the original live descriptor.
+    fs::remove_file(&fixture.file).unwrap();
+    fs::write(&fixture.file, &bytes).unwrap();
+    assert!(preview.confirm(&fixture.session).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), bytes);
+    assert_eq!(adapter_view(&fixture.session).state().rows()[0], row);
+}
+
+#[test]
+fn review_exchange_adapter_stable_row_and_full_snapshot_conflict_fail_closed() {
+    let fixture = fixture(None);
+    assert_eq!(ReviewStoreView::load(&fixture.session).unwrap().contents(), &StoreContents::Missing);
+    let upgrade = ReviewStoreView::load(&fixture.session).unwrap().prepare_upgrade(&fixture.session, false).unwrap();
+    assert!(!upgrade.summary().backup_required && !fixture.file.exists());
+    assert_eq!(upgrade.confirm(&fixture.session, false).unwrap(), Publication::Published { backup: None });
+    let drafts = [adapter_draft(0, 6, "source", true), adapter_draft(0, 6, "source", true)];
+    let preview = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&drafts)).unwrap();
+    let rows = preview.proposed().rows().to_vec();
+    preview.confirm(&fixture.session).unwrap();
+    assert_ne!(rows[0].local_id, rows[1].local_id);
+    assert_eq!(rows[0].projection, rows[1].projection);
+    let mut forged = rows[0].clone();
+    forged.projection.text = "stale".into();
+    let view = adapter_view(&fixture.session);
+    assert!(view.checked_row(&fixture.session, &forged).is_err());
+    assert!(view.prepare_change(&fixture.session, LocalChange::EditCore(&forged, &edit_text("Cannot save"))).is_err());
+
+    let stale = adapter_view(&fixture.session);
+    let preview = stale.prepare_change(&fixture.session, LocalChange::EditCore(&rows[0], &edit_text("First"))).unwrap();
+    let second = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::EditCore(&rows[1], &edit_text("Only second"))).unwrap();
+    second.confirm(&fixture.session).unwrap();
+    let bytes = fs::read(&fixture.file).unwrap();
+    assert!(preview.confirm(&fixture.session).is_err(), "even unrelated row changes stale the exact snapshot");
+    assert_eq!(fs::read(&fixture.file).unwrap(), bytes);
+    let current = adapter_view(&fixture.session);
+    assert_eq!(current.state().rows()[0], rows[0]);
+    assert_eq!(current.state().rows()[1].projection.text, "Only second");
+    assert_eq!(current.state().rows()[1].local_id, rows[1].local_id);
+    assert!(current.checked_row(&fixture.session, &rows[1]).is_err());
+    let reply = current.prepare_change(&fixture.session, LocalChange::AddReply(&rows[0], None, "parent")).unwrap();
+    let row = reply.proposed().rows()[0].clone();
+    reply.confirm(&fixture.session).unwrap();
+    let child =
+        adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::AddReply(&row, Some(&row.local_reply_ids[0]), "child")).unwrap();
+    child.confirm(&fixture.session).unwrap();
+    let view = adapter_view(&fixture.session);
+    let replies: Vec<_> = view.rows().next().unwrap().replies().collect();
+    assert_eq!(replies[1].parent_local_id, Some(replies[0].local_id));
+    let parent = replies[0].local_id.to_owned();
+    let row = view.state().rows()[0].clone();
+    assert!(view.prepare_change(&fixture.session, LocalChange::RemoveReply(&row, &parent)).is_err());
+}
+
+#[test]
+fn review_exchange_adapter_checked_dirty_original_and_source_confirm_no_source_or_recovery_write() {
+    let mut fixture = fixture(None);
+    adapter_upgrade(&fixture.session);
+    fixture
+        .session
+        .apply_transaction(vec![crate::BufferEdit { path: fixture.main.clone(), before: "source".into(), after: "dirty source".into() }])
+        .unwrap();
+    let revision = fixture.session.revision();
+    let draft = adapter_draft(6, 12, "source", true);
+    let preview = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(std::slice::from_ref(&draft))).unwrap();
+    assert!(preview.evidence()[0].dirty());
+    assert_eq!(preview.evidence()[0].sample().version().sha256, wire::source_digest(b"dirty source"));
+    let row = preview.proposed().rows()[0].clone();
+    preview.confirm(&fixture.session).unwrap();
+    assert_eq!(fixture.session.revision(), revision);
+    assert!(fixture.session.needs_recovery_checkpoint());
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+    assert_eq!(fixture.session.active_document().unwrap().text, "dirty source");
+    assert!(adapter_view(&fixture.session).checked_anchor(&fixture.session, &row).unwrap().dirty());
+    let detached = adapter_add(&fixture.session, &adapter_draft(6, 12, "source", false));
+    assert!(adapter_view(&fixture.session).checked_anchor(&fixture.session, &detached).is_err());
+    assert!(adapter_view(&fixture.session).prepare_pending(&fixture.session, &detached, false).is_err());
+    let request = AnchorRequest::from_row(&detached);
+    let preview = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Reanchor(&detached, &request)).unwrap();
+    fixture
+        .session
+        .apply_transaction(vec![crate::BufferEdit { path: fixture.main.clone(), before: "dirty source".into(), after: "dirty source extra".into() }])
+        .unwrap();
+    let bytes = fs::read(&fixture.file).unwrap();
+    assert!(preview.confirm(&fixture.session).is_err(), "exact quote with changed live version is stale");
+    assert_eq!(fs::read(&fixture.file).unwrap(), bytes);
+    fixture
+        .session
+        .apply_transaction(vec![crate::BufferEdit { path: fixture.main.clone(), before: "dirty source extra".into(), after: "dirty source".into() }])
+        .unwrap();
+    let preview = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Reanchor(&detached, &request)).unwrap();
+    // Same current buffer/range, but a replaced saved baseline is not the checked sample.
+    fs::write(&fixture.main, "outside changes").unwrap();
+    let bytes = fs::read(&fixture.file).unwrap();
+    assert!(preview.confirm(&fixture.session).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), bytes);
+    assert!(adapter_view(&fixture.session).checked_anchor(&fixture.session, &row).is_err());
+    assert_eq!(fixture.session.active_document().unwrap().text, "dirty source");
+}
+
+#[test]
+fn review_exchange_adapter_pending_recovery_blocks_sampling_until_explicit_resolution() {
+    let mut fixture = fixture(None);
+    adapter_upgrade(&fixture.session);
+    let row = adapter_add(&fixture.session, &adapter_draft(0, 6, "source", true));
+    fixture
+        .session
+        .apply_transaction(vec![crate::BufferEdit { path: fixture.main.clone(), before: "source".into(), after: "unsaved source".into() }])
+        .unwrap();
+    fixture.session.checkpoint_recovery().unwrap();
+    drop(fixture.session);
+    let mut reopened = Session::with_recovery(fixture.directory.clone());
+    reopened.open_project(&fixture.root).unwrap();
+    assert!(reopened.has_pending_draft(&fixture.main));
+    let bytes = fs::read(&fixture.file).unwrap();
+    assert!(adapter_view(&reopened).checked_anchor(&reopened, &row).is_err());
+    assert!(adapter_view(&reopened).prepare_pending(&reopened, &row, false).is_err());
+    assert!(adapter_view(&reopened).prepare_change(&reopened, LocalChange::Reanchor(&row, &AnchorRequest::from_row(&row))).is_err());
+    assert!(reopened.has_pending_draft(&fixture.main));
+    assert_eq!(fs::read(&fixture.file).unwrap(), bytes);
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+}
+
+#[test]
+fn review_exchange_adapter_explicit_pending_marker_then_controller_verified_clear_only() {
+    let fixture = fixture(None);
+    adapter_upgrade(&fixture.session);
+    let row = adapter_add(&fixture.session, &adapter_draft(0, 6, "source", true));
+    let view = adapter_view(&fixture.session);
+    let proof = view.checked_anchor(&fixture.session, &row).unwrap();
+    let direct = plan_decision(view.state(), &row, DecisionAction::BeginPending(proof.sample())).unwrap();
+    assert!(view.publish_controller_verified_decision(&fixture.session, direct).is_err());
+    let view = adapter_view(&fixture.session);
+    let preview = view.prepare_pending(&fixture.session, &row, false).unwrap();
+    assert_eq!(preview.marker().decision, Some(LocalDecision::Pending));
+    assert_eq!(adapter_view(&fixture.session).state().rows()[0], row);
+    let marker = preview.confirm(&fixture.session, false).unwrap().marker;
+    assert_eq!(marker.projection, row.projection);
+    let view = adapter_view(&fixture.session);
+    assert_eq!(view.state().rows()[0], marker);
+    assert!(fixture.session.last_review_receipt.is_none());
+    assert!(!fixture.session.active_document().unwrap().dirty);
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::RemoveThread(&marker)).is_err());
+    assert!(adapter_view(&fixture.session).prepare_pending(&fixture.session, &marker, false).is_err());
+
+    // Here no source edit ever occurred. The caller has verified that condition;
+    // the adapter binds only the named metadata cleanup to the exact current view.
+    let clear = plan_decision(view.state(), &marker, DecisionAction::ClearPendingAfterVerifiedRollback).unwrap();
+    let result = view.publish_controller_verified_decision(&fixture.session, clear).unwrap();
+    assert_eq!(result.marker, row);
+    assert_eq!(adapter_view(&fixture.session).state().rows()[0], row);
+    let view = adapter_view(&fixture.session);
+    let reject = plan_decision(view.state(), &row, DecisionAction::RejectProposal).unwrap();
+    let result = view.publish_controller_verified_decision(&fixture.session, reject).unwrap();
+    assert_eq!(result.marker.decision, Some(LocalDecision::Rejected));
+    assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+}
+
+#[test]
+fn review_exchange_adapter_invalid_path_ambiguous_sample_and_aggregate_work_limit() {
+    let mut fixture = fixture(None);
+    adapter_upgrade(&fixture.session);
+    let before = fs::read(&fixture.file).unwrap();
+    let mut unsafe_draft = adapter_draft(0, 6, "source", true);
+    unsafe_draft.anchor.file = "../outside.tex".into();
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&[unsafe_draft])).is_err());
+    let mut missing = adapter_draft(0, 6, "source", true);
+    missing.anchor.file = "unindexed.tex".into();
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&[missing])).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), before);
+    fs::write(&fixture.main, "source source").unwrap();
+    fixture.session.open_project(&fixture.root).unwrap();
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&[adapter_draft(0, 6, "source", true)])).is_err());
+    let mut large = String::with_capacity(wire::MAX_SOURCE_BYTES as usize);
+    large.push_str("source");
+    large.extend(std::iter::repeat_n('z', wire::MAX_SOURCE_BYTES as usize - large.len()));
+    fs::write(&fixture.main, large).unwrap();
+    fixture.session.open_project(&fixture.root).unwrap();
+    let drafts: Vec<_> = (0..9).map(|_| adapter_draft(0, 6, "source", true)).collect();
+    let result = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&drafts));
+    assert!(matches!(result, Err(StoreError::Invalid("aggregate review source sample limit exceeded"))));
+    assert_eq!(fs::read(&fixture.file).unwrap(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn review_exchange_adapter_indexed_selected_symlink_and_fifo_are_refused() {
+    let mut fixture = fixture(None);
+    let selected = fixture.root.join("selected.tex");
+    fs::write(&selected, "source").unwrap();
+    fixture.session.open_project(&fixture.root).unwrap();
+    adapter_upgrade(&fixture.session);
+    let mut draft = adapter_draft(0, 6, "source", true);
+    draft.anchor.file = "selected.tex".into();
+    let preview = adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(std::slice::from_ref(&draft))).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let dummy = outside.path().join("synthetic-dummy.tex");
+    fs::write(&dummy, "source").unwrap();
+    let before = fs::read(&fixture.file).unwrap();
+    fs::remove_file(&selected).unwrap();
+    std::os::unix::fs::symlink(&dummy, &selected).unwrap();
+    assert!(preview.confirm(&fixture.session).is_err());
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(std::slice::from_ref(&draft))).is_err());
+    fs::remove_file(&selected).unwrap();
+    rustix::fs::mkfifoat(rustix::fs::CWD, &selected, rustix::fs::Mode::RUSR).unwrap();
+    assert!(adapter_view(&fixture.session).prepare_change(&fixture.session, LocalChange::Add(&[draft])).is_err());
+    assert_eq!(fs::read(&fixture.file).unwrap(), before);
+    assert_eq!(fs::read(&dummy).unwrap(), b"source");
+    assert_eq!(fixture.session.documents().len(), 1);
+}
+
+#[test]
+fn review_exchange_adapter_pending_preview_blocks_unrestored_reference_and_uncertain_cleanup_on_other_source() {
+    use crate::local_bib::{LocalBibKind, LocalBibLibrary, LocalBibSelection};
+
+    const ORIGINAL: &str = "@misc{original, title = {Project}}\n";
+    const RAW: &str = "@Article{Picked, title = {Synthetic reference}, year = 2026,}";
+    for cleanup_uncertain in [false, true] {
+        let mut fixture = fixture(None);
+        let destination = fixture.root.join("refs.bib");
+        fs::write(&destination, ORIGINAL).unwrap();
+        fixture.session.open_project(&fixture.root).unwrap();
+        let library_dir = tempfile::tempdir().unwrap();
+        let library_file = library_dir.path().join("library.bib");
+        fs::write(&library_file, format!("{RAW}\n")).unwrap();
+        let library =
+            LocalBibLibrary::open(LocalBibSelection::new(LocalBibKind::Folder, library_dir.path().canonicalize().unwrap()).unwrap()).unwrap();
+        let sample = library.preview("library.bib").unwrap();
+        adapter_upgrade(&fixture.session);
+        let row = adapter_add(&fixture.session, &adapter_draft(0, 6, "source", true));
+        let before = fs::read(&fixture.file).unwrap();
+        let pending = adapter_view(&fixture.session).prepare_pending(&fixture.session, &row, false).unwrap();
+
+        // Create a genuine manual-only References insertion in a DIFFERENT file
+        // after preview, then exercise both non-live forms of the blocking state.
+        let plan = fixture.session.prepare_local_bib_import(&library, &sample, "Picked", "refs.bib").unwrap();
+        fixture.session.apply_local_bib_import(&library, &sample, plan).unwrap();
+        assert_eq!(fixture.session.local_reference_pending_path(), Some(destination.as_path()));
+        if cleanup_uncertain {
+            fixture.session.recovery.as_mut().unwrap().fail_reference_after_publish = true;
+            let error = fixture.session.save_active().unwrap_err();
+            assert!(matches!(error, crate::EngineError::LocalReferenceSavePartial { recovery_unverified: true, .. }));
+            assert_eq!(fixture.session.reference_cleanup_unverified_path(), Some(destination.as_path()));
+            assert!(fs::read_to_string(&destination).unwrap().contains(RAW));
+            fixture.session.recovery.as_mut().unwrap().fail_reference_after_publish = false;
+            assert!(fixture.session.checkpoint_recovery().is_err());
+        } else {
+            // Simulate restart before resolving the flagged, durable draft.
+            drop(std::mem::replace(&mut fixture.session, Session::new()));
+            fixture.session = Session::with_recovery(fixture.directory.clone());
+            fixture.session.open_project(&fixture.root).unwrap();
+            assert_eq!(fixture.session.pending_recovery_count(), 1);
+            assert!(fixture.session.has_pending_draft(&destination));
+            assert_eq!(fs::read_to_string(&destination).unwrap(), ORIGINAL);
+        }
+        assert!(fixture.session.local_reference_pending_path().is_none());
+        assert!(fixture.session.has_pending_local_reference());
+        assert!(!fixture.session.has_pending_draft(&fixture.main));
+        // The unrelated selected source itself still has a valid checked anchor.
+        assert!(adapter_view(&fixture.session).checked_anchor(&fixture.session, &row).is_ok());
+        let blocked = "finish the pending reference draft before review acceptance";
+        assert!(matches!(pending.confirm(&fixture.session, false), Err(StoreError::Conflict(message)) if message == blocked));
+        assert!(matches!(
+            adapter_view(&fixture.session).prepare_pending(&fixture.session, &row, false),
+            Err(StoreError::Conflict(message)) if message == blocked
+        ));
+        assert_eq!(fs::read(&fixture.file).unwrap(), before);
+        assert_eq!(adapter_view(&fixture.session).state().rows()[0], row);
+        assert!(fixture.session.has_pending_local_reference());
+        assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+        assert_eq!(fs::read(&library_file).unwrap(), format!("{RAW}\n").as_bytes());
+    }
+}

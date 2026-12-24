@@ -216,6 +216,12 @@ impl StoreSnapshot {
         Ok((context, current))
     }
 
+    /// Revalidate the actual pinned store for a prospective checked read or preview.
+    /// The final publication separately repeats this check before replacement.
+    pub(super) fn verify_current(&self, session: &Session) -> StoreResult<()> {
+        self.revalidate(session).map(|_| ())
+    }
+
     /// Explicitly publish a previously prepared upgrade. The exact old raw list is
     /// backed up and checked before any replacement. A live engine acceptance receipt
     /// cannot be migrated; future UI must also reject its own live UI receipt.

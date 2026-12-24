@@ -80,7 +80,7 @@ impl PhoTypesetApp {
     }
 
     fn accept_review_inner(&mut self, ctx: &egui::Context, comment: &comments_store::Comment) -> Result<(), String> {
-        if self.session.local_reference_pending_path().is_some() {
+        if self.session.has_pending_local_reference() {
             return Err(i18n::t("Save, undo, or discard the pending reference draft before applying review changes.").into());
         }
         let _guard = self.session.review_project_guard().map_err(|err| err.to_string())?;
