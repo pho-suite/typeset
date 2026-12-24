@@ -2,7 +2,10 @@
 //! command invokes this adapter yet. The issued metadata receipt and portable
 //! file are separate commits, in that order; no source or recovery mutation.
 
-use std::{ffi::OsStr, io::Write as _};
+use std::{
+    ffi::{OsStr, OsString},
+    io::Write as _,
+};
 
 use crate::{
     Session,
@@ -66,6 +69,7 @@ impl ExportRequest {
 
 struct Destination {
     path: PathBuf,
+    name: OsString,
     parent: RootIdentity,
 }
 
@@ -93,13 +97,14 @@ impl Destination {
         Self::external(session, location, &path)?;
         let directory = Directory::open(path.parent().ok_or(StoreError::Invalid("export parent is unavailable"))?)?;
         let parent = directory.pin_identity()?;
-        directory.require_absent(path.file_name().ok_or(StoreError::Invalid("export filename is unavailable"))?)?;
+        let name = path.file_name().ok_or(StoreError::Invalid("export filename is unavailable"))?.to_owned();
+        directory.require_absent(&name)?;
         directory.verify_identity(&parent)?;
-        Ok(Self { path, parent })
+        Ok(Self { path, name, parent })
     }
 
     fn name(&self) -> &OsStr {
-        self.path.file_name().expect("checked new export basename")
+        &self.name
     }
 
     fn verify(&self, session: &Session, location: &StoreLocation) -> StoreResult<Directory> {
