@@ -13,6 +13,8 @@ nhận ra cùng một sản phẩm — và **nhanh**: không tốn CPU khi đứ
 
 **Kế hoạch thao tác và menu (chỉ kế hoạch):** [Roadmap tính năng, đường vào menu và nghiệm thu PR](OVERLEAF-FEATURE-ROADMAP.vi.md). FP0–FP7 tách chức năng khỏi style; M0–M2 bao quát khả năng tìm lệnh và menu gọn. Không cấp thêm quyền triển khai hay thay đổi bảo mật.
 
+**Trạng thái merge/nghiệm thu hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md) phân biệt runtime, chỉ bằng chứng, việc đang chờ và QA release thủ công. Các phần đề ngày bên dưới giữ phạm vi lịch sử.
+
 File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong thì chuyển vào
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) (nơi mô tả cái đang có).
 
@@ -257,6 +259,8 @@ trước polish:
    `SessionBuilt { build_revision }` và `OnDisk { modified, source_fingerprint }`; nhãn
    Up-to-date/Outdated/Unverified; giữ last-good PDF khi build lỗi; Export PDF cũ vẫn được phép
    nhưng có cảnh báo/xác nhận; SyncTeX chỉ dùng khi khớp fingerprint.
+   **F01 follow-up input đã kiểm (R2; đã merge PR59):** bằng chứng scan/read mới
+   không đầy đủ không thể khớp fingerprint lúc bắt đầu build; xem §10.18.
 3. **P1 — F04 Trash active session.** Chặn Trash project đang mở hoặc đi qua close guard;
    Cancel hoặc Save lỗi không đổi metadata; Archive vẫn làm việc nếu giải thích rõ; mọi thao
    tác metadata-only.
@@ -268,7 +272,7 @@ trước polish:
    tests, clippy `-D warnings`, fmt, `REQUIRE_SNAPSHOTS=1 sh scripts/ui-check.sh` (snapshots
    thực sự chạy), LaTeX sample build + diagnose không diagnostics. Typst smoke bỏ qua vì
    không có compiler; GUI/manual QA chưa chạy. F02/ED-01/Rope/retex chưa được triển khai ở bước này.
-   **F04 mở rộng mọi project đang mở (24/12/2026, R2):** guard cũ chỉ kiểm session active.
+   **F04 mở rộng mọi project đang mở (24/12/2026, R2; đã merge PR55):** guard cũ chỉ kiểm session active.
    Cả Trash dòng đơn và nhiều dòng dùng root session active cùng mọi tab đang mở không
    active mà Dashboard nhận (dùng chung guard root có kiểm tra của F05). Giải tất cả ID
    đang hiện được chọn mà hành động áp dụng được trước khi đổi cờ. Trùng path mở chính xác
@@ -362,19 +366,19 @@ trước polish:
    thread và chưa hủy. Xem §10.17 về triển khai worker F07 có kiểm.
    **F01 freshness follow-up:** dirty buffer giờ làm PDF `Outdated` (không chỉ so file trên
    đĩa), Export cảnh báo đúng; SyncTeX hai chiều kiểm freshness tại thời điểm bấm thay vì dùng
-   state cache. Có regression cho cả hai. Việc phát hiện file nguồn mới thêm ngoài app trong
-   fingerprint vẫn mở.
+   state cache. Có regression cho cả hai. Phát hiện file nguồn mới ngoài app còn mở tại
+   increment đó; xem fresh scan sau và F01 đã merge ở §10.18.
    **Fingerprint fresh scan (2026-12-11):** `pdf_fingerprint` scan lại root (`scan_root`) thay
    vì dùng danh sách cached, nên file thêm ngoài app làm PDF `Outdated`/Export cảnh báo.
    Fallback lịch sử về cached khi scan lỗi/ScanLimit đã bị bỏ ở §10.18.
    Có regression. Chi phí lúc increment đó: một scan mỗi lần tính fingerprint
    (debounce 1 s sau edit, check 5 s, build/export), ~0,8 ms/100 file và ~30 ms/3.900 file đo
-   ở F03 — UI thread; chưa chuyển worker và chưa đo p95.
+   ở increment F03 đó — UI thread; chưa chuyển worker. PR53 bên dưới đo p95 scanner riêng sau đó, không phải độ trễ fingerprint UI end-to-end.
 9. **P2 — F03 scan performance.** Đo scan trên ổ local thực và tmpfs, rồi đánh giá có cần khảo sát I/O chậm riêng không; chỉ tối ưu sau khi có số. Xem [quy trình đo F03](F03-SCAN-BENCHMARK.vi.md).
    **Đo local (2026-12-10, release, 1 lần, tempdir local):** `Project::open` 100 file
    ~0,82 ms, 1.000 file ~7,9 ms, 3.900 file ~30,5 ms; `refresh_files` tương ứng ~0,13 / 1,2 /
    5,2 ms. Nhãn timing cũ là filler cộng một main: tổng thực 101/1.001/3.901 file. **Cho phép 4.000 file đưa vào danh sách; file thứ 4.001 bị chặn** (guard trước khi thêm khi `files.len() >= 4000`). Chưa đo p95/I/O chậm/FS ngoài tmpfs trong lần cũ; code path scan không đổi.
-   **Đã đo tiếp F03 (24/12/2026):** release, mỗi filesystem NTFS3 và tmpfs 20 mẫu.
+   **Đã đo tiếp F03 (24/12/2026; PR53 chỉ bằng chứng đã merge):** release, mỗi filesystem NTFS3 và tmpfs 20 mẫu.
    Với tổng 3.901 file, p95 open/refresh NTFS3 37,345/6,566 ms; tmpfs 31,930/4,033 ms.
    Thực tế 4.000 file open/refresh được; 4.001 trả ScanLimit, giữ đúng danh sách cũ.
    Xem [p50/p95/min/max đầy đủ, quy trình và giới hạn](F03-SCAN-BENCHMARK.vi.md).
@@ -385,7 +389,7 @@ trước polish:
     All/Workspace, Unarchive ở Archive, Restore ở Trash; mixed selection chỉ đổi record mà action
     áp dụng, count báo đúng số đổi; guard active-project chỉ chạy trên danh sách áp dụng. Có
     unit test cho policy.
-    **Increment xoá metadata F05:** xoá một hay nhiều dùng cùng xác nhận
+    **Increment xoá metadata F05 (đã merge PR50):** xoá một hay nhiều dùng cùng xác nhận
     title/root/ID chính xác theo trang cho các bản ghi được chọn đang hiện.
     Có ở mọi section dự án thật, gồm Archive và Trash (All vẫn ẩn Trash);
     cho xoá trạng thái trộn đang hiện, không tự bỏ qua đích. Đổi filter/
@@ -2306,6 +2310,8 @@ vẫn riêng, không ngầm D3.
 
 ### 10.17. F07 tải PDF bất đồng bộ có kiểm (R2)
 
+**Runtime đã merge:** [PR52](https://github.com/pho-suite/typeset/pull/52); giới hạn native và analyzer/I/O chậm riêng vẫn còn như bên dưới.
+
 Thay đọc/hash preview đồng bộ trước đây, không thay parser/raster dùng chung.
 Chỉ chọn PDF công bố thành công gần nhất của dự án hiện tại hoặc đường dẫn
 output đã cấu hình; không mở path tùy ý, scan nguồn mới hay fallback artifact
@@ -2434,8 +2440,7 @@ danh sách). Clippy workspace all-target strict `-D warnings` qua. Filesystem
 tạm local phân biệt hoa/thường; đã quan sát từ chối đọc mode-000 không đặc quyền,
 đã chạy nhánh tệp riêng phân biệt hoa/thường và hardlink cùng inode. Chưa chạy
 nhánh filesystem không phân biệt hoa/thường dương tính ở local. Chỉ fixture tổng
-hợp; sample PDF copy từ fixture repo cùng source hiện có. Không khẳng định
-gate/CI đầy đủ đã review, snapshot hay nghiệm thu native tại đây.
+hợp; sample PDF copy từ fixture repo cùng source hiện có. Các filter này tự chúng không khẳng định full gate. Sau đó [PR59](https://github.com/pho-suite/typeset/pull/59) đã merge sau full gate đúng head đã review (927 đạt, 0 lỗi, 12 ignore), cả hai CI SUCCESS; nghiệm thu native và nhánh filesystem không phân biệt hoa/thường dương tính còn mở.
 
 Đây là bằng chứng freshness local theo policy hiện có, không attestation
 mọi input compiler hay snapshot filesystem atomic. Scanner bỏ qua symlink/

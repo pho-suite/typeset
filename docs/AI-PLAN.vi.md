@@ -2,8 +2,12 @@
 
 **English:** [AI-PLAN.en.md](AI-PLAN.en.md)
 
-**Cập nhật:** 2026-12-18. Ranh giới và trạng thái của tính năng AI. PHO Typeset dùng đầy đủ mà
+**Cập nhật:** 2026-12-24. Ranh giới và trạng thái của tính năng AI. PHO Typeset dùng đầy đủ mà
 không cần AI; mọi phần AI **tắt mặc định**.
+
+[Chỉ mục trạng thái roadmap hiện tại](ROADMAP-STATUS.vi.md): tại main đã rà đến PR59
+(gồm PR58), A0/A1/A2/A5 và siết protected-token A2 theo phạm vi đã merge với ranh giới
+bên dưới. Trạng thái này không duyệt A3/A4 hay workflow AI mới.
 
 ## 1. Ranh giới bất biến
 
@@ -56,7 +60,10 @@ sang verbatim và ví dụ marker trần trơ bình thường, không gọi mô 
 Local `cargo test --workspace --lib --locked --offline -j1 rewrite -- --test-threads=1`
 qua 19/19 (engine 15, gồm 10 regression mới, và UI 4 test cũ cho preview request,
 hành động vùng chọn, chặn Apply và suggestion). Clippy strict workspace all-target
-qua. Vẫn cần gate/CI đầy đủ.
+qua. Sau đó [PR58](https://github.com/pho-suite/typeset/pull/58) đã merge: head cuối
+được reviewer độc lập duyệt `43c4466e4ae3a8722dd139b17ba8dfcbb440241f`, full gate 937 đạt/0 lỗi/12 ignore
+(engine 372/372 đạt, project 36 đạt/1 ignore, UI 421 đạt/9 ignore), cả hai CI SUCCESS. Đây là bằng chứng tổng hợp
+local, không phải QA native hay provider.
 
 Giới hạn: đây là heuristic lexical trên đoạn được chọn, không là trình thông dịch
 TeX, khai triển macro, ngữ cảnh cả tài liệu hay bảo đảm tương đương ngữ nghĩa.
@@ -64,8 +71,8 @@ Vùng chọn nằm hoàn toàn trong môi trường math mà không chứa marke
 chọn có ngữ cảnh nằm ngoài ranh giới, có thể chưa qua guard môi trường này; các
 lệnh tham chiếu khác như `\vref`,
 `\nameref` vẫn là lỗ hổng riêng. Chỉ phạm vi token hỗ trợ/giới hạn kích thước
-hiện có; không mở rộng năng lực AI hay tự Send/Apply. Cần gate đầy đủ đã duyệt
-và review độc lập.
+hiện có; không mở rộng năng lực AI hay tự Send/Apply. Sửa theo phạm vi đã qua gate đầy đủ
+và review độc lập ở trên; mở rộng AI cần duyệt riêng và test.
 
 **Provider** (Edit → AI Settings…): Anthropic, OpenAI, Google Gemini, endpoint tương thích OpenAI
 (OpenRouter, Groq, Together, Ollama, LM Studio, vLLM…). Khoá: `ANTHROPIC_API_KEY`,

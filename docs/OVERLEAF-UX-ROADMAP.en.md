@@ -6,6 +6,8 @@
 
 **Companion:** [Workflow and menu roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) maps the six observed menus to real local commands and proposed feature PRs. VUX-4 owns visual treatment; FP1 owns command routing.
 
+[Current roadmap status index](ROADMAP-STATUS.en.md): the original capture/evidence baseline below is unchanged; merge status is kept separate.
+
 ## 1. Goal and evidence
 
 Owner goal: make the writing workspace as familiar to Overleaf users as practical, including the
@@ -71,9 +73,9 @@ is selected. No blanket green recolouring of syntax, warning/error or diff meani
 | 09–13 side panels | local integration/review/AI/help circuits; review/sidebar and guarded decisions implemented | consistent rail icons and selection surface, clear panel title/close, bottom tab affordance for review Current file/Overview where supported; local-only actions, no collaborator chat or fake integration |
 | 14–19 settings | editor/compiler/appearance/references etc. local settings | roomy but compact two-column tabs/fields, muted descriptions, green on/off states and clear control border; no subscriptions/accounts/notifications beyond existing local truth |
 | 20–26 menus | command catalog, editors, insertion and format actions | unfilled icon/text buttons by default, hover/checked/disabled states, grouped separators, right-aligned shortcuts, bounded popup and predictable menu nesting; no new destructive behavior |
-| 27 history | local timeline, labels and safe compare already shipped | clearly distinct historical view, compact left file list, center read-only diff, right timeline/label filters, safe restore language; no premium gate |
+| 27 history | local timeline, labels and safe compare already shipped (#27–28); caption-row Back and gutter #51 merged | clearly distinct historical view, compact left file list, center read-only diff, right timeline/label filters, safe restore language; no premium gate |
 | 28 layout | split/editor-only/PDF-only/focus, integrated caption | concise checked Layout popover, icon + label + shortcut, keep integrated caption buttons right of Layout on supported desktops; retain native fallback |
-| 29–32 compile/log/PDF | guarded compile/Stop, last-good PDF, logs/zoom/download, F07 in progress | green split compile primary and separate dropdown, compact toolbar, counts/filter/diagnostic hierarchy, clear Back to PDF, page/zoom controls at right, scrollable narrow preset popover; freshness/trust/error not obscured |
+| 29–32 compile/log/PDF | guarded compile/Stop, last-good PDF, logs/zoom/download, F07 checked worker (#52) and F01 fail-closed source evidence (#59) merged | green split compile primary and separate dropdown, compact toolbar, counts/filter/diagnostic hierarchy, clear Back to PDF, page/zoom controls at right, scrollable narrow preset popover; freshness/trust/error not obscured |
 | 33 AI | opt-in existing AI | style existing controls only, no TeXGPT identity, new model/service or automatic send |
 
 ## 3. Component and geometry targets
@@ -158,5 +160,6 @@ scope and required approval. Optional P3 remains in the existing UI plan.
 
 Decision: prioritize VUX-0/1/2 so the colour/button/chrome discrepancy improves immediately and
 the existing functionality remains safe. Reconcile the design-system implementation table only
-after each visual PR merges. Keep pending F03/F05/F07/ProjectStore and platform QA as their separate
-work items; no redesign mixed into those R2 patches.
+after each visual PR merges. F03 measurement-only (#53), F05 Remove (#50), F04 open-project Trash (#55), F07 worker
+(#52) and ProjectStore lock (#47) are now merged separately; platform/native QA, actual slow-I/O
+and UI-thread measurements remain distinct open work. No redesign mixed into those R2 patches.

@@ -476,8 +476,10 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   true config absence, matching scan recovery and pending preview. Local
   focused PDF 56/56 (4 ignored) and preflight 14/14 passed, including actual
   case-sensitive late-config/hardlink separation and read denial; strict
-  workspace all-target Clippy passed. Positive case-insensitive branch and
-  full reviewed gate/CI remain pending. Existing ignored/dynamic input policy and metadata-only/scan race limitations remain;
+  workspace all-target Clippy passed. Subsequently [PR59](https://github.com/pho-suite/typeset/pull/59)
+  merged (exact reviewed full gate 927 passed/0 failed/12 ignored, both CI SUCCESS).
+  Positive case-insensitive filesystem branch remains unverified. Existing ignored/dynamic
+  input policy and metadata-only/scan race limitations remain;
   checked sampling remains on the UI-thread path, not covered by F03's scan-only
   timings. Native case-insensitive filesystem qualification remains open.
   No broad path reads, source/recovery write, dependency, permission or network.
@@ -523,8 +525,11 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
      size ceiling is enforced and valid prose-only rewrites stay unsaved.
      Focused local workspace-lib `rewrite` filter passed 19/19 serial tests
      (engine 15, UI 4), strict workspace all-target Clippy passed. No model/provider
-     call. Full gate and independent review required; other reference commands
-     remain separate scope.
+     call. Subsequently [PR58](https://github.com/pho-suite/typeset/pull/58) merged:
+     independently approved exact head `43c4466e4ae3a8722dd139b17ba8dfcbb440241f`,
+     full gate 937 passed/0 failed/12 ignored (engine 372/372 passed, project 36
+     passed/1 ignored, UI 421 passed/9 ignored), both CI SUCCESS. No native/provider QA claim; other reference
+     commands and the lexical/context limitations above remain separate scope.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
