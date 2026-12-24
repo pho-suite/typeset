@@ -45,7 +45,7 @@ impl PhoTypesetApp {
                     files[0].selected = true;
                 }
                 self.dialogs.open(dialogs::AppDialog::AiAgent {
-                    session: AgentSession { prompt: String::new(), files, stage: AgentStage::Compose },
+                    session: AgentSession { feedback_scope: self.review_scope().ok(), prompt: String::new(), files, stage: AgentStage::Compose },
                     focus: true,
                 });
             }
@@ -88,7 +88,17 @@ impl PhoTypesetApp {
                 let content = value["content"].as_str().unwrap_or("").to_string();
                 let provider = value["provider"].as_str().unwrap_or("the configured provider").to_string();
                 let model = value["model"].as_str().unwrap_or("").to_string();
-                self.rewrite = Some(RewriteSession { path, start, end, original, action, provider, model, stage: RewriteStage::Preview(content) });
+                self.rewrite = Some(RewriteSession {
+                    feedback_scope: self.review_scope().ok(),
+                    path,
+                    start,
+                    end,
+                    original,
+                    action,
+                    provider,
+                    model,
+                    stage: RewriteStage::Preview(content),
+                });
                 self.rewrite_focus = true;
             }
             Err(error) => self.notify_error(error.to_string()),

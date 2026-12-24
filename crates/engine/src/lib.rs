@@ -57,7 +57,7 @@ mod tex_lexer;
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
-pub use review_source::{ReviewEditToken, ReviewProjectGuard, read_review_state_file};
+pub use review_source::{ReviewEditToken, ReviewProjectGuard, publish_legacy_review_export, read_review_state_file};
 pub use search::{SearchHit, SearchReport};
 
 #[derive(Debug, thiserror::Error)]

@@ -38,6 +38,7 @@ mod project_flow;
 mod project_search;
 mod review_decision;
 mod review_panel;
+mod review_runtime;
 mod search;
 mod settings;
 mod setup_view;
@@ -112,6 +113,7 @@ struct DiagnosticFix {
 
 #[derive(Clone)]
 struct RewriteSession {
+    feedback_scope: Option<review_runtime::Scope>,
     path: PathBuf,
     start: usize,
     end: usize,
@@ -158,6 +160,7 @@ enum AgentStage {
 
 #[derive(Clone)]
 struct AgentSession {
+    feedback_scope: Option<review_runtime::Scope>,
     prompt: String,
     files: Vec<AgentFileChoice>,
     stage: AgentStage,
@@ -714,6 +717,7 @@ pub struct PhoTypesetApp {
     side_tab: SideTab,
     review: review_panel::ReviewPanel,
     review_acceptance: Option<review_decision::ReviewAcceptance>,
+    review_runtime: review_runtime::Runtime,
     right_tab: RightTab,
     log_filter: LogFilter,
     /// The raw log's search text.
@@ -996,6 +1000,7 @@ impl PhoTypesetApp {
             side_tab: SideTab::Files,
             review: review_panel::ReviewPanel::default(),
             review_acceptance: None,
+            review_runtime: review_runtime::Runtime::default(),
             right_tab: RightTab::Preview,
             log_filter: LogFilter::All,
             log_query: String::new(),
@@ -1572,6 +1577,9 @@ impl PhoTypesetApp {
     }
 
     fn open_project(&mut self, path: PathBuf, main: Option<PathBuf>, discard: bool) -> bool {
+        if self.block_unsaved_feedback() {
+            return false;
+        }
         let explicit_main = main.clone();
         let main = main.or_else(|| {
             let root = path.canonicalize().ok()?;
@@ -1620,6 +1628,7 @@ impl PhoTypesetApp {
                 self.search = search::Search::default();
                 self.project_search = project_search::ProjectSearch::default();
                 self.review = review_panel::ReviewPanel::default();
+                self.review_runtime.abandon();
                 self.review_acceptance = None;
                 self.comments_revision = self.session.revision();
                 self.comments_due = None;
@@ -1817,6 +1826,11 @@ impl PhoTypesetApp {
     }
 
     fn enter_dashboard(&mut self) {
+        if self.block_unsaved_feedback() {
+            return;
+        }
+        self.review_runtime.abandon();
+        self.review.invalidate();
         self.checkpoint_workspace(true);
         self.screen = Screen::Dashboard;
         self.dashboard.enter();
@@ -1848,6 +1862,9 @@ impl PhoTypesetApp {
 
     /// Switches to another open project tab through the normal release/save flow.
     pub(crate) fn close_project_tab(&mut self, ctx: &egui::Context, index: usize) {
+        if self.block_unsaved_feedback() {
+            return;
+        }
         let Some(project) = self.open_projects.get(index).cloned() else { return };
         let active = self.session.project().is_some_and(|active| active.root() == project.root);
         if !active {

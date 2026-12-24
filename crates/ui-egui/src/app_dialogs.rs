@@ -684,10 +684,15 @@ impl PhoTypesetApp {
     pub(crate) fn show_dialogs(&mut self, ui: &mut Ui) {
         let any_open = !self.dialogs.open_dialogs().is_empty();
         if any_open && crate::widgets::escape_pressed(ui) {
-            self.preserve_new_project_state();
-            self.dialogs.cancel::<dialogs::AppDialog>(ui.ctx());
-            while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
-                self.apply_dialog(ui.ctx(), result, key.as_deref());
+            if matches!(self.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if managed.has_unsaved_fields())
+            {
+                self.notify_error(i18n::t("Save or discard unsaved feedback fields before switching or closing."));
+            } else {
+                self.preserve_new_project_state();
+                self.dialogs.cancel::<dialogs::AppDialog>(ui.ctx());
+                while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
+                    self.apply_dialog(ui.ctx(), result, key.as_deref());
+                }
             }
             ui.ctx().request_repaint();
         }
@@ -996,10 +1001,25 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PreviewTemplate(kind)) => {
                 self.confirm(ctx, Confirmation::PreviewTemplate(kind));
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentExport(list)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentExport(list, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 let edited = list.clone();
                 if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).set_file_name("comments.json").save_file() {
-                    match crate::comments_store::export(&path, &list) {
+                    if !self.legacy_result_permitted(scope.as_ref()) {
+                        self.open_comments_copy(edited);
+                        return;
+                    }
+                    let (Some(private_state), Some(recovery_state)) = (crate::library_directory(), crate::recovery_directory()) else {
+                        self.notify_error(i18n::t("The user settings folder is unavailable"));
+                        self.open_comments_copy(edited);
+                        return;
+                    };
+                    match crate::comments_store::export(&path, &list, &[private_state.as_path(), recovery_state.as_path()]) {
                         Ok(count) => self.notify(i18n::tf("Exported {count} comment(s)", &[("count", &count.to_string())])),
                         Err(error) => self.notify_error(i18n::tf("Could not export comments: {error}", &[("error", &error.to_string())])),
                     }
@@ -1007,9 +1027,19 @@ impl PhoTypesetApp {
                 // Reopen the same in-memory edits; do not reload the older disk copy.
                 self.open_comments_list(edited, true);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentImport(mut list)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentImport(mut list, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 let mut saved = false;
                 if let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() {
+                    if !self.legacy_result_permitted(scope.as_ref()) {
+                        self.open_comments_copy(list);
+                        return;
+                    }
                     match crate::comments_store::import(&path) {
                         Ok(incoming) => {
                             let added = crate::comments_store::merge(&mut list, incoming);
@@ -1033,7 +1063,13 @@ impl PhoTypesetApp {
                 }
                 self.open_comments_list(list, !saved);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment, list)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment, list, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 if let (Some(root), Some(directory)) =
                     (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
                     && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
@@ -1049,7 +1085,13 @@ impl PhoTypesetApp {
                     self.notify_error(i18n::t("Ambiguous comment or quote"));
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Comments(list)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Comments(list, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 if let (Some(root), Some(directory)) =
                     (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
                 {
@@ -1065,11 +1107,43 @@ impl PhoTypesetApp {
                     }
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(list, index)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(list, index, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 self.legacy_review_decision(ctx, list, index, false);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentRejectSuggestion(list, index)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentRejectSuggestion(list, index, scope)) => {
+                if !self.legacy_result_permitted(scope.as_ref()) {
+                    if scope.as_ref().is_some_and(|scope| scope.mode() == crate::review_runtime::Mode::Legacy) {
+                        self.open_comments_copy(list);
+                    }
+                    return;
+                }
                 self.legacy_review_decision(ctx, list, index, true);
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentUpgrade(list, scope)) => {
+                self.prepare_review_upgrade(&list, scope.as_ref())
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VersionedCommentCommand(generation, command, drafts)) => {
+                self.versioned_modal_command(ctx, generation, command, *drafts)
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewUpgradeConfirm(generation)) => self.confirm_review_upgrade(generation),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewChangeConfirm(generation)) => self.confirm_review_change(generation),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewReconcileConfirm(generation)) => {
+                self.confirm_versioned_reconcile(generation)
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewRuntimeCancel(generation)) => {
+                self.review_runtime.cancel(generation);
+                self.review.invalidate();
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewRuntimeCancelWithDraft(generation, text)) => {
+                self.review_runtime.cancel(generation);
+                self.review.invalidate();
+                self.dialogs.open(dialogs::AppDialog::FeedbackCopy { text });
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Snippets(list, insert)) => {
                 if let Some(path) = crate::recovery_directory().map(|directory| directory.join("snippets.json"))
@@ -1269,7 +1343,7 @@ impl PhoTypesetApp {
                         suggestion: Some(text.clone()),
                         decision: None,
                     };
-                    match self.save_suggestions(vec![comment]) {
+                    match self.save_suggestions(vec![comment], session.feedback_scope.as_ref()) {
                         Ok(0) => {
                             self.rewrite = None;
                             self.selection = None;
@@ -1351,22 +1425,31 @@ impl PhoTypesetApp {
                         }
                     }
                 }
-                dialogs::AgentAction::Suggest(edits) => {
-                    let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else { return };
+                dialogs::AgentAction::Suggest(edits, scope) => {
+                    if let Err(error) = self.verify_review_scope(scope.as_ref(), false) {
+                        self.notify_error(error);
+                        let text = edits
+                            .iter()
+                            .map(|edit| format!("{}\n{}\n{}\n{}", edit.file, edit.old, edit.reason, edit.new))
+                            .collect::<Vec<_>>()
+                            .join("\n\n");
+                        if !text.is_empty() {
+                            self.dialogs.open(dialogs::AppDialog::FeedbackCopy { text });
+                        }
+                        return;
+                    }
                     let mut comments = Vec::new();
                     for edit in edits {
                         if edit.old == edit.new {
                             continue;
                         }
-                        let path = root.join(&edit.file);
-                        let text = self
-                            .session
-                            .documents()
-                            .iter()
-                            .find(|document| document.path == path)
-                            .map(|document| document.text.clone())
-                            .or_else(|| self.session.project().and_then(|project| project.read_text(&path).ok()));
-                        let Some(text) = text else { continue };
+                        let text = match self.session.review_source(&edit.file) {
+                            Ok((_, text)) => text,
+                            Err(error) => {
+                                self.notify_error(error.to_string());
+                                return;
+                            }
+                        };
                         if text.matches(&edit.old).count() != 1 {
                             self.notify_error(i18n::tf(
                                 "The suggested change for {file} no longer matches the file; ask the AI again",
@@ -1394,7 +1477,7 @@ impl PhoTypesetApp {
                         self.notify_error(i18n::t("Select at least one change to add as a suggestion"));
                         return;
                     }
-                    match self.save_suggestions(comments) {
+                    match self.save_suggestions(comments, scope.as_ref()) {
                         Ok(0) => {
                             self.notify(i18n::t("That suggestion already exists."));
                             self.open_comments();
@@ -1429,7 +1512,7 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(error),
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion { file, start, end, original, replacement, note }) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion { scope, file, start, end, original, replacement, note }) => {
                 let text = if note.trim().is_empty() { i18n::t("Suggested edit").to_string() } else { note.trim().to_string() };
                 let comment = crate::comments_store::Comment {
                     file,
@@ -1442,7 +1525,7 @@ impl PhoTypesetApp {
                     suggestion: Some(replacement),
                     decision: None,
                 };
-                match self.save_suggestions(vec![comment]) {
+                match self.save_suggestions(vec![comment], scope.as_ref()) {
                     Ok(0) => {
                         self.notify(i18n::t("That suggestion already exists."));
                         self.open_comments();
@@ -1534,6 +1617,12 @@ impl PhoTypesetApp {
                 }
             },
             pho_ui::dialog::DialogResult::Cancel => match key {
+                // The host-level Escape path bypasses the dialog body's
+                // generation-bearing cancellation result.
+                Some("feedback-v2") => {
+                    self.review_runtime.cancel_slot();
+                    self.review.invalidate();
+                }
                 Some(dialogs::TEMPLATE) => self.template_open = false,
                 Some(dialogs::SYMBOL) => self.symbol_open = false,
                 Some(dialogs::ABOUT) => self.about_open = false,

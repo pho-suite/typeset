@@ -1,6 +1,6 @@
-//! Private local Feedback v2 envelope and pure metadata planning. No UI or command
-//! invokes this module yet. The legacy editor store is deliberately unchanged until
-//! all of its callers can preserve these identities, variants and decision markers.
+//! Private local Feedback v2 envelope, checked metadata planning and preview.
+//! The local Review UI can use this store only after an explicit checked upgrade;
+//! the legacy path remains separate. Portable import/export has no runtime command.
 
 use std::{
     collections::{HashSet, VecDeque},

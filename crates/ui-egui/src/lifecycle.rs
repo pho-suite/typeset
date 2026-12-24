@@ -10,7 +10,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn request_release(&mut self, ctx: &egui::Context, release: Release) {
-        if self.lifecycle_blocked() {
+        if self.lifecycle_blocked() || self.block_unsaved_feedback() {
             return;
         }
         if matches!(release, Release::Dashboard) {

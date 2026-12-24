@@ -5,7 +5,10 @@ use std::{
 };
 
 use egui::{RichText, ScrollArea, Ui};
-use pho_typeset_engine::Session;
+use pho_typeset_engine::{
+    Session,
+    review_exchange_store::{LocalDecision, VersionedReviewView},
+};
 use pho_ui::contract::Entry;
 
 use crate::{
@@ -37,6 +40,7 @@ pub(crate) enum ReviewAction {
     Reject(Comment),
     Undo(Comment),
     Reconcile(Comment, bool),
+    Versioned(VersionedReviewView, crate::review_runtime::Command),
 }
 
 struct Detail {
@@ -49,7 +53,7 @@ struct Detail {
 
 /// Only call for a focused button that actually activated. Raw text generated alongside a
 /// keyboard activation belongs to that button, not the editor that receives focus next.
-fn consume_activation_text(ui: &Ui) {
+pub(crate) fn consume_activation_text(ui: &Ui) {
     ui.input_mut(|input| {
         let activation = |event: &egui::Event| matches!(event, egui::Event::Key { key: egui::Key::Enter | egui::Key::Space, pressed: true, .. });
         if input.events.iter().any(activation) {
@@ -69,23 +73,37 @@ pub(crate) struct ReviewPanel {
     filter: Filter,
     selected: Option<CommentIdentity>,
     detail: Option<Detail>,
+    versioned: Option<VersionedReviewView>,
+    versioned_selected: Option<String>,
+    versioned_detail: Option<(String, u64, bool, bool)>,
 }
 
 impl ReviewPanel {
     pub(crate) fn invalidate(&mut self) {
         self.loaded = false;
         self.detail = None;
+        self.versioned = None;
+        self.versioned_detail = None;
     }
 
-    fn reload(&mut self, root: &Path, directory: Option<&Path>) {
+    fn reload(&mut self, session: &Session, root: &Path, directory: Option<&Path>) {
         self.loaded = true;
         self.list.clear();
         self.error = None;
         self.detail = None;
+        self.versioned = None;
+        self.versioned_detail = None;
         if let Some(directory) = directory {
-            match comments_store::load(&comments_store::path(directory, root)) {
-                Ok(list) => self.list = list,
-                Err(error) => self.error = Some(error.to_string()),
+            match crate::review_runtime::mode(session, directory) {
+                Ok(crate::review_runtime::Mode::Legacy) => match comments_store::load(&comments_store::path(directory, root)) {
+                    Ok(list) => self.list = list,
+                    Err(error) => self.error = Some(error.to_string()),
+                },
+                Ok(crate::review_runtime::Mode::Versioned) => match crate::review_runtime::versioned_view(session, directory) {
+                    Ok(view) => self.versioned = Some(view),
+                    Err(error) => self.error = Some(error),
+                },
+                Err(error) => self.error = Some(error),
             }
         } else {
             self.error = Some(t("The user settings folder is unavailable").to_owned());
@@ -98,6 +116,7 @@ impl ReviewPanel {
         session: &Session,
         directory: Option<&Path>,
         undo_identity: Option<&CommentIdentity>,
+        versioned_undo: Option<&str>,
     ) -> Option<ReviewAction> {
         let Some(root) = session.project().map(|project| project.root()) else {
             *self = Self::default();
@@ -108,7 +127,7 @@ impl ReviewPanel {
             *self = Self { project: Some(root.to_owned()), ..Self::default() };
         }
         if !self.loaded {
-            self.reload(root, directory);
+            self.reload(session, root, directory);
         }
 
         let mut action = None;
@@ -117,12 +136,24 @@ impl ReviewPanel {
                 action = Some(ReviewAction::Manage);
             }
             if crate::icons::icon_button(ui, crate::icons::REFRESH, t("Refresh")).clicked() {
-                self.reload(root, directory);
+                self.reload(session, root, directory);
             }
         });
         if let Some(error) = &self.error {
             ui.label(crate::i18n::tf("Could not load comments: {error}", &[("error", error)]));
             return action;
+        }
+        if self.versioned.is_some() {
+            if action.is_some() {
+                self.invalidate();
+                return action;
+            }
+            if let Some(command) = self.show_versioned(ui, session, versioned_undo) {
+                let view = self.versioned.take()?;
+                self.invalidate();
+                return Some(ReviewAction::Versioned(view, command));
+            }
+            return None;
         }
         components::select_with(
             ui,
@@ -296,6 +327,172 @@ impl ReviewPanel {
             if !comment.replies.is_empty() {
                 ui.label(RichText::new(t("Replies")).strong());
                 for reply in &comment.replies {
+                    ui.add(egui::Label::new(reply.text.as_str()).wrap());
+                }
+            }
+        });
+        action
+    }
+
+    fn show_versioned(&mut self, ui: &mut Ui, session: &Session, undo: Option<&str>) -> Option<crate::review_runtime::Command> {
+        use crate::review_runtime::Command;
+        let view = self.versioned.as_ref()?;
+        ui.add(egui::Label::new(t("Versioned local feedback")).wrap());
+        components::select_with(
+            ui,
+            t("Review scope"),
+            &mut self.scope,
+            &[Entry::new(Scope::ThisFile, t("This file")), Entry::new(Scope::Project, t("Whole project"))],
+            true,
+        );
+        components::select_with(
+            ui,
+            t("Review status"),
+            &mut self.filter,
+            &[Entry::new(Filter::All, t("All")), Entry::new(Filter::Open, t("Unresolved")), Entry::new(Filter::Resolved, t("Resolved"))],
+            true,
+        );
+        let active = session.active_document().map(|doc| doc.relative.as_str());
+        let visible: Vec<_> = view
+            .state()
+            .rows()
+            .iter()
+            .filter(|row| {
+                (self.scope == Scope::Project || active == Some(row.projection.file.as_str()))
+                    && match self.filter {
+                        Filter::All => true,
+                        Filter::Open => !row.projection.resolved,
+                        Filter::Resolved => row.projection.resolved,
+                    }
+            })
+            .collect();
+        if self.versioned_selected.as_ref().is_some_and(|id| !visible.iter().any(|row| &row.local_id == id)) {
+            self.versioned_selected = None;
+            self.versioned_detail = None;
+        }
+        ui.label(crate::i18n::tf("{count} comments shown", &[("count", &visible.len().to_string())]));
+        if visible.is_empty() {
+            components::empty_state(ui, crate::icons::REVIEW, t("No comments match this view."), t("Change the filters or manage comments."), None);
+            return None;
+        }
+        let list_height = (ui.available_height() * 0.4).clamp(60.0, 220.0);
+        ScrollArea::vertical().id_salt("review-v2-list").max_height(list_height).show(ui, |ui| {
+            for row in visible {
+                let label = format!(
+                    "{} · {}: {} · {}",
+                    row.projection.file,
+                    t(if row.projection.resolved { "Resolved" } else { "Unresolved" }),
+                    row.projection.text,
+                    row.local_id
+                );
+                let chosen = self.versioned_selected.as_ref() == Some(&row.local_id);
+                if ui
+                    .scope_builder(egui::UiBuilder::new().id_salt(&row.local_id), |ui| widgets::row(ui, widgets::Row::new(&label).selected(chosen)))
+                    .inner
+                    .response
+                    .on_hover_text(label)
+                    .clicked()
+                {
+                    self.versioned_selected = Some(row.local_id.clone());
+                    self.versioned_detail = None;
+                }
+            }
+        });
+        let Some(id) = &self.versioned_selected else {
+            ui.add(egui::Label::new(RichText::new(t("Select a comment to see its quote and suggestion.")).weak()).wrap());
+            return None;
+        };
+        let row = view.state().rows().iter().find(|row| &row.local_id == id)?;
+        if self.versioned_detail.as_ref().is_none_or(|(known, revision, _, _)| known != id || *revision != session.revision()) {
+            let exact = view.checked_anchor(session, row).is_ok();
+            let can_apply = exact
+                && session.review_recovery_available()
+                && !session.has_pending_local_reference()
+                && !view.state().rows().iter().any(|row| row.decision == Some(LocalDecision::Pending))
+                && row.projection.suggestion.as_ref().is_some_and(|replacement| replacement != &row.projection.quote);
+            self.versioned_detail = Some((id.clone(), session.revision(), exact, can_apply));
+        }
+        let (_, _, exact, can_apply) = self.versioned_detail.as_ref()?;
+        theme::rule(ui);
+        ui.add(egui::Label::new(RichText::new(row.projection.file.as_str()).strong()).wrap());
+        ui.label(t(if *exact { "Anchor matches" } else { "Versioned anchor needs explicit re-anchor" }));
+        if let Some(status) = row.shared_status(view.state()) {
+            ui.label(crate::i18n::tf(
+                "Shared status: {status}",
+                &[(
+                    "status",
+                    t(match status {
+                        pho_typeset_engine::review_exchange::Status::Open => "Unresolved",
+                        pho_typeset_engine::review_exchange::Status::Resolved => "Resolved",
+                    }),
+                )],
+            ));
+        }
+        let button = |ui: &mut Ui, name, enabled| {
+            let response = components::button_with(ui, t(name), components::Kind::Secondary, None, components::Density::Compact, enabled);
+            if response.clicked() && response.response.has_focus() {
+                consume_activation_text(ui);
+            }
+            response.clicked()
+        };
+        if button(ui, "Go to comment", *exact) {
+            return Some(Command::Jump(Box::new(row.clone())));
+        }
+        let mut action = None;
+        ScrollArea::vertical().id_salt("review-v2-detail").show(ui, |ui| {
+            if let Some(decision) = row.decision {
+                ui.add(
+                    egui::Label::new(t(match decision {
+                        LocalDecision::Pending => "Review pending: save explicitly or reconcile the proposal.",
+                        LocalDecision::Accepted => "Accepted review",
+                        LocalDecision::Rejected => "Rejected review",
+                    }))
+                    .wrap(),
+                );
+            }
+            if row.projection.suggestion.is_some() {
+                match row.decision {
+                    None if !row.projection.resolved => {
+                        if button(ui, "Accept suggestion", *can_apply) {
+                            action = Some(Command::Accept(Box::new(row.clone())));
+                        }
+                        if button(ui, "Reject suggestion", true) {
+                            action = Some(Command::Reject(Box::new(row.clone())));
+                        }
+                    }
+                    Some(LocalDecision::Pending) => {
+                        if button(ui, "Undo acceptance", undo == Some(row.local_id.as_str())) {
+                            action = Some(Command::Undo(Box::new(row.clone())));
+                        }
+                        ui.add(egui::Label::new(t("These decisions only update review metadata; they do not edit source.")).wrap());
+                        if button(ui, "Reopen proposal", true) {
+                            action = Some(Command::Reconcile(Box::new(row.clone()), false));
+                        }
+                        if button(ui, "Mark accepted", true) {
+                            action = Some(Command::Reconcile(Box::new(row.clone()), true));
+                        }
+                    }
+                    Some(LocalDecision::Accepted | LocalDecision::Rejected) if button(ui, "Reopen proposal", true) => {
+                        action = Some(Command::Reconcile(Box::new(row.clone()), false));
+                    }
+                    _ => (),
+                }
+            }
+            ui.label(RichText::new(t("Quoted text")).strong());
+            ui.add(egui::Label::new(row.projection.quote.as_str()).selectable(true).wrap());
+            if let Some(replacement) = &row.projection.suggestion {
+                ui.label(RichText::new(t("Diff")).strong());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(crate::dialogs::suggestion_diff(&row.projection.quote, replacement)).text_style(crate::fonts::code_small()),
+                    )
+                    .selectable(true)
+                    .wrap(),
+                );
+            }
+            if !row.projection.replies.is_empty() {
+                ui.label(RichText::new(t("Replies")).strong());
+                for reply in &row.projection.replies {
                     ui.add(egui::Label::new(reply.text.as_str()).wrap());
                 }
             }

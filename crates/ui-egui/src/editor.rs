@@ -240,6 +240,12 @@ impl PhoTypesetApp {
 
     /// Move stored comment anchors after a transaction that changed these files.
     pub(crate) fn relocate_comment_anchors(&mut self, paths: &[PathBuf]) {
+        // Versioned anchors describe their original source version. Never
+        // automatically rebind imported or detached feedback after edits.
+        if self.legacy_review_mode().is_err() {
+            self.review.invalidate();
+            return;
+        }
         let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
             return;
         };
@@ -352,7 +358,9 @@ impl PhoTypesetApp {
             return;
         }
         let original: String = chars[start..end].iter().collect();
+        let scope = self.review_scope().ok();
         self.dialogs.open(dialogs::AppDialog::SuggestEdit {
+            scope,
             file: document.relative.clone(),
             start,
             end,
@@ -364,24 +372,60 @@ impl PhoTypesetApp {
     }
 
     /// Adds suggestion comments to the local comments store; returns how many were new.
-    pub(crate) fn save_suggestions(&mut self, incoming: Vec<crate::comments_store::Comment>) -> std::result::Result<usize, String> {
-        let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
-            return Err(i18n::t("Open a project before adding suggestions").to_string());
-        };
-        let file = crate::comments_store::path(&directory, &root);
-        let mut list =
-            crate::comments_store::load(&file).map_err(|error| i18n::tf("Could not load comments: {error}", &[("error", &error.to_string())]))?;
-        let added = crate::comments_store::merge(&mut list, incoming);
-        if added > 0 {
-            crate::comments_store::save(&file, &list)
-                .map_err(|error| i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]))?;
-            self.review.invalidate();
+    pub(crate) fn save_suggestions(
+        &mut self,
+        incoming: Vec<crate::comments_store::Comment>,
+        scope: Option<&crate::review_runtime::Scope>,
+    ) -> std::result::Result<usize, String> {
+        // This is authored suggestion input, not a copy of the current store.
+        // Keep the text available on ANY stale scope/load/publication error.
+        let draft_copy = crate::review_runtime::suggestion_copy(&incoming);
+        let result = (|| {
+            if self.verify_review_scope(scope, false)? == crate::review_runtime::Mode::Versioned {
+                return self.save_versioned_suggestions(incoming);
+            }
+            let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
+            else {
+                return Err(i18n::t("Open a project before adding suggestions").to_string());
+            };
+            let file = crate::comments_store::path(&directory, &root);
+            let mut list =
+                crate::comments_store::load(&file).map_err(|error| i18n::tf("Could not load comments: {error}", &[("error", &error.to_string())]))?;
+            let added = crate::comments_store::merge(&mut list, incoming);
+            if added > 0 {
+                crate::comments_store::save(&file, &list)
+                    .map_err(|error| i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]))?;
+                self.review.invalidate();
+            }
+            Ok(added)
+        })();
+        if result.is_err() && !draft_copy.is_empty() {
+            self.dialogs.open(dialogs::AppDialog::FeedbackCopy { text: draft_copy });
         }
-        Ok(added)
+        result
     }
 
     /// Local review comments with quote anchors and visible stale state.
     pub(crate) fn open_comments(&mut self) {
+        if self.block_unsaved_feedback() {
+            return;
+        }
+        self.review_runtime.cancel_slot();
+        match self.review_scope() {
+            Ok(scope) if scope.mode() == crate::review_runtime::Mode::Versioned => {
+                self.review.invalidate();
+                match self.load_versioned_review() {
+                    Ok(view) => self.open_versioned_comments(view, None),
+                    Err(error) => self.notify_error(error),
+                }
+                return;
+            }
+            Ok(_) => (),
+            Err(error) => {
+                self.notify_error(error);
+                return;
+            }
+        }
         let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory()) else {
             self.notify_error(i18n::t("Open a project before adding comments"));
             return;
@@ -398,6 +442,11 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn open_comments_list(&mut self, list: Vec<crate::comments_store::Comment>, dirty: bool) {
+        if let Err(error) = self.legacy_review_mode() {
+            self.notify_error(error);
+            return;
+        }
+        let scope = self.review_scope().ok();
         if self.session.project().is_none() || crate::recovery_directory().is_none() {
             self.notify_error(i18n::t("Open a project before adding comments"));
             return;
@@ -430,6 +479,7 @@ impl PhoTypesetApp {
             }
         }
         self.dialogs.open(dialogs::AppDialog::Comments {
+            scope,
             list,
             stale,
             selected: None,
@@ -448,6 +498,7 @@ impl PhoTypesetApp {
     pub(crate) fn open_comments_copy(&mut self, list: Vec<crate::comments_store::Comment>) {
         let stale = vec![false; list.len()];
         self.dialogs.open(dialogs::AppDialog::Comments {
+            scope: None,
             list,
             stale,
             selected: None,
@@ -464,6 +515,10 @@ impl PhoTypesetApp {
 
     /// Jump only after rechecking the indexed path, UTF-8 character range and quote.
     pub(crate) fn jump_to_comment(&mut self, comment: &crate::comments_store::Comment) -> bool {
+        if let Err(error) = self.legacy_review_mode() {
+            self.notify_error(error);
+            return false;
+        }
         let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root()), crate::recovery_directory()) else {
             self.notify_error(i18n::t("Comment source unavailable or unsafe"));
             return false;

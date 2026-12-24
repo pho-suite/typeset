@@ -205,11 +205,17 @@ impl Directory {
     }
 
     pub(crate) fn verify_identity(&self, pin: &RootIdentity) -> io::Result<()> {
-        self.verify()?;
-        if identity(&pin.0)? != identity(&self.handle)? {
+        if !self.matches_identity(pin)? {
             return Err(io::Error::other("history project root was replaced; reopen the project before using history"));
         }
         Ok(())
+    }
+
+    /// Compare checked directory identities without mistaking an I/O failure
+    /// for a non-match (used when refusing private-directory export aliases).
+    pub(crate) fn matches_identity(&self, pin: &RootIdentity) -> io::Result<bool> {
+        self.verify()?;
+        Ok(identity(&pin.0)? == identity(&self.handle)?)
     }
 
     fn try_clone(&self) -> io::Result<Self> {

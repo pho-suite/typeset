@@ -2108,3 +2108,22 @@ không mở lại thư viện ngoài gốc; chặn Compile/auto-build ở Save t
 preview, chọn đích, Add/Undo/Save rõ ràng; không dependency/manifest/quyền mới. Không thiết kế lại
 lock/quarantine recovery cũ và writer checkpoint thường; đọc/checkpoint cờ B dùng ranh giới thư
 mục đã kiểm. QA picker, bàn phím/AT và recovery/rename native còn mở.
+
+### 10.13. Góp ý local ổn định và nâng cấp store rõ ràng (R2-3B2)
+
+Luồng Comments v1 hiện có vẫn mặc định. Chỉ nâng cấp rõ ràng từ dialog legacy sạch
+mới preview số lượng/quyết định và xác minh backup raw chính xác trước khi bật store
+local có phiên bản. Cancel/Escape hoặc state cũ không ghi; không migrate khi khởi động.
+Review và dialog Góp ý cục bộ có phiên bản mới dùng ID hàng/trả lời ổn định (kể cả
+trùng văn bản), plan metadata đã kiểm đúng một lần, re-anchor rõ ràng có bảo vệ cho
+anchor lịch sử/detached. Modal cho sửa text/đề xuất/status/trả lời/xóa local và chọn
+phiên bản giữ lại không sửa nguồn; chưa có nút Nhập/Xuất v2. Thêm local được kiểm hoặc
+detached rõ ràng. Save một trường giữ các trường chưa lưu khác theo đúng hàng ổn định dự kiến; chuyển, quyết định và Close/Escape cần Save/Discard rõ ràng. Bản nháp lỗi chỉ sao chép. Xuất legacy chỉ tên ngoài mới, không ghi đè hay vào state riêng app. Giao dịch Review chưa lưu, Pending bền
+vững, Undo chính xác, checkpoint, Save rõ ràng, Reject/reconcile chỉ metadata và
+loại trừ autosave hiện có hỗ trợ marker có phiên bản không ngầm sửa status chia sẻ.
+Thao tác legacy không xuyên nâng cấp/đổi project; không tự relocate anchor versioned.
+
+Test chấp nhận có nâng cấp/hủy headless thật, backup chính xác, chọn trùng ổn định/
+re-anchor, Accept/Undo/Save rõ ràng và đường lỗi. Nghiệm thu native Windows/macOS/Linux,
+picker, bàn phím/AT, DPI và layout nhỏ còn mở. Preview nhập/xuất portable, xung đột
+và phát hành còn là C/D riêng. Không thêm dependency, quyền, tự lưu nguồn hay mạng.

@@ -1,6 +1,6 @@
-//! Inert local Review presentation/preview adapter. Own the actual checked
-//! snapshot (including the live file identity) across preview and confirmation.
-//! No UI invokes this adapter yet; never infer an upgrade or write from a read.
+//! Local Review presentation/preview adapter. Own the actual checked snapshot
+//! (including the live file identity) across preview and confirmation. The UI
+//! consumes it only for explicit actions; never infer an upgrade or write from a read.
 
 use std::collections::{HashMap, hash_map::Entry};
 
@@ -21,6 +21,12 @@ impl ReviewStoreView {
 
     pub fn contents(&self) -> &StoreContents {
         self.snapshot.contents()
+    }
+
+    /// Private local storage location only, so a controller can verify that its
+    /// existing legacy comments path is the very same checked store.
+    pub fn store_path(&self) -> PathBuf {
+        self.snapshot.store_path()
     }
 
     pub fn into_versioned(self) -> StoreResult<VersionedReviewView> {
@@ -313,12 +319,21 @@ impl VersionedReviewView {
     /// Explicit read-only source evidence for a still-current bound row. Detached
     /// or changed versions remain non-actionable until a confirmed re-anchor.
     pub fn checked_anchor(&self, session: &Session, expected: &LocalRow) -> StoreResult<BoundAnchorEvidence> {
+        self.checked_anchor_text(session, expected).map(|(evidence, _)| evidence)
+    }
+
+    /// The exact current guarded text of the selected bound row, for a
+    /// prospective editor Jump or unsaved Apply. The controller still rechecks
+    /// and applies through the guarded Review transaction, never a path opener.
+    pub fn checked_anchor_text(&self, session: &Session, expected: &LocalRow) -> StoreResult<(BoundAnchorEvidence, String)> {
         self.checked_row(session, expected)?;
         conflict_unless(expected.source_version(self.state()).is_some(), "review anchor is detached; explicitly re-anchor it first")?;
-        let evidence = Samples::default().bind(session, &AnchorRequest::from_row(expected))?;
+        let mut samples = Samples::default();
+        let evidence = samples.bind(session, &AnchorRequest::from_row(expected))?;
         conflict_unless(evidence.sample.matches_row(self.state(), expected), "review anchor is detached or its source version changed")?;
         self.snapshot.verify_current(session)?;
-        Ok(evidence)
+        let source = samples.files.remove(&expected.projection.file).ok_or(StoreError::Invalid("selected source sample unavailable"))?;
+        Ok((evidence, source.text))
     }
 
     pub fn prepare_change(self, session: &Session, change: LocalChange<'_>) -> StoreResult<LocalChangePreview> {

@@ -1,7 +1,7 @@
 //! Read and activate only indexed local text files referenced by untrusted review comments.
 use std::{
     fs::{self, File},
-    io::{self, Read as _},
+    io::{self, Read as _, Write as _},
     path::{Component, Path, PathBuf},
 };
 
@@ -187,6 +187,80 @@ pub fn read_review_state_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     }
     verify(&parent, &root.directory, &target, &file)?;
     Ok(bytes)
+}
+
+/// Publish a deliberately picked legacy exchange file at a new, external name.
+/// The chosen *existing* parent is canonicalized, pinned and checked; the
+/// private state roots and every destination ancestor are compared by name and
+/// checked directory identity (including aliases). No mkdir, no overwrite,
+/// and no use of a path supplied by feedback metadata. Reuse the explicit external
+/// no-replace stage and actual pinned readback; never remove uncertain names.
+/// A hostile concurrent directory or pre-rename stage-name move is not a global CAS.
+pub fn publish_legacy_review_export(path: &Path, private_roots: &[&Path], bytes: &[u8]) -> io::Result<()> {
+    use crate::history_io::Directory;
+
+    const LIMIT: u64 = 512 * 1024;
+    if bytes.len() as u64 > LIMIT || !path.is_absolute() || private_roots.is_empty() || private_roots.len() > 2 {
+        return Err(invalid_path());
+    }
+    let name = path.file_name().ok_or_else(invalid_path)?;
+    crate::review_exchange::validate_path(name.to_str().ok_or_else(invalid_path)?).map_err(io::Error::other)?;
+    let named_parent = path.parent().ok_or_else(invalid_path)?;
+    let parent = named_parent.canonicalize()?;
+    // The app root and the configured recovery root can have different actual
+    // canonical locations (e.g. recovery is a deliberate directory alias).
+    // Both must be verified; neither missing/unavailable root authorizes export.
+    let protected = private_roots
+        .iter()
+        .map(|named| {
+            let canonical = named.canonicalize()?;
+            let directory = Directory::open(&canonical)?;
+            let pin = directory.pin_identity()?;
+            Ok::<_, io::Error>((*named, canonical, directory, pin))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let parent_dir = Directory::open(&parent)?;
+    let parent_pin = parent_dir.pin_identity()?;
+    let checked = || -> io::Result<()> {
+        if named_parent.canonicalize().ok().as_deref() != Some(parent.as_path()) {
+            return Err(invalid_path());
+        }
+        parent_dir.verify_identity(&parent_pin)?;
+        let refuse = || io::Error::other("review export must be outside the private application and recovery state directories");
+        for (named, canonical, directory, pin) in &protected {
+            if named.canonicalize().ok().as_deref() != Some(canonical.as_path()) {
+                return Err(invalid_path());
+            }
+            directory.verify_identity(pin)?;
+            if parent.starts_with(canonical) || named_parent.starts_with(named) || named_parent.starts_with(canonical) {
+                return Err(refuse());
+            }
+        }
+        for ancestor in parent.ancestors().filter(|ancestor| ancestor.is_absolute()) {
+            let directory = Directory::open(ancestor)?;
+            for (_, _, _, pin) in &protected {
+                if directory.matches_identity(pin)? {
+                    return Err(refuse());
+                }
+            }
+        }
+        Ok(())
+    };
+    checked()?;
+    parent_dir.require_absent(name)?;
+    let mut stage = parent_dir.stage_external()?;
+    let candidate = stage.stage_path();
+    let report = |error: io::Error| {
+        io::Error::other(format!(
+            "review export was not verified; inspect the chosen destination and stage candidate {} before approving a new export; candidate ownership is not established: {error}",
+            candidate.display()
+        ))
+    };
+    stage.file.write_all(bytes).map_err(report)?;
+    checked().map_err(report)?;
+    stage.publish_new_verified(name, bytes, LIMIT).map_err(report)?;
+    checked().map_err(report)?;
+    Ok(())
 }
 
 /// A live, non-serializable undo receipt. Never reconstruct it from comments or a draft.

@@ -186,6 +186,7 @@ pub(crate) enum AppDialog {
         audit_lines: Vec<String>,
     },
     Comments {
+        scope: Option<crate::review_runtime::Scope>,
         list: Vec<crate::comments_store::Comment>,
         stale: Vec<bool>,
         selected: Option<usize>,
@@ -197,6 +198,27 @@ pub(crate) enum AppDialog {
         focus: bool,
         dirty: bool,
         copy_only: bool,
+    },
+    VersionedComments {
+        managed: crate::review_runtime::ManageState,
+    },
+    ReviewUpgrade {
+        generation: u64,
+        summary: pho_typeset_engine::review_exchange_store::UpgradeSummary,
+    },
+    ReviewChange {
+        generation: u64,
+        before: Box<crate::comments_store::Comment>,
+        after: Box<crate::comments_store::Comment>,
+        source: Option<(String, bool)>,
+    },
+    ReviewReconcileV2 {
+        generation: u64,
+        accepted: bool,
+        record: Box<crate::comments_store::Comment>,
+    },
+    FeedbackCopy {
+        text: String,
     },
     Template {
         focus: bool,
@@ -271,6 +293,7 @@ pub(crate) enum AppDialog {
         focus: bool,
     },
     SuggestEdit {
+        scope: Option<crate::review_runtime::Scope>,
         file: String,
         start: usize,
         end: usize,
@@ -349,6 +372,11 @@ impl AppDialog {
             AppDialog::TableCells { .. } => "table-cells",
             AppDialog::Snippets { .. } => "snippets",
             AppDialog::Comments { .. } => "comments",
+            AppDialog::VersionedComments { .. }
+            | AppDialog::ReviewUpgrade { .. }
+            | AppDialog::ReviewChange { .. }
+            | AppDialog::ReviewReconcileV2 { .. } => "feedback-v2",
+            AppDialog::FeedbackCopy { .. } => "feedback-copy",
             AppDialog::TemplatePreview { .. } => "template-preview",
             AppDialog::SemanticInfo { .. } => "semantic-info",
             AppDialog::References { .. } => "references",
@@ -398,6 +426,11 @@ impl AppDialog {
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
             AppDialog::Comments { copy_only: true, .. } => t("Comment copy (read only)").to_owned(),
             AppDialog::Comments { .. } => t("Comments").to_owned(),
+            AppDialog::VersionedComments { .. } => t("Versioned local feedback").to_owned(),
+            AppDialog::ReviewUpgrade { .. } => t("Upgrade local feedback?").to_owned(),
+            AppDialog::ReviewChange { .. } => t("Confirm feedback change").to_owned(),
+            AppDialog::ReviewReconcileV2 { .. } => t("Update review decision?").to_owned(),
+            AppDialog::FeedbackCopy { .. } => t("Feedback draft (read only)").to_owned(),
             AppDialog::TemplatePreview { .. } => t("Template preview").to_owned(),
             AppDialog::SemanticInfo { .. } => t("Symbol info").to_owned(),
             AppDialog::References { .. } => t("References").to_owned(),
@@ -520,8 +553,20 @@ pub(crate) enum AppDialogResult {
     BibSave(BibEditState),
     Rewrite(RewriteAction),
     AiAgent(AgentAction),
-    AddSuggestion { file: String, start: usize, end: usize, original: String, replacement: String, note: String },
-    AddPdfAnnotation { page: u32, rect: [f32; 4], text: String },
+    AddSuggestion {
+        scope: Option<crate::review_runtime::Scope>,
+        file: String,
+        start: usize,
+        end: usize,
+        original: String,
+        replacement: String,
+        note: String,
+    },
+    AddPdfAnnotation {
+        page: u32,
+        rect: [f32; 4],
+        text: String,
+    },
     AiKey(AiKeyAction),
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
@@ -553,23 +598,56 @@ pub(crate) enum AppDialogResult {
     OpenLocation(std::path::PathBuf, u32, u32),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
-    ReplaceSelected { query: String, replacement: String, regex: bool, token: u64, selected: Vec<u64> },
-    RenameHeading { start: usize, end: usize, original: String, title: String },
-    SetTableCell { start: usize, end: usize, original: String, text: String },
+    ReplaceSelected {
+        query: String,
+        replacement: String,
+        regex: bool,
+        token: u64,
+        selected: Vec<u64>,
+    },
+    RenameHeading {
+        start: usize,
+        end: usize,
+        original: String,
+        title: String,
+    },
+    SetTableCell {
+        start: usize,
+        end: usize,
+        original: String,
+        text: String,
+    },
     InsertTableRow(usize),
     DeleteTableRow(usize),
     InsertTableColumn(usize),
     DeleteTableColumn(usize),
-    SetTableAlignment { start: usize, column: usize, alignment: String },
-    SetTableRules { start: usize, booktabs: bool },
-    PasteTableCells { start: usize, rows: Vec<Vec<String>> },
+    SetTableAlignment {
+        start: usize,
+        column: usize,
+        alignment: String,
+    },
+    SetTableRules {
+        start: usize,
+        booktabs: bool,
+    },
+    PasteTableCells {
+        start: usize,
+        rows: Vec<Vec<String>>,
+    },
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
-    Comments(Vec<crate::comments_store::Comment>),
-    CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
-    CommentRejectSuggestion(Vec<crate::comments_store::Comment>, usize),
-    CommentJump(crate::comments_store::Comment, Vec<crate::comments_store::Comment>),
-    CommentExport(Vec<crate::comments_store::Comment>),
-    CommentImport(Vec<crate::comments_store::Comment>),
+    Comments(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
+    CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize, Option<crate::review_runtime::Scope>),
+    CommentRejectSuggestion(Vec<crate::comments_store::Comment>, usize, Option<crate::review_runtime::Scope>),
+    CommentJump(crate::comments_store::Comment, Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
+    CommentExport(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
+    CommentImport(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
+    CommentUpgrade(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
+    VersionedCommentCommand(u64, crate::review_runtime::Command, Box<crate::review_runtime::DraftFields>),
+    ReviewUpgradeConfirm(u64),
+    ReviewChangeConfirm(u64),
+    ReviewReconcileConfirm(u64),
+    ReviewRuntimeCancel(u64),
+    ReviewRuntimeCancelWithDraft(u64, String),
     PreviewTemplate(crate::TemplateKind),
     Setup(crate::setup_view::SetupAction),
 }
@@ -580,7 +658,7 @@ pub(crate) enum AgentAction {
     Back(crate::AgentSession),
     Cancel,
     Apply { session: crate::AgentSession, edits: Vec<crate::AgentEditRow> },
-    Suggest(Vec<crate::AgentEditRow>),
+    Suggest(Vec<crate::AgentEditRow>, Option<crate::review_runtime::Scope>),
     Undo(crate::AgentSession),
 }
 
@@ -653,8 +731,17 @@ impl AppDialogResult {
             | AppDialogResult::SetTableRules { .. }
             | AppDialogResult::PasteTableCells { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
-            AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
-            AppDialogResult::CommentJump(..) | AppDialogResult::CommentExport(_) | AppDialogResult::CommentImport(_) => "comments",
+            AppDialogResult::Comments(..) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
+            AppDialogResult::CommentJump(..)
+            | AppDialogResult::CommentExport(..)
+            | AppDialogResult::CommentImport(..)
+            | AppDialogResult::CommentUpgrade(..) => "comments",
+            AppDialogResult::VersionedCommentCommand(..)
+            | AppDialogResult::ReviewUpgradeConfirm(_)
+            | AppDialogResult::ReviewChangeConfirm(_)
+            | AppDialogResult::ReviewReconcileConfirm(_)
+            | AppDialogResult::ReviewRuntimeCancel(_)
+            | AppDialogResult::ReviewRuntimeCancelWithDraft(..) => "feedback-v2",
             AppDialogResult::PreviewTemplate(_) => "template-preview",
             AppDialogResult::Cite(_) => CITE,
             AppDialogResult::BibImport(_) => BIB_IMPORT,
@@ -722,7 +809,18 @@ impl StackDialog for AppDialog {
         let closed_by_button = !pho_ui::runtime::measure::active(ui.ctx())
             && shown.response.rect.width() > 0.0
             && crate::widgets::dialog_close_overlay(ui.ctx(), self.key(), shown.response.rect, stack.is_top(self.id()));
-        if closed_by_button || cancelled || !open || shown.output.closed.is_some() { Some(self.cancel_result()) } else { None }
+        if closed_by_button || cancelled || !open || shown.output.closed.is_some() {
+            if matches!(self, AppDialog::VersionedComments { managed } if managed.has_unsaved_fields()) {
+                // Keep the actual pinned modal/drafts alive until the explicit
+                // Save/Discard/Copy controls resolve the authored fields.
+                ui.ctx().request_repaint();
+                None
+            } else {
+                Some(self.cancel_result())
+            }
+        } else {
+            None
+        }
     }
 }
 
@@ -732,7 +830,17 @@ impl AppDialog {
     fn cancel_result(&self) -> DialogResult<AppDialogResult> {
         match self {
             AppDialog::NewProject { state } => DialogResult::Ok(AppDialogResult::NewProjectCancelled(state.clone())),
-            AppDialog::Comments { list, dirty: true, copy_only: false, .. } => DialogResult::Ok(AppDialogResult::Comments(list.clone())),
+            AppDialog::Comments { list, scope, dirty: true, copy_only: false, .. } => {
+                DialogResult::Ok(AppDialogResult::Comments(list.clone(), scope.clone()))
+            }
+            AppDialog::VersionedComments { managed } => DialogResult::Ok(if let Some(text) = managed.drafts().copy_text() {
+                AppDialogResult::ReviewRuntimeCancelWithDraft(managed.generation, text)
+            } else {
+                AppDialogResult::ReviewRuntimeCancel(managed.generation)
+            }),
+            AppDialog::ReviewUpgrade { generation, .. }
+            | AppDialog::ReviewChange { generation, .. }
+            | AppDialog::ReviewReconcileV2 { generation, .. } => DialogResult::Ok(AppDialogResult::ReviewRuntimeCancel(*generation)),
             AppDialog::Snippets { list, dirty: true, .. } => DialogResult::Ok(AppDialogResult::Snippets(list.clone(), None)),
             _ => DialogResult::Cancel,
         }
@@ -1470,7 +1578,7 @@ impl AppDialog {
                     if apply_clicked {
                         result = Some(AppDialogResult::AiAgent(AgentAction::Apply { session: session.clone(), edits: chosen }));
                     } else if suggest_clicked {
-                        result = Some(AppDialogResult::AiAgent(AgentAction::Suggest(chosen)));
+                        result = Some(AppDialogResult::AiAgent(AgentAction::Suggest(chosen, session.feedback_scope.clone())));
                     }
                 } else if let crate::AgentStage::Error(error) = &session.stage {
                     ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
@@ -1632,7 +1740,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::AddPdfAnnotation { page: *page, rect: *rect, text: text.trim().to_owned() });
                 }
             }
-            AppDialog::SuggestEdit { file, start, end, original, replacement, note, focus } => {
+            AppDialog::SuggestEdit { scope, file, start, end, original, replacement, note, focus } => {
                 ui.set_max_width(560.0);
                 ui.label(
                     egui::RichText::new(t(
@@ -1671,6 +1779,7 @@ impl AppDialog {
                 }
                 if save.clicked() && ready {
                     result = Some(AppDialogResult::AddSuggestion {
+                        scope: scope.clone(),
                         file: file.clone(),
                         start: *start,
                         end: *end,
@@ -2982,7 +3091,108 @@ impl AppDialog {
                     ui.add(egui::Label::new(egui::RichText::new(text.as_str()).monospace()).wrap());
                 });
             }
-            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty, copy_only } => {
+            AppDialog::VersionedComments { managed } => {
+                if let Some(command) = managed.body(ui) {
+                    result = Some(AppDialogResult::VersionedCommentCommand(managed.generation, command, Box::new(managed.drafts())));
+                }
+            }
+            AppDialog::ReviewUpgrade { generation, summary } => {
+                ui.add(egui::Label::new(t("Upgrade only this project's local comments to stable identities. Existing decisions and duplicate comments are preserved; old anchors will need explicit re-anchor.")).wrap());
+                ui.label(tf("{count} comments", &[("count", &summary.comments.to_string())]));
+                ui.label(tf("{count} replies", &[("count", &summary.replies.to_string())]));
+                ui.label(tf(
+                    "Decisions: {pending} pending, {accepted} accepted, {rejected} rejected",
+                    &[
+                        ("pending", &summary.pending.to_string()),
+                        ("accepted", &summary.accepted.to_string()),
+                        ("rejected", &summary.rejected.to_string()),
+                    ],
+                ));
+                ui.add(
+                    egui::Label::new(t(if summary.backup_required {
+                        "A verified exact backup of the original store will be kept. Older app versions cannot edit the upgraded store."
+                    } else {
+                        "No previous store exists to back up. Older app versions cannot edit the upgraded store."
+                    }))
+                    .wrap(),
+                );
+                let (cancel, confirm) = crate::components::dialog_footer(ui, t("Cancel"), t("Upgrade"), crate::components::Confirm::Primary, true);
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if confirm.clicked() {
+                    result = Some(AppDialogResult::ReviewUpgradeConfirm(*generation));
+                }
+            }
+            AppDialog::ReviewChange { generation, before, after, source } => {
+                egui::ScrollArea::vertical().id_salt("feedback-change-preview").max_height(300.0).show(ui, |ui| {
+                    for (label, row) in [(t("Before"), before.as_ref()), (t("After"), after.as_ref())] {
+                        ui.label(label);
+                        ui.add(
+                            egui::Label::new(format!("{} · {}–{}\n{}\n{}", row.file, row.start, row.end, row.quote, row.text))
+                                .selectable(true)
+                                .wrap(),
+                        );
+                        if let Some(proposal) = &row.suggestion {
+                            ui.add(egui::Label::new(proposal).wrap());
+                        }
+                        for reply in &row.replies {
+                            ui.add(egui::Label::new(&reply.text).wrap());
+                        }
+                    }
+                    if let Some((digest, dirty)) = source {
+                        ui.label(tf("Source fingerprint: {hash}", &[("hash", digest)]));
+                        if *dirty {
+                            ui.label(t("Unsaved source sample"));
+                        }
+                    }
+                });
+                ui.add(egui::Label::new(t("This changes feedback metadata only; source is not saved or edited.")).wrap());
+                let (cancel, confirm) = crate::components::dialog_footer(ui, t("Cancel"), t("Confirm"), crate::components::Confirm::Primary, true);
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if confirm.clicked() {
+                    result = Some(AppDialogResult::ReviewChangeConfirm(*generation));
+                }
+            }
+            AppDialog::FeedbackCopy { text } => {
+                ui.add(
+                    egui::Label::new(t(
+                        "This attempted feedback change could not be verified. Copy the draft if needed, then reopen Review; do not retry blindly.",
+                    ))
+                    .wrap(),
+                );
+                egui::ScrollArea::vertical().id_salt("feedback-copy").max_height(280.0).show(ui, |ui| {
+                    ui.add(egui::Label::new(text.as_str()).selectable(true).wrap());
+                });
+                if crate::components::button(ui, t("Copy"), crate::components::Kind::Secondary).clicked() {
+                    ui.ctx().copy_text(text.clone());
+                }
+            }
+            AppDialog::ReviewReconcileV2 { generation, accepted, record } => {
+                ui.add(
+                    egui::Label::new(format!("{} · {}\n{}\n{}", record.file, record.text, record.quote, record.suggestion.as_deref().unwrap_or("")))
+                        .selectable(true)
+                        .wrap(),
+                );
+                ui.add(
+                    egui::Label::new(t(if *accepted {
+                        "After inspecting the saved source, mark this proposal accepted? This does not edit source."
+                    } else {
+                        "Reopen this proposal? This does not undo source changes."
+                    }))
+                    .wrap(),
+                );
+                let (cancel, confirm) = crate::components::dialog_footer(ui, t("Cancel"), t("Confirm"), crate::components::Confirm::Primary, true);
+                if cancel.clicked() {
+                    cancelled = true;
+                }
+                if confirm.clicked() {
+                    result = Some(AppDialogResult::ReviewReconcileConfirm(*generation));
+                }
+            }
+            AppDialog::Comments { scope, list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty, copy_only } => {
                 if *copy_only {
                     ui.add(
                         egui::Label::new(t(
@@ -3055,7 +3265,7 @@ impl AppDialog {
                             && *selected == Some(index)
                             && let Some(comment) = list.get(index)
                         {
-                            result = Some(AppDialogResult::CommentJump(comment.clone(), list.clone()));
+                            result = Some(AppDialogResult::CommentJump(comment.clone(), list.clone(), scope.clone()));
                         }
                     });
                 }
@@ -3147,7 +3357,7 @@ impl AppDialog {
                             )
                             .clicked()
                             {
-                                result = Some(AppDialogResult::CommentApplySuggestion(list.clone(), index));
+                                result = Some(AppDialogResult::CommentApplySuggestion(list.clone(), index, scope.clone()));
                             }
                             if crate::components::button_with(
                                 ui,
@@ -3163,7 +3373,7 @@ impl AppDialog {
                             )
                             .clicked()
                             {
-                                result = Some(AppDialogResult::CommentRejectSuggestion(list.clone(), index));
+                                result = Some(AppDialogResult::CommentRejectSuggestion(list.clone(), index, scope.clone()));
                             }
                         }
                     });
@@ -3217,12 +3427,30 @@ impl AppDialog {
                 } else {
                     ui.label(egui::RichText::new(t("Select text in the editor to add a comment.")).small().weak());
                 }
+                if crate::components::button_with(
+                    ui,
+                    t("Upgrade local feedback…"),
+                    crate::components::Kind::Secondary,
+                    None,
+                    crate::components::Density::Regular,
+                    !*dirty
+                        && text.trim().is_empty()
+                        && reply.trim().is_empty()
+                        && scope.is_some()
+                        && selected
+                            .and_then(|index| list.get(index))
+                            .is_none_or(|row| suggestion.trim() == row.suggestion.as_deref().unwrap_or("").trim()),
+                )
+                .clicked()
+                {
+                    result = Some(AppDialogResult::CommentUpgrade(list.clone(), scope.clone()));
+                }
                 ui.horizontal(|ui| {
                     if crate::components::button(ui, t("Export comments…"), crate::components::Kind::Secondary).clicked() {
-                        result = Some(AppDialogResult::CommentExport(list.clone()));
+                        result = Some(AppDialogResult::CommentExport(list.clone(), scope.clone()));
                     }
                     if crate::components::button(ui, t("Import comments…"), crate::components::Kind::Secondary).clicked() {
-                        result = Some(AppDialogResult::CommentImport(list.clone()));
+                        result = Some(AppDialogResult::CommentImport(list.clone(), scope.clone()));
                     }
                 });
             }
@@ -3614,6 +3842,7 @@ mod tests {
     #[test]
     fn closing_a_dirty_stateful_dialog_keeps_its_edits() {
         let comments = AppDialog::Comments {
+            scope: None,
             list: vec![comment()],
             stale: vec![false],
             selected: None,
@@ -3626,8 +3855,9 @@ mod tests {
             dirty: true,
             copy_only: false,
         };
-        assert!(matches!(comments.cancel_result(), DialogResult::Ok(AppDialogResult::Comments(list)) if list == vec![comment()]));
+        assert!(matches!(comments.cancel_result(), DialogResult::Ok(AppDialogResult::Comments(list, _)) if list == vec![comment()]));
         let clean_comments = AppDialog::Comments {
+            scope: None,
             list: vec![comment()],
             stale: vec![false],
             selected: None,

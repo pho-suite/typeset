@@ -25,7 +25,7 @@ pub enum Publication {
 }
 
 /// A migration plan assigns identities once and retains the exact original bytes.
-/// It has no authority to publish, and no UI action invokes it in this slice.
+/// It has no authority to publish until explicit confirmation of the checked snapshot.
 pub struct UpgradePlan {
     before: Option<Vec<u8>>,
     after: LocalState,
@@ -202,6 +202,10 @@ impl StoreSnapshot {
         &self.contents
     }
 
+    pub(super) fn store_path(&self) -> PathBuf {
+        self.state_dir.join(comments_name(&self.root))
+    }
+
     #[cfg(all(test, unix))]
     pub(super) fn test_pinned_file_metadata(&self) -> io::Result<std::fs::Metadata> {
         self.file_pin.as_ref().ok_or_else(|| io::Error::other("missing test file pin"))?.test_metadata()
@@ -253,7 +257,7 @@ impl StoreSnapshot {
 
     /// Explicitly publish a previously prepared upgrade. The exact old raw list is
     /// backed up and checked before any replacement. A live engine acceptance receipt
-    /// cannot be migrated; future UI must also reject its own live UI receipt.
+    /// cannot be migrated; the UI adapter also rejects its own live UI receipt.
     pub fn publish_upgrade(mut self, session: &Session, plan: UpgradePlan) -> StoreResult<Publication> {
         conflict_unless(session.last_review_receipt.is_none(), "finish the live local review acceptance before upgrading")?;
         conflict_unless(!matches!(&self.contents, StoreContents::Versioned(_)), "store is already versioned")?;

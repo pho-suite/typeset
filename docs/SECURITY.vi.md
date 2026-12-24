@@ -236,6 +236,31 @@
   file vắng. Kiểm tên nguồn đến rename vẫn có thể race kể cả Unix; đọc lại qua
   ghim thực tế báo lệch. Không CAS toàn cục/xuyên tiến trình, caller runtime, ghi
   nguồn/recovery, mạng hay dependency; stage History giữ nguyên.
+
+
+- **Runtime góp ý local (R2-3B2)**: raw v1 mặc định tới preview upgrade rõ ràng
+  dialog sạch và xác nhận một lần kèm backup raw đã kiểm. Object versioned không
+  fallback ghi cả list legacy hoặc trao đổi v1; mọi kết quả modal/góp ý legacy
+  mang thế hệ project/mode. Modal/sidebar/thao tác typed versioned giữ view
+  hoặc preview ghim thật, ID hàng/trả lời ổn định, từ chối state cũ, bỏ handle khi
+  Cancel/Escape sạch/đổi project. Trường dirty chặn chuyển/thao tác/release/đóng
+  trừ khi lưu hay loại bỏ rõ ràng; Save một trường giữ draft khác chỉ theo đúng
+  hàng ổn định dự kiến, nếu không chỉ sao chép. Input authored lỗi/cũ (kể cả
+  legacy/AI) giữ chỉ đọc. Xuất legacy chỉ công bố tên tệp ngoài mới qua thư mục
+  canonical có sẵn đã kiểm, từ chối định danh root app và root recovery cấu hình/
+  ancestor riêng kể cả alias; không mkdir, dùng chung rename không ghi đè D2 và
+  đọc lại byte qua ghim file thật; không link/unlink, không xóa tên chưa chắc chắn;
+  không CAS toàn cục khi đổi thư mục/tên stage.
+  Chỉ anchor chính xác
+  chọn đã kiểm, lại kiểm nguồn đĩa/original/live có bảo vệ sau Pending, re-anchor/
+  adopt rõ ràng, không auto-relocate hay thêm writer nguồn. Hai mode marker
+  local dùng receipt live chính xác/checkpoint recovery/loại trừ autosave/
+  Save rõ ràng/Undo hiện có và bước metadata bảo vệ có tên; không suy diễn nguồn
+  đã lưu, cả hai chặn References chờ. Reconcile xác nhận riêng đúng snapshot;
+  không fallback xuất không an toàn hoặc sửa nguồn khi thao tác metadata.
+  Test headless upgrade/backup thật, state cũ, chọn trùng, acceptance/rollback/
+  Save nguồn và chưa chắc chắn. Chưa trao đổi v2, mạng, dependency hay quyền
+  tới C/D review riêng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
