@@ -1988,6 +1988,133 @@ fn rail_tabs_switch_the_side_panel_like_overleaf() {
 }
 
 #[test]
+fn project_search_controls_counts_and_keyboard_navigation() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let source = "🦀 K k kk";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    std::fs::write(root.path().join("other.tex"), "k").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    app.open_project_search();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let find = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+        tree.nodes
+            .iter()
+            .find_map(|(id, node)| (node.label() == Some(label) && !node.is_disabled()).then_some(*id))
+            .unwrap_or_else(|| panic!("no enabled {label:?}"))
+    };
+    let action = |action, target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let checkbox = |tree: &egui::accesskit::TreeUpdate, label: &str, toggled| {
+        tree.nodes
+            .iter()
+            .find_map(|(id, node)| {
+                (node.role() == egui::Role::CheckBox && node.label() == Some(label) && node.toggled() == Some(toggled) && !node.is_disabled())
+                    .then_some(*id)
+            })
+            .unwrap_or_else(|| panic!("no enabled checkbox {label:?} in state {toggled:?}"))
+    };
+    let case = checkbox(&tree, "Match case (Aa)", egui::accesskit::Toggled::True);
+    frames.step(&mut app, action(egui::accesskit::Action::Click, case));
+    let tree = frames.step(&mut app, vec![]);
+    checkbox(&tree, "Match case (Aa)", egui::accesskit::Toggled::False);
+    let word = checkbox(&tree, "Whole word", egui::accesskit::Toggled::False);
+    frames.step(&mut app, action(egui::accesskit::Action::Click, word));
+    let tree = frames.step(&mut app, vec![]);
+    checkbox(&tree, "Whole word", egui::accesskit::Toggled::True);
+    // The project search shortcut focuses its query, rather than sending Enter to a checkbox.
+    app.open_project_search();
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![egui::Event::Text("k".to_owned())]);
+    let key = |key, pressed| vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }];
+    frames.step(&mut app, key(egui::Key::Enter, true));
+    frames.step(&mut app, key(egui::Key::Enter, false));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let tree = loop {
+        let tree = frames.step(&mut app, vec![]);
+        if tree.nodes.iter().any(|(_, node)| node.label() == Some("main.tex: 2 matches shown")) {
+            break tree;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "search results did not arrive with the expected options; nodes: {:?}",
+            tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value()).map(|text| (text, node.toggled()))).collect::<Vec<_>>()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    find(&tree, "other.tex: 1 matches shown");
+    let first = find(&tree, "main.tex:1:3  🦀 K k kk");
+    let second = find(&tree, "main.tex:1:5  🦀 K k kk");
+    let third = find(&tree, "other.tex:1:1  k");
+    let focused = || ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id()));
+    frames.step(&mut app, action(egui::accesskit::Action::Focus, first));
+    assert_eq!(focused(), Some(first));
+    // Do not insert an idle frame: the first arrow after a focus change must not
+    // be handled twice (once by KeyNav and again by egui's deferred focus move).
+    for (arrow, target) in [(egui::Key::ArrowDown, second), (egui::Key::ArrowDown, third), (egui::Key::ArrowUp, second)] {
+        frames.step(&mut app, key(arrow, true));
+        assert_eq!(focused(), Some(target));
+        frames.step(&mut app, key(arrow, false));
+        assert_eq!(focused(), Some(target));
+    }
+    frames.step(&mut app, key(egui::Key::Enter, true));
+    let tree = frames.step(&mut app, key(egui::Key::Enter, false));
+    assert_eq!(app.session.active_document().unwrap().relative, "main.tex");
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.cursor_char, 4);
+
+    // Space also activates a focusable egui row. Its accompanying text event must not
+    // leak into the newly opened source file, including when the result is in another file.
+    let other = find(&tree, "other.tex:1:1  k");
+    frames.step(&mut app, action(egui::accesskit::Action::Focus, other));
+    assert_eq!(focused(), Some(other));
+    let mut space = key(egui::Key::Space, true);
+    space.push(egui::Event::Text(" ".into()));
+    frames.step(&mut app, space);
+    frames.step(&mut app, key(egui::Key::Space, false));
+    let active = app.session.active_document().unwrap();
+    assert_eq!(active.relative, "other.tex");
+    assert_eq!(active.text, "k");
+    assert!(!active.dirty);
+    assert_eq!(app.cursor_char, 0);
+
+    // Option+Space can generate NBSP on macOS. All text from a keyboard-activated
+    // result belongs to that row, not to the editor that takes focus on this frame.
+    let tree = frames.step(&mut app, vec![]);
+    let first = find(&tree, "main.tex:1:3  🦀 K k kk");
+    frames.step(&mut app, action(egui::accesskit::Action::Focus, first));
+    assert_eq!(focused(), Some(first));
+    let alt_space = vec![
+        egui::Event::Key {
+            key: egui::Key::Space,
+            physical_key: Some(egui::Key::Space),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::ALT,
+        },
+        egui::Event::Text("\u{a0}".into()),
+    ];
+    frames.step_with(&mut app, alt_space, egui::Modifiers::ALT);
+    frames.step(&mut app, key(egui::Key::Space, false));
+    let active = app.session.active_document().unwrap();
+    assert_eq!(active.relative, "main.tex");
+    assert_eq!(active.text, source);
+    assert!(!active.dirty);
+    assert_eq!(app.cursor_char, 2);
+}
+
+#[test]
 fn selection_survives_frames_where_the_editor_is_not_focused() {
     let ctx = crate::fonts::test_context();
     let copy = sample_copy();

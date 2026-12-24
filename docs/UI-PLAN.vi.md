@@ -1821,3 +1821,28 @@ lại đến khi bản nháp khôi phục được cập nhật. Mỗi nhánh x�
 với chuột, bàn phím, AccessKit; đổi dự án, thu hẹp rồi phóng to, kiểm tra lại vị trí đọc. Kiểm tra
 riêng IME tiếng Việt, DPI 125/150%, menu dài và độ trễ PDF nhiều trang trên máy thật. Các đợt sau
 ưu tiên tìm kiếm, góp ý bên cạnh nguồn, rồi lịch sử. Không coi tính năng chia sẻ trực tuyến là điều kiện phát hành.
+
+### 10.4. Tùy chọn tìm kiếm dự án (R1)
+
+Panel tìm kiếm dự án có **Phân biệt hoa/thường (Aa)** (mặc định bật) và **Nguyên từ**
+(mặc định tắt). Lệnh engine `project.search` nhận hai tham số boolean tùy chọn
+`match_case` và `whole_word`; các bên gọi cũ vẫn tìm chuỗi nguyên văn phân biệt hoa/thường.
+Chuỗi tìm kiếm luôn được escape, không diễn giải thành regex do người dùng nhập. Khi tắt
+phân biệt hoa/thường, dùng Unicode simple case folding, không bỏ dấu, chuẩn hoá Unicode hay
+mở rộng một ký tự thành nhiều ký tự. Nguyên từ kiểm tra ranh giới Unicode ở đầu/cuối có ký
+tự thuộc từ (chữ, dấu tổ hợp, số, ký tự nối, ký tự điều khiển nối); dấu gạch chéo ngược ở
+đầu lệnh TeX tự phân cách, và `\section` không khớp `\sectional` khi bật Nguyên từ.
+
+Worker nền giữ giới hạn 500 kết quả/64 MiB, khả năng hủy, dùng ngân sách biên dịch mẫu 10 MiB,
+kiểm tra đường dẫn trong dự án và ưu tiên buffer đang sửa chưa lưu. Cột tính theo ký tự
+trong văn bản gốc, kể cả sau CRLF hoặc ký tự hoa/thường có số byte UTF-8 khác nhau. Panel
+xóa kết quả cũ khi thay tiêu chí, hiện số kết quả trả về theo từng tệp (kèm cảnh báo kết
+quả một phần khi chạm giới hạn), và đặt tên truy cập tệp:dòng:cột. Tab đặt focus vào kết quả,
+lên/xuống và Home/End di chuyển, Enter hoặc Space mở đúng vị trí đã chọn mà không sửa nguồn. Bộ điều hướng dùng chung cho
+cây tệp, mục lục và kết quả ngăn egui xử lý lại cùng một phím mũi tên để đổi focus theo vị trí,
+kể cả phím đầu tiên sau khi AccessKit đặt focus. Không gọi mạng hay compiler. Không thêm dependency.
+
+Test hồi quy nhắm tới tiếng Việt và dấu tổ hợp, biến thể Unicode khác độ dài byte, lệnh
+TeX, dấu câu regex được tìm nguyên văn, buffer chưa lưu, hủy, giới hạn và điều hướng bàn
+phím. Nghiệm thu trên desktop (panel hẹp en/vi, DPI, bàn phím/bộ gõ và trình đọc màn hình
+thật) vẫn còn lại. Tiếp theo: góp ý bên cạnh nguồn và so sánh mốc lịch sử.

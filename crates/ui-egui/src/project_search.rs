@@ -4,14 +4,30 @@ use egui::{ScrollArea, Ui};
 use pho_typeset_engine::{SearchReport, Session};
 use serde_json::json;
 
-#[derive(Default)]
 pub(crate) struct ProjectSearch {
     query: String,
+    match_case: bool,
+    whole_word: bool,
     focus_query: bool,
     running: bool,
     report: Option<SearchReport>,
     submitted: String,
     error: Option<String>,
+}
+
+impl Default for ProjectSearch {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            match_case: true,
+            whole_word: false,
+            focus_query: false,
+            running: false,
+            report: None,
+            submitted: String::new(),
+            error: None,
+        }
+    }
 }
 
 impl ProjectSearch {
@@ -24,7 +40,7 @@ impl ProjectSearch {
         // A full-width field (Enter searches) with its button on the next line, so neither is cut
         // short in a narrow panel; results grouped by file.
         ui.add_space(crate::theme::spacing::SM);
-        let (start, cancel) = ui
+        let (start, cancel, changed) = ui
             .vertical(|ui| {
                 let button = if self.running { crate::i18n::t("Cancel search") } else { crate::i18n::t("Search") };
                 let field = ui
@@ -45,6 +61,15 @@ impl ProjectSearch {
                     .inner;
                 let enter = field.submitted;
                 ui.add_space(crate::theme::spacing::XS);
+                let options_changed = ui
+                    .add_enabled_ui(available, |ui| {
+                        let case_changed = crate::components::checkbox(ui, crate::i18n::t("Match case (Aa)"), &mut self.match_case);
+                        let word_changed = crate::components::checkbox(ui, crate::i18n::t("Whole word"), &mut self.whole_word);
+                        case_changed || word_changed
+                    })
+                    .inner;
+                let changed = field.changed || options_changed;
+                ui.add_space(crate::theme::spacing::XS);
                 if self.running {
                     let cancel = crate::components::button_with(
                         ui,
@@ -55,7 +80,7 @@ impl ProjectSearch {
                         available,
                     )
                     .clicked();
-                    (false, cancel)
+                    (false, cancel, changed)
                 } else {
                     let start = crate::components::button_with(
                         ui,
@@ -67,27 +92,37 @@ impl ProjectSearch {
                     )
                     .clicked()
                         || enter;
-                    (start && available && !self.query.is_empty(), false)
+                    (start && available && !self.query.is_empty(), false, changed)
                 }
             })
             .inner;
         ui.add_space(crate::theme::spacing::XS);
-        if start || cancel {
+        if start || cancel || changed {
+            // Old results must not appear to match the newly edited search criteria.
             self.report = None;
             self.error = None;
-            let result = if start {
-                self.submitted.clone_from(&self.query);
-                session.execute("project.search", &json!({"query": self.submitted}))
-            } else {
-                session.execute("project.search.cancel", &json!({}))
-            };
-            self.running = match result {
-                Ok(_) => start,
-                Err(error) => {
-                    self.error = Some(error.to_string());
-                    false
-                }
-            };
+            if start || self.running {
+                let result = if start {
+                    self.submitted.clone_from(&self.query);
+                    session.execute(
+                        "project.search",
+                        &json!({
+                            "query": self.submitted,
+                            "match_case": self.match_case,
+                            "whole_word": self.whole_word,
+                        }),
+                    )
+                } else {
+                    session.execute("project.search.cancel", &json!({}))
+                };
+                self.running = match result {
+                    Ok(_) => start,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        false
+                    }
+                };
+            }
         }
         if self.running {
             match session.execute("project.search.poll", &json!({})) {
@@ -135,7 +170,7 @@ impl ProjectSearch {
                 ui,
                 crate::icons::SEARCH,
                 crate::i18n::t("No matches"),
-                crate::i18n::t("No source file in this project contains the text."),
+                crate::i18n::t("No matches were returned for these search options."),
                 None,
             );
             return None;
@@ -145,22 +180,43 @@ impl ProjectSearch {
             .show(ui, |ui| {
                 let mut selected = None;
                 let tokens = crate::theme::tokens(ui);
-                let mut current: Option<&std::path::Path> = None;
-                for hit in &report.hits {
-                    if current != Some(hit.file.as_path()) {
-                        current = Some(hit.file.as_path());
-                        ui.add_space(crate::theme::spacing::SM);
-                        ui.label(crate::fonts::semibold(hit.file.display().to_string()).color(tokens.text_primary));
-                    }
-                    let text = format!("{}  {}", hit.line, hit.preview.trim());
-                    let row = crate::widgets::row(ui, crate::widgets::Row::new(&text).depth(1)).response;
-                    ui.ctx().accesskit_node_builder(row.id, |node| {
-                        node.set_label(format!("{}:{}  {}", hit.file.display(), hit.line, hit.preview.trim()));
+                let mut nav = crate::widgets::KeyNav::default();
+                // The engine groups its bounded result list by project-relative path. Counts
+                // describe returned hits only, so a capped search never claims a complete total.
+                for group in report.hits.chunk_by(|left, right| left.file == right.file) {
+                    let file = group[0].file.display().to_string();
+                    ui.add_space(crate::theme::spacing::SM);
+                    let header = ui.label(crate::fonts::semibold(format!("{file} ({})", group.len())).color(tokens.text_primary));
+                    ui.ctx().accesskit_node_builder(header.id, |node| {
+                        node.set_label(crate::i18n::tf("{file}: {count} matches shown", &[("file", &file), ("count", &group.len().to_string())]));
                     });
-                    if row.clicked() {
-                        selected = Some(hit);
+                    for hit in group {
+                        let text = format!("{}:{}  {}", hit.line, hit.column, hit.preview.trim());
+                        let row = crate::widgets::row(ui, crate::widgets::Row::new(&text).depth(1)).response;
+                        let label = format!("{}:{}:{}  {}", hit.file.display(), hit.line, hit.column, hit.preview.trim());
+                        ui.ctx().accesskit_node_builder(row.id, |node| node.set_label(label.clone()));
+                        nav.add(&row, None, None);
+                        let row = row.on_hover_text(label);
+                        if row.clicked() {
+                            if row.has_focus() {
+                                // The editor receives focus in this same pass. Do not let the
+                                // row's keyboard activation insert a newline or space in source.
+                                ui.input_mut(|input| {
+                                    let activation = |event: &egui::Event| {
+                                        matches!(event, egui::Event::Key { key: egui::Key::Enter | egui::Key::Space, pressed: true, .. })
+                                    };
+                                    if input.events.iter().any(activation) {
+                                        // Text generated by the focused result's activation belongs
+                                        // to the result, including Option+Space's nonbreaking space.
+                                        input.events.retain(|event| !activation(event) && !matches!(event, egui::Event::Text(_)));
+                                    }
+                                });
+                            }
+                            selected = Some(hit);
+                        }
                     }
                 }
+                nav.finish(ui);
                 selected
             })
             .inner?;
