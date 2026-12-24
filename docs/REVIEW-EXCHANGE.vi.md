@@ -3,10 +3,13 @@
 **Trạng thái:** thiết kế định dạng và codec wire có giới hạn R2-1 đã hoàn thành riêng.
 R2-2 bổ sung envelope local riêng chặt chẽ/có bảo vệ, primitive migrate/backup rõ ràng và
 planner merge metadata thuần trong `crates/engine/src/review_exchange_store.rs`. R2-3A bổ sung
-plan sửa local và quyết định thuần theo ID ổn định. Chỉ test
-tổng hợp gọi các primitive engine typed này; chưa có thao tác app nào gọi chúng. Reader/writer
-UI legacy và quyết định hiện tại nguyên trạng. Không truy cập/sửa nguồn dự án, tự nâng cấp,
-luồng nhập/xuất, lệnh CLI/MCP hay mạng. Các đợt R2-3 còn lại cần nối mọi caller, lấy mẫu nguồn hiện tại có
+plan sửa local và quyết định thuần theo ID ổn định. R2-3B1 bổ sung adapter trình
+bày/preview giữ snapshot chưa bật. Chỉ test tổng hợp gọi các primitive engine typed này;
+chưa có thao tác app nào gọi chúng. Sản phẩm vẫn dùng store local và nhập/xuất v1 legacy,
+chưa bật migration hay thao tác v2. Reader/writer và ngữ nghĩa quyết định legacy
+vẫn là v1, với guard điều kiện References chờ đầy đủ riêng cho Accept.
+Không truy cập/sửa nguồn v2 runtime, tự nâng cấp, luồng nhập/xuất, lệnh CLI/MCP
+hay mạng. Các đợt R2-3 còn lại cần nối mọi caller, lấy mẫu nguồn hiện tại có
 bảo vệ, preview/xác nhận rõ ràng và phát hành/công bố gói xuất trước khi bật trao đổi.
 English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
 
@@ -207,6 +210,53 @@ recovery/checkpoint và ngữ nghĩa receipt live chính xác hiện có. Chưa 
 legacy; chỉ bật migration khi mọi reader/writer local và caller quyết định dùng
 cùng store versioned đã kiểm.
 
+### Adapter local đã kiểm R2-3B1 (chưa bật)
+
+`review_exchange_store/adapter.rs` cung cấp view đã kiểm missing/raw/versioned cho
+controller sau này mà không chuyển đổi hay ghi. Preview migration giữ định danh tệp
+trước/root/thư mục state riêng thực tế đã ghim, ID mờ đã chuẩn bị, hàng logic đề xuất
+chính xác, số trả lời/quyết định và việc cần backup. Bỏ preview để hủy; confirm tiêu thụ
+một lần, kiểm lại đúng snapshot ghim, từ chối receipt acceptance UI hay engine đang
+sống và dùng backup raw không ghi đè đã xác minh và công bố từ R2-2. Thay tệp cùng byte
+không phải cùng tệp. Công bố chưa chắc chắn không phải thành công hay quyền thử lại.
+Chưa đổi writer UI legacy nào.
+
+View versioned mượn đầy đủ hàng ổn định chính xác và chiếu trả lời theo ID local ổn
+định và ID cha ổn định, không theo văn bản/chỉ số mảng. Status chia sẻ, quyết định local
+và tuple nguồn lịch sử khai báo là riêng. Mỗi thay đổi local typed rõ ràng (thêm/sửa,
+re-anchor, trả lời, xóa, adopt) tiêu thụ view đó tạo preview một lần; confirm kiểm lại
+định danh và byte của store gốc thật. Đổi cả hàng không liên quan cũng làm preview
+cũ hết hiệu lực. Không thêm lưu vector chung hay điểm phát hành portable.
+
+Chỉ mẫu anchor/path đã chọn, qua reader tệp thường indexed có bảo vệ hiện có. Với
+document live, đọc độc lập byte đã lưu có giới hạn và yêu cầu original khớp; document
+clean cũng phải khớp text đã lưu. Recovery chờ xử lý hay baseline đĩa xung đột chặn
+binding. Kiểm path literal, digest UTF-8 hiện tại, phạm vi scalar và trích dẫn duy nhất;
+hàng detached/sai phiên bản vẫn không thao tác nguồn được tới khi re-anchor rõ ràng.
+Thêm local chọn rõ binding hiện tại đã kiểm hoặc detached; lỗi không âm thầm thành
+detached. Đọc mỗi path chọn một lần mỗi đợt lấy mẫu, giới hạn mỗi nguồn 8 MiB, tính tối
+đa 64 MiB công lấy mẫu nguồn (kể cả kiểm anchor lặp lại); preview chỉ giữ metadata bằng
+chứng. Confirm kiểm lại phiên bản live/đã lưu và dirty. Fingerprint không phải quyền
+filesystem bền vững.
+
+Preview Pending dùng bằng chứng binding mới đã kiểm tương tự, từ chối acceptance
+đang sống/trạng thái reference đang chờ (kể cả draft References recovery có cờ
+chưa restore hoặc dọn recovery sau Save chưa xác minh trên bất kỳ tệp nào); chỉ
+có thể công bố marker bền vững không apply lại. Plan quyết định có tên khác yêu cầu điều kiện độc lập được controller
+thực xác minh trước công bố. Adapter không sửa nguồn, tạo receipt Undo, xóa recovery
+hay chứng minh Save/rollback thành công. B2 phải nối receipt live chính xác, giao dịch
+nguồn có bảo vệ, loại trừ autosave, checkpoint đồng bộ, Save rõ ràng và reconcile hiện
+có, bỏ mọi preview khi đổi project/session. Phải đổi tất cả caller sidebar/modal/
+thêm/relocate/quyết định nguyên tử, giữ chế độ legacy đến upgrade xác nhận, và tắt
+nhập/xuất v2 tới khi có triển khai preview/phát hành rõ ràng; B1 không bật migration một
+phần. Test tổng hợp gồm hủy/trùng/quyết định/backup, thay tệp cũ cùng byte và toàn state
+cũ, original dirty có bảo vệ và phiên bản đổi, recovery chờ, link/FIFO indexed, mơ hồ,
+giới hạn lấy mẫu và chỉ công bố marker. UI/bàn phím/AT/nghiệm thu native v2 thật chưa
+được kiểm trong đợt này. Riêng controller Review Accept v1 hiện có dùng cùng guard
+References chờ đầy đủ trước marker (gồm draft có cờ chưa restore và dọn recovery
+chưa chắc chắn). Test AccessKit headless kích hoạt nút Accept legacy thật và kiểm
+đề xuất, nguồn, recovery không đổi. Không bật v2.
+
 
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
@@ -219,8 +269,8 @@ Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/co
 | Có mất dữ liệu hay lộ bí mật không? | Giữ backup legacy chính xác/quyết định local, biến thể xung đột, liên kết cha/trả lời/trạng thái, không âm thầm prune receipt/tombstone; nhập gói giống hệt không thêm luồng/trả lời; trạng thái/trả lời phân nhánh, base sai thứ tự/chưa biết, nguồn đổi/xung đột dirty, phiên bản thiếu và quote lặp không ghi đè hoặc áp dụng. Preview xuất chỉ hiện trích dẫn/đề xuất/đường dẫn/fingerprint/trạng thái chưa lưu đã chọn, không bundle nguồn, root, ID local ngoài định danh trao đổi mờ, recovery hay thông tin đăng nhập; không tự lưu file/nguồn/biên dịch/mạng. |
 | Test nào chứng minh? | Vector digest chuẩn (gồm đổi thứ tự JSON), v1/object/mảng trần/trả lời chuỗi/chỉ số và nhập lặp, migration backup/đọc-sau-ghi/lỗi giới hạn và quyết định local hỏng, ID trùng/cùng ID khác payload bị từ chối, update base trực tiếp so với phân nhánh/tiền nhiệm chưa biết, hợp trả lời khác ID/lồng nhau, tombstone local nhập lại, Pending/Accepted/Rejected bảo vệ trước trạng thái/trả lời nhập, nguồn đổi/kiểu newline/BOM/khoảng Unicode/quote lặp chồng lấn/xung đột dirty/recovery chờ, preview cũ store/root bị thay, lỗi ghi stage hoặc sync/đọc lại trước/sau commit, không đổi nguồn/dirty/recovery hay dự án khác; headless preview/Hủy/Xác nhận và bàn phím/AT, smoke Windows/macOS/Linux thật offline. |
 
-**Quyết định phát hành:** PR thiết kế định dạng ban đầu là R0; R2-1, R2-2 và R2-3A chỉ cung cấp
-codec, I/O state local có bảo vệ và plan merge/thao tác local thuần. Các đợt R2 còn lại đã được chủ dự án
+**Quyết định phát hành:** PR thiết kế định dạng ban đầu là R0; R2-1, R2-2, R2-3A và R2-3B1 chỉ cung cấp
+codec, I/O state local có bảo vệ, plan thuần và adapter preview đã kiểm chưa bật. Các đợt R2 còn lại đã được chủ dự án
 duyệt cần nối mọi reader/writer/đường quyết định legacy, migrate/nhập/xuất xác nhận rõ ràng
 và UI xung đột, bằng chứng nguồn mới có bảo vệ và phát hành gói xuất. Cần review độc lập,
 full security gate thông thường, cargo-deny và human CODEOWNERS; mọi dependency/manifest,

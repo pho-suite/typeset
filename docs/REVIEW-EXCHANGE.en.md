@@ -3,10 +3,13 @@
 **Status:** format design and separate R2-1 bounded wire codec are complete. R2-2 adds a
 strict, guarded private local envelope, explicit migration/backup primitives and pure
 metadata merge plans in `crates/engine/src/review_exchange_store.rs`. R2-3A adds pure
-stable-ID local edit and decision plans. These typed engine
-primitives are exercised only by synthetic tests; no application action invokes them yet.
-Legacy UI readers/writers and decisions remain unchanged. No project source access/edit,
-automatic upgrade, import/export workflow, CLI/MCP command or network. The remaining R2-3 slices must integrate
+stable-ID local edit and decision plans. R2-3B1 adds an inert snapshot-owning
+presentation and preview adapter. These typed engine primitives are exercised only by
+synthetic tests; no application action invokes them yet. The product still uses the
+legacy v1 local store and import/export; no migration or v2 action is enabled.
+Legacy readers/writers and decision semantics remain v1, with the separate full pending
+References eligibility guard for Accept. No runtime v2 source access/edit, automatic
+upgrade, import/export workflow, CLI/MCP command or network. The remaining R2-3 slices must integrate
 all callers, guarded current source sampling, explicit preview/confirmation and outbound
 issuance/publication before enabling exchange. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
@@ -213,6 +216,58 @@ existing guarded source transaction, recovery/checkpoint and exact live receipt
 semantics. No legacy writer has been switched; activate migration only when every local
 reader/writer and decision caller uses the same checked versioned store.
 
+### R2-3B1 implemented checked local adapter (not yet enabled)
+
+`review_exchange_store/adapter.rs` gives a future controller checked missing/raw/versioned
+views without converting or writing them. A migration preview contains actual pinned
+prior file/root/private-state identities, prepared opaque IDs, exact proposed logical
+rows and reply/decision counts, and whether a backup is required. Drop the preview to
+cancel; confirm consumes it once and rechecks the same pinned snapshot, rejects a live
+UI or engine acceptance receipt, and uses the verified no-clobber raw backup and
+publication from R2-2. A same-byte replacement is not the same file. An uncertain
+publication is not success or authority to retry. No legacy UI writer is changed.
+
+A versioned view borrows the full exact stable row and projects replies by stable local
+ID and stable parent ID, not text or array index. Shared status, local decision and
+asserted historical source tuple are distinct. Each explicit typed local change
+(add/edit, re-anchor, reply, remove, adopt) consumes that view to form a one-shot
+preview; confirmation checks the actual original store identity and bytes again.
+Even an unrelated row change invalidates the old preview. No generic vector save
+or portable issuance entry point is introduced.
+
+Only a chosen anchor/path is sampled, through the existing guarded indexed regular-file
+reader. For a live document, independently read bounded saved bytes and require its
+original to match them; a clean document must also match its saved text. Pending recovery
+or a conflicting disk baseline blocks binding. Check the literal path, current UTF-8
+digest, scalar range and unique quote; an already detached/mismatched row stays
+non-actionable until explicit re-anchor. Local addition explicitly chooses a checked
+current binding or a detached record; failure is not silently converted to detached.
+Read each chosen path once per sampling batch, limit every source to 8 MiB, charge at
+most 64 MiB of sampled source work (including repeated anchor checks); retain only
+evidence metadata in the preview. Recheck live/saved versions and dirty state at
+confirmation. A fingerprint is not persistent filesystem authority.
+
+The Pending preview uses the same fresh bound evidence and rejects live acceptance/
+pending reference state (including an unrestored flagged References recovery draft
+or an unverified post-Save recovery cleanup on any file); it can publish only the
+durable no-reapply marker. The other
+named decision plans require the actual controller's independently verified conditions
+before publication. This adapter never edits source, constructs Undo receipts, clears
+recovery or proves a successful Save/rollback. B2 must connect the existing exact live
+receipt, guarded source transaction, autosave exclusion, synchronous checkpoint,
+explicit Save and reconciliation, and discard all previews on project/session change.
+It must switch every sidebar/modal/add/relocation/decision caller atomically, preserve
+legacy mode until confirmed upgrade, and disable v2 import/export until their explicit
+preview/issuance implementation; there is no partial migration activation in B1.
+Synthetic tests cover cancel/duplicate/decisions/backup, old file same-byte
+replacement and stale full state, guarded dirty original and changed versions, pending
+recovery, indexed link/FIFO, ambiguity, sample budget and marker-only publication.
+Actual v2 UI/keyboard/AT/native qualification remains untested in this slice.
+Separately, the existing v1 Review Accept controller uses the same full pending
+References guard before its marker (including unrestored flagged drafts and uncertain
+recovery cleanup). Headless AccessKit tests activate the real legacy Accept button
+and check the proposal, source and recovery remain unchanged. No v2 activation.
+
 
 ## 6. Explicit caps and threat check (implementation gate)
 
@@ -225,8 +280,8 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 | Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
 | Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
 
-**Release decision:** the original format-design PR was R0; R2-1, R2-2 and R2-3A provide
-the codec, guarded local-state I/O and pure merge/local-action plans only. The remaining
+**Release decision:** the original format-design PR was R0; R2-1, R2-2, R2-3A and R2-3B1 provide
+the codec, guarded local-state I/O, pure plans and inert checked preview adapter only. The remaining
 owner-approved R2 slices must integrate every legacy reader/writer/decision path, explicitly confirmed
 migration/import/export and conflict UI, guarded fresh source proof and outbound issuance.
 Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;

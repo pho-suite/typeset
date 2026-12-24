@@ -183,6 +183,22 @@
   văn bản, ID ổn định trùng nội dung, nhánh bị thay giữ lại, ID/tombstone trả lời,
   nguồn detached/mơ hồ, quyết định local bảo vệ. Không bật runtime, I/O nguồn/
   recovery, dependency mới, API hay mạng.
+- **Adapter góp ý local đã kiểm (R2-3B1)**: trình bày giữ đúng snapshot và preview
+  upgrade/thao tác local một lần chưa bật; hủy không ghi, confirm kiểm lại cùng
+  tệp ghim dù byte giống hệt, upgrade backup raw local qua publisher đã kiểm hiện
+  có. ID hàng/trả lời/cha ổn định, đầy đủ hàng/state dự kiến, không lưu list chung.
+  Chỉ mẫu anchor nguồn chọn rõ, đọc đã lưu indexed có giới hạn, so original live
+  và text clean với đĩa đã lưu, từ chối recovery chờ/nguồn không an toàn, kiểm
+  lại mẫu chính xác và dirty/baseline lúc confirm. Tối đa 8 MiB mỗi nguồn, 64 MiB
+  công lấy mẫu tổng, không quét tệp rộng. Preview Pending chỉ công bố marker
+  không apply lại và chặn References recovery có cờ chưa xử lý hoặc dọn recovery
+  sau Save chưa xác minh kể cả trên tệp khác; công bố quyết định có tên khác phụ
+  thuộc controller live sau
+  này kiểm độc lập. Không ghi I/O nguồn/recovery, migration/UI v2 runtime, lệnh mới/
+  mạng/dependency. Riêng siết guard Review Accept v1 hiện có bằng cùng điều kiện
+  References chờ đầy đủ; kích hoạt Accept legacy thật trong test headless chặn cả
+  hai trạng thái không live trước marker Pending và giữ đề xuất, nguồn, recovery. B2 phải bỏ preview khi đổi project/session và đổi mọi caller
+  legacy nguyên tử trước khi bật upgrade (gồm receipt/checkpoint/Undo/Save rõ ràng).
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
