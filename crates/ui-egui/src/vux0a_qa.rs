@@ -337,3 +337,6 @@ fn vux0a_workspace_pictures() {
 
 #[path = "vux0b_editor_qa.rs"]
 mod editor_states;
+
+#[path = "vux0b3b_pdf_find_qa.rs"]
+mod pdf_find;

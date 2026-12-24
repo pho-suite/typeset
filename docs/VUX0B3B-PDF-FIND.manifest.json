@@ -1,0 +1,1394 @@
+{
+  "schema": 1,
+  "evidence": "VUX-0b3b actual compact PDF Find observations and source/PDF invariants; not geometry/native acceptance",
+  "audited_main": "af024ab548d6fbae66223ec9f35d991828d7941d",
+  "audited_main_tree": "d41e5ba4104023db8db0bbe684da5bae357d86c1",
+  "tested_harness_head": "8e5492b07e1a060316ab46ead39978f4828050a0",
+  "tested_harness_tree": "4b283be12e2c3884fb4d1913e14eadc92b61a51c",
+  "test_only_patch_sha256": "d9333fea1260c5588c1623a6e822e7a61620b7b99524b99ed6f1c8cf505f51f6",
+  "tested_files": {
+    "crates/ui-egui/src/vux0a_qa.rs": {
+      "sha256": "80edfd5c780a966105c88199b93b6a01c7ced38f47d9cbf44641c51448f24dca",
+      "bytes": 15371
+    },
+    "crates/ui-egui/src/vux0b3b_pdf_find_qa.rs": {
+      "sha256": "4523e9ef4df8ea4c4275b0d500d73887c26fbe0e143359dbb550260af8dcc368",
+      "bytes": 9264
+    },
+    "crates/ui-egui/src/tests.rs": {
+      "sha256": "830c1d468080e4e5ead133c3dd963c9980c9c0c08816e48c73e1edf3d90b7c94",
+      "bytes": 464185
+    },
+    "crates/ui-egui/src/pdf.rs": {
+      "sha256": "e2ac1a4ecfb75acb79dc0ddea38de56908fad34b5b6b0eee55ac825b182ed254",
+      "bytes": 108782
+    },
+    "crates/ui-egui/src/pdf_pane.rs": {
+      "sha256": "99eeb8bf9df7f6476a5852d5323bfd6d06d40cf752c1378fc54ee74bef5fbc2f",
+      "bytes": 51501
+    },
+    "crates/ui-egui/src/shell.rs": {
+      "sha256": "211d45b385af0c3d7d89f3af67f79b6e7ffe36bb9ff8f3a56a043bfbad5a7ffe",
+      "bytes": 76112
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    },
+    "sample/hello/main.tex": {
+      "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+      "bytes": 626
+    },
+    "sample/hello/pho-typeset.toml": {
+      "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+      "bytes": 37
+    },
+    "sample/hello/sections/method.tex": {
+      "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+      "bytes": 332
+    }
+  },
+  "fixture": "Existing VUX-0a private temporary workspace, synthetic_text_preview_pdf(\"PHOTypesetSample\") through its real adoption/texture-ready harness; raw fixture and log not committed",
+  "focused": {
+    "rust_tests_passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "ui_filtered": 451,
+    "elapsed_seconds": 2.19,
+    "log": {
+      "sha256": "bc4d77e05dbc0f334298d023fc1cdee5fec160648694cd505fc2c02de9114ad0",
+      "bytes": 19193
+    },
+    "unique_cases": 12,
+    "clipped_field_cases": 12,
+    "empty_close_hit_cases": 12,
+    "verified_focus_cases": 0,
+    "query_attempted_cases": 0,
+    "next_previous_pointer_attempted_cases": 0,
+    "close_pointer_attempted_cases": 0,
+    "escape_attempted_cases": 0,
+    "source_pdf_invariants_passed_cases": 12
+  },
+  "observations": [
+    {
+      "case": "workspace-900x600-en-light-100",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        900,
+        600
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 100,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-900x600-vi-light-100",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        900,
+        600
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 100,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-900x600-en-light-125",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1125,
+        750
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 125,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-900x600-vi-light-125",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1125,
+        750
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 125,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-900x600-en-light-150",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1350,
+        900
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 150,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-900x600-vi-light-150",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1080.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1080.0,
+          56.0,
+          1104.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        900,
+        600
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1350,
+        900
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          876.0,
+          56.0,
+          884.0,
+          80.0
+        ],
+        "bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          876.0,
+          56.0,
+          1076.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 150,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-en-light-100",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1024,
+        768
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 100,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-vi-light-100",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1024,
+        768
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 100,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-en-light-125",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1280,
+        960
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 125,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-vi-light-125",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1280,
+        960
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 125,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-en-light-150",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "en",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1536,
+        1152
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 150,
+      "theme": "light",
+      "verified_focus_before_text": false
+    },
+    {
+      "case": "workspace-1024x768-vi-light-150",
+      "close": {
+        "accesskit_focus": false,
+        "actual_hit_bounds": [
+          1204.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": null,
+        "widget_bounds": [
+          1204.0,
+          56.0,
+          1228.0,
+          80.0
+        ]
+      },
+      "count_after_next": null,
+      "count_after_previous": null,
+      "count_after_query": null,
+      "escape_result": null,
+      "initial_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "locale": "vi",
+      "logical": [
+        1024,
+        768
+      ],
+      "next": {
+        "present": false
+      },
+      "physical": [
+        1536,
+        1152
+      ],
+      "pointer_close_result": null,
+      "pointer_next_attempted": false,
+      "pointer_previous_attempted": false,
+      "previous": {
+        "present": false
+      },
+      "query_field": {
+        "accesskit_focus": true,
+        "actual_hit_bounds": [
+          1000.0,
+          56.0,
+          1008.0,
+          80.0
+        ],
+        "bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ],
+        "enabled": true,
+        "focus": false,
+        "fully_hit_testable": false,
+        "present": true,
+        "root_tree": true,
+        "value": "",
+        "widget_bounds": [
+          1000.0,
+          56.0,
+          1200.0,
+          80.0
+        ]
+      },
+      "same_generation_unchanged_buffer_source_config_pdf": true,
+      "scale_percent": 150,
+      "theme": "light",
+      "verified_focus_before_text": false
+    }
+  ]
+}
