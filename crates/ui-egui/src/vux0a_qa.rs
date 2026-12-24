@@ -334,3 +334,6 @@ fn vux0a_workspace_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux0b_editor_qa.rs"]
+mod editor_states;
