@@ -11,6 +11,8 @@ recognizes the same product — and **fast**: no CPU spent when idle, typing doe
 
 **New visual roadmap (2026-12-24, plan only):** [Overleaf-inspired UI/UX roadmap](OVERLEAF-UX-ROADMAP.en.md), including Typeset-local palette, buttons, baseline and staged acceptance. Existing reliability and R2 scope stay separate.
 
+**Workflow and menu plan (plan only):** [Feature roadmap, menu routes and PR acceptance](OVERLEAF-FEATURE-ROADMAP.en.md). FP0–FP7 separate capabilities from visual polish; M0–M2 cover command reachability and compact menus. No new implementation or security approval.
+
 This file describes the *destination* and the *order of work*. Anything finished moves into
 [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) (which describes what exists now).
 
