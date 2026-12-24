@@ -630,3 +630,66 @@ runs). Strict workspace all-target Clippy with `--locked --offline -j1
 UI 449 (four new tests), not a full-gate count. No GPU/snapshot regeneration
 or user data. Full gate/CI pending; no native AT/window-manager, IME,
 full route matrix or M2 acceptance claimed.
+
+
+## 10. M1a-2 — Dashboard entry points only (R1 scoped candidate)
+
+Main `be68925b07f63a3509a45c464208d2134acbc54a` (PR65 merged M1a-1,
+including the bounded File/file-row menus). The prior sections record
+their respective historical bases. The owner approved this Dashboard
+alias slice, not M1b grouping or new behavior.
+
+| New named destination | Gate and existing handler |
+|---|---|
+| Dashboard File → Quit | Same always-available Dashboard lifecycle request `DashboardAction::Quit` as integrated Close; the app dispatches `request_release(Release::Quit)`, retaining the dirty/unsaved-feedback and pending lifecycle guards. A Cancel does not save, discard, or close the retained project. Editor File → Quit and native/integrated close remain. |
+| Dashboard Edit → Local reference library… | Enabled **only with no active project session**, derived from `OpenRoots.active.is_none()`, not from whether the Resume button is available or whether an editor tab is active. Recheck `session.project().is_none() && !lifecycle_blocked()` at dispatch, then use existing `open_local_references`. Preferences and explicit selected file/folder preview keep the checked handlers and machine-local scope. On first open with fresh library state, only the remembered location is shown without sampling its files; a reopen may display the already sampled in-memory selection, without another read. A selected entry without a project has no usable Add destination or reference Undo. If the Dashboard retains a project (even with no tabs or an unavailable registry record), this row is disabled; use the existing Editor entry when available. |
+
+These are internal UI dispatch aliases only. No new public/JSON/MCP ID,
+scan, project access, provider, source/registry write or permission.
+The short Dashboard menus keep all old rows; no duplicate workflow menu
+or regrouping. Existing named routes **do not need a duplicate**:
+
+- Editor Edit → Local reference library… (A), Bibliography panel and
+  Settings entry already open the same library. Insert → Find
+  references… (discovery), Import DOI…, Import from Zotero… and Import
+  bibliography file… are P, not PDF- or active-file-dependent, including
+  Typst as before. The last picker accepts RIS/CSL-JSON, **not a .bib
+  file**; local .bib preview is the library, and ordinary project file
+  import is File. Keep existing separate Send/Connect/preview/Add
+  decisions; do not introduce a network or source-write alias. The
+  LaTeX Citation/Refresh and Bibliography rail gates stay as they are.
+- Editor File → Version control… (P) already opens Git status; compiler
+  setup is in both Help menus, Open sample is in both File menus and
+  the Dashboard sidebar, Editor Dashboard and Dashboard Resume use
+  their existing release/navigation paths. Dashboard MCP is **deferred**:
+  Editor Help → MCP server… already opens the command/audit dialog (A);
+  the existing audit tail is byte-bounded but opens a path without the
+  checked no-follow/special-file handling needed for an R2 hardening
+  decision. No new Dashboard route, process, audit scope or permission.
+- View → Review comments/Comments… already open Review/Manage (P).
+  This is not an immediate Insert comment, Accept/Reject or suggestion;
+  preserve the selection and guarded Review decisions. View → Symbol
+  info, Go to definition, Find references retain active-file gates.
+  Jump PDF to cursor retains LaTeX/current freshness and actual
+  `sync_ready` checks; no additional SyncTeX action on an old PDF.
+  The actual editor Code | Visual selector, Edit/rail Settings and
+  transient layout toggles already have names. Do not introduce a
+  hidden-editor mode change or additional persistent setting. Any
+  remaining compact reachability problem of a legacy menu is a
+  separate viewport test/fix, not a reason to duplicate commands.
+
+Candidate tests (`tests_m1a.rs`): compact EN/VI at actual 125% scaling,
+real pointer/AT focus/Enter activation and actual hit bounds; dirty
+retained Dashboard Quit → existing confirmation → Cancel/Escape, stale
+AT Click during that decision does not replace or approve it. With no
+project the machine-local library opens the remembered location and
+waits for explicit preview; actual selected entry cannot choose a
+project bibliography. No project, source, registry or preference bytes
+are modified by navigation/cancel. A retained project with no active tab
+and an artificially unavailable synthetic record cannot use the alias
+even when Resume is absent; stale and disabled AT actions are inert.
+After restoring that fixture record, Resume and the existing Editor
+Edit library route work. No native picker, user data, model/network,
+compiler or source publication in the new tests. Focused results and
+full gate/CI pending; no native AT/IME/window-manager or M2 acceptance
+claim.

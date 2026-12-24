@@ -117,11 +117,15 @@ fn mouse(h: &mut RouteHarness, node: RouteNode, button: egui::PointerButton) {
     }
 }
 
-fn open_file_menu(h: &mut RouteHarness) {
-    let node = find(h, &[egui::Role::Button, egui::Role::MenuItem], i18n::t("File")).expect("File menu");
+fn open_menu(h: &mut RouteHarness, label: &str) {
+    let node = find(h, &[egui::Role::Button, egui::Role::MenuItem], label).expect("named menu");
     assert!(!node.disabled);
     mouse(h, node, egui::PointerButton::Primary);
     assert!(egui::Popup::is_any_open(&h.ctx));
+}
+
+fn open_file_menu(h: &mut RouteHarness) {
+    open_menu(h, i18n::t("File"));
 }
 
 fn row_context(h: &mut RouteHarness, label: &str) {
@@ -515,6 +519,209 @@ fn m1a_compact_file_and_row_menu_tails_remain_pointer_and_keyboard_reachable() {
         assert!(h.state().session.active_document().unwrap().dirty);
         assert_eq!(bytes_in(&project), disk);
         assert_eq!(bytes_in(&registry), metadata);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1a2_dashboard_quit_uses_existing_dirty_release_and_cancel() {
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        let (_tmp, project, registry, mut app) = fixture("tex");
+        app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"unsaved "})).unwrap();
+        app.screen = Screen::Dashboard;
+        let mut h = harness(app);
+        h.set_size(vec2(900.0, 600.0));
+        h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(1.25);
+        settle(&mut h);
+        assert_eq!(h.ctx.pixels_per_point(), 1.25);
+        let source = bytes_in(&project);
+        // Snapshot after the existing initial Dashboard refresh, not before it.
+        let records = bytes_in(&registry);
+        let revision = h.state().session.revision();
+        let active = h.state().session.active_document().unwrap().path.clone();
+        let text = h.state().session.active_document().unwrap().text.clone();
+
+        open_file_menu(&mut h);
+        let quit = named(&h, egui::Role::MenuItem, i18n::t("Quit"));
+        assert!(!quit.disabled && h.ctx.content_rect().contains_rect(quit.rect));
+        assert_row_in_menu_viewport(&h, quit);
+        if language == "en" {
+            mouse(&mut h, quit, egui::PointerButton::Primary);
+        } else {
+            action(&mut h, quit, Action::Focus);
+            let focused = named(&h, egui::Role::MenuItem, i18n::t("Quit"));
+            assert!(focused.focused);
+            assert_row_in_menu_viewport(&h, focused);
+            key(&mut h, egui::Key::Enter);
+        }
+        let pending = h.state().pending.as_ref().expect("dirty Quit must confirm");
+        assert!(matches!(&pending.confirmation, Confirmation::Release(Release::Quit)));
+        let previous_focus = pending.previous_focus;
+        assert!(!h.state().quit_approved);
+        // A stale AT activation from the now closed menu cannot bypass the
+        // live lifecycle guard, replace the decision or approve quit.
+        action(&mut h, quit, Action::Click);
+        let pending = h.state().pending.as_ref().expect("existing decision remains");
+        assert!(matches!(&pending.confirmation, Confirmation::Release(Release::Quit)));
+        assert_eq!(pending.previous_focus, previous_focus);
+        assert!(!h.state().quit_approved);
+
+        let cancel = named(&h, egui::Role::Button, i18n::t("Cancel"));
+        assert!(!cancel.disabled && h.ctx.content_rect().contains_rect(cancel.rect));
+        if language == "en" {
+            action(&mut h, cancel, Action::Click);
+        } else {
+            key(&mut h, egui::Key::Escape);
+        }
+        assert!(h.state().screen == Screen::Dashboard);
+        assert!(h.state().pending.is_none() && !h.state().quit_approved);
+        assert_eq!(h.state().session.active_document().unwrap().path, active);
+        assert_eq!(h.state().session.active_document().unwrap().text, text);
+        assert!(h.state().session.active_document().unwrap().dirty);
+        assert!(!h.state().build_trusted);
+        assert_eq!(h.state().session.revision(), revision);
+        assert_eq!(bytes_in(&project), source);
+        assert_eq!(bytes_in(&registry), records);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1a2_dashboard_reference_library_opens_only_without_retained_project() {
+    use pho_typeset_engine::local_bib::LocalBibKind;
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let state = tmp.path().join("reference-state");
+        let bib = tmp.path().join("standalone.bib");
+        std::fs::create_dir_all(&registry).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        let raw = "@misc{fresh, title = {Nghiên cứu PHO}}";
+        std::fs::write(&bib, raw).unwrap();
+        // A previous explicit picker selection in a synthetic machine state.
+        // The fresh Dashboard alias must show the remembered location without
+        // automatically opening/sampling that bibliography again.
+        let mut prior = crate::local_references::LocalReferences::default();
+        prior.state_dir = Some(state.clone());
+        prior.choose(LocalBibKind::File, bib.clone());
+        drop(prior);
+        let preferences = bytes_in(&state);
+        let mut app = PhoTypesetApp::empty();
+        app.screen = Screen::Dashboard;
+        app.session = Session::with_recovery(tmp.path().join("recovery"));
+        app.store = Some(pho_typeset_project::ProjectStore::open(&registry).unwrap());
+        app.local_references.state_dir = Some(state.clone());
+        let mut h = harness(app);
+        h.set_size(vec2(900.0, 600.0));
+        h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(1.25);
+        settle(&mut h);
+        assert_eq!(h.ctx.pixels_per_point(), 1.25);
+        let records = bytes_in(&registry);
+        let revision = h.state().session.revision();
+        assert!(h.state().session.project().is_none() && h.state().session.active_document().is_none());
+
+        open_menu(&mut h, i18n::t("Edit"));
+        let library = named(&h, egui::Role::MenuItem, i18n::t("Local reference library…"));
+        assert!(!library.disabled && h.ctx.content_rect().contains_rect(library.rect));
+        assert_row_in_menu_viewport(&h, library);
+        if language == "en" {
+            action(&mut h, library, Action::Click);
+        } else {
+            action(&mut h, library, Action::Focus);
+            let focused = named(&h, egui::Role::MenuItem, i18n::t("Local reference library…"));
+            assert!(focused.focused);
+            assert_row_in_menu_viewport(&h, focused);
+            key(&mut h, egui::Key::Enter);
+        }
+        assert!(h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        assert!(h.state().screen == Screen::Dashboard);
+        let entry = i18n::tf("Preview entry {key}", &[("key", "fresh")]);
+        assert!(find(&h, &[egui::Role::Button], &entry).is_none(), "opening the alias must not sample the remembered file");
+        click(&mut h, egui::Role::Button, i18n::t("Open remembered location"));
+        click(&mut h, egui::Role::Button, &entry);
+        let destination = named(&h, egui::Role::Button, i18n::t("Choose project bibliography…"));
+        assert!(destination.disabled && h.ctx.content_rect().contains_rect(destination.rect));
+        action(&mut h, destination, Action::Click);
+        // The actual sampled entry has no usable project destination.
+        assert!(h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        assert!(named(&h, egui::Role::Button, i18n::t("Choose project bibliography…")).disabled);
+        assert!(find(&h, &[egui::Role::Button], i18n::t("Undo reference insertion")).is_none());
+        if language == "en" {
+            click(&mut h, egui::Role::Button, i18n::t("Close"));
+        } else {
+            key(&mut h, egui::Key::Escape);
+        }
+        assert!(!h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        assert!(h.state().screen == Screen::Dashboard);
+        assert!(h.state().session.project().is_none() && h.state().session.active_document().is_none());
+        assert_eq!(h.state().session.revision(), revision);
+        assert_eq!(bytes_in(&registry), records);
+        assert_eq!(bytes_in(&state), preferences);
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), raw);
+
+        // Fixture setup: a retained project with no active document and a
+        // stale unavailable registry record. The no-Resume predicate must
+        // not be confused with a genuinely project-free session.
+        let project = tmp.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::write(project.join("main.tex"), "saved source").unwrap();
+        std::fs::write(project.join("refs.bib"), "@misc{existing, title = {Original}}").unwrap();
+        assert!(h.state_mut().open_project(project.clone(), None, false));
+        assert!(h.state_mut().session.close_document(0));
+        h.state_mut().activate_document();
+        h.state_mut().screen = Screen::Dashboard;
+        let id = h.state().store.as_ref().unwrap().list()[0].id.clone();
+        {
+            let store = h.state_mut().store.as_mut().unwrap();
+            store.set_trashed(&id, true).unwrap();
+            store.save().unwrap();
+        }
+        settle(&mut h);
+        let records = bytes_in(&registry);
+        let source = bytes_in(&project);
+        let revision = h.state().session.revision();
+        assert!(h.state().session.project().is_some() && h.state().session.active_document().is_none());
+        assert!(find(&h, &[egui::Role::Button], i18n::t("Back to editor")).is_none());
+        open_menu(&mut h, i18n::t("Edit"));
+        let blocked = named(&h, egui::Role::MenuItem, i18n::t("Local reference library…"));
+        assert!(blocked.disabled);
+        // Try both the earlier enabled AT identity and the current disabled
+        // one. Neither can reopen a hidden-session insertion flow.
+        action(&mut h, library, Action::Click);
+        action(&mut h, blocked, Action::Click);
+        assert!(!h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        escape_menu(&mut h);
+        assert!(h.state().screen == Screen::Dashboard);
+        assert!(h.state().session.project().is_some() && h.state().session.active_document().is_none());
+        assert_eq!(h.state().session.revision(), revision);
+        assert_eq!(bytes_in(&project), source);
+        assert_eq!(bytes_in(&registry), records);
+        assert_eq!(bytes_in(&state), preferences);
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), raw);
+
+        // In this synthetic fixture restore the artificial record state,
+        // then use the existing Resume and Editor Edit entry unchanged.
+        {
+            let store = h.state_mut().store.as_mut().unwrap();
+            store.set_trashed(&id, false).unwrap();
+            store.save().unwrap();
+        }
+        settle(&mut h);
+        click(&mut h, egui::Role::Button, i18n::t("Back to editor"));
+        assert!(h.state().screen == Screen::Editor && h.state().session.active_document().is_some());
+        let records = bytes_in(&registry);
+        let revision = h.state().session.revision();
+        open_menu(&mut h, i18n::t("Edit"));
+        click(&mut h, egui::Role::MenuItem, i18n::t("Local reference library…"));
+        assert!(h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        click(&mut h, egui::Role::Button, i18n::t("Close"));
+        assert!(!h.state().host_has_dialog(dialogs::LOCAL_REFERENCES));
+        assert_eq!(h.state().session.revision(), revision);
+        assert_eq!(bytes_in(&project), source);
+        assert_eq!(bytes_in(&registry), records);
+        assert_eq!(bytes_in(&state), preferences);
     }
     assert!(i18n::set_language("en"));
 }
