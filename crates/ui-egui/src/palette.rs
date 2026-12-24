@@ -141,6 +141,7 @@ pub(crate) struct Palette {
     query: String,
     selected: usize,
     focus: bool,
+    opening_frame: Option<u64>,
 }
 
 /// Whether every word of `query` appears in `text`, ignoring case; prefix matches rank first.
@@ -159,6 +160,7 @@ impl Palette {
         self.query.clear();
         self.selected = 0;
         self.focus = true;
+        self.opening_frame = None;
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -191,6 +193,12 @@ impl Palette {
         if !self.open {
             return None;
         }
+        // The View menu opens us before this layer is drawn. Its opening
+        // pointer click is outside the palette itself, but must not dismiss
+        // it. Keep this exception for the entire opening frame, including
+        // egui's repeated layout passes, never for a later click.
+        let frame = ctx.cumulative_frame_nr();
+        let opening = *self.opening_frame.get_or_insert(frame) == frame;
         let rows = self.matches(commands, files);
         self.selected = self.selected.min(rows.len().saturating_sub(1));
         let mut picked = None;
@@ -288,8 +296,8 @@ impl Palette {
                         );
                     });
             });
-        // A click outside the palette closes it.
-        if ctx.input(|input| input.pointer.any_click()) && !area.response.contains_pointer() && picked.is_none() {
+        // A subsequent click outside the palette closes it.
+        if !opening && ctx.input(|input| input.pointer.any_click()) && !area.response.contains_pointer() && picked.is_none() {
             close = true;
         }
         if picked.is_some() || close {
