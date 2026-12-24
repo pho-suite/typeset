@@ -298,7 +298,7 @@ impl StoreSnapshot {
             // the rename or claim durability even if we observe the proposed bytes.
             // If the root/directory/lock is no longer the checked identity, refuse
             // to inspect a replacement state location.
-            let observed = (|| {
+            let observed = (|| -> StoreResult<&'static str> {
                 context.verify(session, &self.root_pin, &self.state_pin)?;
                 let Some(after) = context.read()? else { return Ok("checked reload currently sees no store") };
                 let parsed = decode_local(&after.bytes, &self.root)?;
@@ -308,7 +308,7 @@ impl StoreSnapshot {
                     Ok("checked reload currently observes a different valid state")
                 }
             })()
-            .unwrap_or_else(|_: StoreError| "checked reload unavailable or unsafe");
+            .unwrap_or("checked reload unavailable or unsafe");
             let message = format!("{message}; {observed}");
             StoreError::Uncertain(match &backup {
                 Some(path) => format!("{message}; verified legacy backup retained at {}", path.display()),

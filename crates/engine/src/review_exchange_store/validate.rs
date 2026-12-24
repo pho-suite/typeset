@@ -108,10 +108,10 @@ pub(super) fn packet_for_receipt(state: &LocalState, receipt: &Receipt) -> Store
     for item in &receipt.threads {
         let record = state.core(&item.core_revision).ok_or(StoreError::Invalid("receipt references an unknown core revision"))?;
         require(record.series_id == receipt.series_id && record.core.thread_id == item.thread_id, "receipt core identity mismatch")?;
-        if let Some(source) = &record.source {
-            if let Some(known) = manifest.insert((&source.path, &source.sha256), source) {
-                require(known.byte_len == source.byte_len, "receipt source tuple length mismatch")?;
-            }
+        if let Some(source) = &record.source
+            && let Some(known) = manifest.insert((&source.path, &source.sha256), source)
+        {
+            require(known.byte_len == source.byte_len, "receipt source tuple length mismatch")?;
         }
         let mut thread = record.core.clone();
         total_replies += item.replies.len();
@@ -226,10 +226,10 @@ pub(super) fn state(state: &LocalState) -> StoreResult<()> {
             revisions.insert(record.core.revision.as_str(), Node { owner, base: record.core.base_revision.as_deref() }).is_none(),
             "duplicate retained revision fingerprint",
         )?;
-        if let Some(source) = &record.source {
-            if let Some(earlier) = source_lengths.insert((source.path.as_str(), source.sha256.as_str()), source.byte_len) {
-                require(earlier == source.byte_len, "same source path/hash has conflicting byte lengths")?;
-            }
+        if let Some(source) = &record.source
+            && let Some(earlier) = source_lengths.insert((source.path.as_str(), source.sha256.as_str()), source.byte_len)
+        {
+            require(earlier == source.byte_len, "same source path/hash has conflicting byte lengths")?;
         }
     }
     let mut reply_owners = HashMap::new();
