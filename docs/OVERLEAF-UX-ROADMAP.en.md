@@ -8,6 +8,8 @@
 
 [Current roadmap status index](ROADMAP-STATUS.en.md): the original capture/evidence baseline below is unchanged; merge status is kept separate.
 
+**Later VUX-0a evidence:** see [synthetic workspace baseline](VUX0A-BASELINE.en.md) for the exact tested SHA, 32 PNGs, 24 compact geometry cases and limitations. The older reference/measurement below is historical; the remaining state matrix VUX-0b and native acceptance are still open. The earlier green/neutral proposals are superseded by the owner's latest logo-aligned violet/lavender direction; the separate VUX-1 PR owns the detailed palette/style, not VUX-0a.
+
 ## 1. Goal and evidence
 
 Owner goal: make the writing workspace as familiar to Overleaf users as practical, including the
@@ -121,7 +123,7 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 
 | Phase | Priority / risk | Scope and exit criterion |
 |---|---|---|
-| VUX-0 baseline and component inventory | P0 R0 | Workspace headless eight PNGs now refreshed (EN, both themes, 1×); complete matched other states and EN/VI/scale matrix at exact candidate; record sizes, palette roles, UI state/geometry and 33-reference mapping. Native current screenshot only with owner permission; no desktop-wide capture. No code/style changes. |
+| VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) has 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. VUX-0b matched remaining states and inventory still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
 | VUX-1 palette + buttons | P1 R1 | Typeset-only green/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Actual component and AccessKit checks, all baseline snapshots reviewed. User taste review before proceeding. |
 | VUX-2 editor chrome and density | P1 R1 | Rail/tree/outline/tab/editor toolbar/PDF toolbar; white flat panels, separators, button family, proportions and compact overflow. Preserve Code/Visual semantic editor, actual split/focus/titlebar; test dirty close, keyboard and no source edit. |
 | VUX-3 dashboard | P1 R1 | Navigation/search/table/tag/empty/count/footer styling and responsive layout (existing local metadata semantics). Favorites/Templates/Archive/Trash remain; no Share/Upgrade/account. Tests include active project/metadata guards, hidden filter and keyboard selection; any new metadata mutation R2 separate. |

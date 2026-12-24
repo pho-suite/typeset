@@ -8,6 +8,8 @@
 
 [Chỉ mục trạng thái roadmap hiện tại](ROADMAP-STATUS.vi.md): giữ nguyên baseline ảnh/bằng chứng gốc bên dưới; trạng thái merge theo dõi riêng.
 
+**Bằng chứng VUX-0a sau đó:** xem [baseline workspace tổng hợp](VUX0A-BASELINE.vi.md) cho SHA test đúng, 32 PNG, 24 ca hình học compact và giới hạn. Tham chiếu/đo cũ bên dưới là lịch sử; ma trận trạng thái còn lại VUX-0b và nghiệm thu native vẫn mở. Đề xuất xanh lá/neutral cũ được thay bằng hướng tím/lavender theo logo mới nhất của owner; PR VUX-1 riêng phụ trách palette/style chi tiết, không phải VUX-0a.
+
 ## 1. Mục tiêu và bằng chứng
 
 Mục tiêu của người dùng: làm workspace viết tài liệu gần trải nghiệm Overleaf nhất trong khả
@@ -109,7 +111,7 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 
 | Phase | Ưu tiên/rủi ro | Phạm vi và điều kiện xong |
 |---|---|---|
-| VUX-0 baseline và inventory | P0 R0 | Đã chụp lại tám PNG workspace headless (EN, hai theme, 1×); bổ sung các trạng thái tương đương và ma trận EN/VI/scale trên candidate exact; ghi role/màu/hình học/trạng thái, map 33 ảnh. Ảnh native hiện tại chỉ khi owner cho phép; không chụp cả desktop. Không đổi code/style. |
+| VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) có 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. VUX-0b các trạng thái tương đương và inventory còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
 | VUX-1 palette + button | P1 R1 | Pins green/neutral riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Test component/AccessKit thật, review snapshot; owner xem style trước phase sau. |
 | VUX-2 editor chrome, density | P1 R1 | Rail/tree/outline/tab/editor/PDF toolbar, panel trắng phẳng/viền mảnh, button family, tỷ lệ/overflow compact. Giữ Code/Visual semantic, split/focus/titlebar thật, test dirty Close, bàn phím, source không đổi. |
 | VUX-3 dashboard | P1 R1 | Style nav/search/table/tag/empty/count/footer, responsive; giữ metadata semantics và Favorites/Templates/Archive/Trash. Test active project/metadata guard, hidden filter/bàn phím; mutation metadata mới phải R2 riêng. |

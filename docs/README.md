@@ -11,6 +11,7 @@ not translated.
 | Design system | [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) | [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) | Colour layers, sizes, type, icons, widgets, layout, shortcuts, UI checklist |
 | UI plan | [UI-PLAN.vi.md](UI-PLAN.vi.md) | [UI-PLAN.en.md](UI-PLAN.en.md) | UI plan: verified Preview 2 baseline, Preview 3 lifecycle/UX (§1.1) and the Preview 4 backlog from the 10/12 review (§1.2), phases P0–P8 and V, performance budget, guards |
 | Roadmap status index | [ROADMAP-STATUS.vi.md](ROADMAP-STATUS.vi.md) | [ROADMAP-STATUS.en.md](ROADMAP-STATUS.en.md) | Current audited main, runtime versus evidence/plan, pending PRs, native QA and next slices |
+| VUX-0a evidence | [VUX0A-BASELINE.vi.md](VUX0A-BASELINE.vi.md) | [VUX0A-BASELINE.en.md](VUX0A-BASELINE.en.md) | 32 synthetic workspace raster cases, 24 compact geometry cases, provenance and remaining QA |
 | Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
 | Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
 | Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
