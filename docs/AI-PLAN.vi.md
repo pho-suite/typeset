@@ -53,6 +53,10 @@ Apply chỉ buffer chưa lưu, Undo và hành vi provider. Check từ chối rep
 trần Apply range 12.000 ký tự hiện có trước khi phân tích token; không thêm giới hạn.
 Thêm regression parser và Session API local cho marker bị nuốt, đổi math active
 sang verbatim và ví dụ marker trần trơ bình thường, không gọi mô hình/mạng.
+Local `cargo test --workspace --lib --locked --offline -j1 rewrite -- --test-threads=1`
+qua 19/19 (engine 15, gồm 10 regression mới, và UI 4 test cũ cho preview request,
+hành động vùng chọn, chặn Apply và suggestion). Clippy strict workspace all-target
+qua. Vẫn cần gate/CI đầy đủ.
 
 Giới hạn: đây là heuristic lexical trên đoạn được chọn, không là trình thông dịch
 TeX, khai triển macro, ngữ cảnh cả tài liệu hay bảo đảm tương đương ngữ nghĩa.

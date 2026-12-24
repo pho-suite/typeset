@@ -521,8 +521,10 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
      active bare marker after literal `%`, and ordinary prose with inert examples.
      Rejected proposals leave buffer, revision and disk unchanged; the existing
      size ceiling is enforced and valid prose-only rewrites stay unsaved.
-     No model/provider call. Full gate and independent review required; other
-     reference commands remain separate scope.
+     Focused local workspace-lib `rewrite` filter passed 19/19 serial tests
+     (engine 15, UI 4), strict workspace all-target Clippy passed. No model/provider
+     call. Full gate and independent review required; other reference commands
+     remain separate scope.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

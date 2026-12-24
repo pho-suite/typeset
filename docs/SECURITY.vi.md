@@ -484,8 +484,9 @@
      bị dấu dollar comment che, math active chuyển sang verbatim, marker trần active
      sau `%` literal và prose thường có ví dụ trơ. Giữ buffer, revision và đĩa nguyên
      trạng khi từ chối; áp trần kích thước hiện có và sửa chỉ prose đúng vẫn chưa lưu.
-     Không gọi model/provider. Cần gate đầy đủ và review độc lập; lệnh tham
-     chiếu khác giữ phạm vi riêng.
+     Filter `rewrite` workspace-lib local chạy tuần tự qua 19/19 test (engine 15,
+     UI 4), Clippy strict workspace all-target qua. Không gọi model/provider. Cần
+     gate đầy đủ và review độc lập; lệnh tham chiếu khác giữ phạm vi riêng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

@@ -60,7 +60,10 @@ Apply, Undo and provider behavior remain unchanged. Check rejects a replacement
 above the existing 12,000-character range Apply ceiling before analyzing tokens;
 no new size limit. Added local parser and Session API regressions for swallowed
 markers, active-to-verbatim changes and ordinary inert bare-marker examples
-require no model/network call.
+require no model/network call. Focused local `cargo test --workspace --lib --locked --offline -j1 rewrite -- --test-threads=1`
+passed 19/19 (engine 15, including 10 new regressions, and UI 4 existing tests for
+request preview, selection actions, protected Apply and suggestion behavior).
+Strict workspace all-target Clippy passed. Full gate/CI still required.
 
 Limit: protection is a lexical heuristic over the selected passage, not a
 TeX interpreter, macro expansion, full-document context or guarantee of semantic
