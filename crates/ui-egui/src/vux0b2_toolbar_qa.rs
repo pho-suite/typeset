@@ -1,8 +1,12 @@
-//! VUX-0b2a toolbar-only evidence, before the adaptive toolbar changes.
+//! Matched VUX-0b2a toolbar evidence after VUX-2b1 adaptive groups.
+//! The historical before manifest stays unchanged; reuse the same cases and
+//! source/Undo checks, not the former coupled group or single-strip shape.
 //! All inputs, documents, PDF and output are synthetic and private. No native
 //! shell, external compiler, provider, golden update or privileged action.
 
 use super::*;
+use egui::accesskit::{NodeId, TreeId};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ToolbarState {
@@ -60,9 +64,9 @@ impl PopupKind {
         }
     }
 
-    fn tail(self) -> (egui::Role, &'static str) {
+    fn tail(self, groups: DirectGroups) -> (egui::Role, &'static str) {
         match self {
-            Self::More => (egui::Role::Button, i18n::t("Numbered list")),
+            Self::More => (egui::Role::Button, i18n::t(if groups.lists { "Table" } else { "Numbered list" })),
             Self::Heading => (egui::Role::MenuItem, i18n::t("Subparagraph")),
         }
     }
@@ -143,22 +147,74 @@ fn disk_unchanged(fixture: &Fixture) {
     }
 }
 
-/// Detect actual complement in the current pane. Do not infer it solely from
-/// the window width: VUX-2a may change the space available after resize/clamp.
-/// This coupled H/B/I baseline intentionally precedes VUX-2b independent
-/// groups, whose revised test must check exact action complement in both places.
-fn direct_heading(harness: &Harness<'_, PhoTypesetApp>) -> bool {
-    let visible = |label| harness.query_by_role_and_label(egui::Role::Button, label).is_some();
-    let direct = visible("H");
-    assert_eq!(visible(i18n::t("Bold")), direct, "Bold direct/overflow disagrees with Heading");
-    assert_eq!(visible(i18n::t("Italic")), direct, "Italic direct/overflow disagrees with Heading");
-    direct
+// Observe actual closed-toolbar controls, before More introduces buttons
+// with the same labels and roles. The production planner is independently
+// exercised at exact measured thresholds in tests.rs; these live cases
+// establish the actual partition, complete groups and duplicate-free routes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DirectGroups {
+    heading: bool,
+    emphasis: bool,
+    settings: bool,
+    lists: bool,
 }
 
-fn popup_bound(harness: &Harness<'_, PhoTypesetApp>, case: Case, role: egui::Role, label: &str, enabled: bool) -> egui::Rect {
-    let node = harness.query_by_role_and_label(role, label).unwrap_or_else(|| panic!("{}: missing popup {role:?} {label:?}", case.name()));
-    assert_eq!(!node.accesskit_node().is_disabled(), enabled, "{}: wrong enablement {label:?}", case.name());
-    let rect = node.rect();
+impl DirectGroups {
+    fn metadata(self) -> Value {
+        json!({"heading":self.heading,"emphasis":self.emphasis,"settings":self.settings,"lists":self.lists})
+    }
+
+    fn check_reference_width(self, case: Case, split: bool) {
+        if case.width == 1920 {
+            assert!(self.heading && self.emphasis && self.settings && self.lists, "wide toolbar must admit all four groups: {self:?}");
+        } else if split && case.width == 900 {
+            assert!(!self.lists, "compact split must retain the list pair in More: {self:?}");
+        }
+    }
+}
+
+const DIRECT_CONTROLS: &[(&str, egui::Role, &str)] = &[
+    ("undo", egui::Role::Button, "Undo"),
+    ("redo", egui::Role::Button, "Redo"),
+    ("direct_heading", egui::Role::Button, "H"),
+    ("direct_bold", egui::Role::Button, "Bold"),
+    ("direct_italic", egui::Role::Button, "Italic"),
+    ("direct_bullet", egui::Role::Button, "Bullet list"),
+    ("direct_numbered", egui::Role::Button, "Numbered list"),
+    ("more", egui::Role::Button, "More editor toolbar items"),
+    ("code", egui::Role::RadioButton, "Code"),
+    ("visual", egui::Role::RadioButton, "Visual"),
+    ("editor_settings", egui::Role::Button, "Editor settings"),
+    ("find", egui::Role::Button, "Find in file"),
+];
+
+const ADVANCED: &[&str] = &["Math", "Symbol", "Link", "Cross reference", "Citation", "Figure", "Table"];
+
+#[derive(Clone, Copy, Debug)]
+struct ControlGeometry {
+    identity: (NodeId, TreeId),
+    at: egui::Rect,
+    // Real registered egui widget and its ScrollArea/control clip. Disabled
+    // controls only have an AT bounds/enablement assertion, not a fake hit.
+    widget_hit: Option<(egui::Rect, egui::Rect)>,
+}
+
+fn bounds_json(rect: egui::Rect) -> Value {
+    json!([rect.left(), rect.top(), rect.right(), rect.bottom()])
+}
+
+impl ControlGeometry {
+    fn actual(self) -> egui::Rect {
+        self.widget_hit.map_or(self.at, |(widget, _)| widget)
+    }
+
+    fn metadata(self, role: egui::Role, label: &str, enabled: bool) -> Value {
+        json!({"label":label,"role":format!("{role:?}"),"enabled":enabled,"bounds":bounds_json(self.at),
+            "widget_bounds":self.widget_hit.map(|(widget,_)|bounds_json(widget)),"actual_hit_bounds":self.widget_hit.map(|(_,hit)|bounds_json(hit))})
+    }
+}
+
+fn positive_in_viewport(rect: egui::Rect, case: Case, label: &str) {
     assert!(
         rect.is_finite()
             && rect.width() > 0.0
@@ -167,59 +223,187 @@ fn popup_bound(harness: &Harness<'_, PhoTypesetApp>, case: Case, role: egui::Rol
             && rect.top() >= -0.5
             && rect.right() <= case.width as f32 + 0.5
             && rect.bottom() <= case.height as f32 + 0.5,
-        "{}: popup action {label:?} outside logical viewport {rect:?}",
+        "{}: toolbar action {label:?} outside logical viewport {rect:?}",
         case.name()
     );
-    rect
 }
 
-fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKind, typst: bool, direct: bool) -> Value {
-    assert!(egui::Popup::is_any_open(&harness.ctx), "{}: expected open popup {kind:?}", case.name());
-    let mut map = serde_json::Map::new();
-    let mut add = |key: &str, role, label: &str, enabled| {
-        let rect = popup_bound(harness, case, role, label, enabled);
-        map.insert(
-            key.into(),
-            json!({"label":label,"role":format!("{role:?}"),"enabled":enabled,"bounds":[rect.left(),rect.top(),rect.right(),rect.bottom()]}),
-        );
-        rect
-    };
-    let trigger = bound(harness, case, egui::Role::Button, kind.trigger());
-    let more = bound(harness, case, egui::Role::Button, i18n::t("More editor toolbar items"));
-    let code = bound(harness, case, egui::Role::RadioButton, i18n::t("Code"));
-    let visual = bound(harness, case, egui::Role::RadioButton, i18n::t("Visual"));
-    add("trigger", egui::Role::Button, kind.trigger(), true);
-    let undo = add("undo", egui::Role::Button, i18n::t("Undo"), true);
-    let redo = add("redo", egui::Role::Button, i18n::t("Redo"), true);
-    let aligned = |left: egui::Rect, right: egui::Rect| {
+fn control_geometry(
+    harness: &Harness<'_, PhoTypesetApp>,
+    case: Case,
+    role: egui::Role,
+    label: &str,
+    enabled: bool,
+    require_hit: bool,
+) -> ControlGeometry {
+    let count = harness.query_all_by_role_and_label(role, label).count();
+    assert_eq!(count, 1, "{}: expected exactly one {role:?} {label:?}", case.name());
+    let node = harness.get_by_role_and_label(role, label);
+    assert_eq!(!node.accesskit_node().is_disabled(), enabled, "{}: wrong enablement {label:?}", case.name());
+    let at = node.rect();
+    positive_in_viewport(at, case, label);
+    let identity = node.accesskit_node().locate();
+    assert_eq!(identity.1, TreeId::ROOT);
+    // Like the M1a scroll regressions, match the actual live widget to its
+    // current AccessKit identity; window-contained AT bounds alone can hide
+    // a clipped target. For underlying direct controls while a popup is open
+    // we validate identity/current AT bounds, not pretend pointer access
+    // through the popup overlay. Their real hit geometry was checked closed.
+    let widget_hit = if require_hit {
+        assert!(enabled);
+        let id = harness
+            .ctx
+            .memory(|memory| {
+                memory.focus_candidates().iter().find(|candidate| candidate.id.accesskit_id() == identity.0).map(|candidate| candidate.id)
+            })
+            .unwrap_or_else(|| panic!("{}: enabled {label:?} lacks a live focus candidate", case.name()));
+        let widget = harness.ctx.widget_rect_last_pass(id).expect("actual registered widget from last pass");
+        let rect = widget.rect;
+        let hit = widget.interact_rect;
+        assert!(widget.enabled && widget.sense.interactive());
+        positive_in_viewport(rect, case, label);
         assert!(
-            left.right() <= right.left() + 0.5 && (left.center().y - right.center().y).abs() <= 2.0,
-            "{}: direct toolbar pair overlaps/reverses {left:?} {right:?}",
+            hit.is_positive()
+                && hit.is_finite()
+                && hit.left() <= rect.left() + 0.5
+                && hit.right() >= rect.right() - 0.5
+                && hit.top() <= rect.top() + 0.5
+                && hit.bottom() >= rect.bottom() - 0.5
+                && hit.contains(rect.center()),
+            "{}: {label:?} clipped by actual widget interaction area: {rect:?}, hit {hit:?}",
             case.name()
         );
-    };
-    aligned(undo, redo);
-    add("code", egui::Role::RadioButton, i18n::t("Code"), true);
-    add("visual", egui::Role::RadioButton, i18n::t("Visual"), true);
-    add("find", egui::Role::Button, i18n::t("Find in file"), true);
-    assert!(trigger.width() > 0.0);
-    assert!(code.right() <= visual.left() + 0.5 && (code.center().y - visual.center().y).abs() <= 2.0);
-    assert!(more.right() <= code.left() + 0.5 || code.right() <= more.left() + 0.5);
-    assert!(more.right() <= visual.left() + 0.5 || visual.right() <= more.left() + 0.5);
-
-    if direct {
-        let heading = add("direct_heading", egui::Role::Button, "H", true);
-        let bold = add("direct_bold", egui::Role::Button, i18n::t("Bold"), true);
-        let italic = add("direct_italic", egui::Role::Button, i18n::t("Italic"), true);
-        add("editor_settings", egui::Role::Button, i18n::t("Editor settings"), true);
-        for (left, right) in [(redo, heading), (heading, bold), (bold, italic), (italic, more)] {
-            aligned(left, right);
-        }
+        Some((rect, hit))
     } else {
-        aligned(redo, more);
-        absent(harness, egui::Role::Button, i18n::t("Editor settings"));
+        None
+    };
+    ControlGeometry { identity, at, widget_hit }
+}
+
+fn no_overlap(rects: &[egui::Rect], case: Case, context: &str) {
+    for (index, a) in rects.iter().enumerate() {
+        for b in &rects[..index] {
+            assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{}: {context} overlaps {a:?} {b:?}", case.name());
+        }
     }
-    let headings_here = kind == PopupKind::Heading || !direct;
+}
+
+struct DirectInventory {
+    groups: DirectGroups,
+    controls: BTreeMap<&'static str, ControlGeometry>,
+}
+
+impl DirectInventory {
+    fn observe(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Self {
+        assert!(!egui::Popup::is_any_open(&harness.ctx));
+        let mut controls = BTreeMap::new();
+        for &(key, role, label) in DIRECT_CONTROLS {
+            let label = i18n::t(label);
+            if harness.query_by_role_and_label(role, label).is_some() {
+                controls.insert(key, control_geometry(harness, case, role, label, true, true));
+            }
+        }
+        for key in ["undo", "redo", "more", "code", "visual", "find"] {
+            assert!(controls.contains_key(key), "{}: missing required direct control {key}", case.name());
+        }
+        let has = |key| controls.contains_key(key);
+        let groups = DirectGroups {
+            heading: has("direct_heading"),
+            emphasis: has("direct_bold"),
+            settings: has("editor_settings"),
+            lists: has("direct_bullet"),
+        };
+        assert_eq!(groups.emphasis, has("direct_italic"), "emphasis must move together");
+        assert_eq!(groups.lists, has("direct_numbered"), "list pair must move together");
+        assert!(!groups.emphasis || groups.heading);
+        assert!(!groups.settings || groups.emphasis);
+        assert!(!groups.lists || groups.settings);
+        let left = ["undo", "redo", "direct_heading", "direct_bold", "direct_italic", "direct_bullet", "direct_numbered", "more"]
+            .into_iter()
+            .filter_map(|key| controls.get(key).map(|geometry| geometry.actual()))
+            .collect::<Vec<_>>();
+        let right = ["code", "visual", "editor_settings", "find"]
+            .into_iter()
+            .filter_map(|key| controls.get(key).map(|geometry| geometry.actual()))
+            .collect::<Vec<_>>();
+        for row in [&left, &right] {
+            for pair in row.windows(2) {
+                assert!(
+                    pair[0].right() <= pair[1].left() + 0.5 && (pair[0].center().y - pair[1].center().y).abs() <= 2.0,
+                    "{}: direct toolbar pair overlaps/reverses {pair:?}",
+                    case.name()
+                );
+            }
+        }
+        // Left and right groups can intentionally occupy separate rows only
+        // when the reserved core is too small. Accept real separation in Y,
+        // never overlapping hit areas even if the X projections coincide.
+        if (left[0].center().y - right[0].center().y).abs() <= 2.0 {
+            assert!(left.last().unwrap().right() <= right[0].left() + 0.5);
+        } else {
+            assert!(left.iter().all(|a| right.iter().all(|b| a.bottom() <= b.top() + 0.5)));
+            assert!(!groups.heading && !groups.emphasis && !groups.settings && !groups.lists);
+        }
+        let all = left.iter().chain(&right).copied().collect::<Vec<_>>();
+        no_overlap(&all, case, "direct toolbar");
+        for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic", "Editor settings"]) {
+            absent(harness, egui::Role::MenuItem, i18n::t(label));
+        }
+        for label in ADVANCED {
+            absent(harness, egui::Role::Button, i18n::t(label));
+        }
+        Self { groups, controls }
+    }
+
+    fn assert_stable(&self, harness: &Harness<'_, PhoTypesetApp>, case: Case) {
+        let after = Self::observe(harness, case);
+        assert_eq!(after.groups, self.groups, "popup navigation changed toolbar partition");
+        for (key, control) in &self.controls {
+            assert_eq!(after.controls.get(key).expect("direct control remains present").identity, control.identity);
+        }
+    }
+}
+
+fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKind, typst: bool, direct: &DirectInventory) -> Value {
+    assert!(egui::Popup::is_any_open(&harness.ctx), "{}: expected open popup {kind:?}", case.name());
+    let groups = direct.groups;
+    assert!(kind != PopupKind::Heading || groups.heading);
+    let mut map = serde_json::Map::new();
+    // Direct controls may be under the open popup; keep them distinct from
+    // the genuinely reachable popup rows. Same-role list controls have one
+    // ID on the direct toolbar OR one in More, never both.
+    for &(key, role, label) in DIRECT_CONTROLS {
+        let label = i18n::t(label);
+        if let Some(registered) = direct.controls.get(key) {
+            let geometry = control_geometry(harness, case, role, label, true, false);
+            assert_eq!(geometry.identity, registered.identity, "{}: {label:?} duplicated or retargeted in open popup", case.name());
+            assert!(
+                (geometry.at.left() - registered.at.left()).abs() <= 0.5
+                    && (geometry.at.right() - registered.at.right()).abs() <= 0.5
+                    && (geometry.at.top() - registered.at.top()).abs() <= 0.5
+                    && (geometry.at.bottom() - registered.at.bottom()).abs() <= 0.5,
+                "{}: opening popup displaced direct {label:?} from {:?} to {:?}",
+                case.name(),
+                registered.at,
+                geometry.at
+            );
+            let mut data = registered.metadata(role, label, true);
+            data["bounds_while_popup_open"] = bounds_json(geometry.at);
+            map.insert(key.into(), data);
+        } else if !(kind == PopupKind::More && !groups.lists && matches!(key, "direct_bullet" | "direct_numbered")) {
+            absent(harness, role, label);
+        }
+    }
+    let trigger = if kind == PopupKind::Heading { "direct_heading" } else { "more" };
+    let trigger_geometry = map[trigger].clone();
+    map.insert("trigger".into(), trigger_geometry);
+    let mut add = |key: &str, role, label: &str, enabled| {
+        let geometry = control_geometry(harness, case, role, label, enabled, enabled);
+        assert!(!direct.controls.values().any(|entry| entry.identity == geometry.identity), "popup action {label:?} reuses a direct target");
+        map.insert(key.into(), geometry.metadata(role, label, enabled));
+        geometry.actual()
+    };
+    let headings_here = kind == PopupKind::Heading || (kind == PopupKind::More && !groups.heading);
     let mut rows = Vec::new();
     for label in format::HEADING_LABELS {
         if headings_here {
@@ -228,19 +412,23 @@ fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKin
             absent(harness, egui::Role::MenuItem, i18n::t(label));
         }
     }
-    if kind == PopupKind::More && !direct {
+    if kind == PopupKind::More && !groups.emphasis {
         rows.push(add("overflow_bold", egui::Role::MenuItem, i18n::t("Bold"), true));
         rows.push(add("overflow_italic", egui::Role::MenuItem, i18n::t("Italic"), true));
     } else {
         absent(harness, egui::Role::MenuItem, i18n::t("Bold"));
         absent(harness, egui::Role::MenuItem, i18n::t("Italic"));
     }
+    // Settings has no duplicate in More. In compact layouts its existing
+    // global Edit -> Settings route remains unchanged (not a new alias).
+    absent(harness, egui::Role::MenuItem, i18n::t("Editor settings"));
+    absent(harness, egui::Role::MenuItem, i18n::t("Settings…"));
     for pair in rows.windows(2) {
         assert!(pair[0].bottom() <= pair[1].top() + 0.5, "{}: popup rows overlap/reverse {pair:?}", case.name());
     }
 
     let mut buttons = Vec::new();
-    for label in ["Math", "Symbol", "Link", "Cross reference", "Citation", "Figure", "Table", "Bullet list", "Numbered list"] {
+    for &label in ADVANCED {
         if kind == PopupKind::More && (!typst || label != "Symbol") {
             let enabled = !(typst && label == "Citation");
             buttons.push(add(label, egui::Role::Button, i18n::t(label), enabled));
@@ -248,21 +436,30 @@ fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKin
             absent(harness, egui::Role::Button, i18n::t(label));
         }
     }
-    // The existing advanced More commands form a horizontal row. Preserve
-    // the baseline truth (including disabled Citation in Typst) and check
-    // the actual tail, not just the popup's first few items. VUX-2b will
-    // deliberately replace this horizontal-strip assertion with wrapped or
-    // scrolled in-bounds geometry and exact complementary action coverage.
+    if !groups.lists {
+        for label in ["Bullet list", "Numbered list"] {
+            if kind == PopupKind::More {
+                buttons.push(add(label, egui::Role::Button, i18n::t(label), true));
+            } else {
+                absent(harness, egui::Role::Button, i18n::t(label));
+            }
+        }
+    }
+    // Wrapping is allowed; preserve logical row-major command order and
+    // disjoint *actual* widget bounds rather than the old single-strip rule.
     for pair in buttons.windows(2) {
+        let same_row = (pair[0].center().y - pair[1].center().y).abs() <= 2.0;
         assert!(
-            pair[0].right() <= pair[1].left() + 0.5 && (pair[0].center().y - pair[1].center().y).abs() <= 2.0,
-            "{}: More buttons overlap/reverse {pair:?}",
+            if same_row { pair[0].right() <= pair[1].left() + 0.5 } else { pair[0].bottom() <= pair[1].top() + 0.5 },
+            "{}: More controls overlap/reverse {pair:?}",
             case.name()
         );
     }
     if let (Some(row), Some(button)) = (rows.last(), buttons.first()) {
         assert!(row.bottom() <= button.top() + 0.5, "{}: menu row overlaps advanced controls", case.name());
     }
+    let all = rows.iter().chain(&buttons).copied().collect::<Vec<_>>();
+    no_overlap(&all, case, "popup controls");
     Value::Object(map)
 }
 
@@ -281,21 +478,26 @@ fn open_popup(harness: &mut Harness<'_, PhoTypesetApp>, kind: PopupKind, keyboar
     assert!(egui::Popup::is_any_open(&harness.ctx), "real {kind:?} trigger failed (keyboard={keyboard})");
 }
 
-fn hover_tail(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKind) {
-    let (role, label) = kind.tail();
+fn hover_tail(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKind, groups: DirectGroups) {
+    let (role, label) = kind.tail(groups);
     // Bound the exact physical hover target first; a hidden or out-of-window
     // tail is an honest baseline failure, not a warrant to fake a click.
-    popup_bound(harness, case, role, label, true);
-    harness.get_by_role_and_label(role, label).hover();
+    let geometry = control_geometry(harness, case, role, label, true, true);
+    let pos = geometry.actual().center();
+    harness.event(egui::Event::PointerMoved(pos));
     frames(harness);
     assert!(egui::Popup::is_any_open(&harness.ctx), "hovering tail {label:?} closed the popup");
+    let hovered = control_geometry(harness, case, role, label, true, true);
+    assert_eq!(geometry.identity, hovered.identity);
+    assert!(hovered.widget_hit.expect("live hovered tail").1.contains(pos));
 }
 
-fn cancel_popup(harness: &mut Harness<'_, PhoTypesetApp>, kind: PopupKind) -> bool {
+fn cancel_popup(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKind, direct: &DirectInventory) -> bool {
     key(harness, egui::Key::Escape);
     assert!(!egui::Popup::is_any_open(&harness.ctx), "Escape did not close {kind:?}");
-    let (role, label) = kind.tail();
+    let (role, label) = kind.tail(direct.groups);
     absent(harness, role, label);
+    direct.assert_stable(harness, case);
     // Record the actual focus outcome rather than claiming that headless Esc
     // proves native keyboard focus restoration on every system.
     harness.get_by_role_and_label(egui::Role::Button, kind.trigger()).is_focused()
@@ -305,7 +507,7 @@ struct PopupProbe<'a> {
     fixture: &'a Fixture,
     case: Case,
     typst: bool,
-    direct: bool,
+    direct: &'a DirectInventory,
     before: &'a BufferSample,
     active: &'a str,
 }
@@ -314,9 +516,9 @@ impl PopupProbe<'_> {
     fn check_cancel(&self, harness: &mut Harness<'_, PhoTypesetApp>, kind: PopupKind, keyboard: bool) {
         open_popup(harness, kind, keyboard);
         popup_record(harness, self.case, kind, self.typst, self.direct);
-        hover_tail(harness, self.case, kind);
+        hover_tail(harness, self.case, kind, self.direct.groups);
         unchanged(harness, self.fixture, self.before, self.active);
-        let returned_focus = cancel_popup(harness, kind);
+        let returned_focus = cancel_popup(harness, self.case, kind, self.direct);
         unchanged(harness, self.fixture, self.before, self.active);
         eprintln!("VUX0b2 popup {:?} keyboard={keyboard} focus_return={returned_focus}", kind);
     }
@@ -361,7 +563,7 @@ impl EditAction {
     }
 }
 
-fn explicit_roundtrip(case: Case, typst: bool, expected_direct: bool, action: EditAction) {
+fn explicit_roundtrip(case: Case, typst: bool, action: EditAction) {
     let fixture = action_fixture(typst);
     let mut harness = harness(case, &fixture, false);
     settled(&mut harness, case);
@@ -377,43 +579,47 @@ fn explicit_roundtrip(case: Case, typst: bool, expected_direct: bool, action: Ed
     assert_eq!(harness.state().cursor_char, 0);
     assert!(harness.state().selection.as_ref().is_none_or(|(_, start, end)| start == end));
     let before = BufferSample::new(harness.state());
-    let direct = direct_heading(&harness);
-    assert_eq!(direct, expected_direct, "representative narrow/wide fixture unexpectedly changed route");
+    let direct = DirectInventory::observe(&harness, case);
+    let groups = direct.groups;
+    groups.check_reference_width(case, true);
     let popup = match action {
-        EditAction::Heading => Some(if direct { PopupKind::Heading } else { PopupKind::More }),
-        EditAction::Bold | EditAction::Italic if !direct => Some(PopupKind::More),
-        EditAction::Bullet | EditAction::NumberedPointer => Some(PopupKind::More),
+        EditAction::Heading => Some(if groups.heading { PopupKind::Heading } else { PopupKind::More }),
+        EditAction::Bold | EditAction::Italic if !groups.emphasis => Some(PopupKind::More),
+        EditAction::Bullet | EditAction::NumberedPointer if !groups.lists => Some(PopupKind::More),
         _ => None,
     };
     if let Some(kind) = popup {
         open_popup(&mut harness, kind, false);
-        popup_record(&harness, case, kind, typst, direct);
+        popup_record(&harness, case, kind, typst, &direct);
         unchanged(&harness, &fixture, &before, main);
     }
     let (role, label) = match action {
         EditAction::Heading => (egui::Role::MenuItem, i18n::t("Subsection")),
-        EditAction::Bold => (if direct { egui::Role::Button } else { egui::Role::MenuItem }, i18n::t("Bold")),
-        EditAction::Italic => (if direct { egui::Role::Button } else { egui::Role::MenuItem }, i18n::t("Italic")),
+        EditAction::Bold => (if groups.emphasis { egui::Role::Button } else { egui::Role::MenuItem }, i18n::t("Bold")),
+        EditAction::Italic => (if groups.emphasis { egui::Role::Button } else { egui::Role::MenuItem }, i18n::t("Italic")),
         EditAction::Bullet => (egui::Role::Button, i18n::t("Bullet list")),
-        EditAction::NumberedPointer => PopupKind::More.tail(),
+        EditAction::NumberedPointer => (egui::Role::Button, i18n::t("Numbered list")),
     };
     if matches!(action, EditAction::NumberedPointer) {
-        // Exercise actual pointer hit-testing of the furthest More action,
-        // rather than AccessKit's direct activation of a potentially clipped
-        // node. Each physical event is delivered on a separate frame.
-        let pos = popup_bound(&harness, case, role, label, true).center();
+        // Exercise actual pointer hit-testing of Numbered list, whether it is
+        // admitted to the direct toolbar or the last More action. Each
+        // physical event is delivered on a separate frame.
+        let geometry = control_geometry(&harness, case, role, label, true, true);
+        let pos = geometry.actual().center();
         let mouse = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
         harness.event(egui::Event::PointerMoved(pos));
         frames(&mut harness);
         unchanged(&harness, &fixture, &before, main);
-        assert!(egui::Popup::is_any_open(&harness.ctx));
-        assert_eq!(popup_bound(&harness, case, role, label, true).center(), pos, "tail moved before pointer press");
+        assert_eq!(egui::Popup::is_any_open(&harness.ctx), popup.is_some());
+        let after_hover = control_geometry(&harness, case, role, label, true, true);
+        assert_eq!(after_hover.identity, geometry.identity, "Numbered target changed before pointer press");
+        assert_eq!(after_hover.actual().center(), pos, "Numbered control moved before pointer press");
         harness.event(mouse(true));
         step(&mut harness);
         unchanged(&harness, &fixture, &before, main);
         harness.event(mouse(false));
         frames(&mut harness);
-        assert!(!egui::Popup::is_any_open(&harness.ctx), "actual tail pointer click did not close More");
+        assert!(!egui::Popup::is_any_open(&harness.ctx), "actual Numbered pointer click left a popup open");
     } else {
         click(&mut harness, role, label);
     }
@@ -443,7 +649,7 @@ fn explicit_roundtrip(case: Case, typst: bool, expected_direct: bool, action: Ed
     }
     assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
     disk_unchanged(&fixture);
-    eprintln!("VUX0b2 explicit PASS typst={typst} direct={direct} action={action:?}");
+    eprintln!("VUX0b2 explicit PASS typst={typst} groups={groups:?} route={popup:?} action={action:?}");
 }
 
 #[test]
@@ -461,19 +667,20 @@ fn vux0b2_toolbar_geometry_and_cancel() {
         let mut harness = harness(case, &fixture, false);
         let before = prepare_toolbar(&mut harness, state, case);
         let active = harness.state().session.active_document().unwrap().relative.clone();
-        let direct = direct_heading(&harness);
-        let probe = PopupProbe { fixture: &fixture, case, typst: state.typst(), direct, before: &before, active: &active };
+        let direct = DirectInventory::observe(&harness, case);
+        direct.groups.check_reference_width(case, !state.visual());
+        let probe = PopupProbe { fixture: &fixture, case, typst: state.typst(), direct: &direct, before: &before, active: &active };
         probe.check_cancel(&mut harness, PopupKind::More, false);
         // Test real keyboard opening/escape as well as the AccessKit route.
-        let keyboard_kind = if direct { PopupKind::Heading } else { PopupKind::More };
+        let keyboard_kind = if direct.groups.heading { PopupKind::Heading } else { PopupKind::More };
         probe.check_cancel(&mut harness, keyboard_kind, true);
-        eprintln!("VUX0b2 geometry PASS {}", toolbar_name(state, case));
+        eprintln!("VUX0b2 geometry PASS {} groups={:?}", toolbar_name(state, case), direct.groups);
     }
     for typst in [false, true] {
-        for (width, height, direct) in [(900, 600, false), (1920, 1080, true)] {
+        for (width, height) in [(900, 600), (1920, 1080)] {
             let case = Case { width, height, percent: 100, language: "en", theme: egui::Theme::Light };
             for action in EditAction::ALL {
-                explicit_roundtrip(case, typst, direct, action);
+                explicit_roundtrip(case, typst, action);
             }
         }
     }
@@ -499,7 +706,7 @@ fn private_toolbar_output() -> PathBuf {
 }
 
 #[test]
-#[ignore = "writes VUX-0b2a actual toolbar popups to a fresh private ignored directory"]
+#[ignore = "writes matched actual VUX-2b1 toolbar popups to a fresh private ignored directory"]
 fn vux0b2_toolbar_pictures() {
     assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
     assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
@@ -524,15 +731,16 @@ fn vux0b2_toolbar_pictures() {
         let mut harness = harness(case, &fixture, true);
         let before = prepare_toolbar(&mut harness, state, case);
         let active = harness.state().session.active_document().unwrap().relative.clone();
-        let direct = direct_heading(&harness);
+        let direct = DirectInventory::observe(&harness, case);
+        let groups = direct.groups;
+        groups.check_reference_width(case, !state.visual());
         let kind = state.popup();
-        assert_eq!(direct, state.wide() || state.visual(), "matched narrow/wide raster state changed its direct Heading route");
         if kind == PopupKind::Heading {
-            assert!(direct, "wide direct Heading capture must not silently become More");
+            assert!(groups.heading, "wide direct Heading capture must not silently become More");
         }
         open_popup(&mut harness, kind, false);
-        hover_tail(&mut harness, case, kind);
-        let buttons = popup_record(&harness, case, kind, state.typst(), direct);
+        hover_tail(&mut harness, case, kind, groups);
+        let buttons = popup_record(&harness, case, kind, state.typst(), &direct);
         unchanged(&harness, &fixture, &before, &active);
         let image = crate::snapshots::render(&mut harness).expect("VUX-0b2 requires the real renderer");
         assert_eq!(image.dimensions(), (case.width * case.percent / 100, case.height * case.percent / 100));
@@ -540,16 +748,18 @@ fn vux0b2_toolbar_pictures() {
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join(format!("{id}.png"))).unwrap();
         image.write_to(&mut file, image::ImageFormat::Png).unwrap();
         file.flush().unwrap();
-        let focus_returned = cancel_popup(&mut harness, kind);
+        let focus_returned = cancel_popup(&mut harness, case, kind, &direct);
         unchanged(&harness, &fixture, &before, &active);
         let mut record = toolbar_metadata(state, case);
         record["code_backend"] = json!("LineEditor (production default)");
         record["source_kind"] = json!(if state.typst() { "Typst" } else { "LaTeX" });
         record["visual"] = json!(state.visual());
         record["popup"] = json!(format!("{kind:?}"));
-        record["direct_heading"] = json!(direct);
+        record["toolbar_phase"] = json!("VUX-2b1 adaptive");
+        record["direct_heading"] = json!(groups.heading);
+        record["direct_groups"] = groups.metadata();
         record["geometry_logical"] = buttons;
-        record["tail_hover"] = json!(kind.tail().1);
+        record["tail_hover"] = json!(kind.tail(groups).1);
         record["esc_focus_returned_to_trigger"] = json!(focus_returned);
         record["active_document"] = json!(active);
         record["source_and_disk_unchanged_on_open_cancel"] = json!(true);
