@@ -234,8 +234,15 @@ pub(crate) fn vrule(ui: &mut Ui) {
 }
 
 pub(crate) fn rule(ui: &mut Ui) {
+    rule_outset(ui, 0.0);
+}
+
+/// Extend only the paint of a rule through existing horizontal panel padding.
+/// The allocated size, layout and interaction remain unchanged.
+pub(crate) fn rule_outset(ui: &mut Ui, horizontal: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
-    ui.painter().hline(rect.x_range(), rect.center().y, egui::Stroke::new(1.0, tokens(ui).separator));
+    let line = rect.expand2(egui::vec2(horizontal, 0.0));
+    ui.painter().hline(line.x_range(), line.center().y, egui::Stroke::new(1.0, tokens(ui).separator));
 }
 
 /// White at `alpha`: a mask pixel, tinted to the text colour when drawn (Visual's formulas).

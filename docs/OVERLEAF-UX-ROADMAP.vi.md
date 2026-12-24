@@ -2,7 +2,7 @@
 
 **English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).
 **Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Trạng thái:** kế hoạch giao diện; [bằng chứng tổng hợp VUX-1 local](VUX1-STYLE-EVIDENCE.vi.md), owner đã xem palette; còn chờ merge/full gate và nghiệm thu native.
+**Trạng thái:** kế hoạch giao diện; [palette/style logo VUX-1](VUX1-STYLE-EVIDENCE.vi.md) merge PR63, [bằng chứng editor VUX-0b1](VUX0B-EDITOR.vi.md) merge PR64. Owner chốt lại 24/12 21:47–21:48: chỉ cải thiện nhỏ, giữ pane bo góc và tách biệt. [VUX-2a điều chỉnh](VUX2A-REFINED.vi.md) đã kiểm focused/đối chiếu (48/48 ảnh, không update golden); full gate/merge/nghiệm thu native còn mở.
 
 **Tài liệu đi kèm:** [Roadmap thao tác và menu](OVERLEAF-FEATURE-ROADMAP.vi.md) đối chiếu sáu menu trong ảnh với lệnh local và các PR tính năng đề xuất. VUX-4 phụ trách trình bày; FP1 phụ trách đường vào lệnh.
 
@@ -85,7 +85,7 @@ Không đổi shared theme hay schema preference.
 | Nhóm ảnh | Hiện trạng (main/ảnh baseline) | Đích visual/tương tác, không viết lại chức năng |
 |---|---|---|
 | 01–06 Dashboard | All/Workspace/Favorites/Templates/Archive/Trash, tag/search local, style suite | Nav gần trắng, canvas xám sáng, hàng gọn, tag chọn tint thương hiệu, count, search icon, pill New project; metadata local, không Owner cloud/Account/Upgrade/Shared |
-| 07 Editor | rail/tree/outline/editor/PDF resize, Code/Visual, title bar mới; compile xanh dương, vùng chọn xám | Panel phẳng sát nhau, đường kẻ mảnh, header/tab/toolbar/PDF căn hàng, giảm viền đôi, mặc định giữ gap 4pt hiện có, nút mode tím thương hiệu, icon nhẹ và nguồn dày vừa đủ; toolbar rộng 1920 vẫn còn nhiều thao tác trong More |
+| 07 Editor | rail/tree/outline/editor/PDF resize, Code/Visual, title bar mới; compile xanh dương, vùng chọn xám | Tham chiếu panel phẳng, nhưng theo chốt mới nhất giữ pane Typeset bo góc/tách biệt và gap 4pt hiện có; đường kẻ mảnh, header/tab/toolbar/PDF căn hàng, nút mode tím thương hiệu, icon nhẹ và nguồn dày vừa đủ; toolbar rộng 1920 vẫn còn nhiều thao tác trong More |
 | 08 Search | case/word/keyboard và nhóm kết quả đã có | Input + Search gọn, marker toggle, kết quả/empty state có padding, kết quả active rõ |
 | 09–13 Sidebar | Git/References/Review/AI/help local; Review và quyết định có guard | rail icon và selected đồng bộ, tiêu đề/close rõ, tab Current file/Overview ở nơi có luồng thật; không làm chat collaborator hay integration giả |
 | 14–19 Settings | Editor/Compiler/Appearance/References... local | layout tab trái, field phải, mô tả secondary, toggle màu thương hiệu, control border rõ, footer scroll; không subscription/account/notification cloud |
@@ -108,8 +108,8 @@ Không đổi shared theme hay schema preference.
   toolbar phẳng lúc idle, hover nhạt và focus/active rõ. Code/Visual chung một segmented track,
   pill màu thương hiệu cho mode chọn; không có mode thứ ba. Input/dialog button độ cao nhất quán,
   popup separator phẳng và shadow vừa phải, không thêm viền đôi.
-- Căn pane header/tab/PDF toolbar; mặc định giữ gap 4pt đã chốt trong §10.3, chỉ thử geometry
-phẳng hơn mà không bỏ gap nếu owner chưa duyệt riêng. Ảnh 1920 mới vẫn chủ yếu Undo/Redo/Heading/B/I/More,
+- Căn pane header/tab/PDF toolbar; theo chốt 21:47–21:48 giữ pane bo góc/tách biệt và gap 4pt
+  đã chốt trong §10.3, giữ fill/geometry cũ; chỉ cải thiện nhỏ, không làm pane vuông/phẳng. Ảnh 1920 mới vẫn chủ yếu Undo/Redo/Heading/B/I/More,
 ảnh 900/1024 chủ đích overflow. VUX-2 cần hiển thị thêm lệnh có sẵn khi pane rộng theo kích
 thước thật, không viết lại command. Splitter mảnh có vùng kéo/resize lớn disjoint, tên
   trợ năng và semantics double-click/focus. Ở 900/1024 đưa thao tác phụ vào overflow có tên,
@@ -130,9 +130,9 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 
 | Phase | Ưu tiên/rủi ro | Phạm vi và điều kiện xong |
 |---|---|---|
-| VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) đã merge PR62 với 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. [Bằng chứng VUX-0b1 editor](VUX0B-EDITOR.vi.md) ghi 48 PNG tương đương và 120 ca compact trên năm trạng thái thật, có giới hạn. Menu/toolbar/PDF và inventory trạng thái còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
-| VUX-1 palette + button | P1 R1 | Pins tím/lavender/neutral theo logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Local [9 test focused, 24+32 ca đối chiếu và tám phép so golden](VUX1-STYLE-EVIDENCE.vi.md) đã kiểm; owner đã xem palette. Chờ full gate/merge; VUX-0b/phase sau tách riêng. |
-| VUX-2 editor chrome, density | P1 R1 | Rail/tree/outline/tab/editor/PDF toolbar, panel trắng phẳng/viền mảnh, button family, tỷ lệ/overflow compact. Giữ Code/Visual semantic, split/focus/titlebar thật, test dirty Close, bàn phím, source không đổi. |
+| VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) đã merge PR62 với 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. [Bằng chứng VUX-0b1 editor](VUX0B-EDITOR.vi.md) đã merge PR64 (`a1a5123`, full gate 950 pass/0 fail/14 ignored), 48 PNG tương đương và 120 ca compact trên năm trạng thái thật, có giới hạn. Menu/toolbar/PDF và inventory trạng thái còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
+| VUX-1 palette + button | P1 R1 | Pins tím/lavender/neutral theo logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Local [9 test focused, 24+32 ca đối chiếu và tám phép so golden](VUX1-STYLE-EVIDENCE.vi.md) đã kiểm; owner đã xem palette. Đã merge PR63 (`2e51427`); VUX-0b/phase sau tách riêng. |
+| VUX-2 editor chrome, density | P1 R1 | [VUX-2a cải thiện nhỏ điều chỉnh](VUX2A-REFINED.vi.md): giữ pane bo góc/tách biệt, rail, width, style tab và palette cũ; chỉ nối nét rule sidebar sẵn qua padding. 32+2+24+120 ca thật, 4 test M1a và 48 PNG đối chiếu pass; geometry/state chọn không đổi, 22 test snapshot thường pass không tạo lại golden; full gate/merge chờ. Candidate phẳng/vuông trước không giao; không dùng golden cũ của candidate đó. VUX-2b mật độ/overflow toolbar còn phạm vi riêng. Giữ Code/Visual, split/focus/titlebar, dirty Close, bàn phím và source semantics. |
 | VUX-3 dashboard | P1 R1 | Style nav/search/table/tag/empty/count/footer, responsive; giữ metadata semantics và Favorites/Templates/Archive/Trash. Test active project/metadata guard, hidden filter/bàn phím; mutation metadata mới phải R2 riêng. |
 | VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | Panel hierarchy, line/tab/timeline/diff, menu separator/check/shortcut và cuộn/overflow. Test generation stale, Accept/Reject/Undo/Restore guard, không đổi format portable. |
 | VUX-5 Settings, PDF/Logs | P1 R1 visual, R2 nếu đổi hành vi | Field/tab/toggle nhóm, footer/scroll, popover đồng bộ, log và toolbar, page/zoom/download. Sau F07 worker ổn định; giữ trust/warning/Stop/freshness/receipt-first/no-clobber. |
