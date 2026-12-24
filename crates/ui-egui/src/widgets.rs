@@ -180,15 +180,29 @@ fn rail_item(ui: &mut Ui, icon: &'static str, label: &str, selected: bool, tab: 
     response.on_hover_text(label)
 }
 
+const SWITCH_INSET: f32 = 2.0;
+
+/// Minimum and preferred widths of the actual translated selector, including its track inset.
+/// This is text measurement only; no extra radio buttons enter the input/accessibility tree.
+pub(crate) fn toolbar_switch_widths(ui: &Ui, labels: &[&str]) -> (f32, f32) {
+    let text_width: f32 = toolbar_switch_labels(ui, labels).iter().map(|galley| galley.size().x).sum();
+    let base = text_width + SWITCH_INSET * 2.0;
+    (base + labels.len() as f32 * spacing::XS, base + labels.len() as f32 * spacing::MD * 2.0)
+}
+
+fn toolbar_switch_labels(ui: &Ui, labels: &[&str]) -> Vec<std::sync::Arc<egui::Galley>> {
+    let font = ui.style().text_styles.get(&TextStyle::Body).cloned().unwrap_or_default();
+    labels.iter().map(|label| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), Color32::PLACEHOLDER)).collect()
+}
+
 /// A compact two-to-four-way switch for a toolbar (Code | Reading), as tall as the Compile bar.
 /// Sized from its own labels, so it never elides; each segment is a radio button for AccessKit.
 /// Returns the segment clicked this frame.
 pub(crate) fn toolbar_switch(ui: &mut Ui, id_salt: &str, labels: &[&str], selected: usize) -> Option<usize> {
     let tokens = theme::tokens(ui);
-    let font = ui.style().text_styles.get(&TextStyle::Body).cloned().unwrap_or_default();
     // Laid out without a colour, so each segment paints its text in its own state's colour.
-    let galleys: Vec<_> = labels.iter().map(|label| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), Color32::PLACEHOLDER)).collect();
-    let inset = 2.0;
+    let galleys = toolbar_switch_labels(ui, labels);
+    let inset = SWITCH_INSET;
     let text_width: f32 = galleys.iter().map(|galley| galley.size().x).sum();
     let padding = ((ui.available_width() - text_width - inset * 2.0) / labels.len() as f32).clamp(spacing::XS, spacing::MD * 2.0);
     let widths: Vec<f32> = galleys.iter().map(|galley| galley.size().x + padding).collect();

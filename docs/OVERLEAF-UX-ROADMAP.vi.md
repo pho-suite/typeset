@@ -138,6 +138,25 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 | VUX-5 Settings, PDF/Logs | P1 R1 visual, R2 nếu đổi hành vi | Field/tab/toggle nhóm, footer/scroll, popover đồng bộ, log và toolbar, page/zoom/download. Sau F07 worker ổn định; giữ trust/warning/Stop/freshness/receipt-first/no-clobber. |
 | VUX-6 QA và evidence | P0/P1 R0 | Render trước/sau fixture cùng trạng thái, hai theme và tỷ lệ; inspect toàn bộ, full gate, native QA W01–08 incl trợ năng/IME/window manager. Không tuyên bố 1:1/native pass từ headless. |
 
+**Phần toolbar editor thích ứng VUX-2b1 (R1, ứng viên triển khai):** thay ngưỡng rộng đo sau
+Undo/Redo bằng ngân sách điểm logic xác định từ đo icon, mặt menu Heading và switch Code|Visual
+đã dịch hiện có. Dành Undo/Redo, More, Code|Visual và Find trước; đưa nguyên nhóm Heading,
+Bold+Italic, Settings rồi cặp list lên toolbar khi đủ kích thước đo. Heading/emphasis chưa đủ
+chỗ và cặp list bị chuyển vẫn ở More đúng một lần. Heading overflow là danh sách cấp phẳng hiện
+có, không popup lồng; giữ các tác vụ chèn khác và gate LaTeX/Typst. Settings compact vẫn tới từ
+Edit → Settings. Trường hợp cực hẹp không đủ core dùng hai hàng toolbar; không đổi min/gap pane
+hay semantics. Khi đổi phân hoạch, project/file active hoặc Escape chỉ đóng popup toolbar đang mở.
+ID từng dòng theo tác vụ, phân hoạch và project/file active, không theo vị trí menu tái sử dụng;
+dải icon chèn tự xuống hàng trong chiều rộng menu hiện có. Một intent hoãn dùng handler cũ,
+không thêm command ID, đường ghi nguồn/build hay persistence. Test xác định dự kiến bao quát
+biên rộng, chuột/AccessKit/bàn phím trên đường trực tiếp/overflow, ID cũ sau resize/chuyển tab
+và mở lại, hit chuột compact 900 điểm EN/VI tại 100/125/150%, hủy, vùng chọn Unicode và một Undo
+qua Code/Visual hiện có, đĩa giữ nguyên, không gọi compiler. Cần kết quả test tập trung thật,
+evidence VUX-0b tương đương, gate/CI đầy đủ
+và review độc lập trước merge; không khẳng định IME/window-manager/AT native hay hiệu năng.
+VUX-2b2 (đưa nhóm chèn tùy chọn còn lại lên toolbar và evidence toolbar/breadcrumb rộng hơn)
+vẫn riêng; phần này không đổi dashboard/PDF toolbar hay điều hướng menu M1.
+
 Người dùng yêu cầu roadmap, không mặc nhiên duyệt feature R2/R3 mới. Backend/dependency/
 shared-theme rev, PDF cửa sổ phụ, account/network, AI auto-send, đổi semantics ghi source hay
 field settings/registry mới phải scope và xin duyệt riêng. P3 tùy chọn giữ trong UI-PLAN.

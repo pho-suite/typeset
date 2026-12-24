@@ -150,6 +150,27 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 | VUX-5 settings and PDFs/logs | P1 R1 visual, R2 if behavior changes | Grouped fields/tabs/toggles/scroll/footer, consistent popup styles, log and PDF toolbar counts/back/zoom/export affordances. Depends on F07 worker stability; preserve build trust, warnings, stop/freshness, receipt-first/no-clobber exports. |
 | VUX-6 QA and evidence | P0/P1 R0 | Rerender before/after matched synthetic UI states in both themes and scales, inspect all states; exact gate and native QA W01–08 incl accessibility/IME/window manager. Compare content/capture area not project-specific pixels; do not claim 1:1 or native pass from headless. |
 
+**VUX-2b1 adaptive editor-toolbar slice (R1, implementation candidate):** replace the previous
+post-Undo/Redo width threshold with a deterministic logical-point budget from the existing icon,
+heading menu face and localized Code|Visual selector measurements. Reserve Undo/Redo, More,
+Code|Visual and Find first; admit whole Heading, Bold+Italic, Settings and list-pair groups in that
+order when their measured widths fit. Heading and emphasis not admitted, and the displaced list
+pair, remain in More exactly once. Heading overflow is the existing flat level list, not a nested
+popup; other insert actions and the LaTeX/Typst gates remain unchanged. Compact settings retain
+Edit → Settings. The exceptional too-small core uses two toolbar rows; pane minima/gap and
+semantics are unchanged. A change of partition, active project/file or Escape closes only an open
+toolbar-owned popup. Explicit row IDs are scoped to the action, partition and active project/file
+rather than the reused menu position; the insertion icon strip wraps in the available menu width.
+One deferred intent uses the existing handlers, with no added command ID, source-write/build or
+persistence path. Planned deterministic tests cover width boundaries, direct and overflow
+mouse/AccessKit/keyboard activation, reopened stale row targets after resize/tab switch, compact
+900-point EN/VI pointer reachability at 100/125/150%, cancellation, Unicode selections and one
+Undo through existing Code/Visual editors, unchanged disk and no compiler. Actual focused
+results, matched VUX-0b evidence, full gate/CI and independent review are required before merge;
+no native IME/window-manager/AT or performance claim. VUX-2b2 (remaining optional insert group
+promotion and wider toolbar/breadcrumb evidence) stays separate; dashboard/PDF toolbar and
+M1 menu routing are not changed by this slice.
+
 The Owner requested a roadmap, not permission to add R2/R3 new features. Any new backend,
 dependency, shared-theme package rev, native extra PDF window, network/account service,
 AI automatic send, source-write semantic change, or new settings/registry field is separate
