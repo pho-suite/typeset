@@ -35,6 +35,7 @@ mod pdf_text;
 mod perf;
 mod project_flow;
 mod project_search;
+mod review_decision;
 mod review_panel;
 mod search;
 mod settings;
@@ -646,6 +647,7 @@ enum Confirmation {
     Release(Release),
     RecoverDrafts,
     RestoreHistory(String),
+    ReviewReconcile { root: PathBuf, comment: Box<comments_store::Comment>, accepted: bool },
     BuildDirty,
     BuildTrust { save: bool },
     RetexConfinement { confinement: String, save: bool },
@@ -710,6 +712,7 @@ pub struct PhoTypesetApp {
     saved_settings: settings::UiSettings,
     side_tab: SideTab,
     review: review_panel::ReviewPanel,
+    review_acceptance: Option<review_decision::ReviewAcceptance>,
     right_tab: RightTab,
     log_filter: LogFilter,
     /// The raw log's search text.
@@ -989,6 +992,7 @@ impl PhoTypesetApp {
             saved_settings: settings::UiSettings::default(),
             side_tab: SideTab::Files,
             review: review_panel::ReviewPanel::default(),
+            review_acceptance: None,
             right_tab: RightTab::Preview,
             log_filter: LogFilter::All,
             log_query: String::new(),
@@ -1612,6 +1616,7 @@ impl PhoTypesetApp {
                 self.search = search::Search::default();
                 self.project_search = project_search::ProjectSearch::default();
                 self.review = review_panel::ReviewPanel::default();
+                self.review_acceptance = None;
                 self.comments_revision = self.session.revision();
                 self.comments_due = None;
                 self.diagnostic_help = None;
@@ -1946,7 +1951,7 @@ impl PhoTypesetApp {
                 // after a pause in typing.
                 Ok(value) if value["saved"].as_u64().unwrap_or(0) > 0 => {
                     // Only once the project is trusted: otherwise every autosave would ask again.
-                    if self.build_on_save && self.build_trusted {
+                    if self.build_on_save && self.build_trusted && self.recovery_autosave.is_empty() {
                         self.build(ctx);
                     }
                 }
@@ -1985,12 +1990,24 @@ impl PhoTypesetApp {
 
     fn save(&mut self, ctx: &egui::Context, all: bool) {
         let changed = if all { self.any_dirty() } else { self.session.active_document().is_some_and(|document| document.dirty) };
-        if changed && self.write_files(all) && self.build_on_save {
+        if changed && self.write_files(all) && self.build_on_save && self.recovery_autosave.is_empty() {
             self.build(ctx);
         }
     }
 
     fn write_files(&mut self, all: bool) -> bool {
+        let review_requested = self.review_requested_save(all);
+        let _review_guard = if review_requested {
+            match self.session.review_project_guard() {
+                Ok(guard) => Some(guard),
+                Err(error) => {
+                    self.notify_error(error.to_string());
+                    return false;
+                }
+            }
+        } else {
+            None
+        };
         let (command, message) = if all { ("file.save_all", i18n::t("Saved all files")) } else { ("file.save", i18n::t("Saved")) };
         match self.session.execute(command, &serde_json::json!({})) {
             Ok(_) => {
@@ -1999,10 +2016,20 @@ impl PhoTypesetApp {
                     self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
                 self.recovery_autosave.retain(|path| dirty.contains(path));
                 self.notify(message);
+                if review_requested {
+                    self.finish_review_save();
+                }
                 true
             }
             Err(error) => {
-                self.notify_error(error.to_string());
+                if review_requested {
+                    self.notify_error(i18n::tf(
+                        "Save was not fully verified; source may already be saved and review remains pending: {error}",
+                        &[("error", &error.to_string())],
+                    ));
+                } else {
+                    self.notify_error(error.to_string());
+                }
                 false
             }
         }

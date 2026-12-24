@@ -82,6 +82,15 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   file-picker selection, resolve the authorized parent once and securely traverse that canonical
   parent, reject final links/FIFOs, and re-check the parent and handle before/after bounded reading.
   Test state-file symlinks/FIFOs, invalid/oversized source and deletion of the last comment.
+  Local Accept pins the opened root identity across the session, publishes a checked Pending
+  marker before one unsaved editor transaction, retains the original proposal, and excludes its
+  buffer from autosave until explicit Save. Undo requires the exact live receipt; recovery or
+  metadata failures preserve the proposal and report uncertainty rather than infer a decision;
+  any remaining Pending marker blocks replay. Reject and confirmed manual
+  reconciliation change metadata only. Test malformed decision records, same-path root
+  replacement, stale receipts, checked-save and checkpoint failures, and unrelated symlink/FIFO
+  substitution; Review Accept/Undo must not reload unrelated source. The separate stores and
+  Unix path checks are not an atomic cross-process transaction; native Windows QA remains open.
 - **Git**: URL with `@` in the password; switching branch while files are modified/deleted.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
@@ -95,8 +104,8 @@ The items below do not yet meet the invariants in §3 and need a regression test
 - Imported comment metadata can retain unavailable paths as untrusted data. The review reader
   and legacy comment listing/jump/apply now enforce exact indexed containment before source
   access (`crates/engine/src/review_source.rs`); the general `Project::contains` lexical comparison
-  and general `open_file` policy remain separate gaps. Multi-round import and transactional
-  suggestion resolution/Undo are not part of this slice.
+  and general `open_file` policy remain separate gaps. Local transactional decisions are guarded
+  as above; multi-round import, cross-process atomicity and native desktop acceptance remain open.
 - A2 protected tokens miss math environments with `*` and other reference commands (`rewrite.rs`).
 - The confirmation dialog keeps focus on Cancel every frame (`crates/ui-egui/src/dialogs.rs`).
 - `tables::delete_row` deletes to the next `\n` and can swallow `\end{tabular}`.

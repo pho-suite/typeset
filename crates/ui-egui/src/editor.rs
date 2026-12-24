@@ -268,6 +268,9 @@ impl PhoTypesetApp {
         }
         let mut changed = false;
         for comment in &mut comments {
+            if comment.decision.is_some() {
+                continue;
+            }
             if !paths
                 .iter()
                 .any(|path| self.session.project().is_some_and(|project| project.contains(path) && project.relative(path) == comment.file))

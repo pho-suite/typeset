@@ -558,6 +558,7 @@ pub(crate) enum AppDialogResult {
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
+    CommentRejectSuggestion(Vec<crate::comments_store::Comment>, usize),
     CommentJump(crate::comments_store::Comment, Vec<crate::comments_store::Comment>),
     CommentExport(Vec<crate::comments_store::Comment>),
     CommentImport(Vec<crate::comments_store::Comment>),
@@ -644,7 +645,7 @@ impl AppDialogResult {
             | AppDialogResult::SetTableRules { .. }
             | AppDialogResult::PasteTableCells { .. } => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
-            AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) => "comments",
+            AppDialogResult::Comments(_) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
             AppDialogResult::CommentJump(..) | AppDialogResult::CommentExport(_) | AppDialogResult::CommentImport(_) => "comments",
             AppDialogResult::PreviewTemplate(_) => "template-preview",
             AppDialogResult::Cite(_) => CITE,
@@ -917,7 +918,8 @@ impl AppDialog {
                 let (save_danger, continue_danger) = match confirmation {
                     Confirmation::Release(_) | Confirmation::RestoreHistory(_) | Confirmation::GitDeleteRemoteBranch { .. } => (false, true),
                     Confirmation::RecoverDrafts => (true, false),
-                    Confirmation::BuildDirty
+                    Confirmation::ReviewReconcile { .. }
+                    | Confirmation::BuildDirty
                     | Confirmation::BuildTrust { .. }
                     | Confirmation::ExportStalePdf
                     | Confirmation::RenameCitation { .. }
@@ -3017,6 +3019,7 @@ impl AppDialog {
                 }
                 if let Some(index) = *selected
                     && index < list.len()
+                    && list[index].decision.is_none()
                 {
                     ui.horizontal(|ui| {
                         let toggle = if list[index].resolved { "Reopen" } else { "Resolve" };
@@ -3044,6 +3047,7 @@ impl AppDialog {
                 // Delete may have removed the selected (including the last) comment above.
                 if let Some(index) = *selected
                     && index < list.len()
+                    && list[index].decision.is_none()
                 {
                     if !list[index].replies.is_empty() {
                         ui.label(t("Replies"));
@@ -3130,10 +3134,21 @@ impl AppDialog {
                             {
                                 result = Some(AppDialogResult::CommentApplySuggestion(list.clone(), index));
                             }
-                            if crate::components::button(ui, t("Reject suggestion"), crate::components::Kind::Ghost).clicked() {
-                                list[index].suggestion = None;
-                                *dirty = true;
-                                suggestion.clear();
+                            if crate::components::button_with(
+                                ui,
+                                t("Reject suggestion"),
+                                crate::components::Kind::Ghost,
+                                None,
+                                crate::components::Density::Regular,
+                                !*dirty
+                                    && !list[index].resolved
+                                    && reply.trim().is_empty()
+                                    && text.trim().is_empty()
+                                    && suggestion.trim() == list[index].suggestion.as_deref().unwrap_or("").trim(),
+                            )
+                            .clicked()
+                            {
+                                result = Some(AppDialogResult::CommentRejectSuggestion(list.clone(), index));
                             }
                         }
                     });
@@ -3144,6 +3159,17 @@ impl AppDialog {
                             || suggestion.trim() != list[index].suggestion.as_deref().unwrap_or("").trim())
                     {
                         ui.add(egui::Label::new(t("Save and reopen comments before applying a suggestion.")).wrap());
+                    }
+                }
+                if let Some(comment) = selected.and_then(|index| list.get(index))
+                    && comment.decision.is_some()
+                {
+                    ui.add(egui::Label::new(t("Manage pending or recorded decisions in the Review sidebar.")).wrap());
+                    ui.label(t("Quoted text"));
+                    ui.add(egui::Label::new(comment.quote.as_str()).selectable(true).wrap());
+                    if let Some(replacement) = &comment.suggestion {
+                        ui.label(t("Diff"));
+                        ui.add(egui::Label::new(suggestion_diff(&comment.quote, replacement)).selectable(true).wrap());
                     }
                 }
                 if let Some((file, start, end, quote)) = anchor.clone() {
@@ -3166,6 +3192,7 @@ impl AppDialog {
                             resolved: false,
                             replies: Vec::new(),
                             suggestion: None,
+                            decision: None,
                         });
                         stale.push(false);
                         *dirty = true;
@@ -3555,6 +3582,7 @@ mod tests {
             resolved: false,
             replies: Vec::new(),
             suggestion: None,
+            decision: None,
         }
     }
 

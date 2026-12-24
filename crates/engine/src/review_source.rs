@@ -7,7 +7,7 @@ use std::{
 
 use pho_typeset_project::{MAX_FILE_BYTES, Project};
 
-use crate::{Document, EngineError, Result, Session, archive};
+use crate::{BufferEdit, Document, EngineError, Result, Session, archive, char_to_byte, search};
 
 fn unavailable() -> EngineError {
     EngineError::Io("review target is not an available indexed regular project file".into())
@@ -49,6 +49,30 @@ fn same_file(handle: &File, path: &Path) -> io::Result<bool> {
     #[cfg(not(any(unix, windows)))]
     {
         let _ = (opened, named);
+        Ok(false)
+    }
+}
+
+fn same_open_directory(first: &File, second: &File) -> io::Result<bool> {
+    let first_meta = first.metadata()?;
+    let second_meta = second.metadata()?;
+    if !first_meta.is_dir() || !second_meta.is_dir() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(first_meta.dev() == second_meta.dev() && first_meta.ino() == second_meta.ino())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        Ok(first_meta.file_attributes() & 0x0400 == 0
+            && second_meta.file_attributes() & 0x0400 == 0
+            && same_file::Handle::from_file(first.try_clone()?)? == same_file::Handle::from_file(second.try_clone()?)?)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
         Ok(false)
     }
 }
@@ -100,6 +124,30 @@ fn open_absolute_directory(root: &Path) -> io::Result<CheckedRoot> {
     }
 }
 
+/// Lifetime identity pin without preventing normal root renames on Windows. Per-operation
+/// checked root handles still retain ancestors with no delete sharing.
+pub(crate) fn pin_project_root(root: &Path) -> io::Result<File> {
+    let checked = open_absolute_directory(root)?;
+    #[cfg(unix)]
+    let pin = checked.directory.try_clone()?;
+    #[cfg(windows)]
+    let pin = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new().read(true).share_mode(1 | 2 | 4).custom_flags(0x0200_0000 | 0x0020_0000).open(root)?
+    };
+    #[cfg(not(any(unix, windows)))]
+    let pin: File = return Err(invalid_path());
+    if root.canonicalize().ok().as_deref() != Some(root) || !same_open_directory(&checked.directory, &pin)? || !same_file(&checked.directory, root)? {
+        return Err(invalid_path());
+    }
+    Ok(pin)
+}
+
+/// Opaque per-operation guard for UI decision and explicit Save boundaries. Windows holds
+/// no-delete-sharing ancestors for its lifetime; Unix identity is rechecked at operation start,
+/// not a lock against another process subsequently renaming a directory.
+pub struct ReviewProjectGuard(CheckedRoot);
+
 fn verify(root: &Path, root_handle: &File, path: &Path, file: &File) -> io::Result<()> {
     // A renamed directory, changed path spelling or substituted ancestor must not authorize
     // an untrusted comment to navigate through a link. Reads use the already checked handle.
@@ -141,20 +189,58 @@ pub fn read_review_state_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// A live, non-serializable undo receipt. Never reconstruct it from comments or a draft.
+#[derive(Clone)]
+pub struct ReviewEditToken {
+    root: PathBuf,
+    path: PathBuf,
+    relative: String,
+    before: String,
+    after: String,
+    was_dirty: bool,
+    revision: u64,
+    receipt: u64,
+}
+
+impl ReviewEditToken {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn relative(&self) -> &str {
+        &self.relative
+    }
+}
+
 impl Session {
+    /// Reject a different real directory occupying the same path as the opened project.
+    pub fn review_project_guard(&self) -> Result<ReviewProjectGuard> {
+        let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root();
+        let pin = self.review_root_pin.as_ref().ok_or_else(unavailable)?;
+        let checked = open_absolute_directory(root).map_err(|_| unavailable())?;
+        if root.canonicalize().ok().as_deref() != Some(root)
+            || !same_open_directory(pin, &checked.directory).unwrap_or(false)
+            || !same_file(&checked.directory, root).unwrap_or(false)
+        {
+            return Err(unavailable());
+        }
+        Ok(ReviewProjectGuard(checked))
+    }
+
     /// Verify membership and read from the securely opened file, or use its current open buffer.
     /// Even an already-open buffer needs a regular indexed path at the time of navigation.
     pub fn review_source(&self, relative: &str) -> Result<(PathBuf, String)> {
+        self.review_source_inner(relative, true)
+    }
+
+    fn review_source_inner(&self, relative: &str, live: bool) -> Result<(PathBuf, String)> {
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
         let path = indexed_path(project, relative)?;
         let root = project.root();
-        if root.canonicalize().ok().as_deref() != Some(root) {
-            return Err(unavailable());
-        }
-        let root_handle = open_absolute_directory(root).map_err(|_| unavailable())?;
+        let ReviewProjectGuard(root_handle) = self.review_project_guard()?;
         let mut file = archive::open_beneath(&root_handle.directory, root, &path).map_err(|_| unavailable())?.ok_or_else(unavailable)?;
         verify(root, &root_handle.directory, &path, &file).map_err(|_| unavailable())?;
-        let text = if let Some(document) = self.documents.iter().find(|doc| doc.path == path) {
+        let text = if let Some(document) = live.then(|| self.documents.iter().find(|doc| doc.path == path)).flatten() {
             if document.text.len() as u64 > MAX_FILE_BYTES {
                 return Err(unavailable());
             }
@@ -190,11 +276,212 @@ impl Session {
         self.active = Some(index);
         Ok(index)
     }
+
+    /// Acceptance needs real recovery storage; a no-op checkpoint is not a backup.
+    pub fn review_recovery_available(&self) -> bool {
+        self.recovery.is_some()
+    }
+
+    /// Apply exactly one checked review replacement to the editor, never the source on disk.
+    pub fn apply_review_edit(
+        &mut self,
+        relative: &str,
+        expected: &str,
+        range: std::ops::Range<usize>,
+        original: &str,
+        replacement: &str,
+    ) -> Result<ReviewEditToken> {
+        if !self.review_recovery_available() {
+            return Err(EngineError::Io("review acceptance requires recovery storage".into()));
+        }
+        let _guard = self.review_project_guard()?;
+        let (path, text) = self.review_source(relative)?;
+        if text != expected || self.has_pending_draft(&path) {
+            return Err(EngineError::SourceChanged(path));
+        }
+        let invalid = || EngineError::Io("the review selection is stale, ambiguous or too large".into());
+        if original.is_empty()
+            || original == replacement
+            || range.start >= range.end
+            || range.end > text.chars().count()
+            || replacement.chars().count() > 12_000
+        {
+            return Err(invalid());
+        }
+        let begin = char_to_byte(&text, range.start);
+        let end = char_to_byte(&text, range.end);
+        if text.get(begin..end) != Some(original) || text.find(original) != Some(begin) {
+            return Err(invalid());
+        }
+        let next = begin + text[begin..].chars().next().ok_or_else(invalid)?.len_utf8();
+        if text[next..].contains(original) {
+            return Err(invalid());
+        }
+        search::size_check(&text, original, replacement, 1)?;
+        let mut after = text.clone();
+        after.replace_range(begin..end, replacement);
+        let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_owned();
+        let index = self.open_review_source(relative, &text)?;
+        let was_dirty = self.documents[index].dirty;
+        self.apply_transaction_inner(vec![BufferEdit { path: path.clone(), before: text.clone(), after: after.clone() }], false)?;
+        static NEXT_RECEIPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let receipt = NEXT_RECEIPT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.last_review_receipt = Some(receipt);
+        Ok(ReviewEditToken { root, path, relative: relative.to_owned(), before: text, after, was_dirty, revision: self.revision, receipt })
+    }
+
+    /// A review receipt can only undo its exact, still-live single transaction.
+    pub fn can_undo_review_edit(&self, token: &ReviewEditToken) -> bool {
+        self.project.as_ref().is_some_and(|project| project.root() == token.root)
+            && self.revision == token.revision
+            && self.last_review_receipt == Some(token.receipt)
+            && self.last_transaction.as_ref().is_some_and(|transaction| {
+                transaction.revision == token.revision
+                    && transaction.edits.len() == 1
+                    && transaction.edits[0].path == token.path
+                    && transaction.edits[0].before == token.before
+                    && transaction.edits[0].after == token.after
+            })
+            && self.documents.iter().any(|doc| doc.path == token.path && doc.dirty && doc.text == token.after)
+            && !self.has_pending_draft(&token.path)
+    }
+
+    pub fn undo_review_edit(&mut self, token: &ReviewEditToken) -> Result<()> {
+        if !self.can_undo_review_edit(token) {
+            return Err(EngineError::Io("the review transaction is no longer the last unchanged edit".into()));
+        }
+        let _guard = self.review_project_guard()?;
+        let (_, current) = self.review_source(&token.relative)?;
+        if current != token.after {
+            return Err(EngineError::SourceChanged(token.path.clone()));
+        }
+        // Only the checked receipt can release the generic transaction guard.
+        let receipt = self.last_review_receipt.take();
+        if let Err(error) = self.undo_last_transaction_inner(false) {
+            self.last_review_receipt = receipt;
+            return Err(error);
+        }
+        if let Some(doc) = self.documents.iter_mut().find(|doc| doc.path == token.path) {
+            // Undo restores any pre-existing unsaved source as well as its original dirty state.
+            doc.dirty = token.was_dirty || doc.text != doc.original;
+        }
+        Ok(())
+    }
+
+    /// A manual reconciliation may record a review decision only against available, saved source.
+    /// A live clean buffer must still match the securely read disk text.
+    pub fn review_saved_source(&self, relative: &str) -> Result<()> {
+        let (path, disk) = self.review_source_inner(relative, false)?;
+        if self.has_pending_draft(&path)
+            || self.documents.iter().any(|doc| doc.path == path && (doc.dirty || doc.text != disk || doc.original != disk))
+        {
+            return Err(EngineError::SourceChanged(path));
+        }
+        Ok(())
+    }
+
+    /// Only a verified, clean, explicitly saved buffer can finalize the live acceptance.
+    pub fn review_edit_saved(&self, token: &ReviewEditToken) -> bool {
+        self.project.as_ref().is_some_and(|project| project.root() == token.root)
+            && !self.has_pending_draft(&token.path)
+            && self.documents.iter().any(|doc| doc.path == token.path && !doc.dirty && doc.text == token.after && doc.original == token.after)
+            && self.review_source_inner(&token.relative, false).is_ok_and(|(path, text)| path == token.path && text == token.after)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_edit_guards_range_uniqueness_recovery_and_size() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        fs::write(&path, "🦀 aaa xyz").unwrap();
+        let mut session = Session::with_recovery(storage.path().join("recovery"));
+        session.open_project(root.path()).unwrap();
+        let before = session.active_document().unwrap().text.clone();
+        let revision = session.revision();
+        // Even an exact overlapping quote is ambiguous; wrong UTF-8 char range and cap fail too.
+        assert!(session.apply_review_edit("main.tex", &before, 2..4, "aa", "x").is_err());
+        assert!(session.apply_review_edit("main.tex", &before, 3..6, "xyz", "x").is_err());
+        assert!(session.apply_review_edit("main.tex", &before, 6..9, "xyz", &"x".repeat(12_001)).is_err());
+        assert_eq!(session.revision(), revision);
+        assert_eq!(session.active_document().unwrap().text, before);
+        let token = session.apply_review_edit("main.tex", &before, 6..9, "xyz", "đề").unwrap();
+        session.checkpoint_recovery().unwrap();
+        assert!(session.can_undo_review_edit(&token));
+        assert!(session.undo_last_transaction().is_err()); // generic Undo cannot bypass review metadata
+        assert_eq!(session.active_document().unwrap().text, "🦀 aaa đề");
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        session.undo_review_edit(&token).unwrap();
+        session.checkpoint_recovery().unwrap();
+        assert!(!session.can_undo_review_edit(&token));
+        assert_eq!(session.active_document().unwrap().text, before);
+        assert!(!session.active_document().unwrap().dirty);
+
+        let second = session.apply_review_edit("main.tex", &before, 6..9, "xyz", "đề").unwrap();
+        assert!(session.can_undo_review_edit(&second));
+        session.execute("file.close", &serde_json::json!({"index": 0, "discard": true})).unwrap();
+        session.open_file(&path).unwrap();
+        assert!(!session.can_undo_review_edit(&second));
+        assert!(session.undo_last_transaction().is_err());
+        assert_eq!(session.active_document().unwrap().text, before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn review_edit_defers_unrelated_index_reads_until_explicit_save() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let recovery = tempfile::tempdir().unwrap();
+        let sibling = root.path().join("sibling.tex");
+        let special = root.path().join("other.tex");
+        let dummy = outside.path().join("dummy.tex");
+        fs::write(root.path().join("main.tex"), "quote").unwrap();
+        fs::write(&sibling, r"\label{indexed}").unwrap();
+        fs::write(&special, r"\label{previous}").unwrap();
+        fs::write(&dummy, r"\label{outside_dummy}").unwrap();
+        let mut session = Session::with_recovery(recovery.path().join("recovery"));
+        session.open_project(root.path()).unwrap();
+        assert!(session.label_choices().contains(&"indexed".into()));
+        fs::remove_file(&sibling).unwrap();
+        fs::remove_file(&special).unwrap();
+        std::os::unix::fs::symlink(&dummy, &sibling).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(&special).status().unwrap().success());
+
+        let receipt = session.apply_review_edit("main.tex", "quote", 0..5, "quote", r"\label{accepted}").unwrap();
+        assert!(session.label_choices().contains(&"accepted".into())); // open buffer, not a disk rescan
+        assert!(!session.label_choices().contains(&"outside_dummy".into()));
+        assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), "quote");
+        session.undo_review_edit(&receipt).unwrap();
+        assert!(!session.label_choices().contains(&"accepted".into()));
+        assert!(!session.label_choices().contains(&"outside_dummy".into()));
+        assert_eq!(fs::read_to_string(&dummy).unwrap(), r"\label{outside_dummy}");
+    }
+
+    #[test]
+    fn review_edit_bibliography_uses_live_buffer_without_replacing_saved_cache() {
+        let root = tempfile::tempdir().unwrap();
+        let recovery = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "document").unwrap();
+        let source = "@article{oldkey, title={Citation}}";
+        let bib = root.path().join("refs.bib");
+        fs::write(&bib, source).unwrap();
+        let mut session = Session::with_recovery(recovery.path().join("recovery"));
+        session.open_project(root.path()).unwrap();
+        assert!(session.bibliography().find("oldkey").is_some());
+        let start = source.find("oldkey").unwrap();
+        let receipt = session.apply_review_edit("refs.bib", source, start..start + "oldkey".len(), "oldkey", "newkey").unwrap();
+        assert!(session.bibliography().find("oldkey").is_some()); // saved cache
+        assert!(session.live_bibliography().find("newkey").is_some());
+        assert!(session.live_bibliography().find("oldkey").is_none());
+        session.undo_review_edit(&receipt).unwrap();
+        assert!(session.live_bibliography().find("oldkey").is_some());
+        assert!(session.live_bibliography().find("newkey").is_none());
+        assert_eq!(fs::read_to_string(bib).unwrap(), source);
+    }
 
     #[test]
     fn review_source_requires_exact_indexed_relative_path_and_rechecks_content() {
