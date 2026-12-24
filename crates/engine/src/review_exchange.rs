@@ -44,7 +44,7 @@ fn require(condition: bool, message: &'static str) -> CodecResult<()> {
 
 // Option<T> ordinarily accepts an absent member as well as JSON null. Every nullable v2
 // member is required by the format; use this deserializer without a serde default.
-fn required_optional<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn required_optional<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: de::Deserializer<'de>,
     T: Deserialize<'de>,
@@ -55,7 +55,7 @@ where
 // A serde-derived struct can also accept a positional sequence. The wire schema
 // requires JSON objects, including every nested record. Preserve duplicate members
 // by passing the map access directly to the concrete struct visitor, never a Value.
-fn read_object<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(crate) fn read_object<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: de::Deserializer<'de>,
     T: Deserialize<'de>,
@@ -73,7 +73,7 @@ where
     deserializer.deserialize_map(Visitor::<T>(PhantomData))
 }
 
-struct Object<T>(T);
+pub(crate) struct Object<T>(pub(crate) T);
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
     fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         read_object(deserializer).map(Self)
@@ -83,7 +83,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 // Never use an untrusted sequence length as an allocation size. Stop at the cap rather
 // than deserialize/retain an unlimited vector before validating. The overall byte limit
 // also bounds JSON parsing and the aggregate reply count is checked across all threads.
-fn bounded_list<'de, D, T, const LIMIT: usize>(deserializer: D) -> Result<Vec<T>, D::Error>
+pub(crate) fn bounded_list<'de, D, T, const LIMIT: usize>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: de::Deserializer<'de>,
     T: Deserialize<'de>,
@@ -111,7 +111,7 @@ where
     deserializer.deserialize_seq(Visitor::<T, LIMIT>(PhantomData))
 }
 
-fn bounded_objects<'de, D, T, const LIMIT: usize>(deserializer: D) -> Result<Vec<T>, D::Error>
+pub(crate) fn bounded_objects<'de, D, T, const LIMIT: usize>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: de::Deserializer<'de>,
     T: Deserialize<'de>,
@@ -263,13 +263,13 @@ impl<'de> Deserialize<'de> for LegacyDecision {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LegacyReplyFields {
+pub(crate) struct LegacyReplyFields {
     text: String,
     #[serde(default)]
     parent: Option<u64>,
 }
 
-enum LegacyWireReply {
+pub(crate) enum LegacyWireReply {
     Plain(String),
     Threaded(LegacyReplyFields),
 }
@@ -298,6 +298,15 @@ impl<'de> Deserialize<'de> for LegacyWireReply {
     }
 }
 
+impl From<LegacyWireReply> for LegacyReply {
+    fn from(reply: LegacyWireReply) -> Self {
+        match reply {
+            LegacyWireReply::Plain(text) => Self { text, parent: None },
+            LegacyWireReply::Threaded(fields) => Self { text: fields.text, parent: fields.parent },
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LegacyWireComment {
@@ -317,7 +326,7 @@ struct LegacyWireComment {
     _decision: Option<LegacyDecision>,
 }
 
-fn read_legacy_replies<'de, D: de::Deserializer<'de>>(deserializer: D) -> Result<Vec<LegacyWireReply>, D::Error> {
+pub(crate) fn read_legacy_replies<'de, D: de::Deserializer<'de>>(deserializer: D) -> Result<Vec<LegacyWireReply>, D::Error> {
     bounded_list::<D, LegacyWireReply, MAX_REPLIES_PER_THREAD>(deserializer)
 }
 
@@ -346,14 +355,7 @@ impl From<LegacyWireComment> for LegacyComment {
             quote: value.quote,
             text: value.text,
             resolved: value.resolved,
-            replies: value
-                .replies
-                .into_iter()
-                .map(|reply| match reply {
-                    LegacyWireReply::Plain(text) => LegacyReply { text, parent: None },
-                    LegacyWireReply::Threaded(fields) => LegacyReply { text: fields.text, parent: fields.parent },
-                })
-                .collect(),
+            replies: value.replies.into_iter().map(LegacyReply::from).collect(),
             suggestion: value.suggestion,
         }
     }
@@ -425,7 +427,7 @@ impl io::Write for BoundedOutput {
     }
 }
 
-fn encode_bounded(value: &impl Serialize) -> CodecResult<Vec<u8>> {
+pub(crate) fn encode_bounded(value: &impl Serialize) -> CodecResult<Vec<u8>> {
     let mut output = BoundedOutput { bytes: Vec::new(), limit_hit: false };
     let result = serde_json::to_writer(&mut output, value);
     if output.limit_hit {
@@ -460,11 +462,11 @@ fn lowercase_hex(value: &str, len: usize) -> bool {
     value.len() == len && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn validate_id(value: &str) -> CodecResult<()> {
+pub(crate) fn validate_id(value: &str) -> CodecResult<()> {
     require(lowercase_hex(value, 32), "identifier must contain 32 lowercase hexadecimal digits")
 }
 
-fn validate_digest(value: &str) -> CodecResult<()> {
+pub(crate) fn validate_digest(value: &str) -> CodecResult<()> {
     require(lowercase_hex(value, 64), "fingerprint must contain 64 lowercase hexadecimal digits")
 }
 
@@ -529,19 +531,19 @@ fn validate_v2_path(path: &str) -> CodecResult<()> {
     )
 }
 
-fn validate_text(text: &str) -> CodecResult<()> {
+pub(crate) fn validate_text(text: &str) -> CodecResult<()> {
     require(
         text.len() <= 4 * MAX_TEXT_CHARS && text.chars().take(MAX_TEXT_CHARS + 1).count() <= MAX_TEXT_CHARS,
         "review text exceeds its character limit",
     )
 }
 
-fn validate_body(text: &str) -> CodecResult<()> {
+pub(crate) fn validate_body(text: &str) -> CodecResult<()> {
     validate_text(text)?;
     require(!text.trim().is_empty(), "review body must not be blank")
 }
 
-fn validate_range(start: u64, end: u64, quote: &str) -> CodecResult<()> {
+pub(crate) fn validate_range(start: u64, end: u64, quote: &str) -> CodecResult<()> {
     validate_text(quote)?;
     require(
         !quote.is_empty()
@@ -552,7 +554,7 @@ fn validate_range(start: u64, end: u64, quote: &str) -> CodecResult<()> {
     )
 }
 
-fn validate_anchor(anchor: &Anchor) -> CodecResult<()> {
+pub(crate) fn validate_anchor(anchor: &Anchor) -> CodecResult<()> {
     validate_v2_path(&anchor.path)?;
     validate_range(anchor.start_char, anchor.end_char, &anchor.quote)?;
     if let Some(digest) = &anchor.source_sha256 {
@@ -561,7 +563,7 @@ fn validate_anchor(anchor: &Anchor) -> CodecResult<()> {
     Ok(())
 }
 
-fn validate_source(source: &SourceVersion) -> CodecResult<()> {
+pub(crate) fn validate_source(source: &SourceVersion) -> CodecResult<()> {
     validate_v2_path(&source.path)?;
     require(source.byte_len <= MAX_SOURCE_BYTES, "source version exceeds the byte limit")?;
     validate_digest(&source.sha256)
@@ -697,7 +699,7 @@ pub fn legacy_digest(comment: &LegacyComment) -> String {
     frame.finish()
 }
 
-fn validate_revision(revision: &str, base: Option<&str>) -> CodecResult<()> {
+pub(crate) fn validate_revision(revision: &str, base: Option<&str>) -> CodecResult<()> {
     validate_digest(revision)?;
     if let Some(base) = base {
         validate_digest(base)?;
@@ -809,7 +811,7 @@ pub fn validate_packet(packet: &ExchangePacket) -> CodecResult<()> {
     require(payload_digest(packet) == packet.payload_sha256, "packet fingerprint mismatch")
 }
 
-fn validate_legacy(comments: &[LegacyComment]) -> CodecResult<()> {
+pub(crate) fn validate_legacy(comments: &[LegacyComment]) -> CodecResult<()> {
     require(comments.len() <= MAX_THREADS, "legacy exchange exceeds its comment limit")?;
     let mut fingerprints = HashSet::new();
     let mut total_replies = 0_usize;

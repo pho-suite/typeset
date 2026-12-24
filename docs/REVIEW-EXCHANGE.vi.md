@@ -1,11 +1,12 @@
 # Định dạng trao đổi góp ý cục bộ (P2) — đề xuất thiết kế
 
-**Trạng thái:** thiết kế định dạng đã được duyệt; đợt R2-1 được duyệt riêng chỉ triển khai
-codec byte-đến-byte có giới hạn và fingerprint chuẩn trong `crates/engine/src/review_exchange.rs`.
-Codec thuần kiểm cấu trúc v2/legacy, xác minh mẫu nguồn được cung cấp rõ ràng và cung cấp
-cách sinh ID mờ đã duyệt. Chưa nối với Session, hệ thống tệp, thao tác UI, CLI hay MCP.
-Chưa có luồng migrate, nhập/xuất, truy cập/đổi nguồn dự án hay thay quyết định Review local.
-Thiết kế còn lại bên dưới vẫn cần store/planner có bảo vệ và UI xác nhận rõ ràng.
+**Trạng thái:** thiết kế định dạng và codec wire có giới hạn R2-1 đã hoàn thành riêng.
+R2-2 bổ sung envelope local riêng chặt chẽ/có bảo vệ, primitive migrate/backup rõ ràng và
+planner merge metadata thuần trong `crates/engine/src/review_exchange_store.rs`. Chỉ test
+tổng hợp gọi các primitive engine typed này; chưa có thao tác app nào gọi chúng. Reader/writer
+UI legacy và quyết định hiện tại nguyên trạng. Không truy cập/sửa nguồn dự án, tự nâng cấp,
+luồng nhập/xuất, lệnh CLI/MCP hay mạng. R2-3 cần nối mọi caller, lấy mẫu nguồn hiện tại có
+bảo vệ, preview/xác nhận rõ ràng và phát hành/công bố gói xuất trước khi bật trao đổi.
 English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
 
 ## 1. Mục tiêu và phạm vi
@@ -132,6 +133,45 @@ Không tự nâng cấp khi chỉ mở Review. Migration opt-in rõ ràng có pr
 
 Chỉ xuất v2 khi chọn luồng/chuỗi rõ ràng và đích mới do người dùng chọn. Preview đường dẫn tương đối chính xác, trích dẫn, trả lời, đề xuất, phiên bản/digest, mẫu nguồn chưa lưu nếu có và metadata/ID local sẽ gán. V2 cho phép một revision mỗi ID entity trong một gói; nếu còn biến thể local chưa giải quyết, yêu cầu chọn biến thể rõ ràng (hoặc gói riêng) kèm danh sách biến thể không gửi, không san phẳng/xóa chúng local. Không xuất toàn bộ tệp nguồn hay root tuyệt đối, đường dẫn state/recovery/nháp, tài khoản, tác giả hay máy. Trích dẫn/góp ý/đường dẫn/hash tự nó có thể tiết lộ thông tin riêng tư; người dùng quyết định dữ liệu rời máy. Phiên bản không kiểm được lúc xuất giữ dấu tách neo/lịch sử, không bịa; đề nghị neo lại an toàn trước. Stage metadata ID/receipt đã xuất local trước khi công bố gói được chọn (một envelope), rồi công bố nguyên tử có giới hạn, không ghi đè trong thư mục cha đã chọn; không đè đích hiện có/symlink/FIFO hay sao chép tệp nguồn tùy ý. Nếu ghi tệp lỗi, báo rõ và giữ metadata/đề xuất; chỉ thử lại nội dung đã xuất giống hệt với cùng ID, nếu khác tạo ID mới sau xác nhận. Metadata local và tệp xuất là tệp riêng, không phải toàn bộ một transaction. Không hành động mạng/gửi; người dùng tự chuyển tệp.
 
+### State riêng R2-2 đã triển khai (chưa bật)
+
+Envelope dùng `local_format: "pho-typeset-local-review"`, `version: 2`, phân biệt `root`
+riêng chính xác đã canonicalize, `rows`, `removed`, `series_links`, `cores`, `reply_versions`,
+`received`, `issued`, `legacy_aliases`, `reply_tombstones`. Mỗi hàng có ID local mờ, series/
+enrollment tùy chọn (revision core/trả lời active), phép chiếu logic legacy và ID trả lời
+local ổn định theo đúng thứ tự hiển thị, quyết định local nullable riêng. Migrate gán ID
+độc lập kể cả hàng local giống hệt nhau; **không** dùng bộ giải mã portable, gộp bản ghi trùng
+hay bỏ quyết định local. Không gán fingerprint nguồn lịch sử cho hàng legacy migrate.
+Tombstone giữ nguyên hàng đã xóa và trả lời lá đã xóa cùng định danh/lịch sử.
+
+Phiên bản core và trả lời lưu độc lập. Core giữ tuple manifest chính xác, gồm độ dài byte
+đã khai báo; cùng path/hash khác độ dài là xung đột cứng giữa các gói dù revision core giống.
+Receipt giữ tham chiếu revision core/trả lời chuẩn đủ phục dựng metadata gói đã nhận đầy đủ
+(kể cả biến thể giữ lại), không sao toàn bộ body nhiều lần. Planner kiểm chủ thể/chu trình
+base đã biết, cha/thứ tự active, tuple nguồn và mọi tham chiếu receipt. Revision đã giữ lại
+không tự active khi nhập lại. Trả lời mới nối theo thứ tự xác định cha trước con; cha active
+không khả dụng, đã xóa hoặc quá sâu thì giữ biến thể con. Fingerprint legacy hoàn chỉnh
+chưa thấy cần chọn copy/associate rõ ràng (danh sách ứng viên có giới hạn); liên kết giữ
+nguyên biến thể nhập, không sửa bản ghi local. Phép chiếu/revision active của quyết định
+local được bảo vệ không đổi; không plan nào cấp quyền nguồn/quyết định. Ledger `issued`
+được kiểm và nhận dạng replay, nhưng phát hành gói xuất vẫn thuộc R2-3.
+
+Snapshot store đã kiểm gắn với root dự án đang mở thật, định danh thư mục state riêng,
+định danh/byte/quyền của tệp hiện có đúng tên, và handle khóa recovery đang giữ đúng
+tệp khóa hiện tại đã kiểm. Giữ descriptor tệp thường đang mở đến lần so sánh ghim cuối
+(chống unlink/tái dùng inode trên Unix). Windows chỉ thả handle ghim đích bổ sung ngay
+trước helper thay tệp đã kiểm cuối; giới hạn race không exchange vẫn áp dụng.
+Chỉ load thiếu/raw/v2 là chỉ đọc. Plan nâng cấp rõ ràng cần ID
+cung cấp riêng biệt, từ chối receipt acceptance engine đang sống, kiểm backup raw đúng
+byte không ghi đè trong thư mục riêng hiện có trước khi thay danh sách cũ. Store chưa có
+không có bản gốc để backup. Plan bị tiêu thụ khi công bố, stage/thay/đọc lại có kiểm tra,
+giới hạn race nền tảng không exchange như History. Công bố chưa chắc chắn thì đọc lại
+đã kiểm đúng vị trí ghim và báo quan sát, không khẳng định bền vững hay tự thử lại; giữ backup
+raw đã xác minh. Không ghi nguồn/recovery. Test dùng root tổng hợp kiểm thay byte/định danh,
+link/FIFO, thay khóa đang giữ, trùng/lỗi backup, giới hạn và chưa chắc chắn sau công bố.
+Vẫn cần nghiệm thu native và kiểm receipt UI còn sống/mẫu nguồn mới.
+
+
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
 Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.
@@ -143,4 +183,10 @@ Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/co
 | Có mất dữ liệu hay lộ bí mật không? | Giữ backup legacy chính xác/quyết định local, biến thể xung đột, liên kết cha/trả lời/trạng thái, không âm thầm prune receipt/tombstone; nhập gói giống hệt không thêm luồng/trả lời; trạng thái/trả lời phân nhánh, base sai thứ tự/chưa biết, nguồn đổi/xung đột dirty, phiên bản thiếu và quote lặp không ghi đè hoặc áp dụng. Preview xuất chỉ hiện trích dẫn/đề xuất/đường dẫn/fingerprint/trạng thái chưa lưu đã chọn, không bundle nguồn, root, ID local ngoài định danh trao đổi mờ, recovery hay thông tin đăng nhập; không tự lưu file/nguồn/biên dịch/mạng. |
 | Test nào chứng minh? | Vector digest chuẩn (gồm đổi thứ tự JSON), v1/object/mảng trần/trả lời chuỗi/chỉ số và nhập lặp, migration backup/đọc-sau-ghi/lỗi giới hạn và quyết định local hỏng, ID trùng/cùng ID khác payload bị từ chối, update base trực tiếp so với phân nhánh/tiền nhiệm chưa biết, hợp trả lời khác ID/lồng nhau, tombstone local nhập lại, Pending/Accepted/Rejected bảo vệ trước trạng thái/trả lời nhập, nguồn đổi/kiểu newline/BOM/khoảng Unicode/quote lặp chồng lấn/xung đột dirty/recovery chờ, preview cũ store/root bị thay, lỗi ghi stage hoặc sync/đọc lại trước/sau commit, không đổi nguồn/dirty/recovery hay dự án khác; headless preview/Hủy/Xác nhận và bàn phím/AT, smoke Windows/macOS/Linux thật offline. |
 
-**Quyết định phát hành:** PR thiết kế định dạng ban đầu là R0; riêng codec R2-1 chưa bật trao đổi. Các đợt R2 còn lại đã được chủ dự án duyệt cần triển khai migration, giới hạn store và test âm, kiểm lại quyết định local, I/O state local đã kiểm và UI preview/xác nhận. Cần review độc lập, full security gate thông thường, cargo-deny và human CODEOWNERS; mọi manifest/dependency trực tiếp, primitive/pin mới, phạm vi sandbox/quyền hoặc mạng thêm là R3, cần phê duyệt người riêng. Các cạnh SHA-256 và entropy đã được duyệt và merge qua PR R3 riêng; codec này không đổi dependency.
+**Quyết định phát hành:** PR thiết kế định dạng ban đầu là R0; R2-1 và R2-2 chỉ cung cấp
+codec, I/O state local có bảo vệ và planner metadata thuần. Đợt R2 còn lại đã được chủ dự án
+duyệt cần nối mọi reader/writer/đường quyết định legacy, migrate/nhập/xuất xác nhận rõ ràng
+và UI xung đột, bằng chứng nguồn mới có bảo vệ và phát hành gói xuất. Cần review độc lập,
+full security gate thông thường, cargo-deny và human CODEOWNERS; mọi dependency/manifest,
+primitive/pin mới, phạm vi sandbox/quyền hoặc mạng thêm là R3, cần phê duyệt người riêng.
+Cạnh SHA-256/entropy được duyệt và merge qua PR R3 riêng; các đợt R2 này không đổi dependency.

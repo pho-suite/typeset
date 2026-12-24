@@ -166,6 +166,25 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Save, related and unrelated autosave, and real headless confirmation. Existing ordinary
   recovery lock/quarantine/legacy writer behavior is outside this targeted read/checkpoint
   hardening; native recovery/rename acceptance remains pending.
+- **Feedback private envelope/planner (R2-2)**: strict raw local v1 is distinct from
+  the portable decoder; preserve duplicate local rows, exact decisions/parent order
+  and legacy bytes in a verified no-clobber backup before an explicit upgrade. Store
+  load is read-only. Require actual project/private-directory identity, current named
+  recovery lock matching the held lock, exact prior state bytes/file identity/permissions;
+  retain the live file descriptor through final pinned read (no Unix inode reuse; release
+  extra Windows destination pin only before final checked replacement). Staged bounded
+  replacement and checked readback, no global/non-exchange CAS.
+  Uncertain publication consumes its plan, attempts checked reload of the same pinned
+  location, reports observations without claiming durability or retrying. Preserve
+  all conflicts/history/receipt references and local Pending/Accepted/Rejected records;
+  compare known fields plus exact path/hash/length manifest tuple, refuse conflicting
+  identity and capacity without partial merge/eviction. New reply variants cannot
+  orphan/reparent or overflow the active depth; tombstones prevent replay resurrection.
+  Tests cover duplicate local migration, manifest-length reuse, canonical replay,
+  protected/conflicting variants, same-byte real file/root/lock substitution, symlink/FIFO,
+  backup collision/readback and post-publication uncertainty. No source/recovery writes,
+  runtime migration/import action, legacy caller changes, API endpoint or network;
+  actual UI, outbound issuance and guarded live source proof are deferred to R2-3.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

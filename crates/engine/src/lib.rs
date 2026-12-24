@@ -44,6 +44,7 @@ mod provider;
 mod recovery;
 mod references;
 pub mod review_exchange;
+pub mod review_exchange_store;
 mod review_source;
 mod rewrite;
 mod search;
