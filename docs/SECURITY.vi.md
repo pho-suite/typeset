@@ -130,6 +130,29 @@
   Unicode và quote lặp chồng lấn. Đợt này không truy cập tệp/dự án, merge, migrate store,
   sửa nguồn, thêm API giao tiếp hay thao tác UI; store/planner có bảo vệ và preview/xác
   nhận là các đợt R2 riêng tiếp theo.
+- **Thêm tham khảo vào buffer cục bộ (R2-B)**: chỉ xác nhận mục mẫu chính xác đã đọc và đích
+  .bib hiện có chỉ mục, tập metadata mới/đĩa và buffer chưa lưu đã kiểm, từ chối khóa trùng
+  không phân biệt hoa thường ASCII, bí danh cùng tệp thư viện/đích, root/cha/tệp bị thay,
+  input malformed/quá cỡ, recovery pending/dirty xung đột. Không tự ghi nguồn/build hay mạng.
+  Công bố toàn bộ draft recovery riêng có giới hạn kèm cờ manual-reference trước khi sửa editor
+  (gồm chính xác draft khác trước đó và thư mục state/byte kỳ vọng đã kiểm); khi không chắc chắn
+  không đổi editor, giữ bản nháp có thể đã lưu để recovery rõ ràng. Autosave engine/UI bỏ bản
+  nháp này, kể cả sau mở lại; autosave thường của tệp khác tiếp tục. Undo chỉ khi receipt còn
+  sống chính xác không đổi và checkpoint rollback đã xác minh, không dựng lại receipt.
+  Save rõ ràng đếm mỗi buffer .bib hiện tại đúng một lần, kiểm root, pin cha/tệp đích, byte gốc
+  và định danh mẫu thư viện, thay đúng tệp thường hiện có qua công bố stage đã kiểm. Công bố nguồn đã xác minh khác với dọn recovery sau đó không chắc
+  chắn; giữ nguồn sạch và cảnh báo, ngừng tự thử lại/build và giữ recovery cho khởi động lại.
+  Khi bỏ draft, dựng lại projection đã kiểm sau khi bỏ buffer hoặc fail closed, hiện lỗi không
+  giữ khóa cũ/fallback live chưa kiểm. Bản nháp
+  khôi phục không giữ handle tệp thư viện ngoài: không tự mở lại, kiểm dự án/đích hiện tại và
+  byte gốc, giữ tên hardlink ngoài nguyên vẹn bằng thay nguyên tử từng tệp. Không khẳng định
+  định danh qua khởi động lại, nguyên tử toàn dự án hay bảo vệ tuyệt đối trước writer không hợp
+  tác. Chặn build/save ngầm (gồm Build on Save cho tham khảo), đổi tên/xóa tệp chờ, ghi đè xung
+  đột và thao tác xen kẽ không an toàn đến khi giải quyết rõ ràng. Test ép thay recovery/lỗi
+  không chắc chắn sau công bố, crash recovery và Undo dirty đúng, đích/nguồn/chỉ mục cũ/bí danh
+  và Save trùng, autosave tệp liên quan/khác, xác nhận headless thật. Lock/quarantine recovery
+  thường và writer legacy ngoài hardening đọc/checkpoint có mục tiêu này; nghiệm thu recovery/
+  rename native còn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

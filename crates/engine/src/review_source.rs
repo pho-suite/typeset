@@ -297,6 +297,9 @@ impl Session {
         original: &str,
         replacement: &str,
     ) -> Result<ReviewEditToken> {
+        if self.local_reference.is_some() {
+            return Err(crate::local_bib_import::pending_error());
+        }
         if !self.review_recovery_available() {
             return Err(EngineError::Io("review acceptance requires recovery storage".into()));
         }

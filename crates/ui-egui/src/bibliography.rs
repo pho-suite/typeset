@@ -57,7 +57,8 @@ impl PhoTypesetApp {
     pub(crate) fn show_bibliography(&mut self, ui: &mut Ui) {
         // Citation counts follow the open buffers on every revision, so they update while typing.
         let revision = self.session.revision();
-        if self.bib_usage_revision != Some(revision)
+        if self.session.local_reference_pending_path().is_none()
+            && self.bib_usage_revision != Some(revision)
             && let Ok(value) = self.session.execute("bib.usage", &serde_json::json!({}))
         {
             self.bib_usage = value["counts"]
@@ -133,6 +134,24 @@ impl PhoTypesetApp {
             .clicked()
         {
             self.open_local_references();
+        }
+        if self.session.local_reference_pending_path().is_some() {
+            ui.add(
+                egui::Label::new(i18n::t("Pending reference draft; bibliography and usage samples are not refreshed until explicit Save or Undo."))
+                    .wrap(),
+            );
+            if components::button_with(
+                ui,
+                i18n::t("Undo reference insertion"),
+                components::Kind::Secondary,
+                None,
+                components::Density::Compact,
+                self.session.can_undo_local_reference(),
+            )
+            .clicked()
+            {
+                self.undo_reference_insertion(ui.ctx());
+            }
         }
         if components::button_with(ui, i18n::t("Find references…"), components::Kind::Secondary, None, components::Density::Compact, true).clicked()
         {

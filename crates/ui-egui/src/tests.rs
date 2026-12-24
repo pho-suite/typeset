@@ -4569,6 +4569,145 @@ fn tabs_expose_tab_roles() {
     assert_eq!(selected, ["File tree", "main.tex"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn local_reference_verified_save_reports_unverified_recovery_without_autobuild() {
+    use pho_typeset_engine::local_bib::{LocalBibKind, LocalBibLibrary, LocalBibSelection};
+    let ctx = host_context();
+    let project_dir = tempfile::tempdir().unwrap();
+    let library_dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let project = project_dir.path().canonicalize().unwrap();
+    let library = library_dir.path().canonicalize().unwrap();
+    let storage = state.path().canonicalize().unwrap().join("recovery");
+    let bib = project.join("refs.bib");
+    let external = library.join("local.bib");
+    let original = "@misc{old,}\n";
+    let raw = "@misc{new, title = {Reference}}";
+    std::fs::write(project.join("main.tex"), "\\documentclass{article}\n").unwrap();
+    std::fs::write(&bib, original).unwrap();
+    std::fs::write(&external, raw).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(storage.clone());
+    app.autosave = true;
+    app.build_on_save = true;
+    assert!(app.open_project(project, None, false));
+    let library = LocalBibLibrary::open(LocalBibSelection::new(LocalBibKind::File, external.clone()).unwrap()).unwrap();
+    let preview = library.preview("local.bib").unwrap();
+    let plan = app.session.prepare_local_bib_import(&library, &preview, "new", "refs.bib").unwrap();
+    app.session.apply_local_bib_import(&library, &preview, plan).unwrap();
+    app.recovery_autosave.insert(bib.clone());
+    let folder = std::fs::read_dir(&storage).unwrap().next().unwrap().unwrap().path();
+    let moved = folder.with_extension("old");
+    std::fs::rename(&folder, &moved).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    app.save(&ctx, false);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), format!("{original}\n{raw}\n"));
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(!app.recovery_autosave.contains(&bib));
+    assert!(app.session.has_pending_local_reference());
+    assert!(app.pending.is_none());
+    let toast = &app.toast.as_ref().unwrap().message;
+    assert!(toast.contains("Reference source verified on disk") && toast.contains("Recovery cleanup is unverified"), "{toast}");
+    assert!(!app.session.needs_recovery_checkpoint());
+    assert!(app.session.autosave().is_err());
+    assert!(!folder.join("drafts.json").exists());
+    assert_eq!(std::fs::read_to_string(&external).unwrap(), raw);
+}
+
+#[test]
+fn local_reference_buffer_add_confirmation_autosave_and_explicit_save_never_implicitly_build() {
+    use pho_typeset_engine::local_bib::LocalBibKind;
+    let ctx = host_context();
+    let project_dir = tempfile::tempdir().unwrap();
+    let library_dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let project = project_dir.path().canonicalize().unwrap();
+    let library = library_dir.path().canonicalize().unwrap();
+    let storage = state.path().canonicalize().unwrap();
+    let bib = project.join("refs.bib");
+    let external = library.join("local.bib");
+    let original = "@misc{old,}\n";
+    let raw = "@article{picked, title = {Nghiên cứu {PHO}}, year = 2026}";
+    std::fs::write(project.join("main.tex"), "\\documentclass{article}\n").unwrap();
+    std::fs::write(&bib, original).unwrap();
+    std::fs::write(&external, raw).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(storage.join("recovery"));
+    app.autosave = true;
+    app.build_on_save = true; // a mistaken automatic build would raise the trust confirmation
+    assert!(app.open_project(project, None, false));
+    app.local_references.state_dir = Some(storage);
+    app.local_references.choose(LocalBibKind::Folder, library);
+    app.side_tab = SideTab::Bibliography;
+    app.show_left = true;
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let mut tree = frames.step(&mut app, vec![]);
+    let click = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+        let target_node = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label))
+            .unwrap_or_else(|| panic!("missing {label:?}"))
+            .0;
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let revision = app.session.revision();
+    for button in
+        ["Local reference library…", "Preview file local.bib", "Preview entry picked", "Choose project bibliography…", "Use destination refs.bib"]
+    {
+        frames.step(&mut app, click(&tree, button));
+        frames.step(&mut app, vec![]);
+        tree = frames.step(&mut app, vec![]);
+        assert_eq!(app.session.revision(), revision, "{button} changed source before Add");
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
+    }
+    let confirm = tree.nodes.iter().find(|(_, node)| node.label() == Some("Add entry to buffer")).and_then(|(_, node)| node.bounds()).unwrap();
+    assert!(confirm.x0 >= 0.0 && confirm.x1 <= 1200.0 && confirm.y0 >= 0.0 && confirm.y1 <= 800.0);
+    frames.step(&mut app, click(&tree, "Add entry to buffer"));
+    frames.step(&mut app, vec![]);
+    let mut tree = frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().path, bib);
+    assert!(app.session.active_document().unwrap().dirty);
+    let expected = format!("{original}\n{raw}\n");
+    assert_eq!(app.session.active_document().unwrap().text, expected);
+    assert!(app.recovery_autosave.contains(&bib));
+    assert!(app.session.can_undo_local_reference());
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Undo reference insertion")));
+    assert_eq!(app.session.autosave().unwrap(), 0);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
+    app.build(&ctx);
+    assert!(app.pending.is_none(), "pending draft must block Compile, not implicitly Save");
+    frames.step(&mut app, click(&tree, "Undo reference insertion"));
+    frames.step(&mut app, vec![]);
+    tree = frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, original);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.session.local_reference_pending_path().is_none());
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
+    for button in
+        ["Local reference library…", "Preview entry picked", "Choose project bibliography…", "Use destination refs.bib", "Add entry to buffer"]
+    {
+        frames.step(&mut app, click(&tree, button));
+        frames.step(&mut app, vec![]);
+        tree = frames.step(&mut app, vec![]);
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), original);
+    }
+    assert!(app.session.active_document().unwrap().dirty);
+    app.save(&ctx, false);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), expected);
+    assert_eq!(std::fs::read_to_string(&external).unwrap(), raw);
+    assert!(app.session.local_reference_pending_path().is_none());
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.pending.is_none(), "explicit reference Save must not auto-compile");
+}
+
 #[test]
 fn local_reference_library_accesskit_previews_exact_entry_and_checks_duplicate_without_editing() {
     use pho_typeset_engine::local_bib::LocalBibKind;

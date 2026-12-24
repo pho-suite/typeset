@@ -1955,7 +1955,7 @@ impl PhoTypesetApp {
                 // after a pause in typing.
                 Ok(value) if value["saved"].as_u64().unwrap_or(0) > 0 => {
                     // Only once the project is trusted: otherwise every autosave would ask again.
-                    if self.build_on_save && self.build_trusted && self.recovery_autosave.is_empty() {
+                    if self.build_on_save && self.build_trusted && self.recovery_autosave.is_empty() && !self.session.has_pending_local_reference() {
                         self.build(ctx);
                     }
                 }
@@ -1993,8 +1993,18 @@ impl PhoTypesetApp {
     }
 
     fn save(&mut self, ctx: &egui::Context, all: bool) {
-        let changed = if all { self.any_dirty() } else { self.session.active_document().is_some_and(|document| document.dirty) };
-        if changed && self.write_files(all) && self.build_on_save && self.recovery_autosave.is_empty() {
+        let reference_save = self
+            .session
+            .local_reference_pending_path()
+            .is_some_and(|path| all || self.session.active_document().is_some_and(|document| document.path == path));
+        let changed = reference_save || if all { self.any_dirty() } else { self.session.active_document().is_some_and(|document| document.dirty) };
+        if changed
+            && self.write_files(all)
+            && !reference_save
+            && !self.session.has_pending_local_reference()
+            && self.build_on_save
+            && self.recovery_autosave.is_empty()
+        {
             self.build(ctx);
         }
     }
@@ -2026,7 +2036,17 @@ impl PhoTypesetApp {
                 true
             }
             Err(error) => {
-                if review_requested {
+                if let pho_typeset_engine::EngineError::LocalReferenceSavePartial { path, recovery_unverified, detail } = &error {
+                    // The reference source is already verified/clean. This is not a failed
+                    // source publication, and must not trigger an automatic second Save/build.
+                    self.recovery_autosave.remove(path);
+                    let message = if *recovery_unverified {
+                        "Reference source verified on disk: {file}. Recovery cleanup is unverified; restart the application and inspect recovery before retrying. Do not re-add. {error}"
+                    } else {
+                        "Reference source verified on disk: {file}. Another requested file was not fully saved: {error}"
+                    };
+                    self.notify_error(i18n::tf(message, &[("file", &path.display().to_string()), ("error", detail)]));
+                } else if review_requested {
                     self.notify_error(i18n::tf(
                         "Save was not fully verified; source may already be saved and review remains pending: {error}",
                         &[("error", &error.to_string())],
@@ -2040,6 +2060,16 @@ impl PhoTypesetApp {
     }
 
     fn build(&mut self, ctx: &egui::Context) {
+        if self.session.reference_cleanup_unverified_path().is_some() {
+            self.notify_error(i18n::t(
+                "Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.",
+            ));
+            return;
+        }
+        if self.session.has_pending_local_reference() {
+            self.notify_error(i18n::t("Save, undo, or discard the pending reference draft before compiling."));
+            return;
+        }
         if self.lifecycle_blocked() || self.session.project().is_none() {
             return;
         }
@@ -2051,6 +2081,16 @@ impl PhoTypesetApp {
     }
 
     fn request_build(&mut self, ctx: &egui::Context, save: bool) {
+        if self.session.reference_cleanup_unverified_path().is_some() {
+            self.notify_error(i18n::t(
+                "Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.",
+            ));
+            return;
+        }
+        if self.session.has_pending_local_reference() {
+            self.notify_error(i18n::t("Save, undo, or discard the pending reference draft before compiling."));
+            return;
+        }
         if !self.build_trusted {
             self.confirm(ctx, Confirmation::BuildTrust { save });
         } else if self.build_retex {

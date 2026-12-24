@@ -2058,8 +2058,84 @@ dependency or permission. R2-B must separately recheck exact source/file/project
 selected file sample identity and raw bytes (not just its path), refreshed index and duplicate status, destination (never the library itself or its alias) and recovery/dirty
 conflicts; add only to an existing checked .bib buffer with a durable checkpoint and exclusion
 from autosave until explicit Save, preserving the external original and never rewriting macros.
-Treat raw BibTeX text (including TeX commands) as untrusted literal input; Add must not compile or grant build trust. R2-B is not implemented here. Minimum acceptance includes unsafe selected parent/final file,
+Treat raw BibTeX text (including TeX commands) as untrusted literal input; Add must not compile or grant build trust. R2-B is separate from A; see §10.12. Minimum acceptance includes unsafe selected parent/final file,
 FIFO, path/root substitution, ADS/device aliases, oversized/invalid/malformed/duplicate entries,
 exact UTF-8 raw preview, stale project disk/open buffers, corrupt/concurrently changed preferences,
 and actual headless AccessKit preview/Settings return without source/revision/dirty changes.
 Native Windows/macOS/Linux picker, screen reader and DPI QA remains open.
+
+### 10.12. Local reference insertion (R2-B, manual-save-only buffer)
+
+After an individual read-only preview the user chooses an **existing indexed project .bib**
+destination, sees the checked destination and original entry, and separately confirms Add
+entry to buffer. No new-file creation, whole-library import, DOI/Zotero/API request, source
+save or compiler invocation is part of Add. A selected folder filename is sampled from its
+pinned directory at the click; the exact sampled file identity and complete bounded bytes
+are retained. Recheck them, the project identity, editor revision and chosen destination
+identity/bytes at confirmation, and again after the recovery checkpoint, before editing.
+Append the exact raw entry span unchanged, with newline separators outside that span only.
+The 2 MiB/file and 500-entry literal subset limits still apply; no expansion or rewriting
+of macros, TeX fields, unknown literal fields, or source library. Refuse same-file aliases
+(including hardlinks), missing/stale index and unverified destination.
+
+B's preflight refreshes a clone of the current project's file metadata and requires the
+fresh indexed .bib set to equal the active index; if it changed, reopen the project before
+retrying. It reads only these .bib contents beneath the pinned project descriptor (128 files,
+16 MiB aggregate; includes changed open buffers), checks disk against original text, and
+refuses malformed/unsupported inputs, pending recovery, dirty disk conflict, aliased files
+or any duplicate keys. Keys are checked exactly and ASCII case-insensitively. The result must
+not rely on A's earlier sample or cached bibliography. Add requires actual recovery storage
+and only one manual-reference draft at a time.
+
+**Recovery and undo:** the existing private recovery record adds a backward-compatible
+`local_reference` flag only for this draft. Verify the previously published recovery snapshot
+against the currently known dirty/pending buffers; if stale, wait for recovery or reopen
+before retrying. The recovery directory is pinned at session open; the checked writer stages
+the complete bounded recovery candidate, flushes, publishes and reads back before the editor
+changes. A preflight/checkpoint failure does not change source or editor; if publication or
+cleanup is uncertain, keep the possible draft for explicit recovery and report uncertainty,
+not a successful Add. Unrelated dirty drafts remain in the checkpoint. The exact live
+one-transaction Undo restores prior text/dirty state and durably checkpoints first; later
+edits, saves/revision changes or closing the tab invalidate that receipt. Recovery after crash retains the manual-save
+flag, not the ephemeral Undo receipt; recheck the indexed destination in the reopened project,
+without automatically opening the external library or claiming historical file identity across
+restart. Resolve the draft before downgrading to an older build that lacks this guard. If the disk differs from the original, keep a conflict for user inspection; no
+overwrite. A recovered draft that exactly matches safely read disk is already saved, not re-added.
+
+**Save boundary:** engine autosave as well as UI autosave excludes this draft; unrelated
+ordinary buffers still autosave. Explicit Save/Save All uses a checked project-root,
+destination-parent and regular-file identity, exact original disk bytes and a fresh all-.bib
+duplicate check, counting the destination's current buffer once (including the inserted entry
+and later valid edits). Recheck the selected library identity against the destination while
+the live pin exists. Use a guarded per-file staged replacement preserving permissions and
+other hardlink names, not a direct path-based overwrite. Report uncertainty and retain the
+draft unless source publication is verified. Distinguish a verified source Save from a later
+unverified recovery cleanup: keep the verified buffer clean, warn explicitly (also on a partial
+Save All), pause automatic checkpoint/autosave/Compile rather than retry uncertain recovery,
+and restart to inspect the retained snapshot. Explicitly saved unrelated files stay saved;
+quitting after saving or explicitly discarding remaining buffers never overwrites that uncertain state. There is no project-wide atomicity or global compare-
+and-swap guarantee; directory-relative staging, retained Windows directory guards and
+exchange verification where supported reduce races, and ordinary rename fallback still has
+a last-check-to-rename window. Native Windows/macOS share/rename behavior is not yet certified.
+Explicit reference Save suppresses auto-build even if Build on Save is enabled; a Compile
+request with a live or pending-recovery reference draft (including direct engine/MCP) explains that Save, Undo or discard is required first.
+No new project trust. Rename/delete of the pending file, conflict-overwrite/merge and legacy
+bibliography mutations, review acceptance and history restore are blocked until resolution.
+The checked bibliography projection is retained while this draft is pending, avoiding
+automatic unrelated .bib disk reads; usage samples may be stale until explicit Save/Undo.
+Discarding a reference tab or all tabs rebuilds the bibliography after those buffers are removed,
+including surviving dirty .bib buffers through checked reads. If unavailable, show an explicit
+issue and no stale keys, not an unchecked fallback. The checked projection persists for this
+project session (reopen to reset it). Ordinary user source editing and autosave outside a
+guarded/uncertain draft remain unchanged.
+
+Minimum acceptance: exact Unicode/CRLF raw insertion; no source/library writes at Add; live
+duplicate/case/stale index and source/destination alias/substitution, fresh Save collision;
+checkpoint failure before publication and uncertain after-publication recovery with no editor
+mutation; unrelated autosave and drafts preserved; exact Undo of pre-existing dirty destination;
+crash/reopen recovery still manual-only before explicit Save, original external library not
+reopened; blocked Compile/auto-build on reference Save; actual AccessKit preview, destination
+choice, explicit Add/Undo/Save; no new dependency/manifest/permission. Existing legacy recovery
+lock/quarantine and ordinary checkpoint writer are not redesigned; B's flagged read/checkpoint
+uses the checked directory boundary. Native picker, keyboard/AT and platform recovery/rename QA
+remain open.
