@@ -33,7 +33,7 @@ kiểm soát theo phạm vi, không khẳng định đóng mọi lỗi bảo m�
 |---|---|
 | Nghiệm thu W01–W08 | [#30](https://github.com/pho-suite/typeset/pull/30) thêm test scale/locale tổng hợp và bảng bằng chứng headless; W05 nhiều trang render thật headless sau đó ở #38/#52. **Chưa nghiệm thu W01–W08 end-to-end native.** |
 | Đo F03 | [#53](https://github.com/pho-suite/typeset/pull/53): hoàn thành chỉ đo, 20 mẫu/FS, 3.901 file đưa vào danh sách NTFS3 p95 open/refresh 37,345/6,566 ms, tmpfs 31,930/4,033 ms; thực tế 4.000 chấp nhận/4.001 ScanLimit. [Báo cáo đủ](F03-SCAN-BENCHMARK.vi.md). Không đổi cap/scan, không khẳng định I/O chậm/cold hay tốc độ luồng UI. |
-| Hướng visual | [#48](https://github.com/pho-suite/typeset/pull/48) là **kế hoạch**, chưa đổi theme/palette xanh. VUX-0 một phần (tám ảnh workspace tổng hợp ở mốc UI cũ); VUX-1 đến VUX-6 mới đề xuất. |
+| Hướng visual | [#48](https://github.com/pho-suite/typeset/pull/48) là **kế hoạch**, chưa merge theme/palette mới. Owner chốt lại 24/12 19:54: style Overleaf, màu tím/lavender logo Typeset hiện có (không xanh lá). [VUX-0a #62](https://github.com/pho-suite/typeset/pull/62) đã merge tại `de12f7d` (24/24 ca compact và 32/32 raster tổng hợp LineEditor/split mặc định production); [bằng chứng và giới hạn](VUX0A-BASELINE.vi.md). VUX-0b các trạng thái còn lại đang chờ; [VUX-1 candidate local](VUX1-STYLE-EVIDENCE.vi.md) 9/9 focused, 24/24 compact, 32/32 raster đối chiếu và tám phép so ảnh thật pass sau update sáu golden đã review; owner duyệt palette, chờ full gate/merge. VUX-2–6 đề xuất. |
 | Hướng feature/menu | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap và [#54](https://github.com/pho-suite/typeset/pull/54) **kiểm kê M0** đã có (22 ID palette ổn định, sáu menu chính), chưa đổi hay bỏ lệnh runtime. FP0 kiểm kê một phần; kiểm lại handler/gate tại main chính xác trước M1a/M1b/M2, cả ba chưa triển khai. |
 
 ## 3. Chưa hoàn tất / quyết định riêng
@@ -66,9 +66,9 @@ kiểm soát theo phạm vi, không khẳng định đóng mọi lỗi bảo m�
    compact 100/125/150%. Ghi geometry component, contrast role thực, bàn phím/AT và nguồn gốc
    fixture/raster ổn định; không commit ảnh tham chiếu riêng, nội dung dự án/tài khoản hay asset
    sao chép. Chụp native chỉ khi có quyền riêng, không đồng nghĩa nghiệm thu native.
-2. **VUX-1 (R1 chỉ style):** palette ngữ nghĩa và button riêng Typeset, xanh lá/neutral,
+2. **VUX-1 (R1 chỉ style):** palette ngữ nghĩa và button riêng Typeset, tím/lavender/neutral từ logo,
    Compile/Stop split, outline/ghost/selected/hover/focus/disabled; dùng kit/token có sẵn và
-   màu đề xuất từ roadmap visual, giữ màu warning/error/diff ngữ nghĩa, tùy chọn dark/PDF paper.
+   màu từ logo trong roadmap visual, giữ màu warning/error/diff ngữ nghĩa, tùy chọn dark/PDF paper.
    Kiểm contrast tổng hợp text bật ≥4,5:1, focus/control ≥3:1, separator hiện có ≥1,15,
    vùng bấm AccessKit dương, cả hai theme và mọi trạng thái fixture. Owner review ảnh trước/sau
    tương đương về style trước VUX-2; không thêm schema preference hay dependency dùng chung.

@@ -178,7 +178,9 @@ impl PhoTypesetApp {
             } else {
                 (i18n::t("Compile"), icons::BUILD)
             };
-            let split = widgets::split_action(ui, "compile", icon, label, i18n::t("Compile options"), &entries, true);
+            let tokens = theme::tokens(ui);
+            let action = if busy { tokens.danger } else { tokens.primary_action() };
+            let split = widgets::split_action(ui, "compile", icon, label, i18n::t("Compile options"), &entries, true, action);
             if split.activated {
                 let command = if busy { palette::Command::CancelBuild } else { palette::Command::Compile };
                 if self.command_enabled(command) {

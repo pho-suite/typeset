@@ -2558,6 +2558,7 @@ impl LineEditor {
         let cursor_line = index.line_of_byte(self.cursor);
         let selected = self.selection();
         let selection_fill = ui.visuals().selection.bg_fill;
+        let selection_marker = ui.visuals().selection.stroke;
         for line in first..=last.min(lines.saturating_sub(1)) {
             let galley = self.galley(&ctx, cache, line, opts);
             let top = origin.y + self.top(line);
@@ -2605,7 +2606,9 @@ impl LineEditor {
                         if underline.is_some() {
                             painter.line_segment([area.left_bottom(), area.right_bottom()], egui::Stroke::new(1.0, opts.palette.text));
                         } else {
-                            painter.rect_filled(area, 0.0, selection_fill);
+                            // A pale, syntax-safe plate plus a distinct range
+                            // marker. Paint before the original syntax glyphs.
+                            painter.rect(area, 0.0, selection_fill, selection_marker, egui::StrokeKind::Inside);
                         }
                     }
                     row_start = row_end + 1;
@@ -2650,7 +2653,9 @@ impl LineEditor {
             }
             if block_selected {
                 let area = Rect::from_min_size(pos2(origin.x, top), vec2(self.wrap_width.unwrap_or(rect.width()), line_height));
-                painter.rect_filled(area, theme::radius::SM, selection_fill.gamma_multiply(0.7));
+                // This shape is painted after the block's actual contents.
+                // An outline, not an opaque veil, preserves its text/images.
+                painter.rect_stroke(area, theme::radius::SM, selection_marker, egui::StrokeKind::Inside);
             }
             let number_color = if line == cursor_line { opts.palette.text } else { opts.palette.gutter };
             painter.text(pos2(origin.x - 12.0, top), Align2::RIGHT_TOP, (line + 1).to_string(), opts.font.clone(), number_color);
@@ -3006,6 +3011,7 @@ mod tests {
         accesskit: Option<accesskit::TreeUpdate>,
         wanted: Vec<crate::visual_assets::Asset>,
         hover: Option<(usize, egui::Pos2)>,
+        shapes: Vec<egui::epaint::ClippedShape>,
     }
 
     impl Rig {
@@ -3027,6 +3033,7 @@ mod tests {
                 accesskit: None,
                 wanted: Vec::new(),
                 hover: None,
+                shapes: Vec::new(),
             };
             rig.frame(vec![]);
             rig.ctx.memory_mut(|memory| memory.request_focus(rig.id));
@@ -3035,7 +3042,7 @@ mod tests {
         }
 
         fn frame(&mut self, events: Vec<Event>) -> bool {
-            let palette = highlight::Palette::from_visuals(&egui::Visuals::dark());
+            let palette = highlight::Palette::from_visuals(&self.ctx.global_style().visuals);
             let font = FontId::monospace(13.0);
             let spelling = self.spelling.clone();
             let options = Options {
@@ -3076,6 +3083,7 @@ mod tests {
             self.hover = hover;
             self.ime = output.platform_output.ime.clone();
             self.accesskit = output.platform_output.accesskit_update.take();
+            self.shapes = output.shapes;
             changed
         }
 
@@ -3109,6 +3117,87 @@ mod tests {
         mac_cmd: false,
         shift: false,
     };
+
+    #[test]
+    fn vux1_actual_selected_source_and_folded_visual_paint_keep_glyphs_and_marker() {
+        fn text_shapes<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::epaint::TextShape>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text),
+                egui::Shape::Vec(items) => {
+                    for item in items {
+                        text_shapes(item, out);
+                    }
+                }
+                _ => (),
+            }
+        }
+        let source = r"\documentclass{article}
+\begin{document}
+Body \textbf{bold} $x^2$ % comment
+\end{document}";
+        for egui_theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut rig = Rig::new(source);
+            crate::icons::install();
+            rig.ctx.set_theme(egui_theme);
+            theme::install(&rig.ctx);
+            rig.frame(vec![]);
+            assert!(!rig.key(Key::A, COMMAND), "selection is not a source edit");
+            let (cursor, anchor) = rig.cursor();
+            assert_eq!((cursor, anchor), (source.chars().count(), 0));
+            assert_eq!(rig.text, source);
+            let style = rig.ctx.style_of(egui_theme);
+            let palette = highlight::Palette::from_visuals(&style.visuals);
+            let fill = style.visuals.selection.bg_fill;
+            let marker = style.visuals.selection.stroke.color;
+            assert!(
+                theme::painted_rects(&rig.shapes).iter().any(|paint| {
+                    paint.fill == fill
+                        && paint.stroke.color == marker
+                        && (paint.stroke.width - 1.0).abs() < 0.01
+                        && paint.rect.width() > 20.0
+                        && paint.rect.height() > 0.0
+                }),
+                "actual selected source rectangle with independent marker"
+            );
+            let mut painted_text = Vec::new();
+            for shape in &rig.shapes {
+                text_shapes(&shape.shape, &mut painted_text);
+            }
+            for color in [palette.text, palette.command, palette.environment, palette.comment, palette.math, palette.punctuation] {
+                assert!(
+                    painted_text.iter().any(|shape| {
+                        shape.override_text_color.is_none()
+                            && shape.galley.rows.iter().any(|row| row.visuals.mesh.vertices.iter().any(|vertex| vertex.color == color))
+                    }),
+                    "selected Code retains actual syntax glyph color {color:?}"
+                );
+            }
+
+            // A real closed preamble block is selected when the caret stays
+            // in the body. Its selection outline must not cover its contents.
+            rig.visual = true;
+            rig.place(source.find("Body").unwrap());
+            rig.frame(vec![]);
+            assert!(rig.editor.galleys[0].as_ref().is_some_and(|slot| slot.galley.text() == "Show document preamble"));
+            assert!(!rig.key(Key::A, COMMAND));
+            assert_eq!(rig.text, source);
+            assert!(rig.editor.galleys[0].as_ref().is_some_and(|slot| slot.galley.text() == "Show document preamble"));
+            assert!(
+                theme::painted_rects(&rig.shapes).iter().any(|paint| {
+                    paint.fill == egui::Color32::TRANSPARENT
+                        && paint.stroke.color == marker
+                        && (paint.stroke.width - 1.0).abs() < 0.01
+                        && paint.rect.width() > 20.0
+                }),
+                "a selected folded block is outlined without a veil"
+            );
+            let mut painted_text = Vec::new();
+            for shape in &rig.shapes {
+                text_shapes(&shape.shape, &mut painted_text);
+            }
+            assert!(painted_text.iter().any(|shape| shape.galley.text() == "Show document preamble"));
+        }
+    }
 
     #[test]
     fn vim_normal_mode_moves_and_edits() {

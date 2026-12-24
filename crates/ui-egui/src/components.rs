@@ -8,7 +8,7 @@
 use egui::{Response, Ui};
 use pho_behavior::{IconId, Value};
 use pho_theme::ControlSize;
-use pho_theme::variant::Tone as ThemeTone;
+use pho_theme::variant::{CustomVariant, RadiusStep, Tone as ThemeTone, VariantLook};
 use pho_ui::buttons::ButtonOutput;
 use pho_ui::contract::{Bind, Entry, Props as _, Show as _};
 use pho_ui::style::Variant;
@@ -31,12 +31,27 @@ pub enum Kind {
     Danger,
 }
 
+// The kit provides the same accessible Button and variant state table. Only
+// the neutral text-button corners differ from the primary/danger pill.
+const OUTLINE: CustomVariant = CustomVariant::new::<pho_ui::buttons::button::ButtonStyleKey>("pho_typeset.outline", outline_look);
+const GHOST: CustomVariant = CustomVariant::new::<pho_ui::buttons::button::ButtonStyleKey>("pho_typeset.ghost", ghost_look);
+
+fn outline_look(tokens: &pho_theme::Tokens) -> VariantLook {
+    Variant::SECONDARY.resolve(tokens).radius(RadiusStep::Control)
+}
+
+fn ghost_look(tokens: &pho_theme::Tokens) -> VariantLook {
+    let mut look = Variant::GHOST.resolve(tokens).radius(RadiusStep::Control);
+    look.edge = None;
+    look
+}
+
 impl Kind {
     fn variant(self) -> Variant {
         match self {
             Kind::Primary => Variant::PRIMARY,
-            Kind::Secondary => Variant::SECONDARY,
-            Kind::Ghost => Variant::GHOST,
+            Kind::Secondary => Variant::Custom(OUTLINE),
+            Kind::Ghost => Variant::Custom(GHOST),
             Kind::Danger => Variant::DANGER,
         }
     }
@@ -193,7 +208,7 @@ fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>
             egui::Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, theme::radius::SM, fill);
-        let color = if enabled { tokens.text_primary } else { tokens.text_muted };
+        let color = if enabled { tokens.text_primary } else { tokens.disabled_text };
         let mark_x = rect.left() + theme::spacing::SM;
         if mark == Some(true) {
             let icon = egui::Rect::from_min_size(egui::pos2(mark_x, rect.center().y - 7.0), egui::vec2(14.0, 14.0));
@@ -210,6 +225,11 @@ fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>
             let keys = egui::WidgetText::from(egui::RichText::new(shortcut).small()).into_galley(ui, None, f32::INFINITY, egui::TextStyle::Small);
             let at = egui::pos2(rect.right() - theme::spacing::SM - keys.size().x, rect.center().y - keys.size().y / 2.0);
             ui.painter().galley(at, keys, tokens.text_secondary);
+        }
+        // The hover plate is deliberately faint; keyboard focus must be
+        // independently visible, and a disabled item must never show it.
+        if enabled && response.enabled() && response.has_focus() {
+            ui.painter().rect_stroke(rect, theme::radius::SM, egui::Stroke::new(2.0, tokens.focus_ring), egui::StrokeKind::Inside);
         }
     }
     response
@@ -274,16 +294,40 @@ pub fn button_with(ui: &mut Ui, label: &str, kind: Kind, icon: Option<&'static s
     // A primary or danger action that cannot run yet is drawn as a quiet one: a disabled solid
     // fill read too dark in the dark theme, and an action that cannot be taken should not lead.
     let kind = if !enabled && matches!(kind, Kind::Primary | Kind::Danger) { Kind::Secondary } else { kind };
+    let shown = button_face(label, kind, icon, density, enabled).show(ui);
+    if enabled && ui.is_enabled() {
+        let tokens = theme::tokens(ui);
+        match kind {
+            Kind::Primary => theme::solid_action_outline(ui, &shown.response, tokens.primary_action()),
+            Kind::Danger => theme::solid_action_outline(ui, &shown.response, tokens.danger),
+            _ => (),
+        }
+    }
+    shown
+}
+
+fn button_face(label: &str, kind: Kind, icon: Option<&'static str>, density: Density, enabled: bool) -> pho_ui::buttons::Button<'static> {
     let mut button = pho_ui::buttons::Button::new(label.to_owned()).variant(kind.variant()).size(density.size()).enabled(enabled);
     if let Some(icon) = icon {
         button = button.icon(IconId::new(icon));
     }
-    button.show(ui)
+    button
+}
+
+/// Non-allocating measurement of the same regular, enabled ghost face used by
+/// `button_icon`. The title can reserve the existing right-caption controls
+/// without registering them before their original keyboard traversal position.
+pub(crate) fn ghost_icon_button_width(ui: &Ui, label: &str, icon: &'static str) -> f32 {
+    button_face(label, Kind::Ghost, Some(icon), Density::Regular, true).measure_in(ui, pho_behavior::Proposal::Ideal).x
 }
 
 /// A quiet toolbar button that opens a menu: its label, then a chevron icon (the zoom percent, the
 /// heading level). `room_for` keeps one width while the label changes ("400%").
 pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOutput {
+    menu_button_face(label, room_for).show(ui)
+}
+
+fn menu_button_face(label: &str, room_for: Option<&str>) -> pho_ui::buttons::Button<'static> {
     let mut button = pho_ui::buttons::Button::new(label.to_owned())
         .variant(Kind::Ghost.variant())
         .size(Density::Compact.size())
@@ -291,7 +335,39 @@ pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOu
     if let Some(room) = room_for {
         button = button.room_for(room.to_owned());
     }
-    button.show(ui)
+    button
+}
+
+/// The native-decoration project title needs an intrinsically measured
+/// centered button, not a cached constrained response width. The same craft
+/// face measures its label, chevron and metrics without registering a second
+/// widget. Center as close to the window center as the actual free gap allows,
+/// with raster slack and the original cap. Craft cuts only under real width
+/// pressure. If even its readable minimum does not fit, use the same named
+/// folder icon as the integrated compact caption, never an overlapping target.
+pub(crate) fn centered_menu_button(ui: &mut Ui, label: &str, gap: egui::Rect, center_x: f32, cap: f32) -> Option<ButtonOutput> {
+    let room = cap.min(gap.width());
+    if room <= 0.0 || gap.height() <= 0.0 {
+        return None;
+    }
+    let place = |size: egui::Vec2| {
+        let left = gap.left() + size.x / 2.0;
+        // At exactly the gap width, independent floating-point arithmetic
+        // can round the two mathematically equal clamp limits differently.
+        let right = (gap.right() - size.x / 2.0).max(left);
+        let x = center_x.clamp(left, right);
+        egui::Rect::from_center_size(egui::pos2(x, gap.center().y), size)
+    };
+    let mut button = menu_button_face(label, None);
+    let natural = button.measure_in(ui, pho_behavior::Proposal::Ideal);
+    let wanted = natural.x.ceil() + 2.0;
+    if room < wanted && room < button.measure_in(ui, pho_behavior::Proposal::Min).x.ceil() + 2.0 {
+        let mut icon = pho_ui::buttons::IconButton::new(IconId::new(crate::icons::FOLDER)).label(label.to_owned()).tooltip(label.to_owned());
+        let size = icon.measure_in(ui, pho_behavior::Proposal::Ideal);
+        return (size.x > 0.0 && size.y > 0.0 && size.x <= room && size.y <= gap.height()).then(|| icon.show_at(ui, place(size)));
+    }
+    let size = egui::vec2(wanted.min(room), natural.y.min(gap.height()));
+    Some(button.show_at(ui, place(size)))
 }
 
 /// What a split button reports: the main part ran, or an entry was picked from its menu.
@@ -303,6 +379,9 @@ pub struct Split<T> {
 /// A primary button with a menu of alternatives on its arrow (Compile ▾).
 pub fn split_button<T: Value>(ui: &mut Ui, label: &str, entries: &[Entry<T>], enabled: bool) -> Split<T> {
     let output = pho_ui::buttons::SplitButton::new(label.to_owned(), entries).variant(Variant::PRIMARY).enabled(enabled).show(ui);
+    if enabled && ui.is_enabled() {
+        theme::solid_action_outline(ui, &output.response, theme::tokens(ui).primary_action());
+    }
     Split { activated: output.activated, chosen: output.chosen }
 }
 
@@ -691,6 +770,168 @@ pub fn secondary_button(ui: &mut Ui, text: &str) -> ButtonOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vux1_actual_kit_button_faces_roles_focus_hover_press_and_disabled() {
+        use egui::accesskit::{Action, ActionRequest, TreeId};
+        for egui_theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = crate::snapshots::context();
+            ctx.set_theme(egui_theme);
+            ctx.enable_accesskit();
+            let mut time = 0.0;
+            let mut frame = |events: Vec<egui::Event>| {
+                time += 0.25;
+                let mut buttons = Vec::new();
+                crate::fonts::pho_input(&ctx);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 480.0));
+                let mut output = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), time: Some(time), ..Default::default() }, |ui| {
+                    for (label, kind, enabled) in [
+                        ("VUX primary", Kind::Primary, true),
+                        ("VUX outline", Kind::Secondary, true),
+                        ("VUX ghost", Kind::Ghost, true),
+                        ("VUX danger", Kind::Danger, true),
+                        ("VUX disabled", Kind::Primary, false),
+                    ] {
+                        buttons.push(button_with(ui, label, kind, None, Density::Regular, enabled));
+                    }
+                });
+                output.textures_delta.clear();
+                (output, buttons)
+            };
+            let action = |target_node, action| {
+                egui::Event::AccessKitActionRequest(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data: None })
+            };
+            let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+            frame(vec![]);
+            let (rest, buttons) = frame(vec![]);
+            let tokens = theme::tokens_ctx(&ctx);
+            let tree = rest.platform_output.accesskit_update.as_ref().unwrap();
+            let node = |label: &str| tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label)).unwrap();
+            let primary = node("VUX primary").0;
+            let outline = node("VUX outline").0;
+            let disabled = node("VUX disabled");
+            assert!(disabled.1.is_disabled());
+            for (label, _, enabled) in [
+                ("VUX primary", Kind::Primary, true),
+                ("VUX outline", Kind::Secondary, true),
+                ("VUX ghost", Kind::Ghost, true),
+                ("VUX danger", Kind::Danger, true),
+                ("VUX disabled", Kind::Primary, false),
+            ] {
+                assert_eq!(node(label).1.is_disabled(), !enabled);
+                let bounds = node(label).1.bounds().unwrap();
+                assert!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0);
+            }
+            let has_fill = |out: &egui::FullOutput, rect, fill| {
+                theme::painted_rects(&out.shapes).iter().any(|paint| theme::matching_face(paint.rect, rect) && paint.fill == fill)
+            };
+            let primary_rect = buttons[0].response.rect;
+            let ghost_rect = buttons[2].response.rect;
+            assert!(
+                theme::painted_rects(&rest.shapes).iter().any(|paint| {
+                    theme::matching_face(paint.rect, primary_rect)
+                        && paint.fill == tokens.accent
+                        && f32::from(paint.corner_radius.nw) >= primary_rect.height() / 2.0 - 1.0
+                }),
+                "actual primary capsule ({egui_theme:?})"
+            );
+            assert!(
+                theme::painted_rects(&rest.shapes).iter().any(|paint| {
+                    theme::matching_face(paint.rect, buttons[1].response.rect)
+                        && paint.stroke.color == tokens.control_border
+                        && paint.stroke.width > 0.0
+                        && paint.corner_radius.nw == theme::radius::MD as u8
+                }),
+                "actual outline with control corners"
+            );
+            assert!(has_fill(&rest, buttons[3].response.rect, tokens.danger.rest));
+            assert!(!has_fill(&rest, buttons[4].response.rect, tokens.accent));
+            assert!(!has_fill(&rest, ghost_rect, tokens.hover), "ghost has no idle plate");
+
+            frame(vec![action(primary, Action::Focus)]);
+            let (focused, current) = frame(vec![]);
+            assert!(current[0].response.has_focus(), "primary actual keyboard/AT focus");
+            assert!(
+                theme::painted_rects(&focused.shapes).iter().any(|paint| {
+                    theme::matching_face(paint.rect, current[0].response.rect) && paint.stroke.color == tokens.on_accent && paint.stroke.width >= 2.0
+                }),
+                "visible focus against the solid accent"
+            );
+            let (_, activated) = frame(vec![key(egui::Key::Enter)]);
+            let (_, following) = frame(vec![]);
+            assert!(activated[0].clicked() || following[0].clicked(), "focused primary Enter still activates");
+            let (_, rejected) = frame(vec![action(disabled.0, Action::Click)]);
+            let (_, rejected_next) = frame(vec![]);
+            assert!(!rejected[4].clicked() && !rejected_next[4].clicked());
+            let (_, selected) = frame(vec![action(outline, Action::Click)]);
+            let (_, selected_next) = frame(vec![]);
+            assert!(selected[1].clicked() || selected_next[1].clicked(), "custom outline preserves actual AT activation");
+
+            frame(vec![egui::Event::PointerMoved(primary_rect.center())]);
+            let (hover, hover_buttons) = frame(vec![]);
+            assert!(has_fill(&hover, hover_buttons[0].response.rect, tokens.accent_hover), "actual hover fill");
+            let mouse = |pressed| egui::Event::PointerButton {
+                pos: primary_rect.center(),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![mouse(true)]);
+            let (pressed, pressed_buttons) = frame(vec![]);
+            assert!(has_fill(&pressed, pressed_buttons[0].response.rect, tokens.accent_pressed), "actual held press fill");
+            frame(vec![mouse(false)]);
+            frame(vec![egui::Event::PointerMoved(ghost_rect.center())]);
+            let (hover, hover_buttons) = frame(vec![]);
+            assert!(has_fill(&hover, hover_buttons[2].response.rect, tokens.hover), "actual ghost hover is a quiet plate");
+        }
+    }
+
+    #[test]
+    fn vux1_keyboard_menu_focus_marker_is_visible_and_disabled_item_stays_disabled() {
+        use egui::accesskit::{Action, ActionRequest, TreeId};
+        for egui_theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = crate::snapshots::context();
+            ctx.set_theme(egui_theme);
+            ctx.enable_accesskit();
+            let frame = |events| {
+                let mut responses = Vec::new();
+                crate::fonts::pho_input(&ctx);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(440.0, 320.0));
+                let mut output = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
+                    responses.push(menu_item_key(ui, "VUX open", "Ctrl+O", true));
+                    responses.push(menu_item(ui, "VUX unavailable", false));
+                });
+                output.textures_delta.clear();
+                (output, responses)
+            };
+            let action = |target_node, action| {
+                egui::Event::AccessKitActionRequest(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data: None })
+            };
+            frame(vec![]);
+            let (initial, _) = frame(vec![]);
+            let tree = initial.platform_output.accesskit_update.as_ref().unwrap();
+            let menu = |label| tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::MenuItem && node.label() == Some(label)).unwrap();
+            let enabled = menu("VUX open").0;
+            let unavailable = menu("VUX unavailable");
+            assert!(unavailable.1.is_disabled());
+            frame(vec![action(enabled, Action::Focus)]);
+            let (focused, current) = frame(vec![]);
+            assert!(current[0].has_focus());
+            let tokens = theme::tokens_ctx(&ctx);
+            let ring = |output: &egui::FullOutput, rect| {
+                theme::painted_rects(&output.shapes)
+                    .iter()
+                    .any(|paint| theme::matching_face(paint.rect, rect) && paint.stroke.color == tokens.focus_ring && paint.stroke.width >= 2.0)
+            };
+            assert!(ring(&focused, current[0].rect), "actual focused MenuItem paint");
+            let (_, picked) = frame(vec![action(enabled, Action::Click)]);
+            assert!(picked[0].clicked());
+            let (_, refused) = frame(vec![action(unavailable.0, Action::Focus), action(unavailable.0, Action::Click)]);
+            let (after, current) = frame(vec![]);
+            assert!(!refused[1].clicked() && !current[1].clicked());
+            assert!(!ring(&after, current[1].rect));
+        }
+    }
 
     #[test]
     fn kit_buttons_report_keyboard_and_accesskit_activation() {
