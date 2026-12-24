@@ -658,12 +658,19 @@ enum Confirmation {
     BuildDirty,
     BuildTrust { save: bool },
     RetexConfinement { confinement: String, save: bool },
-    ExportStalePdf,
+    ExportStalePdf { generation: u64 },
     RenameCitation { from: String, to: String, files: String, total: usize },
     GitFetch,
     GitPush,
     GitDeleteRemoteBranch { remote: String, branch: String },
     PreviewTemplate(TemplateKind),
+}
+
+struct PendingPdfLoad {
+    generation: u64,
+    file: Arc<pho_typeset_engine::pdf_preview::PreviewFile>,
+    produced_by_build: bool,
+    build_fingerprint: Option<String>,
 }
 
 struct PdfWorker {
@@ -778,9 +785,11 @@ pub struct PhoTypesetApp {
     setup: Option<setup_view::SetupState>,
     dialogs: pho_ui::dialog::DialogHost,
     loaded_pdf: Option<PathBuf>,
-    /// Content fingerprint and file stamp of the bytes loaded for the current PDF.
+    /// The accepted displayed preview and actual checked file authority.
     loaded_pdf_fingerprint: Option<String>,
-    loaded_pdf_stamp: Option<(u64, u128)>,
+    loaded_pdf_file: Option<Arc<pho_typeset_engine::pdf_preview::PreviewFile>>,
+    pending_pdf_load: Option<PendingPdfLoad>,
+    pdf_load_notice: Option<String>,
     /// Inspected notes/report and last explicit PDF/A or PDF/UA validation, tied to the
     /// content fingerprint and validation profile they were computed from.
     pdf_inspection: Option<(editor::PdfCacheKey, editor::PdfInspection)>,
@@ -1049,7 +1058,9 @@ impl PhoTypesetApp {
             dialogs: pho_ui::dialog::DialogHost::new(),
             loaded_pdf: None,
             loaded_pdf_fingerprint: None,
-            loaded_pdf_stamp: None,
+            loaded_pdf_file: None,
+            pending_pdf_load: None,
+            pdf_load_notice: None,
             pdf_inspection: None,
             pdf_validation: None,
             preflight_profile: "2b".to_owned(),
@@ -1658,8 +1669,7 @@ impl PhoTypesetApp {
                 if self.is_typst() && self.side_tab == SideTab::Bibliography {
                     self.side_tab = SideTab::Files;
                 }
-                self.pdf.clear();
-                self.loaded_pdf = None;
+                self.clear_pdf_preview();
                 self.pdf_build_fingerprint = None;
                 self.load_pdf();
                 self.load_pdf_annotations();
@@ -2216,7 +2226,9 @@ impl PhoTypesetApp {
         if self.session.poll_build() {
             match self.session.status() {
                 BuildStatus::Succeeded => {
-                    self.load_pdf();
+                    if !self.quit_approved {
+                        self.load_built_pdf();
+                    }
                     self.notify(i18n::t("Compiled"));
                 }
                 BuildStatus::Failed => {

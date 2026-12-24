@@ -296,12 +296,10 @@
 	Compiling stopped	Đã dừng biên dịch
 	Compiling failed; see Problems	Biên dịch thất bại; xem Lỗi
 	Compiled	Đã biên dịch
-	Compile the project before exporting a PDF	Hãy biên dịch dự án trước khi xuất PDF
 	Stopping compiling…	Đang dừng biên dịch…
 	Could not create the project: {error}	Không tạo được dự án: {error}
 	Could not export the PDF: {error}	Không xuất được PDF: {error}
 	Could not read the explanation: {error}	Không đọc được phần giải thích: {error}
-	Could not read {path}: {error}	Không đọc được {path}: {error}
 	Could not update the project library: {error}	Không cập nhật được thư viện dự án: {error}
 	Dismiss AI answer	Đóng câu trả lời AI
 	Drafts restored as unsaved changes	Đã khôi phục bản nháp thành thay đổi chưa lưu
@@ -1380,3 +1378,13 @@
 	Remove {count} selected project(s) from the list? Project files and recovery drafts stay on disk.	Xoá {count} dự án đã chọn khỏi danh sách? Tệp dự án và bản nháp khôi phục vẫn nằm trên đĩa.
 	Removed {count} selected project(s) from the list. Files were not deleted.	Đã xoá {count} dự án đã chọn khỏi danh sách. Tệp không bị xoá.
 	Save or cancel the project edit before removing records.	Hãy lưu hoặc huỷ chỉnh sửa dự án trước khi xoá bản ghi.
+	PDF loading cancelled.	Đã hủy tải PDF.
+	The PDF is no longer available.	PDF không còn khả dụng.
+	Could not load PDF: {error}	Không thể tải PDF: {error}
+	The PDF preview changed; load it again.	Bản xem trước PDF đã đổi; hãy tải lại.
+	The PDF preview worker stopped. Reopen the application.	Worker xem trước PDF đã dừng. Hãy mở lại ứng dụng.
+	Choose a different regular PDF file.	Chọn một tệp PDF thông thường khác.
+	Cancel PDF loading	Hủy tải PDF
+	Retry PDF preview	Thử lại bản xem trước PDF
+	Showing the previous PDF preview.	Đang hiển thị bản xem trước PDF trước đó.
+	The PDF export destination changed; inspect the selected file before retrying.	Đích xuất PDF đã thay đổi; hãy kiểm tra tệp đã chọn trước khi thử lại.

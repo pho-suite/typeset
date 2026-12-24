@@ -38,6 +38,11 @@ fn identity(file: &File) -> io::Result<Identity> {
     }
 }
 
+/// Compare actual open regular handles using the existing platform identity.
+pub(crate) fn same_regular_handle(a: &File, b: &File) -> io::Result<bool> {
+    Ok(a.metadata()?.is_file() && b.metadata()?.is_file() && identity(a)? == identity(b)?)
+}
+
 fn same_permissions(a: &fs::Permissions, b: &fs::Permissions) -> bool {
     #[cfg(unix)]
     {
@@ -242,7 +247,7 @@ impl Directory {
         Ok(self.path.join(name))
     }
 
-    fn open_regular(&self, name: &OsStr) -> io::Result<File> {
+    pub(crate) fn open_regular(&self, name: &OsStr) -> io::Result<File> {
         self.verify()?;
         let path = self.checked_name(name)?;
         #[cfg(unix)]

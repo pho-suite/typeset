@@ -740,10 +740,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn open_preflight_inner(&mut self, auto_analyze: bool) {
-        if let Some(path) = self.loaded_pdf.clone()
-            && let Some(loaded_stamp) = self.loaded_pdf_stamp
-            && crate::pdf_pane::pdf_file_stamp(&path) != Some(loaded_stamp)
-        {
+        if self.pending_pdf_load.is_none() && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_err()) {
             // The file was replaced outside the app since it was loaded: reload (which also
             // invalidates every analysis/validation result) rather than reuse stale results.
             self.load_pdf();
@@ -806,9 +803,9 @@ impl PhoTypesetApp {
         } else {
             "2b".to_owned()
         };
-        if self.loaded_pdf.is_some() {
+        if let Some(key) = self.current_pdf_key() {
             has_pdf = true;
-            if let Some(key) = self.current_pdf_key() {
+            {
                 let cached_inspection = self.pdf_inspection.as_ref().filter(|(cached, _)| *cached == key).map(|(_, inspection)| inspection.clone());
                 let cached_validation = self
                     .pdf_validation
@@ -1826,14 +1823,10 @@ pub(crate) fn pdf_report(path: &Path) -> Option<PdfReport> {
     inspect_pdf_bytes(&bytes).0
 }
 
-/// Content fingerprint for a PDF's bytes; ties validation/inspection caches to what was loaded,
-/// not just the path. FNV-1a is cheap and stable in-process.
+/// Exact-byte content digest used with the actual checked file identity. Reuse
+/// the existing SHA-256 implementation, not a pathname/mtime cache key.
 pub(crate) fn pdf_content_fingerprint(bytes: &[u8]) -> String {
-    let mut hash = 0xcbf29ce484222325_u64;
-    for byte in bytes {
-        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
-    }
-    format!("{}:{hash:016x}", bytes.len())
+    format!("{}:{}", bytes.len(), pho_typeset_engine::review_exchange::source_digest(bytes))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1853,55 +1846,11 @@ pub(crate) struct PdfWorkerResult {
     pub validation: Option<PdfValidation>,
 }
 
-fn read_pdf_for_analysis(
-    path: &Path,
-    cancel: &std::sync::atomic::AtomicBool,
-    stage: &std::sync::atomic::AtomicU8,
-) -> std::io::Result<Option<Vec<u8>>> {
-    use std::io::Read as _;
-    use std::sync::atomic::Ordering;
-    const LIMIT: u64 = 256 * 1024 * 1024;
-    stage.store(0, Ordering::Relaxed);
-    if cancel.load(Ordering::Relaxed) {
-        return Ok(None);
-    }
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
-    }
-    let file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
-    }
-    if metadata.len() > LIMIT {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "file is larger than the analysis limit"));
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
-    let mut file = file.take(LIMIT + 1);
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Ok(None);
-        }
-        let mut chunk = [0u8; 64 * 1024];
-        let read = file.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&chunk[..read]);
-        if bytes.len() as u64 > LIMIT {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "file is larger than the analysis limit"));
-        }
-    }
-    if bytes.len() as u64 != metadata.len() {
-        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "file changed while reading"));
-    }
-    Ok(Some(bytes))
-}
-
 /// Reads and inspects a PDF once on a worker: notes, metadata/font report and optional profile
 /// validation all share the same bytes. Returns `None` when cancelled, unreadable or if the file
 /// no longer matches `key` (a stale result is never cached).
 pub(crate) fn analyze_pdf(
+    file: &pho_typeset_engine::pdf_preview::PreviewFile,
     key: &PdfCacheKey,
     profile: Option<&str>,
     cancel: &std::sync::atomic::AtomicBool,
@@ -1911,7 +1860,11 @@ pub(crate) fn analyze_pdf(
     if cancel.load(Ordering::Relaxed) {
         return None;
     }
-    let bytes = read_pdf_for_analysis(&key.path, cancel, stage).ok()??;
+    if file.path() != key.path {
+        return None;
+    }
+    stage.store(0, Ordering::Relaxed);
+    let bytes = file.read(|| cancel.load(Ordering::Relaxed)).ok()??;
     if pdf_content_fingerprint(&bytes) != key.fingerprint || cancel.load(Ordering::Relaxed) {
         return None;
     }
@@ -1924,7 +1877,7 @@ pub(crate) fn analyze_pdf(
         stage.store(2, Ordering::Relaxed);
         validate_pdf_bytes_profile(&bytes, profile)
     });
-    if cancel.load(Ordering::Relaxed) {
+    if cancel.load(Ordering::Relaxed) || file.verify().is_err() {
         return None;
     }
     Some(PdfWorkerResult { inspection: PdfInspection { notes, report }, validation })

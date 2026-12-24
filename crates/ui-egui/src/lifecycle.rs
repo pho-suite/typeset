@@ -199,6 +199,9 @@ impl PhoTypesetApp {
                     return;
                 }
                 self.quit_approved = true;
+                self.cancel_pending_pdf_load();
+                self.clear_slide_notes();
+                self.cancel_pdf_worker();
                 if self.session.has_build_worker() {
                     self.cancel_build();
                 }

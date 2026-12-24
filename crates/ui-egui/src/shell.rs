@@ -1101,7 +1101,7 @@ impl PhoTypesetApp {
             (C::WordCount, "Word count", None, document),
             (C::CheckSpelling, "Check spelling…", None, document),
             (C::DownloadSource, "Download source (.zip)…", None, project),
-            (C::ExportPdf, "Export PDF…", None, pdf),
+            (C::ExportPdf, "Export PDF…", None, self.can_export_preview()),
             (C::ZoomIn, "Zoom in", key("="), pdf),
             (C::ZoomOut, "Zoom out", key("-"), pdf),
             (C::FitWidth, "Fit width", key("0"), pdf),
@@ -1114,6 +1114,7 @@ impl PhoTypesetApp {
 
     pub(crate) fn frame(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         pho_ui::shell::embed::before_ui(ui.ctx(), frame);
+        self.poll_pdf_load(ui.ctx());
         self.poll_equation_preview(ui.ctx());
         self.poll_git_network(ui.ctx());
         self.poll_git_forge(ui.ctx());
