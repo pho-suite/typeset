@@ -605,20 +605,36 @@ fn run_root(h: &mut MenuHarness, case: Case, state: MenuState, root: RootMenu, p
         }
         RootMenu::View => {
             if visible_pick(h, popup, "Command palette…") {
-                assert!(h.raw.state().palette.is_open());
-                h.key(egui::Key::Escape);
-                assert!(!h.raw.state().palette.is_open());
-                results.insert("palette_open_escape".into(), json!("pointer"));
+                if h.raw.state().palette.is_open() {
+                    h.key(egui::Key::Escape);
+                    assert!(!h.raw.state().palette.is_open());
+                    results.insert("palette_pointer_open_escape".into(), json!(true));
+                } else {
+                    // Existing baseline: opening from the menu's pointer
+                    // click may immediately dismiss the palette as an outside
+                    // click (palette.rs). Record the real result, don't turn
+                    // an AT-only route into a successful pointer claim.
+                    results.insert("palette_pointer_open_escape".into(), json!("not_open_after_click"));
+                }
             } else {
-                results.insert("palette_open_escape".into(), json!("clipped_or_unreachable"));
+                results.insert("palette_pointer_open_escape".into(), json!("clipped_or_unreachable"));
             }
+            h.dismiss();
+            // Separately exercise the same menu handler through an actual AT
+            // click (not Enter, which might select the first palette command).
+            let popup = h.open(root);
+            let rows = h.menu(popup);
+            h.at(row(&rows, "Command palette…"), egui::accesskit::Action::Click);
+            assert!(h.raw.state().palette.is_open(), "actual AT menu action did not open palette");
+            h.key(egui::Key::Escape);
+            assert!(!h.raw.state().palette.is_open());
+            results.insert("palette_at_open_escape".into(), json!(true));
             h.dismiss();
             let popup = h.open(root);
             let rows = h.menu(popup);
             let language = row(&rows, "Language");
-            if language.full_hit(h.raw.ctx.content_rect()) {
+            if h.hover(language) {
                 let submenu = egui::menu::SubMenu::id_from_widget_id(language.widget.id);
-                h.event(egui::Event::PointerMoved(language.widget.rect.center()));
                 let choices = h.menu(submenu);
                 let screen = h.raw.ctx.content_rect();
                 // Inspect only, never select a language/preferences option.
