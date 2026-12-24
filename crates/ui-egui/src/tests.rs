@@ -9035,3 +9035,6 @@ fn pdf_fingerprint_invalid_config_and_pending_preview_never_current() {
 
 #[path = "vux0a_qa.rs"]
 mod vux0a_qa;
+
+#[path = "vux2a_refined_qa.rs"]
+mod vux2a_refined_qa;

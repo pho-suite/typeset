@@ -587,7 +587,9 @@ impl PhoTypesetApp {
                         }
                     });
                 });
-                theme::rule(ui);
+                // Continue the existing, aligned header rule through horizontal
+                // padding without changing the rounded pane or its hit areas.
+                theme::rule_outset(ui, theme::size::PAD);
                 match self.side_tab {
                     SideTab::Files => {}
                     SideTab::Search => {
@@ -672,7 +674,7 @@ impl PhoTypesetApp {
                 if open && height > 0.0 && splitter_moved(ui, "tree-height") {
                     self.tree_fraction = Some((tree.response.rect.height() / height).clamp(0.0, 1.0));
                 }
-                theme::rule(ui);
+                theme::rule_outset(ui, theme::size::PAD);
                 let mut goto = None;
                 let (outline_header, outline_open) = widgets::persisted_disclosure(ui, outline_id, None, i18n::t("File outline"), 0);
                 let mut outline_nav = widgets::KeyNav::default();

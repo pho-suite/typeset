@@ -2,7 +2,7 @@
 
 **Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).
 **Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Status:** visual plan; [VUX-1 local synthetic evidence](VUX1-STYLE-EVIDENCE.en.md) and owner-reviewed palette, pending merge/full gate and native acceptance.
+**Status:** visual plan; [VUX-1 logo palette/style](VUX1-STYLE-EVIDENCE.en.md) merged PR63, [VUX-0b1 editor evidence](VUX0B-EDITOR.en.md) merged PR64. Owner clarification 24 Dec 21:47–21:48: small refinements only; keep rounded, separated panes. [VUX-2a revised candidate](VUX2A-REFINED.en.md) is not tested or merged yet; native acceptance remains open.
 
 **Companion:** [Workflow and menu roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) maps the six observed menus to real local commands and proposed feature PRs. VUX-4 owns visual treatment; FP1 owns command routing.
 
@@ -89,7 +89,7 @@ colours; branding is not a reason to recolour meaning. No shared theme or prefer
 | Reference capture group | Current behavior (main or baseline captures) | Visual/interaction target, not a feature rewrite |
 |---|---|---|
 | 01–06 dashboard | Local All/Workspace/Favorites/Templates/Archive/Trash, tags and search; suite styling | near-white navigation + pale canvas; compact rows and soft selected tag, count, search with inline icon, brand-accent New project pill; local metadata, no account/owner/upgrade/Shared |
-| 07 editor | rail, resizable file/outline/editor/PDF, Code/Visual, merged native-caption behavior; visible blue compile/mode and gray selection | flat edge-to-edge panels, thin cool rules, visually aligned top/tab/toolbar/PDF rows, less double border, retain the current 4-point pane gap unless separately accepted, brand-accent active mode, low-noise icons and high-density source; restore appropriate full toolbar on wide panes (fresh 1920 capture still has many actions in More) |
+| 07 editor | rail, resizable file/outline/editor/PDF, Code/Visual, merged native-caption behavior; visible blue compile/mode and gray selection | reference panels are flat, but per latest owner choice retain rounded, separate Typeset panes and current 4-point gap; thin rules, visually aligned top/tab/toolbar/PDF rows, brand-accent active mode, low-noise icons and high-density source; restore appropriate full toolbar on wide panes (fresh 1920 capture still has many actions in More) |
 | 08 search | case/word/keyboard search and result grouping implemented | compact input + Search button, toggle markers, centered/padded result/empty states, clearly active result |
 | 09–13 side panels | local integration/review/AI/help circuits; review/sidebar and guarded decisions implemented | consistent rail icons and selection surface, clear panel title/close, bottom tab affordance for review Current file/Overview where supported; local-only actions, no collaborator chat or fake integration |
 | 14–19 settings | editor/compiler/appearance/references etc. local settings | roomy but compact two-column tabs/fields, muted descriptions, brand-accent on/off states and clear control border; no subscriptions/accounts/notifications beyond existing local truth |
@@ -115,9 +115,9 @@ colours; branding is not a reason to recolour meaning. No shared theme or prefer
   controls flat when idle, muted hover, clear focus and active state. Code/Visual is one
   segmented track with brand-accent active pill, no third mode. Dialog buttons/inputs keep predictable
   sizes; menu uses flat lines/selection and modest shadow, no double panel decoration.
-- Pane headers and tabs are aligned horizontally; preserve the established 4 pt inter-pane gap
-(§10.3) by default; test any flatter geometry without closing that gap unless the owner separately
-accepts the geometry change. On the fresh 1920 capture the visible formatting toolbar is still
+- Align pane headers and tabs; per the owner’s 21:47–21:48 clarification retain the existing
+  rounded, visually separate Typeset panes, fills/geometry and established 4 pt inter-pane gap
+  (§10.3). Small refinements only; do not square/flatten the panes. On the fresh 1920 capture the visible formatting toolbar is still
 mostly Undo/Redo/Heading/B/I/More, while the 900/1024 captures intentionally overflow. VUX-2
 should make the width-dependent affordance deterministic and show more supported actions at wide
 width without reimplementing commands. Slim splitters keep larger disjoint drag/resize
@@ -142,9 +142,9 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 
 | Phase | Priority / risk | Scope and exit criterion |
 |---|---|---|
-| VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) merged in PR62 with 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. [VUX-0b1 editor evidence](VUX0B-EDITOR.en.md) records 48 matched PNGs and 120 compact cases on five actual states, with limits. Menu/toolbar/PDF and other matched-state inventory are still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
-| VUX-1 palette + buttons | P1 R1 | Typeset-only logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Local [9 focused tests, 24+32 matched checks and eight golden comparisons](VUX1-STYLE-EVIDENCE.en.md) verified; palette reviewed by owner. Full gate/merge pending; VUX-0b and later phases separate. |
-| VUX-2 editor chrome and density | P1 R1 | Rail/tree/outline/tab/editor toolbar/PDF toolbar; white flat panels, separators, button family, proportions and compact overflow. Preserve Code/Visual semantic editor, actual split/focus/titlebar; test dirty close, keyboard and no source edit. |
+| VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) merged in PR62 with 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. [VUX-0b1 editor evidence](VUX0B-EDITOR.en.md) merged PR64 (`a1a5123`, full gate 950 passed/0 failed/14 ignored), 48 matched PNGs and 120 compact cases on five actual states, with limits. Menu/toolbar/PDF and other matched-state inventory are still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
+| VUX-1 palette + buttons | P1 R1 | Typeset-only logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Local [9 focused tests, 24+32 matched checks and eight golden comparisons](VUX1-STYLE-EVIDENCE.en.md) verified; palette reviewed by owner. Merged PR63 (`2e51427`); VUX-0b and later phases separate. |
+| VUX-2 editor chrome and density | P1 R1 | [VUX-2a revised small refinement](VUX2A-REFINED.en.md): retain rounded, separated panes and original rail, sizing, tab styling and palette; only extend existing sidebar rule paint through its padding. Prior square/flat candidate rejected, not delivered; no old golden reuse. VUX-2b toolbar density/overflow remains separately scoped. Preserve Code/Visual, split/focus/titlebar, dirty close, keyboard and source semantics. |
 | VUX-3 dashboard | P1 R1 | Navigation/search/table/tag/empty/count/footer styling and responsive layout (existing local metadata semantics). Favorites/Templates/Archive/Trash remain; no Share/Upgrade/account. Tests include active project/metadata guards, hidden filter and keyboard selection; any new metadata mutation R2 separate. |
 | VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | Panel hierarchy, thin rules, tabs, timeline/diff, separators, menu density/selection shortcuts, scroll/overflow. Test stale generations, guarded Accept/Reject/Undo/Restore and non-destructive paths, no portable format changes. |
 | VUX-5 settings and PDFs/logs | P1 R1 visual, R2 if behavior changes | Grouped fields/tabs/toggles/scroll/footer, consistent popup styles, log and PDF toolbar counts/back/zoom/export affordances. Depends on F07 worker stability; preserve build trust, warnings, stop/freshness, receipt-first/no-clobber exports. |
