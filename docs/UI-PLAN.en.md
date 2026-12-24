@@ -2220,3 +2220,23 @@ pop-os Linux/X11/Wayland, Windows, and macOS smoke; real drag, resize, minimize,
 maximize/restore, OS snapping and monitor/DPI transitions, native keyboard/
 assistive technology and dirty close lifecycle. No native desktop launch or
 window-manager verification was performed in this slice.
+
+### 10.15. Portable feedback import preview (R2-3C2)
+
+After explicit local upgrade, a clean Versioned local feedback modal offers
+Import feedback. Dirty author fields block it. The selected packet is checked
+before showing explicit series linking (v2), or existing/new series plus
+copy/association for each new v1 fingerprint. Sample checkboxes default off;
+only selected referenced paths receive guarded source sampling. Preview shows
+added/updated/replayed/held/protected/removed/associated metadata, incoming
+and local versions, dirty/historical/detached/unavailable/not-sampled evidence,
+with bounded pagination and nested scrollable detail. Footer Cancel/Confirm
+remains separate from large content. Cancel/Escape/project change drops the
+one-shot pins; Confirm checks the same store/packet/source and deterministic
+plan, reports stale/uncertain rather than auto retry, and changes metadata only.
+No source write, automatic save, re-anchor, build, network or permission change.
+Legacy v1 workflow remains mode-gated; v2 export remains disabled pending D.
+Headless AccessKit exercises actual import with synthetic picker selection,
+explicit choices/cancel/confirm, replay/retained variants, protected decision,
+dirty source and stale packet/store/sample/project scope. Native picker,
+Windows/macOS/Linux filesystem and compact DPI/keyboard/AT QA remain open.

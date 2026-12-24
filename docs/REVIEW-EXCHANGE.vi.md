@@ -5,8 +5,8 @@ primitive merge/backup R2-2, thao tác local ID ổn định thuần R2-3A và a
 snapshot/preview đã kiểm R2-3B1 đã triển khai. R2-3B2 nối controller Review local
 thật: v1 local vẫn mặc định đến khi người dùng preview và xác nhận nâng cấp rõ ràng.
 Chỉ sau nâng cấp mới bật sửa local có phiên bản, điều hướng và quyết định có bảo vệ.
-Chưa bật nhập/xuất và phát hành portable v2; dự án legacy giữ luồng nhập/xuất v1
-hiện có. Không tự nâng cấp, mạng, lệnh trao đổi CLI/MCP hay tự lưu nguồn.
+R2-3C2 bật nhập gói portable rõ ràng trong dự án đã nâng cấp bằng preview C1
+đã kiểm. Chưa bật UI xuất và phát hành portable v2; dự án legacy giữ luồng v1. Không tự nâng cấp, mạng, lệnh trao đổi CLI/MCP hay tự lưu nguồn.
 English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
 
 ## 1. Mục tiêu và phạm vi
@@ -486,6 +486,55 @@ copy rõ ràng, UI xung đột replay và phát hành đã duyệt; không flatt
 xuất v1 cho store v2.
 
 
+### Runtime nhập portable rõ ràng R2-3C2
+
+Chỉ dialog Góp ý local có phiên bản sạch mới có **Nhập góp ý…**. Snapshot
+Manage ghim thật được kiểm trước hộp chọn tệp native rồi chuyển thẳng vào
+selection nhập đã kiểm (không mở lại store thành một quyền độc lập).
+Controller chỉ so project/session/thế hệ trong bộ nhớ và chấp nhận đang sống;
+store typed ghim xác định mode có phiên bản, không đọc mode qua đường dẫn
+trước kiểm định danh. Selection, tùy chọn và preview cuối dùng slot runtime một lần theo thế hệ; dialog hiển thị
+bản sao dữ liệu/lựa chọn, không giữ handle. Trường authored chưa lưu chặn nhập;
+kết quả cũ không bỏ trường nháp hay vượt mode/đổi dự án. Đóng, Escape, hủy
+hộp chọn/preview hay đổi dự án bỏ pin thật. Không upgrade tự động, fallback raw
+hay thử lại tự động.
+
+Gói v2 hiển thị ID chuỗi chính xác; chuỗi mới cần liên kết rõ ràng. Gói v1
+chặt chẽ hoặc mảng trần phải chọn chuỗi đã liên kết hoặc tạo chuỗi mới rõ ràng,
+rồi chọn sao chép hoặc liên kết cho từng dấu vân tay mới. Nhãn ứng viên phân
+biệt khớp chính xác, một phần và đã xóa, hiển thị ID local ổn định và nội
+dung/quyết định đã chọn; liên kết giữ nguyên bản ghi local và toàn bộ biến thể
+đến. Alias đã biết là liên kết nhập lại chỉ đọc. Cần dùng lại cùng chuỗi legacy
+để nhận diện replay; không suy ra định danh tác giả toàn cục. Trường quyết định
+legacy đến không trở thành quyết định local.
+
+Mặc định **không lấy mẫu nguồn**. Chỉ đường dẫn tham chiếu trong gói được chọn
+rõ ràng mới chuyển cho C1, không dùng đường dẫn nhập/tự gõ làm quyền. Hiển
+thị dấu vân tay khai báo và mẫu, dirty/đã lưu, lịch sử/đã đổi/tách rời, không
+khả dụng, khớp chính xác/mơ hồ/phạm vi sai hoặc chưa lấy mẫu (chỉ metadata).
+Preview metadata cuối hiển thị riêng số thêm/liên kết/receipt/cập nhật/replay/
+giữ lại/bảo vệ/đã xóa/liên kết legacy, body/đề xuất/trả lời đến và bản ghi
+local đang dùng/trước đó khi có. Giữ phiên bản không hoạt động thay vì thay
+thế ngầm; mẫu không cấp quyền Jump hoặc Apply. Đường dẫn dài xuống dòng
+mà không đổi định danh, danh sách nguồn/chuỗi/ứng viên phân trang, chi tiết
+và nội dung cuộn, footer thao tác tách riêng.
+
+Confirm tiêu thụ preview, kiểm lại đúng định danh store/root/gói/nguồn C1,
+revision, bằng chứng và plan tất định; kết quả cũ/chưa chắc chắn báo lỗi
+và cần chọn mới, không thử lại mù. Chỉ đổi envelope góp ý riêng, không đổi
+byte gói, tệp/buffer nguồn, checkpoint/nháp recovery hoặc dự án khác. Không lưu, neo lại,
+biên dịch hay gọi mạng. Giữ điều kiện chặn chấp nhận đang sống và quyết định
+được bảo vệ. Replay không đổi state báo rõ không đổi. Xuất v2 vẫn tắt tới
+runtime D được review riêng.
+
+Test AccessKit headless chạy thao tác nhập Manage thật (chỉ thay kết quả hộp
+chọn native tổng hợp), chọn chuỗi/liên kết/sao chép/liên kết ứng viên rõ ràng,
+opt-in nguồn, Cancel/Escape, Confirm metadata, replay/xung đột giữ lại, nguồn
+dirty không đổi, quyết định legacy được bảo vệ, gói/store/mẫu cũ/đổi dự án.
+Test Unix thay store/parent riêng tổng hợp xác minh không dò mode raw hay đọc byte
+thay thế trước hộp chọn, preview hoặc confirm. QA hộp chọn native,
+filesystem/rename nền tảng, bàn phím/AT và DPI vẫn mở.
+
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
 Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.
@@ -499,8 +548,8 @@ Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/co
 
 **Quyết định phát hành:** thiết kế định dạng là R0; R2-1, R2-2, R2-3A, R2-3B1
 và R2-3B2 cung cấp codec, store/plan/adapter local đã kiểm và runtime local opt-in.
-Các đợt R2 còn lại đã duyệt chỉ bật nhập/xuất portable rõ ràng, chọn/copy xung đột
-và phát hành gói xuất có bảo vệ sau review riêng. Cần review độc lập,
+C2 bật nhập rõ ràng và liên kết/sao chép legacy; runtime xuất/phát hành R2
+còn lại đã duyệt cần review riêng. Cần review độc lập,
 full security gate thông thường, cargo-deny và human CODEOWNERS; mọi dependency/manifest,
 primitive/pin mới, phạm vi sandbox/quyền hoặc mạng thêm là R3, cần phê duyệt người riêng.
 Cạnh SHA-256/entropy được duyệt và merge qua PR R3 riêng; các đợt R2 này không đổi dependency.

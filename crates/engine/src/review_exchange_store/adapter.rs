@@ -310,6 +310,17 @@ impl VersionedReviewView {
         state.rows.iter().map(move |row| LocalRowView { state, row })
     }
 
+    /// Recheck the whole pinned store before beginning a separate exchange selection.
+    pub fn verify_current(&self, session: &Session) -> StoreResult<()> {
+        self.snapshot.verify_current(session)
+    }
+
+    /// Transfer this exact Manage snapshot to an explicitly picked portable
+    /// packet. No re-open of the private store and no second identity authority.
+    pub fn select_import(self, session: &Session, path: &Path, live_ui_acceptance: bool) -> StoreResult<ImportSelection> {
+        ImportSelection::with_snapshot(session, path, self.snapshot, live_ui_acceptance)
+    }
+
     /// Resolve an exact stable record from this still-current store.
     pub fn checked_row(&self, session: &Session, expected: &LocalRow) -> StoreResult<&LocalRow> {
         self.snapshot.verify_current(session)?;

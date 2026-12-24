@@ -5,8 +5,9 @@ merge/backup primitives, R2-3A pure stable local actions, and R2-3B1 checked
 snapshot/preview adapter are implemented. R2-3B2 connects the actual local Review
 controller: local v1 remains the default until the user explicitly previews and
 confirms an upgrade. Versioned local editing, navigation and guarded decisions
-are enabled only after that upgrade. Portable v2 import/export and issuance are
-not enabled; legacy projects retain the existing v1 import/export workflow.
+are enabled only after that upgrade. R2-3C2 enables explicit portable packet
+import in upgraded projects, using the checked C1 preview. Portable v2 export
+and issuance UI remain disabled; legacy projects retain the v1 workflow.
 No automatic upgrade, network, CLI/MCP exchange command, automatic source save. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
 ## 1. Purpose and constraints
@@ -523,6 +524,56 @@ variants, deterministic post-check substitution and post-rename old-name reuse,
 atomic no-replace and retained candidate reporting. No native Windows/macOS or
 GUI export claim.
 
+### R2-3C2 explicit portable import runtime
+
+Only clean Versioned local feedback offers **Import feedback…**. Its actual
+pinned Manage snapshot is verified before the native file picker and transferred
+to the checked import selection (not reopened as an independent store).
+The controller compares in-memory project/session/epoch and live acceptance;
+the typed pinned store determines versioned mode, with no redundant path-based
+mode read before its identity check. The selection, options and final preview share a generation-keyed one-use runtime
+slot; rendered dialogs contain display/choice copies, not handles. Dirty author
+fields disable import; a stale result cannot discard fields or cross a mode or
+project change. Closing, Escape, cancelling a picker/preview or switching the
+project drops the actual pins. No automatic upgrade, raw fallback or retry.
+
+For a v2 packet show the exact series ID; require explicit linking if new.
+For strict v1 or bare-list packets, choose a linked series or explicitly create
+a new one, then choose copy or associate for each new fingerprint. Candidate
+labels distinguish exact, partial and removed rows, show stable local IDs and
+the selected local content/decision; association preserves the local record and
+the complete incoming variant. Known aliases are read-only replay associations.
+Reusing the same legacy series is necessary for replay identity; no global author
+identity is inferred. Incoming legacy decision fields are not local decisions.
+
+Source sampling defaults to **none**. Only explicitly selected packet-referenced
+paths are passed to C1, never arbitrary typed/imported paths as authority.
+Show declared and sampled fingerprints, dirty/saved state, historical/changed/
+detached, missing/unavailable, exact/ambiguous/invalid range, or not sampled
+(metadata only). The final metadata preview separately shows new/link/receipt/
+update/replay/held/protected/removed/association counts, incoming body/proposal/
+replies and active/prior local records when applicable. Inactive versions remain
+available, not silently substituted; no sample grants Jump or Apply authority.
+Long paths are wrapped without changing identities, source/series/candidate lists
+are paginated, detail and overall content scroll, footer remains separate.
+
+Confirm consumes the preview, repeating the exact C1 store/root/packet/source
+identity, revision, evidence and deterministic plan checks; stale or uncertain
+results report the error and require a fresh selection, never blind retry.
+Publication changes only the private review envelope, not packet bytes, source
+files/buffers, recovery checkpoints/drafts or another project. It does not save, re-anchor, compile,
+or make a network request. Existing live acceptance exclusion and protected
+decision invariant remain in force. Replay with unchanged state is reported as
+such. V2 export stays unavailable until separately reviewed D runtime.
+
+Headless AccessKit tests exercise the actual Manage import action (synthetic
+native-picker return only), explicit series/link/copy/associate, source opt-in,
+Cancel/Escape, metadata Confirm and replay/retained conflict, dirty source
+unchanged, protected legacy decision, stale packet/store/sample/project switch.
+Unix synthetic replaced store/private parent tests verify no raw mode probe or
+replacement-byte read before picker, preview or confirmation. Native picker,
+platform filesystem/rename, keyboard/AT and DPI qualification remain open.
+
 ## 6. Explicit caps and threat check (implementation gate)
 
 Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.
@@ -536,8 +587,8 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 
 **Release decision:** the format design was R0; R2-1, R2-2, R2-3A, R2-3B1 and R2-3B2
 provide the codec, checked local store/plans/adapter and opt-in local runtime.
-The remaining owner-approved R2 slices must enable explicit portable import/export,
-conflict selection/copy and guarded outbound issuance only after their own review.
+C2 enables explicit import and legacy association/copy; the remaining owner-approved
+R2 outbound export/issuance runtime requires its own review.
 Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;
 any further dependency/manifest, primitive/pin, sandbox/permissions or network scope
 is R3, separate human approval. SHA-256/entropy edges were approved and merged in a

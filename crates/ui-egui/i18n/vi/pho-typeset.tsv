@@ -1167,7 +1167,7 @@
 	Feedback draft (read only)	Bản nháp góp ý (chỉ đọc)
 	Feedback upgraded.	Đã nâng cấp góp ý.
 	Feedback upgraded. Original backup: {path}	Đã nâng cấp góp ý. Bản sao gốc: {path}
-	Import and export are unavailable for versioned feedback until exchange is enabled.	Chưa thể nhập/xuất góp ý có phiên bản cho đến khi bật trao đổi.
+	Export is not yet available for versioned feedback.	Chưa thể xuất góp ý có phiên bản.
 	Retained feedback versions	Các phiên bản góp ý được giữ lại
 	Review preview is stale; reopen Review.	Preview góp ý đã cũ; mở lại Review.
 	Review storage changed; reopen the project.	Kho góp ý đã đổi; mở lại dự án.
@@ -1212,3 +1212,77 @@
 	Minimize window	Thu nhỏ cửa sổ
 	Maximize window	Phóng to cửa sổ
 	Restore window	Khôi phục cửa sổ
+	A new exchange receipt will be recorded.	Sẽ ghi nhận một biên nhận trao đổi mới.
+	Active core revision	Bản sửa đổi nội dung đang dùng
+	Added: {threads} comments, {replies} replies · Updated: {cores} comments, {reply_updates} replies	Thêm: {threads} góp ý, {replies} phản hồi · Cập nhật: {cores} góp ý, {reply_updates} phản hồi
+	Ambiguous quote	Trích dẫn không duy nhất
+	Choose copy or associate for this legacy record. Association never replaces the local record.	Chọn tạo bản sao hoặc liên kết bản ghi cũ này. Liên kết không thay thế bản ghi cục bộ.
+	Choose feedback packet	Chọn gói góp ý
+	Choose feedback series	Chọn chuỗi góp ý
+	Confirm feedback import	Xác nhận nhập góp ý
+	Confirm imports feedback metadata only. No source is edited or saved; no automatic anchor relocation.	Xác nhận chỉ nhập siêu dữ liệu góp ý. Không sửa hoặc lưu nguồn; không tự di chuyển neo.
+	Conflicting incoming versions are retained, not silently substituted.	Các phiên bản xung đột được giữ lại, không tự động thay thế.
+	Create new series	Tạo chuỗi mới
+	Declared source fingerprint	Dấu vân tay nguồn đã khai báo
+	Detached (no historical fingerprint)	Tách rời (không có dấu vân tay lịch sử)
+	Exact candidate	Ứng viên khớp chính xác
+	Exact unique match in sample	Khớp chính xác và duy nhất trong mẫu
+	Feedback series ID	ID chuỗi góp ý
+	Held versions: {held} · Protected records: {protected} · Previously removed: {removed} · Replays: {replays} · Legacy associations: {associated}	Phiên bản giữ lại: {held} · Bản ghi được bảo vệ: {protected} · Đã xóa trước đó: {removed} · Nhập lại: {replays} · Liên kết bản ghi cũ: {associated}
+	Historical or changed source version	Phiên bản nguồn lịch sử hoặc đã thay đổi
+	Import as separate copy	Nhập thành bản sao riêng
+	Import feedback	Nhập góp ý
+	Import feedback…	Nhập góp ý…
+	Import feedback options	Tùy chọn nhập góp ý
+	Incoming core revision is retained but not active.	Bản sửa đổi nội dung đến được giữ lại nhưng không kích hoạt.
+	Incoming feedback	Góp ý đến
+	Incoming reply revision is not active: {id}	Bản sửa đổi phản hồi đến không hoạt động: {id}
+	Invalid range or quote	Phạm vi hoặc trích dẫn không hợp lệ
+	Known legacy fingerprint; replay keeps the existing association.	Đã biết dấu vân tay bản ghi cũ; nhập lại giữ nguyên liên kết.
+	Legacy feedback has no series identity. Choose an existing series or create a new one.	Góp ý cũ không có định danh chuỗi. Chọn chuỗi hiện có hoặc tạo chuỗi mới.
+	Legacy record fingerprint	Dấu vân tay bản ghi cũ
+	Link the series if needed and choose a disposition for every new legacy record.	Liên kết chuỗi nếu cần và chọn cách xử lý cho từng bản ghi cũ mới.
+	Link this series to this project	Liên kết chuỗi này với dự án
+	Literal range match	Khớp phạm vi nguyên văn
+	Local record ID	ID bản ghi cục bộ
+	Local record unchanged	Bản ghi cục bộ không đổi
+	No metadata changes; replay is unchanged.	Không đổi siêu dữ liệu; nhập lại không tạo thay đổi.
+	Not sampled; metadata only.	Chưa lấy mẫu; chỉ có siêu dữ liệu.
+	Open versioned Review and finish any live acceptance before importing.	Mở phần góp ý có phiên bản và hoàn tất chấp nhận đề xuất đang thực hiện trước khi nhập.
+	Optional: sample only selected referenced sources. Unselected paths remain metadata only.	Tùy chọn: chỉ lấy mẫu các tệp nguồn tham chiếu được chọn. Đường dẫn không chọn chỉ là siêu dữ liệu.
+	Partial candidate	Ứng viên khớp một phần
+	Preview import	Xem trước nhập
+	Previously removed; remains removed.	Đã xóa trước đó; vẫn giữ trạng thái đã xóa.
+	Protected local decision is preserved.	Giữ nguyên quyết định cục bộ được bảo vệ.
+	Record {index} of {count}	Bản ghi {index}/{count}
+	Revision	Bản sửa đổi
+	Sample source: {path}	Lấy mẫu nguồn: {path}
+	Sample unavailable; metadata only.	Không thể lấy mẫu; chỉ có siêu dữ liệu.
+	Saved source sample	Mẫu nguồn đã lưu
+	Selected local candidate	Ứng viên cục bộ đã chọn
+	Selected packet	Gói đã chọn
+	Source fingerprint	Dấu vân tay nguồn
+	Source version match	Khớp phiên bản nguồn
+	This import links a new series.	Lần nhập này liên kết một chuỗi mới.
+	This series is already linked to this project.	Chuỗi này đã được liên kết với dự án.
+	Thread ID	ID luồng góp ý
+	Feedback imported.	Đã nhập góp ý.
+	Feedback already imported; no metadata changed.	Góp ý đã được nhập; không đổi siêu dữ liệu.
+	Accepted	Đã chấp nhận
+	Rejected	Đã từ chối
+	Pending	Đang chờ
+	Local decision	Quyết định cục bộ
+	Reuse the same series for legacy replay; a new series may create separate copies.	Dùng lại cùng chuỗi khi nhập lại góp ý cũ; chuỗi mới có thể tạo các bản sao riêng.
+	Previous series	Chuỗi trước
+	Next series	Chuỗi sau
+	Previous paths	Đường dẫn trước
+	Next paths	Đường dẫn sau
+	Previous candidates	Ứng viên trước
+	Next candidates	Ứng viên sau
+	Sample path {index}	Lấy mẫu đường dẫn {index}
+	Referenced path	Đường dẫn tham chiếu
+	Page {index} of {count}	Trang {index}/{count}
+	Source samples and fingerprints are consistency checks, not authorization to apply feedback.	Mẫu và dấu vân tay nguồn chỉ kiểm tra tính nhất quán, không cấp quyền áp dụng góp ý.
+	Exchange ID	ID trao đổi
+	Previous exchange ID	ID trao đổi trước
+	Source length: {count} bytes	Độ dài nguồn: {count} byte

@@ -2182,3 +2182,21 @@ smoke native pop-os Linux/X11/Wayland, Windows và macOS thực tế; kéo, resi
 thu nhỏ, phóng to/khôi phục, snap OS và đổi màn hình/DPI, bàn phím/trợ năng native
 và lifecycle đóng dirty. Đợt này chưa mở app desktop native hay kiểm chứng
 window manager.
+
+### 10.15. Preview nhập góp ý portable (R2-3C2)
+
+Sau nâng cấp local rõ ràng, modal Góp ý local có phiên bản sạch có Nhập góp ý.
+Trường authored chưa lưu chặn thao tác. Kiểm gói chọn trước khi hiển thị liên
+kết chuỗi rõ ràng (v2), hoặc chuỗi hiện có/mới và sao chép/liên kết từng dấu
+vân tay v1 mới. Hộp chọn lấy mẫu mặc định tắt; chỉ đường dẫn tham chiếu được
+chọn mới lấy mẫu nguồn bảo vệ. Preview hiển thị metadata thêm/cập nhật/replay/
+giữ lại/bảo vệ/đã xóa/liên kết, phiên bản đến và local, bằng chứng dirty/lịch
+sử/tách rời/không khả dụng/chưa lấy mẫu, phân trang và chi tiết cuộn có giới
+hạn. Footer Hủy/Xác nhận tách khỏi nội dung lớn. Cancel/Escape/đổi dự án bỏ pin
+dùng một lần; Confirm kiểm cùng store/gói/nguồn và plan tất định, báo cũ/chưa
+chắc chắn thay vì tự retry, chỉ đổi metadata. Không ghi nguồn, tự lưu, neo lại,
+build, mạng hay đổi quyền. Luồng v1 vẫn gate mode; xuất v2 chưa bật tới D.
+AccessKit headless chạy nhập thật với kết quả chọn tệp tổng hợp, lựa chọn rõ
+ràng/hủy/xác nhận, replay/biến thể giữ lại, quyết định bảo vệ, nguồn dirty và
+gói/store/mẫu/scope dự án cũ. QA native picker, filesystem Windows/macOS/Linux
+và DPI nhỏ/bàn phím/AT vẫn mở.
