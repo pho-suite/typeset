@@ -3150,6 +3150,40 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
         crate::fonts::pho_input(&harness.ctx);
         harness.step();
     };
+    // AccessKit event and popup layout may publish Math on a following
+    // pass. Send exactly one click, then bound the settle without retrying
+    // activation or accepting a lost, hidden or duplicate route.
+    let open_more = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        assert!(!egui::Popup::is_any_open(&harness.ctx));
+        assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_none());
+        let before = harness.state().session.active_document().unwrap();
+        let (source, dirty, revision) = (before.text.clone(), before.dirty, harness.state().session.revision());
+        harness.get_by_role_and_label(egui::Role::Button, "More editor toolbar items").click_accesskit();
+        let mut first_open = false;
+        for frame in 1..=6 {
+            step(harness);
+            let opened = egui::Popup::is_any_open(&harness.ctx);
+            if frame == 1 {
+                first_open = opened;
+            }
+            let active = harness.state().session.active_document().unwrap();
+            assert_eq!(active.text, source);
+            assert_eq!(active.dirty, dirty);
+            assert_eq!(harness.state().session.revision(), revision);
+            let count = harness.query_all_by_role_and_label(egui::Role::Button, "Math").count();
+            assert!(count <= 1, "More created duplicate Math nodes");
+            if count == 1 {
+                assert!(opened, "Math appeared without the real More popup");
+                assert!(!harness.get_by_role_and_label(egui::Role::Button, "Math").accesskit_node().is_disabled());
+                eprintln!("adaptive toolbar More single click: popup open at first pass={first_open}, Math ready at pass={frame}");
+                return;
+            }
+        }
+        panic!(
+            "one real More Click did not expose Math within six passes; popup open at first pass={first_open}, final={}",
+            egui::Popup::is_any_open(&harness.ctx)
+        );
+    };
     let select = |harness: &mut Harness<'_, PhoTypesetApp>, count| {
         let (path, id) = harness.state().editor_id.clone().unwrap();
         let mut state = egui::text_edit::TextEditState::load(&harness.ctx, id).unwrap_or_default();
@@ -3195,8 +3229,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             let dirty = harness.state().session.active_document().unwrap().dirty;
             // Lists have a direct route when wide; they must not also exist in More.
             harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
-            harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
-            step(&mut harness);
+            open_more(&mut harness);
             assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
             let math = harness.query_by_role_and_label(egui::Role::Button, "Math").unwrap();
             let (old_target, old_tree) = math.accesskit_node().locate();
@@ -3223,8 +3256,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             assert!(code.width() > 0.0 && visual.width() > 0.0 && code.right() <= visual.left() + 0.5 && visual.right() <= 280.5);
             harness.query_by_role_and_label(egui::Role::Button, "Find in file").unwrap();
             select(&mut harness, count);
-            harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
-            step(&mut harness);
+            open_more(&mut harness);
             let bold = harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap();
             assert!(!bold.accesskit_node().is_disabled());
             harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
@@ -3241,8 +3273,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             // The same action through an overflow AccessKit row produces the same existing
             // format/Undo result. The earlier pointer path and this AT path share one intent.
             select(&mut harness, count);
-            harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
-            step(&mut harness);
+            open_more(&mut harness);
             harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap().click_accesskit();
             step(&mut harness);
             step(&mut harness);
@@ -3258,8 +3289,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
                 // The promoted pair uses the same existing whole-line action in either place.
                 let listed = "\\begin{itemize}\n  \\item Mở đầu\n\\end{itemize}";
                 select(&mut harness, count);
-                harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
-                step(&mut harness);
+                open_more(&mut harness);
                 harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap().click_accesskit();
                 step(&mut harness);
                 step(&mut harness);
@@ -3286,8 +3316,7 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
                 step(&mut harness);
                 select(&mut harness, count);
                 let revision = harness.state().session.revision();
-                harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
-                step(&mut harness);
+                open_more(&mut harness);
                 harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap().focus();
                 step(&mut harness);
                 harness.input_mut().events.extend([
