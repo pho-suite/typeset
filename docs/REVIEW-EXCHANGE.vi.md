@@ -320,6 +320,56 @@ composition không gửi, status quyết định được bảo vệ/reopen loca
 chọn cũ, cap receipt và envelope mã hóa độc lập. Không nghiệm thu runtime/native.
 
 
+### R2-3C1 adapter preview/xác nhận nhập portable có bảo vệ (chưa bật)
+
+`review_exchange_store/import_preview.rs` giữ sống handle tệp thường và thư mục
+cha thực đã chọn trước đọc có cap 512 KiB, kiểm chính xác byte/định danh/quyền và
+giải mã portable chặt chẽ trước mọi đọc nguồn. Đường dẫn picker rõ ràng phải là path
+local tuyệt đối đã kiểm; từ chối link/reparse/FIFO, thay tổ tiên, traversal và alias
+stream/device nguy hiểm. Tệp hay thư mục thật khác dù byte giống không phải định
+danh đã chọn. Selection cũng giữ store **versioned** đã kiểm thật, định danh root/state
+dự án chính xác, main và revision editor; không nâng cấp store thiếu/raw. Selection
+và tìm ứng viên legacy chỉ đọc. Series v2 phải khớp series người dùng chọn, link mới
+vào project phải chọn rõ ràng; legacy cần series chọn và copy/associate rõ ràng cho
+mỗi bản ghi mới. Không biến status legacy thành quyết định local, không nhập một
+phần khi lựa chọn sai.
+
+Preview one-shot tiếp theo nhận tập con path đúng trong gói, chọn rõ ràng và không
+trùng; không mẫu path nào ngoài tập đó, không mở nguồn chỉ do chọn, decode hay tìm
+ứng viên. Với mỗi path, dùng chỉ mục/đường dẫn chính xác có bảo vệ hiện có, root dự
+án và ghim thư mục cha/tệp thường tương đối descriptor đã kiểm, đọc byte lưu tối đa
+một lần và dùng chung kiểm live buffer/original và recovery chờ như B1. Ghim cha/tệp
+nguồn giữ đến xác nhận, kể cả unlink/tái tạo cùng byte. Mỗi lần đọc cap 8 MiB và
+tổng công việc mẫu tối đa 64 MiB: tính mỗi lần đọc thử (lỗi tính cả hạn mức đã xin),
+mỗi kiểm neo literal và mỗi lượt proof phiên bản chính xác bổ sung **trước** khi
+kiểm. Preview chỉ giữ fingerprint/length đã lưu/live, trạng thái dirty và bằng chứng
+định danh/status, không giữ toàn nguồn. Path không khả dụng/chưa lấy mẫu không có
+proof và chỉ là metadata. Phân biệt đúng tuple đã khai báo hiện tại và range literal
+duy nhất, phiên bản lịch sử khác, neo detached, range hỏng và quote lặp; ngay cả
+khớp literal duy nhất trên legacy/detached cũng không tạo fingerprint hay neo lại.
+Proof mẫu rõ ràng cho phiên bản v2 đúng chỉ có thể tham gia merge metadata thuần
+hiện có, không cấp quyền đi tới/chấp nhận. Không đọc path ngoài phạm vi, tự build,
+sửa/lưu nguồn, ghi recovery hay mạng.
+
+Confirm tiêu thụ preview gồm ghim/byte gói, StoreSnapshot thật, link/lựa chọn legacy,
+bằng chứng path mẫu và ID cung cấp chính xác. Kiểm lại định danh root/store hiện tại,
+khóa recovery đang giữ, state/receipt chính xác, main/revision và không receipt
+acceptance controller/engine đang sống. Đọc lại gói đã chọn và chỉ nguồn được chọn
+qua boundary đã kiểm; yêu cầu ghim tệp/cha đúng (với mẫu trước khả dụng), tuple đã
+lưu/live, dirty và khả dụng/status khớp. Quan sát không khả dụng không chứng minh
+nguồn không đổi. Tính lại plan thuần xác định với cùng input/lựa chọn/ID và yêu cầu
+before/after/summary bằng nhau đầy đủ trước một công bố metadata có kiểm. Hủy bỏ
+selection hay preview; confirm cũ/chưa chắc chắn tiêu thụ nó, không thử lại mù quáng.
+Replay đúng hệt là no-op có kiểm. C2 sau phải bỏ preview khi đổi project/session,
+nối file/project/series/lựa chọn legacy/path mẫu rõ ràng và preview thay đổi/diff có
+xác nhận riêng, báo kết quả cũ/chưa chắc chắn. C1 chỉ là adapter engine chưa nối;
+chưa bật UI/CLI/MCP hay migration/import runtime.
+Mười bốn test tổng hợp mới của adapter đạt trong 77 test exchange tập trung trên
+Linux, gồm hủy, chỉ đường dẫn đã chọn và cap tổng, gói nghiêm và thay thế identity
+gói/store/nguồn cùng byte, dirty/recovery và acceptance đang sống, lựa chọn
+legacy rõ ràng/nhánh được bảo vệ và replay đúng hệt.
+Không tuyên bố QA native Windows/macOS hay khả dụng UI import.
+
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
 Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.

@@ -230,6 +230,16 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Nine synthetic tests; no runtime caller, source/recovery read/write, destination I/O,
   dependency or network. D2 must freshly confirm pinned state/evidence, verify metadata
   publication/reload before explicit no-clobber export; no automatic uncertain retry.
+- **Feedback checked import preview (R2-3C1)**: inert one-shot engine preview;
+  only an explicit picked local packet, checked directory/regular-file lifetime
+  pins, bounded strict decode before source sampling. Exact series/link/legacy
+  record choices. Only an explicit subset of packet-referenced indexed source
+  paths can be sampled, matching B1 live/disk/recovery checks with retained
+  parent/file pins, and charged bounded literal/proof work. Unavailable and
+  detached metadata never grants source authority. Confirm repeats exact packet,
+  store/root, source identity/evidence and deterministic plan with the same IDs;
+  stale aborts, replay is a checked no-op, uncertain publication is not retried.
+  Metadata publisher only, no runtime caller/source/recovery write or network.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

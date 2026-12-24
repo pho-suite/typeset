@@ -338,6 +338,62 @@ reopen status, parent/removed reply, stale selection, and independent receipt an
 encoded-envelope capacity. No runtime/native acceptance is implied.
 
 
+### R2-3C1 checked portable import preview/confirmation adapter (not activated)
+
+`review_exchange_store/import_preview.rs` keeps the actual chosen regular-file
+and parent-directory handles alive before the bounded 512 KiB read, verifies exact
+bytes/identity/permissions and strictly decodes the selected portable packet before
+any source read. The explicit picker path must be an absolute checked local path;
+reject link/reparse/FIFO, ancestor substitution, traversal and unsafe stream/device
+aliases. Another same-byte real file or directory is not the selected identity. The
+selection also owns the checked **versioned** store, exact project root/state identity,
+main and editor revision; missing/raw stores are not upgraded. Selection and legacy
+candidate discovery are read-only. The v2 series must match the user-selected series
+and new project link must be chosen explicitly; legacy requires a selected series
+and explicit per-new-record copy/association. No legacy status becomes a local
+decision, and invalid choices never turn into a partial import.
+
+The next one-shot preview takes an explicit deduplicated subset of exact packet-
+referenced paths; no path outside that set is sampled, and paths are not opened on
+selection, decode or candidate discovery alone. For each path, require the existing
+exact indexed source boundary, project-root and checked descriptor-relative parent
+and regular-file pins, read saved bytes at most once, and run the same B1 shared
+live-buffer/original and pending-recovery checks. Source parent/file pins persist
+through confirmation, including on same-byte unlink/recreation. Each read is bounded
+by 8 MiB and at most 64 MiB of aggregate work: charge each attempted read (a failed
+read consumes its full allowance), each literal-anchor check, and each additional
+exact-version proof pass **before** checking it. The preview retains only saved/live
+fingerprints, lengths, dirty state and status/identity evidence, not full source.
+An unavailable/unsampled path has no proof and remains metadata-only. Distinguish
+current exact declared tuple and unique literal range, changed historical version,
+detached anchor, malformed range and repeated quote; even a unique literal match
+on legacy/detached data never creates a fingerprint or reanchors it. Explicit sample
+proof for an exact v2 version may only inform the existing pure metadata merge,
+never authorize navigation or acceptance. No unrelated path read, implicit build,
+source edit/save, recovery write, or network.
+
+Confirm consumes the preview, including packet pin/bytes, actual StoreSnapshot,
+chosen link/legacy choices, selected path evidence and exact supplied IDs. Check
+again the current root/store identity, held recovery lock, exact state/receipts,
+main/revision and absence of a live controller or engine acceptance receipt. Re-read
+the selected packet and only the selected sources through their checked boundaries;
+require exact pinned file/dir (for previously available samples), saved/live tuple,
+dirty state and availability/status to match. An unavailable observation is not
+proof that a source is unchanged. The deterministic pure plan is recomputed with
+the same input/choices/IDs and full before/after/summary equality required before
+one checked metadata publication. Cancel drops the selection or preview; stale
+or uncertain confirm consumes it, never retries blindly. An identical replay is a
+checked no-op. Future C2 must discard previews on project/session changes, wire the
+actual explicit file/project/series/legacy-choice/source-sample and change/diff
+preview with separate confirmation, and report stale/uncertain results. C1 is only
+an inert engine adapter; no UI/CLI/MCP or runtime migration/import activation.
+Fourteen new synthetic adapter tests pass within the 77 focused exchange tests
+on Linux, including cancel, selected-only path and aggregate budget, strict
+packet and same-byte packet/store/source identity substitution, dirty/recovery
+and live acceptance, explicit legacy choices/protected variants and exact replay.
+No native Windows/macOS or UI import usability claim.
+
+
 ## 6. Explicit caps and threat check (implementation gate)
 
 Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.

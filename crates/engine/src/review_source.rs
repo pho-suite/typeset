@@ -13,7 +13,7 @@ fn unavailable() -> EngineError {
     EngineError::Io("review target is not an available indexed regular project file".into())
 }
 
-fn indexed_path(project: &Project, relative: &str) -> Result<PathBuf> {
+pub(crate) fn indexed_path(project: &Project, relative: &str) -> Result<PathBuf> {
     let relative_path = Path::new(relative);
     if relative_path.as_os_str().is_empty() || !relative_path.components().all(|part| matches!(part, Component::Normal(_))) {
         return Err(unavailable());
