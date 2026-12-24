@@ -1,0 +1,140 @@
+# Định dạng trao đổi góp ý cục bộ (P2) — đề xuất thiết kế
+
+**Trạng thái:** chỉ thiết kế, chờ chủ dự án duyệt. Chưa triển khai và không cấp quyền nhập, xuất, migrate hay ghi mã nguồn. Đây là PR thiết kế định dạng tách riêng theo roadmap trao đổi góp ý qua tệp; cần một kế hoạch và phê duyệt R2 khác trước khi triển khai. English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
+
+## 1. Mục tiêu và phạm vi
+
+Trao đổi tệp góp ý thủ công giữa các bản sao của một dự án cục bộ. Đơn vị cần trao đổi là luồng góp ý, các trả lời, đề xuất thay thế và phiên bản nguồn được góp ý. Nhập lại cùng gói không tạo bản sao; nhận phiên bản sau hoặc phân nhánh không làm mất trả lời hay trạng thái. Không tài khoản, dịch vụ định danh, máy chủ, đồng bộ cloud, gọi mạng, tự lưu nguồn, biên dịch hay tự gửi tệp trong tính năng này.
+
+Hiện `comments_store.rs` lưu danh sách trần cục bộ và xuất `{"version":1,"comments":[...]}`, đồng thời đọc danh sách trần. Trả lời có cha tùy chọn bằng **chỉ số mảng**, gồm cả biểu diễn chuỗi cũ. Merge hiện tại dò trùng theo tệp/khoảng/nội dung/đề xuất, không phải ID ổn định hay phiên bản trả lời/trạng thái. Review cục bộ có quyết định Pending/Accepted/Rejected bền vững và receipt Undo chính xác chỉ giữ trong bộ nhớ. Pending không chứng minh nguồn đã lưu. Ranh giới đó phải được giữ khi nâng định dạng.
+
+## 2. Đề xuất JSON di động v2
+
+JSON UTF-8, một object gồm đúng các khóa bắt buộc sau; trường nullable bên dưới luôn có mặt, dùng JSON null. Không số thực, khóa object trùng, trường v2 không biết hoặc phiên bản không biết. Từ chối bản ghi/ID lỗi, ID luồng/trả lời trùng, vòng lặp và digest không khớp thay vì âm thầm bỏ qua. Thứ tự trường/mảng JSON và khoảng trắng không mang định danh; cách mã hóa chuẩn ở §3. Đuôi tệp chỉ là tiện ích, không phải bằng chứng quyền.
+
+```json
+{
+  "format": "pho-typeset-review-exchange",
+  "version": 2,
+  "series_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchange_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "previous_exchange_id": null,
+  "manifest_sha256": "36b0d59c532de3165c164c3680d348e5cb511ee237ac5107369bc3e823619cee",
+  "payload_sha256": "de0099905e11380d843449b4544a0514801882b84cd3ad6f18d84885f1bddb86",
+  "source_versions": [
+    {
+      "path": "chapters/intro.tex",
+      "byte_len": 14,
+      "sha256": "ea791326b05a3f6d0ff824eaab56932916ebbeb0c95a45cc23fdba3206621c85"
+    }
+  ],
+  "threads": [
+    {
+      "thread_id": "cccccccccccccccccccccccccccccccc",
+      "revision": "a769a786ffee1e52bc22108383a3a6cb1abff46a9894b3076042dfd9ff7c21ff",
+      "base_revision": null,
+      "anchor": {
+        "path": "chapters/intro.tex",
+        "source_sha256": "ea791326b05a3f6d0ff824eaab56932916ebbeb0c95a45cc23fdba3206621c85",
+        "start_char": 6,
+        "end_char": 13,
+        "quote": "Results"
+      },
+      "body": "Clarify the result.",
+      "proposal": "Findings",
+      "status": "open",
+      "replies": [
+        {
+          "reply_id": "dddddddddddddddddddddddddddddddd",
+          "parent_reply_id": null,
+          "revision": "efef46d1747e269ce4ff08eb371b03bcc759021d329d5dbcdee8e4c54375ea4d",
+          "base_revision": null,
+          "order_hint": 0,
+          "body": "Will review."
+        }
+      ]
+    }
+  ]
+}
+```
+
+Đây là vector tương thích tổng hợp: byte UTF-8 nguồn chính xác là `Intro\nResults\n` (14 byte, LF), khoảng [6,13) chọn “Results”. Các ID hex lặp chỉ là giá trị test minh họa, không phải cách sinh ID. Digest được tính bằng framing tại §3.
+
+| Trường | Ý nghĩa |
+|---|---|
+| `format`, `version` | Dấu nhận diện cố định, số nguyên 2; tách v1 cũ. |
+| `series_id` | ID mờ của một chuỗi trao đổi cục bộ. Người dùng liên kết rõ ràng chuỗi với dự án cục bộ đã chọn; không suy ra định danh dự án toàn cục. Một dự án có thể có nhiều chuỗi. Luồng đã đăng ký thuộc một chuỗi; đưa sang chuỗi khác là sao chép rõ ràng với ID luồng/trả lời mới. |
+| `exchange_id`, `previous_exchange_id` | ID một gói phát hành và ID gói trước tùy chọn trong chuỗi (gợi ý dòng phiên bản, không cấp quyền). Payload/phiên bản mới có ID mới; thử lại đúng gói đã phát hành giữ ID. |
+| `source_versions` | Danh sách bộ ba đường dẫn tương đối dự án + số byte nguồn chính xác + SHA-256 được tham chiếu, có thể có các revision khác nhau của cùng tệp. Không chứa toàn bộ tệp nguồn. |
+| `manifest_sha256`, `payload_sha256` | Fingerprint manifest và gói được tính lại. Chứa độ dài nguồn, neo, nội dung, đề xuất, trạng thái, định danh/cha/thứ tự trả lời và revision qua mã hóa quy định. Không phải chữ ký. |
+| `thread_id`, `reply_id` | ID mờ, ổn định, độc lập với nội dung, tọa độ, thứ tự danh sách và trạng thái. 32 ký tự hex thường từ 128 bit ngẫu nhiên sinh một lần bằng cơ chế ngẫu nhiên OS đã duyệt. Phạm vi (chuỗi, luồng), ID trả lời duy nhất trong chuỗi và cha thuộc cùng luồng. Va chạm hoặc tái dùng mâu thuẫn là lỗi/xung đột, không phải chứng minh định danh. Không tên máy, đường dẫn tuyệt đối, ID suy từ timestamp hay tài khoản. |
+| `revision`, `base_revision` | Revision nội dung (64 hex thường SHA-256) và revision tiền nhiệm trực tiếp, hoặc null khi tạo. Phần lõi luồng và trả lời có revision độc lập. Sửa/trạng thái/neo lại tạo revision mới với revision trước làm base; xuất/nhập nội dung không đổi không tạo revision mới. |
+| `anchor` | Đường dẫn tương đối chính xác, fingerprint phiên bản nguồn gốc (null = tách neo/chưa xác minh rõ ràng), vị trí ký tự scalar đầu bao gồm/cuối loại trừ, đoạn trích chính xác không rỗng. Fingerprint không null phải tham chiếu đúng một đường dẫn+hash trong `source_versions`; mỗi bộ ba manifest phải được ít nhất một neo không tách rời tham chiếu (không đọc manifest không liên quan). |
+| `body`, `proposal`, `status` | Góp ý không trắng; đề xuất thay thế hoặc null (thay bằng chuỗi rỗng là đề xuất xóa hợp lệ); trạng thái góp ý chia sẻ chỉ open/resolved. **Không** Pending/Accepted/Rejected hay trạng thái Undo. |
+| Trả lời `parent_reply_id`, `order_hint`, `body` | Null nghĩa là trả lời luồng gốc; nếu không, ID trả lời đang có trong cùng gói/luồng. Cha và gợi ý thứ tự tạo không âm bất biến theo ID trả lời; hiển thị cha trước con, các anh em theo order hint rồi ID. Order hint không phải thời gian hay quyền ưu tiên. Nội dung không trắng. |
+
+Trạng thái chia sẻ khác projection resolved của bản ghi local khi quyết định local được bảo vệ. Khi migrate, cờ resolved cũ thành gợi ý góp ý open/resolved, không phải khẳng định chấp nhận. Quyết định Review local sau đó không âm thầm phát hành revision trạng thái chia sẻ: preview xuất hiện trạng thái chia sẻ và cho người dùng chọn phát hành cập nhật resolved/open rõ ràng, không đổi hay lộ quyết định local.
+
+ID chỉ nối các phiên bản trong chuỗi được liên kết rõ ràng. ID và SHA-256 không xác thực người góp ý, tác giả, máy, quyền sở hữu nguồn hay mức tin cậy. Không last-writer-wins theo đồng hồ; bên gửi có thể giả ID, trạng thái, base hoặc hash. Tên, quy gán tác giả và thứ tự thời gian thực ngoài phạm vi.
+
+### Ranh giới nguồn và neo
+
+Đường dẫn di động chuẩn dùng thành phần bình thường UTF-8, phân cách đúng dấu gạch chéo thuận; từ chối tuyệt đối, tiền tố drive/UNC, thành phần rỗng/dấu phân cách lặp, dấu chấm/cha, gạch chéo ngược, colon/ADS, NUL/ký tự điều khiển, ký tự ASCII Windows cấm `< > " | ? *`, khoảng trắng/dấu chấm cuối thành phần và bí danh thiết bị dành riêng Windows (không phân biệt hoa/thường: CON, PRN, AUX, NUL, COM1–9, LPT1–9, dạng chữ số trên, CONIN$, CONOUT$, kể cả dạng có đuôi). Không case-fold, chuẩn hóa NFC, giải mã URL, mở rộng tilde hoặc sửa thành đường dẫn khác. Cần cách viết đúng và membership duy nhất trong chỉ mục của gốc dự án đang mở được ghim, dùng traversal Review đã kiểm tra (nguồn thường, UTF-8 có giới hạn; không theo symlink cuối/thư mục cha, reparse point, FIFO hoặc root bị thay). V2 ban đầu trao đổi nguồn TeX/Typst/Bib/Class/Style trong chỉ mục; góp ý cục bộ ngoài tập này giữ local hoặc xuất tương thích legacy, không âm thầm bỏ sót. Chỉ đọc tệp được chọn rõ ràng và được tham chiếu.
+
+Digest nguồn là SHA-256 trên byte UTF-8 chính xác (gồm BOM, LF/CRLF và dấu xuống dòng cuối), không phải văn bản hiển thị hoặc đã chuẩn hóa. Đường dẫn và số byte là một phần định danh phiên bản. Neo tách rời có digest null; không bịa fingerprint lịch sử. Góp ý cũ chỉ gắn phiên bản mới sau khi neo lại đã kiểm tra hoặc người dùng xác nhận rõ ràng khoảng chính xác trên mẫu nguồn hiện tại đã chọn. Có thể gửi digest lịch sử đã lưu với neo gốc dù nguồn hiện tại khác; ghi rõ phiên bản, không thay hash bằng phiên bản hôm nay. Chỉ khớp đoạn trích cũ không chứng minh khớp phiên bản tệp.
+
+Preview nhập báo **khớp phiên bản và đoạn trích duy nhất chính xác**, khác phiên bản/neo mơ hồ, neo tách rời/nguồn không khả dụng, xung đột buffer dirty với đĩa hoặc recovery chưa xử lý. Offset Unicode đếm scalar, không phải byte, grapheme hay UTF-16; độ dài khoảng phải bằng số scalar của đoạn trích; xác minh nội dung gốc chính xác và tính duy nhất kể cả lặp chồng lấn. So với buffer mở sau khi kiểm tra; mẫu dirty phải ghi rõ và kiểm với byte đĩa đã lưu/gốc qua ranh giới bảo vệ từng tệp trước khi gắn neo có thể thao tác. Nếu không kiểm được, giữ góp ý chỉ đọc/tách neo đến khi neo lại rõ ràng. Không đọc đường dẫn ngoài phạm vi hay dùng trình mở theo đường dẫn chung. Không khớp vẫn chỉ là metadata dù đoạn trích khớp chính xác hoặc di chuyển duy nhất. Không tự chuyển/neo lại từ manifest nhập.
+
+## 3. Digest tất định (quy định)
+
+Không hash serialization JSON tùy ý. Dùng framing nhị phân có kiểu sau để đồng nhất ngữ nghĩa độc lập định dạng và thứ tự khóa:
+
+- `U(n)` = số nguyên 64 bit không dấu big-endian; `S(s)` = U(số byte UTF-8 chính xác) tiếp theo byte UTF-8; `O(s)` = byte 0 nếu null, nếu không byte 1 theo S(s); `A(items)` = U(số phần tử) tiếp theo phần tử đã mã hóa. Không chuẩn hóa văn bản. `H(domain, fields...)` = hex thường SHA-256 của S(domain) theo các trường mã hóa nối tiếp. Digest và ID trong S/O là chuỗi hex thường.
+- `manifest_sha256 = H("PHO-REVIEW-SOURCES/2", A(S(path), U(byte_len), S(sha256)))`, mỗi phần tử mảng là các trường nối tiếp trên; sắp theo byte UTF-8 đường dẫn rồi hash. Từ chối phần tử đường dẫn+hash trùng.
+- `revision` lõi luồng = `H("PHO-REVIEW-THREAD/2", S(series_id), S(thread_id), O(base_revision), S(anchor.path), O(anchor.source_sha256), U(start_char), U(end_char), S(quote), S(body), O(proposal), S(status))`. Revision trả lời độc lập cố ý với revision lõi luồng.
+- `revision` trả lời = `H("PHO-REVIEW-REPLY/2", S(series_id), S(thread_id), S(reply_id), O(base_revision), O(parent_reply_id), U(order_hint), S(body))`.
+- `payload_sha256 = H("PHO-REVIEW-PACKET/2", S(series_id), S(exchange_id), O(previous_exchange_id), S(manifest_sha256), A(thread_entries))`. Mỗi phần tử luồng gồm S(thread_id), S(revision), A(reply_entries); mỗi phần tử trả lời gồm S(reply_id), S(revision). Sắp luồng và trả lời trong từng luồng theo byte ID. Tính lại mọi digest lồng nhau trước khi chấp nhận gói. Digest không chứa chính nó.
+- Nội dung thuộc revision đã biết phải khớp trường chuẩn đã lưu, không chỉ hash hay base bên gửi khai báo. Liên kết base không tự tham chiếu, tạo vòng hay trỏ entity khác khi đã biết. Base không biết nghĩa là phân nhánh, không chứng minh tiền nhiệm.
+
+SHA-256 chỉ làm fingerprint phiên bản. Workspace đã dùng SHA-256 ở setup và có primitive ngẫu nhiên trong lockfile, không nhất thiết là dependency trực tiếp của Review. Thiết kế này không thêm, đổi pin hay bật chúng; triển khai sau phải xác định primitive/wiring hiện có đã được duyệt, hoặc xin duyệt riêng thay đổi manifest/dependency theo R3. Không tự viết crypto, dùng FNV/gợi ý phiên bản để cấp quyền trên nguồn, hay khẳng định xác thực toàn cục.
+
+## 4. Preview và merge khi nhập — không ghi đè âm thầm
+
+1. Sau khi người dùng chọn JSON, phân tích/xác minh một gói có giới hạn qua ranh giới đọc store đã kiểm. Kiểm ID, đồ thị cha, trường và mọi digest. Chọn rõ dự án đang mở và liên kết chuỗi; ánh xạ chuỗi khác/mâu thuẫn không tự chuyển. Preview tất cả đề xuất thay đổi metadata, phiên bản trả lời/trạng thái, đường dẫn đích chính xác, nguồn khả dụng và diff trích dẫn/thay thế. Không ghi nguồn, mở tab, checkpoint recovery hay tự chấp nhận khi preview.
+2. Đối chiếu state cục bộ bền vững mới đọc, không dựa hộp thoại/cache UI cũ. Lập kế hoạch thuần cho cả gói. Không nhập một phần khi dữ liệu lỗi/vượt giới hạn. Kiểm lại định danh dự án đã bảo vệ, state/quyết định chính xác, byte tệp đã chọn, mẫu nguồn/trạng thái neo và giới hạn khi Xác nhận; nếu thay đổi thì hủy và hiện preview mới. Chỉ commit metadata dưới khóa dự án hợp tác hiện có, một lần thay state cục bộ nguyên tử đã stage, xác minh và giới hạn trong thư mục state riêng đã kiểm. Kiểm lại byte/định danh kỳ vọng chính xác, từ chối link/tệp đặc biệt hay thư mục bị thay khi commit; ưu tiên helper nguyên tử/dựa thư mục đã kiểm và ghi rõ giới hạn nền tảng. Báo không chắc chắn sau commit có thể đã xảy ra rồi đọc lại state đã kiểm, không thử lại mù. Không bảo đảm CAS với tiến trình ngoài hay ghi recovery store.
+3. Áp dụng bảng tất định sau lên định danh gộp (chuỗi, luồng, trả lời nếu có). Hợp các trả lời ID khác nhau độc lập; xung đột một trả lời không xóa trả lời khác. Giữ thứ tự hiển thị cục bộ hiện có, nối anh em mới theo order hint/ID tất định, luôn cha trước con. Vắng mục không nghĩa là xóa.
+
+| Điều kiện | Kết quả dự kiến (hiện trước Xác nhận) |
+|---|---|
+| Exchange ID đã biết và payload chuẩn giống hệt | Không thao tác. Cùng ID khác payload là xung đột cứng: từ chối gói, giữ receipt và dữ liệu gốc. Exchange mới nhưng toàn revision đã biết là trùng/không đổi dữ liệu; ghi receipt chỉ sau xác nhận rõ ràng. |
+| ID luồng/trả lời chưa biết, nội dung hợp lệ | Thêm một lần với định danh nhận được. Nguồn khác/neo không biết là metadata không hành động được, không cấp quyền sửa nguồn. Cha trả lời phải trong cùng luồng, không bịa cha. |
+| Entity đã biết, revision/nội dung giống hệt | Không thao tác; revision cũ đã biết không thay bản đang hoạt động. |
+| Base trực tiếp vào đúng revision local đang hoạt động, không có quyết định/neo local bị bảo vệ hoặc xung đột | Sau preview, fast-forward revision metadata của riêng lõi/trả lời, giữ dòng phiên bản. Thêm trả lời độc lập. Neo/đề xuất/phiên bản đổi trên nguồn khác hoặc không khả dụng được giữ chờ xung đột/neo lại rõ ràng, không thể thao tác nguồn. Trạng thái chia sẻ chỉ đổi như metadata đã duyệt, không phải quyết định local. |
+| Base chưa biết, base đã biết nhưng phân nhánh, cùng ID entity khác nhánh, cha/thứ tự trả lời bất biến bị đổi, hoặc gói hợp lệ đến sai thứ tự | Giữ phiên bản local đang hoạt động, bảo toàn toàn bộ biến thể nhận (nội dung, trích dẫn, đề xuất, trả lời, trạng thái, base, nguồn gốc). Hiện cả hai lựa chọn. Không nhân đôi luồng có thể thao tác hoặc bỏ trả lời nhận. Dòng phiên bản biết sau có thể giúp người dùng giải quyết, không tự chọn thắng theo timestamp hay quan hệ bên gửi tự khai. |
+| Bản ghi local Pending/Accepted/Rejected | Ghim chính xác bản ghi/quyết định local, cả trích dẫn, đề xuất, thứ tự trả lời và trạng thái. Giữ trả lời/lõi/trạng thái nhận như biến thể chỉ đọc riêng trong **cùng** envelope metadata local; không hiện như cập nhật bản ghi được bảo vệ hoặc đổi resolved local. Người dùng có thể xem và xử lý thủ công (điều khiển Review local hiện có); nhập không gắn receipt Undo, xóa Pending, đánh dấu Accepted/Rejected, áp dụng lại đề xuất hay suy ra chỉnh sửa đã lưu từ nội dung nguồn. |
+| Entity từng bị xóa local (tombstone) | Hiện “đã xóa trước đó”; không hồi sinh khi nhập lại. Người dùng có thể khôi phục/sao chép rõ ràng sau đó. V2 không có lệnh xóa; luồng/trả lời bị bỏ khỏi gói không phải tombstone. |
+
+UX xung đột: hiện hai phiên bản đầy đủ và quan hệ đã biết. Người dùng có thể giữ bản local đang hoạt động, chọn rõ biến thể metadata (chỉ bản ghi không bảo vệ, state mới và neo hợp lệ), hoặc sao sang luồng riêng với ID ổn định mới và nguồn gốc đã ghi. Giữ các biến thể/dòng lịch sử khác kể cả sau khi chọn bản hoạt động, trong giới hạn. Neo lại hoặc xử lý quyết định local là thao tác rõ ràng riêng; chấp nhận đề xuất **chỉ** qua giao dịch Review chưa lưu hiện có sau khi kiểm lại chính xác phiên bản/nguồn/khoảng/đoạn trích duy nhất hiện tại, không tự lưu nguồn. Resolved nhập chỉ là trạng thái góp ý chia sẻ, không phải chấp nhận. Import không gọi API sửa/lưu/build nguồn hoặc đổi loại trừ autosave/recovery.
+
+## 5. State local bền vững và tương thích v1
+
+ID ổn định, dòng phiên bản, biến thể xung đột và state nhập lại phải tồn tại sau mở lại/crash. Đề xuất **envelope local có phiên bản** ngay vị trí comments store dự án hiện có, không sidecar thứ hai gây rủi ro nhất quán giữa tệp. Trường ý niệm: `local_format`, `version`, `local_threads` (ID local/chuỗi/luồng/trả lời ổn định và projection đã xác minh của trường Comment/Reply hiện có), `versions` (revision lõi/trả lời và biến thể xung đột), `series_links` (liên kết dự án local), `received` (exchange ID + digest/receipt), `issued` (receipt phiên bản đã xuất), `legacy_aliases`, và `tombstones` local. Quyết định chỉ local và liên kết recovery ở local, không bao giờ di động; receipt Undo còn sống không serialize. Projection chỉ số trả lời phải kiểm ID cha ổn định và giữ thứ tự cũ, sau đó thay đổi dựa ID ổn định.
+
+Không tự nâng cấp khi chỉ mở Review. Migration opt-in rõ ràng có preview và bản sao tệp thường gốc chính xác dưới state riêng tư hiện có; đọc/xác minh danh sách thô, không âm thầm lọc quyết định hỏng/bản ghi trắng, gộp trùng mơ hồ, sửa đoạn trích, mất lồng/thứ tự trả lời/trạng thái hay diễn giải lại đề xuất đã chấp nhận. Migrate bản ghi hợp lệ bằng gán ID ổn định một lần và ánh xạ chỉ số cha cũ tất định tới ID trả lời (trả lời chuỗi cũ không có cha); giữ dữ liệu logic Comment và quyết định cũ chính xác, kiểm và đọc lại state mới. Nếu không hỗ trợ/hỏng/quá giới hạn/lỗi backup hay công bố, giữ state cũ chính xác hoặc báo không chắc chắn sau công bố; giữ nguyên nguồn và recovery. Bản app cũ phải từ chối envelope local không biết (không tự downgrade). Kế hoạch triển khai phải cập nhật mọi đường đọc/sửa/lưu/relocate/Accept/Reject local tuân bất biến quyết định được ghim; mỗi thay đổi có chủ ý ở lõi hoặc trả lời di động tạo revision riêng với revision đang hoạt động trước đó làm base; không dùng lưu toàn danh sách v1 chung làm mất ID hoặc biến thể.
+
+Đọc object v1 và mảng góp ý trần với trường legacy đã mô tả và trả lời chuỗi/chỉ số. Coi mọi `decision` local trong input legacy không cấp quyền rồi bỏ trường đó; resolved cuối chỉ là gợi ý trạng thái chia sẻ, không phải chấp nhận local. Legacy không có ID ổn định hay chứng cứ phiên bản tệp. Dùng `legacy_digest = H("PHO-REVIEW-LEGACY/1", S(path), U(start), U(end), S(quote), S(body), O(proposal), S(status), A(reply_entries))`, status là open/resolved từ cờ resolved di động (không phải quyết định local), thiếu suggestion/replies dùng null/rỗng; mỗi phần tử trả lời gồm chỉ số cha tùy chọn (byte 0 nếu null, nếu không byte 1 theo U(index)) rồi S(body), thứ tự danh sách gốc. Trả lời chuỗi legacy ánh xạ cha null. Fingerprint nội dung di động đầy đủ gồm **mọi** trả lời, không chỉ khóa merge v1 thiếu trường; giữ fingerprint legacy→ID ổn định/receipt theo chuỗi trong cùng envelope local có giới hạn. Bản ghi đầy đủ giống hệt, không mơ hồ có thể liên kết một lần và nhập lại không thao tác. Định danh legacy tương tự nhưng trả lời/trạng thái/nội dung đổi chỉ là ứng viên: hiện cả hai, yêu cầu liên kết rõ ràng hoặc sao riêng, không dùng khóa merge cũ thiếu trường để bỏ qua/ghi đè. Bản ghi giống hệt nhiều lần mơ hồ hoặc cha legacy không hợp lệ/ngoài phạm vi/trỏ tới mục sau/tạo vòng hay đường dẫn sai không được tự sửa: từ chối gói và giữ tệp nhận để chỉnh. Neo nguồn legacy cần neo lại đã kiểm tra rõ ràng trước khi thao tác; không được suy fingerprint lịch sử. Giữ xuất legacy v1 rõ ràng dưới dạng bản tương thích mất một phần thông tin, sau preview cảnh báo ID, dòng phiên bản và xung đột không được chuyển; nếu biến thể chưa giải quyết không biểu diễn được thì cần v2 hoặc chọn rõ góp ý có thể biểu diễn. Không âm thầm san phẳng xung đột.
+
+Chỉ xuất v2 khi chọn luồng/chuỗi rõ ràng và đích mới do người dùng chọn. Preview đường dẫn tương đối chính xác, trích dẫn, trả lời, đề xuất, phiên bản/digest, mẫu nguồn chưa lưu nếu có và metadata/ID local sẽ gán. V2 cho phép một revision mỗi ID entity trong một gói; nếu còn biến thể local chưa giải quyết, yêu cầu chọn biến thể rõ ràng (hoặc gói riêng) kèm danh sách biến thể không gửi, không san phẳng/xóa chúng local. Không xuất toàn bộ tệp nguồn hay root tuyệt đối, đường dẫn state/recovery/nháp, tài khoản, tác giả hay máy. Trích dẫn/góp ý/đường dẫn/hash tự nó có thể tiết lộ thông tin riêng tư; người dùng quyết định dữ liệu rời máy. Phiên bản không kiểm được lúc xuất giữ dấu tách neo/lịch sử, không bịa; đề nghị neo lại an toàn trước. Stage metadata ID/receipt đã xuất local trước khi công bố gói được chọn (một envelope), rồi công bố nguyên tử có giới hạn, không ghi đè trong thư mục cha đã chọn; không đè đích hiện có/symlink/FIFO hay sao chép tệp nguồn tùy ý. Nếu ghi tệp lỗi, báo rõ và giữ metadata/đề xuất; chỉ thử lại nội dung đã xuất giống hệt với cùng ID, nếu khác tạo ID mới sau xác nhận. Metadata local và tệp xuất là tệp riêng, không phải toàn bộ một transaction. Không hành động mạng/gửi; người dùng tự chuyển tệp.
+
+## 6. Giới hạn rõ ràng và threat check (gate triển khai)
+
+Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.
+
+| Câu hỏi threat R2 | Hành vi bắt buộc / bằng chứng test tổng hợp |
+|---|---|
+| Input không tin cậy là gì? | JSON được chọn, ID/base/revision/cha, manifest nguồn và nhãn metadata, mảng legacy, đường dẫn, đề xuất văn bản, thay đổi tệp/cây nguồn/quyết định local. Từ chối khóa trùng/lạ, phiên bản sai, digest giả/tái dùng ID, trường hỏng, UTF-8/giới hạn sai và vòng/cha trả lời ngoài luồng. |
+| Có thể thoát project/process/data không? | Từ chối traversal, tuyệt đối/UNC/ADS/gạch ngược/bí danh thiết bị, chuẩn hóa mơ hồ, đích ngoài chỉ mục và root thật khác cùng đường dẫn, symlink/reparse/FIFO, tệp quá lớn và đích state/export không an toàn. Test dùng dự án temp/tệp ngoài giả và thay root/cha/cuối; không đọc byte nguồn ngoài, không traversal filesystem từ đường dẫn nhập. |
+| Có mất dữ liệu hay lộ bí mật không? | Giữ backup legacy chính xác/quyết định local, biến thể xung đột, liên kết cha/trả lời/trạng thái, không âm thầm prune receipt/tombstone; nhập gói giống hệt không thêm luồng/trả lời; trạng thái/trả lời phân nhánh, base sai thứ tự/chưa biết, nguồn đổi/xung đột dirty, phiên bản thiếu và quote lặp không ghi đè hoặc áp dụng. Preview xuất chỉ hiện trích dẫn/đề xuất/đường dẫn/fingerprint/trạng thái chưa lưu đã chọn, không bundle nguồn, root, ID local ngoài định danh trao đổi mờ, recovery hay thông tin đăng nhập; không tự lưu file/nguồn/biên dịch/mạng. |
+| Test nào chứng minh? | Vector digest chuẩn (gồm đổi thứ tự JSON), v1/object/mảng trần/trả lời chuỗi/chỉ số và nhập lặp, migration backup/đọc-sau-ghi/lỗi giới hạn và quyết định local hỏng, ID trùng/cùng ID khác payload bị từ chối, update base trực tiếp so với phân nhánh/tiền nhiệm chưa biết, hợp trả lời khác ID/lồng nhau, tombstone local nhập lại, Pending/Accepted/Rejected bảo vệ trước trạng thái/trả lời nhập, nguồn đổi/kiểu newline/BOM/khoảng Unicode/quote lặp chồng lấn/xung đột dirty/recovery chờ, preview cũ store/root bị thay, lỗi ghi stage hoặc sync/đọc lại trước/sau commit, không đổi nguồn/dirty/recovery hay dự án khác; headless preview/Hủy/Xác nhận và bàn phím/AT, smoke Windows/macOS/Linux thật offline. |
+
+**Quyết định phát hành:** tài liệu này chỉ R0. PR triển khai/kế hoạch R2 riêng được chủ dự án duyệt phải cụ thể hóa migration, giới hạn parser/store và test âm, kiểm quyết định local mới, I/O state local đã kiểm và UI preview/xác nhận. Cần review độc lập, full security gate thông thường, cargo-deny và human CODEOWNERS; mọi manifest/dependency trực tiếp cần có, primitive/pin mới, phạm vi sandbox/quyền hoặc mạng là R3, cần phê duyệt người riêng, không được cấp ở đây. PR tài liệu này không đề xuất đổi mã hay dependency.
