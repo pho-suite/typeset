@@ -43,7 +43,7 @@ assert nghiêm ngặt hit thật, focus, gõ query, trước/sau, đóng và Esc
 Giữ guard PDF đã nhận và source, palette và pane rời bo góc. Không thêm
 command hay persistence.
 
-## Candidate triển khai VUX-2c1 (chưa test)
+## Candidate triển khai VUX-2c1 (đã pass focused test)
 
 Nhánh con R1 riêng chuyển dải Find hiện có xuống dưới hàng Compile giữ
 nguyên trong pane PDF. Đo min field, mặt icon cũ và nhãn count rộng nhất
@@ -54,9 +54,37 @@ Escape và điều kiện bật/PDF đã nhận hiện có. Scope ID control t�
 display generation đã nhận; không đổi nguồn, build, freshness, palette,
 pane, cửa sổ native, persistence hay quyền.
 
-Test strict full-shell mới đòi cả 12 ca compact tương đương có hit thật,
-focus field Craft thật, gõ marker có match, Enter/Shift+Enter và chuột
-trước/sau/đóng, Escape, trạng thái source/PDF nguyên vẹn. Một ca thay PDF
-tổng hợp riêng mở lại Find rồi phát lại ID AT Next/Close cũ; không được tác động lên PDF mới đã nhận. Còn chờ focused/full
-gate thật, review độc lập và evidence hình tương đương; quan sát R0 bên
-trên giữ nguyên.
+**Bằng chứng focused sớm đã chạy thật:** test đúng
+`29bb9346805dae6175e7956d024f176299f9fcbc` trên candidate R0 chưa merge
+`25c91df96218aa298593e6adc0f3b73f9e4bd307`. Sửa giả định số glyph ban đầu
+chỉ ở test mới; runtime layout không đổi. Filter bốn test `pdf_find`
+pass trong 9,22 s (454 UI filtered). Cả 12 ca strict compact đạt hit
+thật đầy đủ, focus Craft thật, gõ `p` (match thực **1/3**), Enter/Shift+Enter,
+chuột trước/sau/đóng, Escape và trạng thái source/PDF nguyên vẹn.
+PDF thay thế thật có marker năm glyph P/p: nhận key/generation mới,
+mở lại Find vẫn **1/5** khi phát lại ID AT Next/Close cũ, rồi Next
+hiện tại đưa tới 2/5.
+
+Harness quan sát R0 riêng không đổi, chạy lại trên candidate sau sửa:
+cả 12 field trống và Close có hit đầy đủ. Trước: chỉ thấy 8/200 điểm
+field, Close hit rỗng. Sau: viewport 900 field 142 điểm (x576–718),
+Close x722–746; viewport 1024 field 170 điểm (x672–842), Close x846–870;
+cả các control trong hit rect thật, ở hàng y86–110 dưới Compile. Bấm
+chuột Close thành công 12/12; harness R0 cũ vẫn không gõ hoặc test Escape
+vì đối chiếu root-ID memory focus bảo thủ. Test strict riêng ở trên
+xác minh focus Craft và input thật.
+
+Module liên quan `pdf::`: 15 pass (3 ignore cần GPU; một Find test trùng
+filter bốn test). Regression selection/annotation qua accepted generation
+hiện có: 1 pass. Tổng 20 lượt, 19 test pass riêng; inventory UI 458.
+Clippy workspace all-target `--locked --offline -j1 -- -D warnings`
+pass. SHA-256 log đúng (focused / module PDF / generation / Clippy):
+- `6457e8a906da8e2bf3a99d64cf367ee0c72f5af058b948543d9925bceaa3babd`
+- `8ef474c8ba2177e65b4fbbdf08d7679bf1c2c776b9d5f864ebaa37a5b87c1298`
+- `754a5cdc220a676c5a92886583cff463a7c8b34156fe0963d83babc89edc717c`
+- `30d24efd81353358fa6f88963027870a4e4f23effdf0a2b3d5d57838cb7dd115`
+
+Log thô giữ riêng. Full gate/CI, chạy đúng trên parent đã merge, review
+độc lập cuối và evidence hình tương đương còn riêng. Không tuyên bố
+raster/golden/hiệu năng hoặc QA native; giữ nguyên quan sát R0 và
+manifest lịch sử ở trên.
