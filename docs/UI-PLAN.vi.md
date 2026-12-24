@@ -268,6 +268,26 @@ trước polish:
    tests, clippy `-D warnings`, fmt, `REQUIRE_SNAPSHOTS=1 sh scripts/ui-check.sh` (snapshots
    thực sự chạy), LaTeX sample build + diagnose không diagnostics. Typst smoke bỏ qua vì
    không có compiler; GUI/manual QA chưa chạy. F02/ED-01/Rope/retex chưa được triển khai ở bước này.
+   **F04 mở rộng mọi project đang mở (24/12/2026, R2):** guard cũ chỉ kiểm session active.
+   Cả Trash dòng đơn và nhiều dòng dùng root session active cùng mọi tab đang mở không
+   active mà Dashboard nhận (dùng chung guard root có kiểm tra của F05). Giải tất cả ID
+   đang hiện được chọn mà hành động áp dụng được trước khi đổi cờ. Trùng path mở chính xác
+   hoặc alias canonical thì từ chối cả yêu cầu Trash áp dụng được; root mở không khả dụng/
+   không canonical, alias đích đã đổi hoặc path chưa xác minh (không phải file thiếu)
+   cũng bị từ chối. Record đóng bị thiếu vẫn đủ điều kiện thao tác metadata nếu không
+   mơ hồ root mở. Giữ ngữ nghĩa chọn tập con đang hiện/áp dụng được, Archive/Unarchive/
+   Restore, Back-to-editor và kiểm tra Remove F05; không tự đóng project, xóa source/
+   recovery, Save/Build, đổi quyền hay dependency. Xử lý cờ/lỗi lưu registry ngoài bước
+   kiểm trước này không đổi, không là transaction/CAS hay bằng chứng danh tính filesystem mới.
+   Thêm test trực tiếp và AccessKit thật cho cả hai đường Trash, tab active/không active,
+   lựa chọn hỗn hợp, đổi alias/root biến mất trên Unix giữa vẽ và thao tác, byte registry
+   chính xác không đổi và fixture recovery/source nguyên vẹn khi từ chối, Trash record
+   đóng thành công và Archive/Restore record đang mở. Kiểm source baseline xác nhận
+   predicate chỉ active cũ cho dòng tab không active và bulk hỗn hợp đi đến đổi cờ/lưu;
+   không chạy baseline. Local `cargo test --workspace --locked --offline -j1 dashboard -- --test-threads=1`
+   qua 27/27 (gồm regression F05); Clippy strict workspace all-target qua. Cần gate/CI
+   đúng head đã review và QA native ba OS; không khẳng định nghiệm thu native hay triển
+   khai close-and-trash.
 4. **P1 — F02 Resume vs Back to editor.** Một `OpenProject`/`ReturnToEditor` có semantics rõ,
    refresh scan và empty-tab policy thống nhất; giữ buffer khi Cancel hoặc Save lỗi.
    **Implementation local (2026-12-10):** Back to editor dùng `return_to_editor`, refresh scan

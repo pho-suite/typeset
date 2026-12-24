@@ -307,6 +307,32 @@
   main đã chọn lưu được, không lưu build trust. Cơ chế này liên quan lỗi
   tranh chấp khóa gián đoạn khi test song song, không khẳng định nguyên nhân
   của lần lỗi cụ thể; QA khóa nền tảng native vẫn mở.
+- **Trash project đang mở trong thư viện (bổ sung R2 F04)**: session active và
+  mọi tab đang mở không active dùng chung guard root F05 hiện có cho Trash một hay
+  nhiều record. Chỉ tác động record được chọn đang hiện và áp dụng được theo policy
+  cũ; ID cũ hoặc bất kỳ root bị chặn/chưa xác minh thì từ chối toàn bộ yêu cầu
+  Trash đó trước khi đặt cờ metadata. Restore/Archive và Remove F05 vẫn độc lập.
+  Threat-check bốn câu hỏi:
+  1. **Input:** ID/root dòng registry, filter/lựa chọn đang hiện, root active và
+     không active đang mở; tên/alias có thể thay đổi giữa frame UI và thao tác.
+  2. **Ranh giới:** so khớp path root chính xác trước; chỉ canonicalize root
+     record bị tác động và tên root mở. Từ chối alias root mở, spelling đã đổi
+     hoặc path chưa xác minh, kể cả root mở đã biến mất. Record đóng bị thiếu
+     vẫn hợp lệ khi không mơ hồ root mở. Không duyệt source, mạng hay đổi quyền;
+     cùng quy tắc canonical thận trọng F05, không chứng minh chống race thay
+     identity/tên không hợp tác.
+  3. **Dữ liệu:** từ chối trước khi đổi cờ và lưu registry nếu root liên quan
+     chưa xác minh; không tự đóng, Save hoặc Build, không xóa source, tệp/thư
+     mục hay recovery. Giữ Trash chỉ metadata và xử lý lưu/lỗi registry cũ sau
+     khi guard thành công.
+  4. **Test:** kiểm trực tiếp toàn yêu cầu và thao tác dòng/bulk AccessKit thật
+     với tab active/không active, lựa chọn hỗn hợp áp dụng được, alias bị thay
+     và root mở không khả dụng trên Unix sau vẽ menu; so byte registry chính
+     xác và fixture source/recovery, kiểm Trash record đóng và Archive/Restore
+     record mở thành công. Filter `dashboard` của workspace chạy tuần tự local
+     qua 27/27 test (gồm regression F05); Clippy workspace all-target strict qua.
+     Vẫn cần gate đầy đủ đã duyệt và review độc lập; QA path/picker/AT native ba
+     OS còn mở.
 - **Xoá khỏi thư viện dự án (R2 F05)**: title, ID, root, filter đang hiện,
   lựa chọn, tab mở và lỗi registry là input không tin cậy cho xoá. Preview
   title/root/ID đúng theo trang và số lượng xác nhận rõ ràng cho xoá metadata

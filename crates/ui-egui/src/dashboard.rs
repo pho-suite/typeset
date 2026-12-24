@@ -107,8 +107,8 @@ enum SortBy {
     Title,
 }
 
-/// Current active session and every open project tab. Removal must not
-/// discard the registry identity of a project the editor still holds.
+/// Current active session and every open project tab. Trash and removal must
+/// not hide or discard the registry identity of a project the editor still holds.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct OpenRoots<'a> {
     pub(crate) active: Option<&'a Path>,
@@ -941,7 +941,7 @@ impl DashboardState {
                     let saved =
                         crate::i18n::t(if trashed { "Project moved to Trash. Files were not deleted." } else { "Project restored from Trash." });
                     self.mutate(store, saved, |store| {
-                        guard_active_trash(store, std::iter::once(id.as_str()), trashed, open_roots.active)?;
+                        guard_open_trash(store, std::iter::once(id.as_str()), trashed, open_roots)?;
                         store.set_trashed(&id, trashed)
                     });
                 }
@@ -981,7 +981,7 @@ impl DashboardState {
                 BulkAction::Restore => crate::i18n::tf("Restored {count} selected project(s) from Trash.", &[("count", &count.to_string())]),
             };
             self.mutate(store, &saved, move |store| {
-                guard_active_trash(store, applicable.iter().map(String::as_str), bulk == BulkAction::Trash, open_roots.active)?;
+                guard_open_trash(store, applicable.iter().map(String::as_str), bulk == BulkAction::Trash, open_roots)?;
                 for id in &applicable {
                     match bulk {
                         BulkAction::Archive => store.set_archived(id, true)?,
@@ -1273,24 +1273,45 @@ fn nav_item(ui: &mut Ui, icon: &'static str, text: &str, selected: bool) -> egui
     crate::widgets::row(ui, crate::widgets::Row::new(text).icon(icon).selected(selected)).response
 }
 
-// ponytail: block Trash while a session is open; a future close-and-trash flow must use the close guard.
-fn guard_active_trash<'a>(store: &ProjectStore, ids: impl IntoIterator<Item = &'a str>, trashed: bool, active_root: Option<&Path>) -> io::Result<()> {
-    if trashed && ids.into_iter().any(|id| store.get(id).is_some_and(|record| Some(record.root.as_path()) == active_root)) {
-        return Err(io::Error::other(crate::i18n::t("Close the open project before moving it to Trash.")));
+// Reject the entire applicable Trash request before any metadata mutation. A future
+// close-and-trash flow must use the close guard, not silently close/save a project.
+fn guard_open_trash<'a>(store: &ProjectStore, ids: impl IntoIterator<Item = &'a str>, trashed: bool, open_roots: OpenRoots<'_>) -> io::Result<()> {
+    if !trashed {
+        return Ok(());
     }
-    Ok(())
+    let uncertain = crate::i18n::t(
+        "Could not verify an open or selected project path. Close open projects or reopen the library before moving projects to Trash.",
+    );
+    // Resolve the actual records the metadata update will target, before changing
+    // any flag. A stale/missing ID cannot authorize a partial bulk Trash.
+    let roots = ids
+        .into_iter()
+        .map(|id| store.get(id).map(|record| record.root.as_path()).ok_or_else(|| io::Error::other(uncertain)))
+        .collect::<io::Result<Vec<_>>>()?;
+    guard_closed_roots(roots.iter().copied(), open_roots, crate::i18n::t("Close any selected open project before moving it to Trash."), uncertain)
 }
 
 fn guard_open_remove(records: &[ProjectRecord], open_roots: OpenRoots<'_>) -> io::Result<()> {
-    let blocked = || io::Error::other(crate::i18n::t("Close any selected open project before removing it from the list."));
-    let uncertain = || {
-        io::Error::other(crate::i18n::t(
-            "Could not verify an open or selected project path. Close open projects or reopen the library before removing records.",
-        ))
-    };
+    guard_closed_roots(
+        records.iter().map(|record| record.root.as_path()),
+        open_roots,
+        crate::i18n::t("Close any selected open project before removing it from the list."),
+        crate::i18n::t("Could not verify an open or selected project path. Close open projects or reopen the library before removing records."),
+    )
+}
+
+/// Shared F05 root guard: exact open-root spelling first, then conservative
+/// canonical checks for the current open tabs and affected record paths only.
+/// No source scan or mutation, and no claim of filesystem identity CAS.
+fn guard_closed_roots<'a>(
+    roots: impl Iterator<Item = &'a Path> + Clone,
+    open_roots: OpenRoots<'_>,
+    blocked: &'static str,
+    uncertain: &'static str,
+) -> io::Result<()> {
     let opened: BTreeSet<&Path> = open_roots.tabs.iter().copied().chain(open_roots.active).collect();
-    if records.iter().any(|record| opened.contains(record.root.as_path())) {
-        return Err(blocked());
+    if roots.clone().any(|root| opened.contains(root)) {
+        return Err(io::Error::other(blocked));
     }
     if opened.is_empty() {
         return Ok(());
@@ -1300,18 +1321,18 @@ fn guard_open_remove(records: &[ProjectRecord], open_roots: OpenRoots<'_>) -> io
     // If any open root has disappeared or changed spelling, fail closed.
     for root in &opened {
         if root.canonicalize().ok().as_deref() != Some(*root) {
-            return Err(uncertain());
+            return Err(io::Error::other(uncertain));
         }
     }
-    for record in records {
-        match record.root.canonicalize() {
-            Ok(root) if opened.contains(root.as_path()) => return Err(blocked()),
-            Ok(root) if root != record.root => return Err(uncertain()),
+    for root in roots {
+        match root.canonicalize() {
+            Ok(canonical) if opened.contains(canonical.as_path()) => return Err(io::Error::other(blocked)),
+            Ok(canonical) if canonical.as_path() != root => return Err(io::Error::other(uncertain)),
             Ok(_) => (),
-            // Missing records are remove-from-list eligible; exact root
-            // equality was already checked before attempting resolution.
+            // Missing closed records are still metadata-action eligible; exact
+            // root equality was already checked before attempting resolution.
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
-            Err(_) => return Err(uncertain()),
+            Err(_) => return Err(io::Error::other(uncertain)),
         }
     }
     Ok(())
@@ -1630,19 +1651,24 @@ mod tests {
         let library = tempfile::tempdir().unwrap();
         let active = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
+        let closed = tempfile::tempdir().unwrap();
         let mut store = ProjectStore::open(library.path()).unwrap();
         let active_record = store.upsert(active.path(), None).unwrap().clone();
-        let other_id = store.upsert(other.path(), None).unwrap().id.clone();
-        let ids = [other_id.as_str(), active_record.id.as_str()];
-        assert!(guard_active_trash(&store, ids, true, Some(&active_record.root)).is_err());
-        assert!(!store.get(&other_id).unwrap().trashed);
-        assert!(!store.get(&active_record.id).unwrap().trashed);
-        assert!(guard_active_trash(&store, [other_id.as_str()], true, Some(&active_record.root)).is_ok());
-        assert!(guard_active_trash(&store, ids, false, Some(&active_record.root)).is_ok());
-        assert!(guard_active_trash(&store, ids, true, None).is_ok());
+        let other_record = store.upsert(other.path(), None).unwrap().clone();
+        let closed_record = store.upsert(closed.path(), None).unwrap().clone();
+        let tabs = [other_record.root.as_path()];
+        let open = OpenRoots { active: Some(&active_record.root), tabs: &tabs };
+        let ids = [closed_record.id.as_str(), active_record.id.as_str()];
+        assert!(guard_open_trash(&store, ids, true, open).is_err());
+        assert!(guard_open_trash(&store, [closed_record.id.as_str(), other_record.id.as_str()], true, open).is_err());
+        assert!(guard_open_trash(&store, [closed_record.id.as_str(), "missing-record"], true, open).is_err());
+        assert!(store.list().iter().all(|record| !record.trashed));
+        assert!(guard_open_trash(&store, [closed_record.id.as_str()], true, open).is_ok());
+        assert!(guard_open_trash(&store, ids, false, open).is_ok());
+        assert!(guard_open_trash(&store, ids, true, OpenRoots::default()).is_ok());
         store.set_archived(&active_record.id, true).unwrap();
         assert!(can_open(store.get(&active_record.id).unwrap()));
-        assert!(guard_active_trash(&store, ids, true, Some(&active_record.root)).is_err());
+        assert!(guard_open_trash(&store, ids, true, open).is_err());
     }
 
     #[test]
@@ -1686,11 +1712,11 @@ mod tests {
                 data: None,
             })],
         );
-        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close the open project")));
+        assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains("Close any selected open project")));
         let tree = run(&mut state, &mut store, vec![]);
         assert!(
             tree.nodes.iter().any(|(_, node)| node.live() == Some(accesskit::Live::Polite)
-                && node.label().or(node.value()).is_some_and(|label| label.contains("Close the open project"))),
+                && node.label().or(node.value()).is_some_and(|label| label.contains("Close any selected open project"))),
             "{:#?}",
             tree.nodes
         );
@@ -1706,6 +1732,159 @@ mod tests {
         run(&mut state, &mut store, vec![]);
         let tree = run(&mut state, &mut store, vec![]);
         assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Back to editor")));
+    }
+
+    #[test]
+    fn dashboard_trash_accesskit_guards_all_open_roots_without_changing_unrelated_records() {
+        assert!(crate::i18n::set_language("en"));
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for title in ["Active", "Other open tab", "Closed", "Second closed"] {
+            let root = roots.path().join(title);
+            std::fs::create_dir(&root).unwrap();
+            std::fs::write(root.join("main.tex"), title).unwrap();
+            opened.upsert(&root, Some(title.into())).unwrap();
+        }
+        opened.save().unwrap();
+        let initial = opened.list().to_vec();
+        for record in &initial {
+            let recovery = library.path().join("recovery").join(&record.id);
+            std::fs::create_dir_all(&recovery).unwrap();
+            std::fs::write(recovery.join("drafts.json"), &record.title).unwrap();
+        }
+        let registry = library.path().join("projects.json");
+        let before = std::fs::read(&registry).unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        state.thumbnails.cache = Some(library.path().join("thumbnails"));
+        let tabs = [initial[1].root.as_path()];
+        let open = OpenRoots { active: Some(&initial[0].root), tabs: &tabs };
+        let run = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+                state.show(ui, store, None, open, &HashMap::new());
+            });
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let click = |state: &mut DashboardState, store: &mut Option<ProjectStore>, label: &str| {
+            let tree = run(state, store, vec![]);
+            run(state, store, vec![dashboard_action(named_node(&tree, label), accesskit::Action::Click)])
+        };
+        let menu_click = |state: &mut DashboardState, store: &mut Option<ProjectStore>, label: &str| {
+            let tree = run(state, store, vec![]);
+            // "Trash"/"Archive" are also sidebar labels; target the actual
+            // opened row menu, not the navigation widget with the same name.
+            let target = tree
+                .nodes
+                .iter()
+                .find_map(|(id, node)| {
+                    (node.role() == accesskit::Role::MenuItem && node.label() == Some(label) && !node.is_disabled()).then_some(*id)
+                })
+                .unwrap_or_else(|| panic!("missing row menu action {label}: {:#?}", tree.nodes));
+            run(state, store, vec![dashboard_action(target, accesskit::Action::Click)])
+        };
+        let row_action = |state: &mut DashboardState, store: &mut Option<ProjectStore>, title: &str, label: &str| {
+            click(state, store, &format!("Actions for {title}"));
+            menu_click(state, store, label);
+        };
+        let assert_unchanged = |state: &DashboardState, store: &Option<ProjectStore>, message: &str| {
+            assert!(state.status.as_ref().is_some_and(|status| status.error && status.text.contains(message)));
+            assert_eq!(store.as_ref().unwrap().list(), initial);
+            assert_eq!(std::fs::read(&registry).unwrap(), before);
+            for record in &initial {
+                assert_eq!(std::fs::read_to_string(library.path().join("recovery").join(&record.id).join("drafts.json")).unwrap(), record.title);
+            }
+        };
+        let blocked = "Close any selected open project before moving it to Trash.";
+        let uncertain = "Could not verify an open or selected project path";
+        run(&mut state, &mut store, vec![]);
+
+        // Both single-record routes, including the inactive open tab, must
+        // report an error and leave every registry byte unchanged.
+        for title in ["Active", "Other open tab"] {
+            row_action(&mut state, &mut store, title, "Trash");
+            assert_unchanged(&state, &store, blocked);
+            let tree = run(&mut state, &mut store, vec![]);
+            assert!(tree.nodes.iter().any(|(_, node)| {
+                node.live() == Some(accesskit::Live::Polite) && node.label().or(node.value()).is_some_and(|text| text.contains(blocked))
+            }));
+        }
+        // Mixed applicable open + closed selection is denied as a whole.
+        click(&mut state, &mut store, "Select Closed");
+        click(&mut state, &mut store, "Select Other open tab");
+        click(&mut state, &mut store, "Trash selected");
+        assert_unchanged(&state, &store, blocked);
+
+        #[cfg(unix)]
+        {
+            let parked = roots.path().join("parked");
+            // The previously closed record changes into an alias after its
+            // menu is already open, without editing the registry. Recheck at
+            // the actual action, not only when the menu was rendered.
+            click(&mut state, &mut store, "Actions for Closed");
+            std::fs::rename(&initial[2].root, &parked).unwrap();
+            std::os::unix::fs::symlink(&initial[1].root, &initial[2].root).unwrap();
+            menu_click(&mut state, &mut store, "Trash");
+            assert_unchanged(&state, &store, blocked);
+            click(&mut state, &mut store, "Select Closed");
+            click(&mut state, &mut store, "Select Second closed");
+            click(&mut state, &mut store, "Trash selected");
+            assert_unchanged(&state, &store, blocked);
+            assert_eq!(std::fs::read_to_string(parked.join("main.tex")).unwrap(), "Closed");
+            std::fs::remove_file(&initial[2].root).unwrap();
+            std::fs::rename(&parked, &initial[2].root).unwrap();
+
+            // An unrelated open tab's path disappears. A spelling-only
+            // fallback could miss aliases, so deny either Trash route.
+            click(&mut state, &mut store, "Actions for Closed");
+            std::fs::rename(&initial[1].root, &parked).unwrap();
+            menu_click(&mut state, &mut store, "Trash");
+            assert_unchanged(&state, &store, uncertain);
+            click(&mut state, &mut store, "Select Closed");
+            click(&mut state, &mut store, "Select Second closed");
+            click(&mut state, &mut store, "Trash selected");
+            assert_unchanged(&state, &store, uncertain);
+            assert_eq!(std::fs::read_to_string(parked.join("main.tex")).unwrap(), "Other open tab");
+            std::fs::rename(&parked, &initial[1].root).unwrap();
+        }
+
+        // Archive/Unarchive still works for an inactive open project.
+        row_action(&mut state, &mut store, "Other open tab", "Archive");
+        assert!(store.as_ref().unwrap().get(&initial[1].id).unwrap().archived);
+        row_action(&mut state, &mut store, "Other open tab", "Unarchive");
+        assert_eq!(store.as_ref().unwrap().list(), initial);
+        assert_eq!(std::fs::read(&registry).unwrap(), before);
+
+        // A legacy record already marked Trash may be restored even if its
+        // project is open. The new guard applies only to setting the flag.
+        store.as_mut().unwrap().set_trashed(&initial[1].id, true).unwrap();
+        store.as_ref().unwrap().save().unwrap();
+        click(&mut state, &mut store, "Trash");
+        row_action(&mut state, &mut store, "Other open tab", "Restore");
+        assert_eq!(store.as_ref().unwrap().list(), initial);
+        assert_eq!(std::fs::read(&registry).unwrap(), before);
+        click(&mut state, &mut store, "All projects");
+
+        // With both actual open roots healthy, normal single and bulk Trash
+        // of only closed records succeeds without disturbing open projects.
+        row_action(&mut state, &mut store, "Closed", "Trash");
+        let mut expected = initial.clone();
+        expected[2].trashed = true;
+        assert_eq!(store.as_ref().unwrap().list(), expected);
+        click(&mut state, &mut store, "Select Second closed");
+        click(&mut state, &mut store, "Trash selected");
+        expected[3].trashed = true;
+        assert_eq!(store.as_ref().unwrap().list(), expected);
+        drop(store.take());
+        assert_eq!(ProjectStore::open(library.path()).unwrap().list(), expected);
+        for record in &initial {
+            assert_eq!(std::fs::read_to_string(record.root.join("main.tex")).unwrap(), record.title);
+            assert_eq!(std::fs::read_to_string(library.path().join("recovery").join(&record.id).join("drafts.json")).unwrap(), record.title);
+        }
     }
 
     #[test]

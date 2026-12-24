@@ -270,6 +270,27 @@ before polish:
    tests, clippy `-D warnings`, fmt, `REQUIRE_SNAPSHOTS=1 sh scripts/ui-check.sh` (snapshots
    actually ran), LaTeX sample build + diagnose with no diagnostics. Typst smoke skipped because
    no compiler; GUI/manual QA not run. F02/ED-01/Rope/retex not implemented in this step.
+   **F04 all-open-project follow-up (2026-12-24, R2):** the original guard checked only
+   the active session. Both row and bulk Trash now use the complete active session and
+   inactive open-tab roots supplied to the dashboard (the same F05 checked root guard).
+   Resolve all applicable visible selected IDs before any flag update. Exact open path
+   or canonical alias rejects the entire applicable Trash request; an unavailable or
+   noncanonical open root, changed selected alias or unresolved non-missing path also
+   rejects it. A missing closed record remains metadata-action eligible when there is
+   no open-root ambiguity. Keep existing visible/applicable-subset selection semantics,
+   Archive/Unarchive/Restore, Back-to-editor and F05 Remove checks; no automatic project
+   closure, source/recovery deletion, Save/Build, permission or dependency change.
+   Registry flag/save failure semantics outside this precheck are unchanged, not a
+   new transaction/CAS or filesystem identity proof. Added direct and actual AccessKit
+   tests cover both open-tab routes, mixed selections, Unix alias substitution/vanished
+   root between render and action, exact unchanged registry bytes and recovery/source
+   fixtures on refusal, and successful closed-record Trash plus open-record Archive/
+   Restore. Baseline inspection confirms the old active-only predicate would let the
+   inactive-tab row and mixed bulk request reach flag/save; baseline was not executed.
+   Local `cargo test --workspace --locked --offline -j1 dashboard -- --test-threads=1`
+   passed 27/27 (including F05 regressions); strict workspace all-target Clippy passed.
+   Full reviewed gate/CI and native three-OS QA are required; this follow-up does not
+   assert a native acceptance or close-and-trash implementation.
 4. **P1 — F02 Resume vs Back to editor.** One `OpenProject`/`ReturnToEditor` with clear semantics,
    refresh scan and unified empty-tab policy; keep buffer on Cancel or Save failure.
    **Local implementation (2026-12-10):** Back to editor uses `return_to_editor`, refreshes scan

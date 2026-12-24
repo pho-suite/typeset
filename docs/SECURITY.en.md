@@ -331,6 +331,32 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   saved selected main and no persisted build trust. This mechanism is relevant
   to intermittent lock contention in parallel tests, not proof of the exact
   prior failure cause; native platform lock qualification remains open.
+- **Project library Trash of open projects (R2 F04 follow-up)**: the active session
+  and every inactive open tab share the existing F05 root guard for single and bulk
+  Trash. Only the existing applicable visible selected records are targeted; stale
+  IDs or any blocked/uncertain root reject that whole Trash request before setting
+  any metadata flag. Restore/Archive and F05 removal remain independent.
+  Four-question threat check:
+  1. **Input:** registry row IDs and roots, visible filter/selection, active and
+     inactive open roots; names/aliases may change between the UI frame and action.
+  2. **Boundary:** exact root match first; canonicalize only affected record roots
+     and open root names. Reject an open-root alias, changed spelling or uncertain
+     path, including a vanished open root. A missing closed record is still eligible
+     with no open-root ambiguity. No source traversal, network or privilege change;
+     same conservative canonical rule as F05, not proof against noncooperating
+     identity/name races.
+  3. **Data:** refuse before flag mutation and registry save if any relevant root
+     cannot be verified; no silent close, Save or Build, and no source, file/folder
+     or recovery deletion. Existing metadata-only Trash and its registry save/error
+     semantics after successful guard are unchanged.
+  4. **Tests:** direct whole-request guard and actual AccessKit row/bulk actions
+     check active/inactive tab, mixed eligible selection, Unix alias substitution
+     and unavailable open root after menu render; compare exact registry bytes
+     and source/recovery fixtures, verify closed-record Trash and open-record
+     Archive/Restore succeed. Focused local `dashboard` workspace filter passed
+     27/27 serial tests (including F05 regressions); strict workspace all-target
+     Clippy passed. Full approved gate and independent review remain required;
+     native three-OS path/picker/AT qualification remains open.
 - **Project library Remove (R2 F05)**: titles, IDs, roots, current visible
   filters, selection, open tabs and registry failure are untrusted for removal.
   Explicit count and paged exact title/root/ID preview for single or bulk
