@@ -39,6 +39,7 @@ mod preflight;
 mod provider;
 mod recovery;
 mod references;
+mod review_source;
 mod rewrite;
 mod search;
 mod setup;
@@ -50,6 +51,7 @@ mod tex_lexer;
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
+pub use review_source::read_review_state_file;
 pub use search::{SearchHit, SearchReport};
 
 #[derive(Debug, thiserror::Error)]

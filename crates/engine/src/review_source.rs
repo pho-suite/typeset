@@ -1,0 +1,303 @@
+//! Read and activate only indexed local text files referenced by untrusted review comments.
+use std::{
+    fs::{self, File},
+    io::{self, Read as _},
+    path::{Component, Path, PathBuf},
+};
+
+use pho_typeset_project::{MAX_FILE_BYTES, Project};
+
+use crate::{Document, EngineError, Result, Session, archive};
+
+fn unavailable() -> EngineError {
+    EngineError::Io("review target is not an available indexed regular project file".into())
+}
+
+fn indexed_path(project: &Project, relative: &str) -> Result<PathBuf> {
+    let relative_path = Path::new(relative);
+    if relative_path.as_os_str().is_empty() || !relative_path.components().all(|part| matches!(part, Component::Normal(_))) {
+        return Err(unavailable());
+    }
+    let path = project.root().join(relative_path);
+    let mut indexed = project.files().iter().filter(|file| file.relative == relative);
+    let file = indexed.next().ok_or_else(unavailable)?;
+    if indexed.next().is_some() || file.path != path || !file.kind.is_text() {
+        return Err(unavailable());
+    }
+    Ok(path)
+}
+
+/// Compare the actual opened handle with its current name, never accepting a reparse point.
+fn same_file(handle: &File, path: &Path) -> io::Result<bool> {
+    let opened = handle.metadata()?;
+    let named = fs::symlink_metadata(path)?;
+    if opened.is_file() != named.is_file() || opened.is_dir() != named.is_dir() || named.file_type().is_symlink() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(opened.dev() == named.dev() && opened.ino() == named.ino())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        Ok(opened.file_attributes() & 0x0400 == 0
+            && named.file_attributes() & 0x0400 == 0
+            && same_file::Handle::from_file(handle.try_clone()?)? == same_file::Handle::from_path(path)?)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (opened, named);
+        Ok(false)
+    }
+}
+
+fn invalid_path() -> io::Error {
+    io::Error::other("review path is not an unchanged regular file under its checked directory")
+}
+
+struct CheckedRoot {
+    directory: File,
+    // Windows directory handles disallow delete sharing; retaining every ancestor prevents
+    // junction/rename substitution between the full-path opens below.
+    #[cfg(windows)]
+    _ancestors: Vec<File>,
+}
+
+/// Unlike opening an absolute path with NOFOLLOW on its leaf, this checks every ancestor.
+fn open_absolute_directory(root: &Path) -> io::Result<CheckedRoot> {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{Mode, OFlags, openat};
+        let mut parts = root.components();
+        if parts.next() != Some(Component::RootDir) {
+            return Err(invalid_path());
+        }
+        let mut directory = archive::open_directory(Path::new("/"))?;
+        for part in parts {
+            let Component::Normal(name) = part else { return Err(invalid_path()) };
+            directory = File::from(openat(&directory, name, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+        }
+        Ok(CheckedRoot { directory })
+    }
+    #[cfg(windows)]
+    {
+        if !root.is_absolute() {
+            return Err(invalid_path());
+        }
+        let mut guards = Vec::new();
+        for ancestor in root.ancestors().collect::<Vec<_>>().into_iter().rev().filter(|p| p.is_absolute()) {
+            guards.push(archive::open_directory(ancestor)?);
+        }
+        let directory = guards.pop().ok_or_else(invalid_path)?;
+        Ok(CheckedRoot { directory, _ancestors: guards })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = root;
+        Err(io::Error::other("secure review path traversal is unsupported on this platform"))
+    }
+}
+
+fn verify(root: &Path, root_handle: &File, path: &Path, file: &File) -> io::Result<()> {
+    // A renamed directory, changed path spelling or substituted ancestor must not authorize
+    // an untrusted comment to navigate through a link. Reads use the already checked handle.
+    if root.canonicalize().ok().as_deref() != Some(root)
+        || path.canonicalize().ok().as_deref() != Some(path)
+        || !same_file(root_handle, root).unwrap_or(false)
+        || !same_file(file, path).unwrap_or(false)
+        || !file.metadata().is_ok_and(|meta| meta.is_file())
+    {
+        return Err(invalid_path());
+    }
+    Ok(())
+}
+
+/// A bounded read of a deliberately selected review-state/JSON file, not a source reference
+/// from untrusted comment metadata. The user settings or file picker may intentionally name a
+/// symlinked directory (e.g. macOS /var); resolve that authorized parent once, then traverse
+/// every component of its canonical path without following links. Never follow the final file.
+pub fn read_review_state_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let named_parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = named_parent.canonicalize()?;
+    let target = parent.join(path.file_name().ok_or_else(invalid_path)?);
+    let root = open_absolute_directory(&parent)?;
+    let mut file = archive::open_beneath(&root.directory, &parent, &target)?.ok_or_else(invalid_path)?;
+    let verify_path = || {
+        if named_parent.canonicalize().ok().as_deref() != Some(parent.as_path()) {
+            return Err(invalid_path());
+        }
+        verify(&parent, &root.directory, &target, &file)
+    };
+    verify_path()?;
+    // A byte beyond the limit allows the caller to distinguish an oversized file.
+    let mut bytes = Vec::new();
+    (&mut file).take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if named_parent.canonicalize().ok().as_deref() != Some(parent.as_path()) {
+        return Err(invalid_path());
+    }
+    verify(&parent, &root.directory, &target, &file)?;
+    Ok(bytes)
+}
+
+impl Session {
+    /// Verify membership and read from the securely opened file, or use its current open buffer.
+    /// Even an already-open buffer needs a regular indexed path at the time of navigation.
+    pub fn review_source(&self, relative: &str) -> Result<(PathBuf, String)> {
+        let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+        let path = indexed_path(project, relative)?;
+        let root = project.root();
+        if root.canonicalize().ok().as_deref() != Some(root) {
+            return Err(unavailable());
+        }
+        let root_handle = open_absolute_directory(root).map_err(|_| unavailable())?;
+        let mut file = archive::open_beneath(&root_handle.directory, root, &path).map_err(|_| unavailable())?.ok_or_else(unavailable)?;
+        verify(root, &root_handle.directory, &path, &file).map_err(|_| unavailable())?;
+        let text = if let Some(document) = self.documents.iter().find(|doc| doc.path == path) {
+            if document.text.len() as u64 > MAX_FILE_BYTES {
+                return Err(unavailable());
+            }
+            document.text.clone()
+        } else {
+            if file.metadata().map_err(|_| unavailable())?.len() > MAX_FILE_BYTES {
+                return Err(unavailable());
+            }
+            let mut bytes = Vec::new();
+            (&mut file).take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|_| unavailable())?;
+            if bytes.len() as u64 > MAX_FILE_BYTES {
+                return Err(unavailable());
+            }
+            String::from_utf8(bytes).map_err(|_| unavailable())?
+        };
+        verify(root, &root_handle.directory, &path, &file).map_err(|_| unavailable())?;
+        Ok((path, text))
+    }
+
+    /// Activate the reviewed snapshot, after revalidating the indexed path and content.
+    /// Do not call the general path-based file opener, which would resolve untrusted links.
+    pub fn open_review_source(&mut self, relative: &str, expected: &str) -> Result<usize> {
+        let (path, text) = self.review_source(relative)?;
+        if text != expected {
+            return Err(EngineError::Io("the review target changed; select the comment again".into()));
+        }
+        let index = if let Some(index) = self.documents.iter().position(|doc| doc.path == path) {
+            index
+        } else {
+            self.documents.push(Document { path, relative: relative.to_owned(), original: text.clone(), text, dirty: false });
+            self.documents.len() - 1
+        };
+        self.active = Some(index);
+        Ok(index)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_source_requires_exact_indexed_relative_path_and_rechecks_content() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "original").unwrap();
+        fs::create_dir(root.path().join("sections")).unwrap();
+        fs::write(root.path().join("sections/method.tex"), "🦀 đề").unwrap();
+        fs::write(root.path().join("figure.png"), "not source").unwrap();
+        fs::write(outside.path().join("outside.tex"), "private").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        fs::write(root.path().join("created-after-index.tex"), "new").unwrap();
+        for invalid in ["", "../outside.tex", "./main.tex", "sections/../main.tex", "sections//method.tex", "created-after-index.tex", "figure.png"] {
+            assert!(session.review_source(invalid).is_err(), "{invalid}");
+            assert!(session.open_review_source(invalid, "private").is_err(), "{invalid}");
+        }
+        assert!(session.review_source(outside.path().join("outside.tex").to_str().unwrap()).is_err());
+        assert_eq!(session.active_document().unwrap().relative, "main.tex");
+        assert_eq!(session.documents().len(), 1);
+        session.active_document_mut().unwrap().text = "unsaved".into();
+        session.mark_dirty(0);
+        assert_eq!(session.review_source("main.tex").unwrap().1, "unsaved");
+        let (_, text) = session.review_source("sections/method.tex").unwrap();
+        assert_eq!(text, "🦀 đề");
+        fs::write(root.path().join("sections/method.tex"), "changed").unwrap();
+        assert!(session.open_review_source("sections/method.tex", &text).is_err());
+        assert_eq!(session.active_document().unwrap().relative, "main.tex");
+        assert_eq!(session.documents().len(), 1);
+        session.open_review_source("sections/method.tex", "changed").unwrap();
+        assert_eq!(session.active_document().unwrap().text, "changed");
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), "original");
+        fs::remove_file(root.path().join("sections/method.tex")).unwrap();
+        assert!(session.review_source("sections/method.tex").is_err());
+    }
+
+    #[test]
+    fn review_source_refuses_invalid_utf8_and_oversized_disk_or_buffer() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "main").unwrap();
+        fs::write(root.path().join("bad.tex"), [0xff, 0xfe]).unwrap();
+        fs::File::create(root.path().join("large.tex")).unwrap().set_len(MAX_FILE_BYTES + 1).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert!(session.review_source("bad.tex").is_err());
+        assert!(session.review_source("large.tex").is_err());
+        assert!(session.open_review_source("bad.tex", "anything").is_err());
+        session.active_document_mut().unwrap().text = "a".repeat(MAX_FILE_BYTES as usize + 1);
+        session.mark_dirty(0);
+        assert!(session.review_source("main.tex").is_err());
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), "main");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn review_source_rejects_symlinked_ancestor_above_project_root() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let parent = sandbox.path().join("parent");
+        let project = parent.join("project");
+        let decoy = sandbox.path().join("decoy");
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(decoy.join("project")).unwrap();
+        fs::write(project.join("main.tex"), "inside").unwrap();
+        fs::write(decoy.join("project/main.tex"), "outside dummy").unwrap();
+        let mut session = Session::new();
+        session.open_project(&project).unwrap();
+        fs::rename(&parent, sandbox.path().join("original-parent")).unwrap();
+        std::os::unix::fs::symlink(&decoy, &parent).unwrap();
+        assert!(open_absolute_directory(&project).is_err());
+        assert!(session.review_source("main.tex").is_err());
+        assert!(session.open_review_source("main.tex", "outside dummy").is_err());
+        assert_eq!(session.active_document().unwrap().text, "inside");
+        assert_eq!(fs::read_to_string(decoy.join("project/main.tex")).unwrap(), "outside dummy");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn review_source_rejects_symlink_and_fifo_substitutions_even_for_indexed_files() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "main").unwrap();
+        fs::create_dir(root.path().join("sections")).unwrap();
+        fs::write(root.path().join("sections/method.tex"), "inside").unwrap();
+        fs::write(root.path().join("fifo.tex"), "old").unwrap();
+        fs::write(outside.path().join("method.tex"), "outside secret").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let file = root.path().join("sections/method.tex");
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("method.tex"), &file).unwrap();
+        assert!(session.review_source("sections/method.tex").is_err());
+        fs::remove_file(&file).unwrap();
+        fs::rename(root.path().join("sections"), root.path().join("sections-original")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("sections")).unwrap();
+        assert!(session.review_source("sections/method.tex").is_err());
+        assert!(session.open_review_source("sections/method.tex", "outside secret").is_err());
+        let fifo = root.path().join("fifo.tex");
+        fs::remove_file(&fifo).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        assert!(session.review_source("fifo.tex").is_err());
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(fs::read_to_string(outside.path().join("method.tex")).unwrap(), "outside secret");
+    }
+}

@@ -770,8 +770,35 @@
 	Use backslash n in the text for a new line.	Dùng dấu gạch chéo ngược và n trong nội dung để xuống dòng.
 	Comments…	Bình luận…
 	Comments	Bình luận
+	Review comments	Xem góp ý
+	Review	Góp ý
+	Open a project to review comments.	Mở một dự án để xem góp ý.
+	Manage comments…	Quản lý bình luận…
+	Review scope	Phạm vi góp ý
+	This file	Tệp này
+	Whole project	Toàn dự án
+	Review status	Trạng thái góp ý
+	Unresolved	Chưa xử lý
+	Resolved	Đã xử lý
+	{count} comments shown	Hiển thị {count} góp ý
+	Review comments are local.	Góp ý chỉ lưu cục bộ.
+	No comments match this view.	Không có góp ý phù hợp.
+	Change the filters or manage comments.	Đổi bộ lọc hoặc quản lý bình luận.
+	Select a comment to see its quote and suggestion.	Chọn góp ý để xem đoạn trích và đề xuất.
+	Anchor matches	Neo khớp chính xác
+	Unique moved quote	Đoạn trích đã dời, chỉ có một kết quả
+	Invalid comment range	Khoảng ký tự của góp ý không hợp lệ
+	Quoted text not found	Không tìm thấy đoạn trích
+	Ambiguous comment or quote	Góp ý hoặc đoạn trích không xác định duy nhất
+	Comment source unavailable or unsafe	Tệp nguồn của góp ý không khả dụng hoặc không an toàn
+	Quoted text	Đoạn trích
+	Comment cannot be located safely; check its anchor.	Không thể định vị góp ý an toàn; hãy kiểm tra neo.
+	Save and reopen comments before applying a suggestion.	Hãy lưu và mở lại bình luận trước khi áp dụng đề xuất.
+	Comment copy (read only)	Bản sao bình luận (chỉ đọc)
+	Stored comments changed. This copy is read-only; copy its JSON if needed, then close and reopen Comments.	Bình luận đã lưu đã thay đổi. Bản sao này chỉ đọc; sao chép JSON nếu cần, rồi đóng và mở lại Bình luận.
+	Copy comments JSON	Sao chép JSON bình luận
 	resolved	đã xử lý
-	moved	đã dời
+	anchor needs checking	cần kiểm tra neo
 	Reopen	Mở lại
 	Resolve	Đánh dấu xử lý
 	Delete comment	Xóa bình luận

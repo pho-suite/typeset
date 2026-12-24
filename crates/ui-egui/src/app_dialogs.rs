@@ -951,6 +951,7 @@ impl PhoTypesetApp {
                                 self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
                             } else {
                                 saved = true;
+                                self.review.invalidate();
                                 if added == 0 {
                                     self.notify(i18n::t("No new comments to import."));
                                 } else {
@@ -963,25 +964,18 @@ impl PhoTypesetApp {
                 }
                 self.open_comments_list(list, !saved);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(file, start, list)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment, list)) => {
                 if let (Some(root), Some(directory)) =
                     (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
                     && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
                 {
                     self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
                 }
-                if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
-                    let path = root.join(&file);
-                    let text = self
-                        .session
-                        .documents()
-                        .iter()
-                        .find(|document| document.path == path)
-                        .map(|document| document.text.clone())
-                        .or_else(|| self.session.project().and_then(|project| project.read_text(&path).ok()))
-                        .unwrap_or_default();
-                    let line = text.chars().take(start).filter(|ch| *ch == '\n').count() as u32 + 1;
-                    self.open_file_at(&path, line);
+                self.review.invalidate();
+                if list.iter().filter(|candidate| candidate.identity() == comment.identity()).count() == 1 {
+                    self.jump_to_comment(&comment);
+                } else {
+                    self.notify_error(i18n::t("Ambiguous comment or quote"));
                 }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Comments(list)) => {
@@ -989,7 +983,10 @@ impl PhoTypesetApp {
                     (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
                 {
                     match crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list) {
-                        Ok(()) => self.notify(i18n::t("Comments saved")),
+                        Ok(()) => {
+                            self.review.invalidate();
+                            self.notify(i18n::t("Comments saved"));
+                        }
                         Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
                     }
                 }
@@ -997,9 +994,43 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(mut list, index)) => {
                 let Some(comment) = list.get(index).cloned() else { return };
                 let Some(suggestion) = comment.suggestion.clone() else { return };
-                let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else { return };
-                let path = root.join(&comment.file);
-                if let Err(error) = self.session.open_file(&path) {
+                let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
+                else {
+                    self.notify_error(i18n::t("The user settings folder is unavailable"));
+                    self.open_comments_copy(list);
+                    return;
+                };
+                let store = crate::comments_store::path(&directory, &root);
+                // A stale modal must not overwrite another or ambiguous thread. The first slice
+                // leaves in-memory/unsaved thread edits to the existing Comments save workflow.
+                let Ok(fresh) = crate::comments_store::load(&store) else {
+                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
+                    self.open_comments_copy(list);
+                    return;
+                };
+                if fresh != list || fresh.iter().filter(|candidate| candidate.identity() == comment.identity()).count() != 1 {
+                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
+                    self.open_comments_copy(list);
+                    return;
+                }
+                let Ok((path, text)) = self.session.review_source(&comment.file) else {
+                    self.notify_error(i18n::t("Comment source unavailable or unsafe"));
+                    return;
+                };
+                // This first R2 slice does not change the existing apply operation. Refuse
+                // stale or ambiguous anchors rather than silently relocating a source edit.
+                if !crate::comments_store::safe_to_apply(&comment, &text) {
+                    self.notify_error(i18n::t("Comment cannot be located safely; check its anchor."));
+                    return;
+                }
+                // The target read may take time. A newer thread state is not permission to apply
+                // the old suggestion, and opening the reviewed buffer rechecks the source again.
+                if !crate::comments_store::load(&store).is_ok_and(|current| current == fresh) {
+                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
+                    self.open_comments_copy(list);
+                    return;
+                }
+                if let Err(error) = self.session.open_review_source(&comment.file, &text) {
                     self.notify_error(error.to_string());
                     return;
                 }
@@ -1019,13 +1050,12 @@ impl PhoTypesetApp {
                         list[index].end = comment.start + suggestion.chars().count();
                         list[index].suggestion = None;
                         list[index].resolved = true;
-                        if let Some(directory) = crate::recovery_directory() {
-                            match crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list) {
-                                Ok(()) => self.notify(i18n::t("Applied suggestion")),
-                                Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
-                            }
+                        match crate::comments_store::save(&store, &list) {
+                            Ok(()) => self.notify(i18n::t("Applied suggestion")),
+                            Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
                         }
-                        self.relocate_comment_anchors(&[root.join(&list[index].file)]);
+                        self.review.invalidate();
+                        self.relocate_comment_anchors(&[path]);
                     }
                     Err(error) => self.notify_error(error.to_string()),
                 }

@@ -17,7 +17,7 @@ use crate::{
 
 pub(crate) const TEMPLATE: &str = "template";
 
-fn suggestion_diff(original: &str, replacement: &str) -> String {
+pub(crate) fn suggestion_diff(original: &str, replacement: &str) -> String {
     crate::diff::lines(original, replacement)
         .into_iter()
         .map(|line| match line.change {
@@ -195,6 +195,7 @@ pub(crate) enum AppDialog {
         anchor: Option<(String, usize, usize, String)>,
         focus: bool,
         dirty: bool,
+        copy_only: bool,
     },
     Template {
         focus: bool,
@@ -390,6 +391,7 @@ impl AppDialog {
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
             AppDialog::TableCells { .. } => t("Table cells").to_owned(),
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
+            AppDialog::Comments { copy_only: true, .. } => t("Comment copy (read only)").to_owned(),
             AppDialog::Comments { .. } => t("Comments").to_owned(),
             AppDialog::TemplatePreview { .. } => t("Template preview").to_owned(),
             AppDialog::SemanticInfo { .. } => t("Symbol info").to_owned(),
@@ -556,7 +558,7 @@ pub(crate) enum AppDialogResult {
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize),
-    CommentJump(String, usize, Vec<crate::comments_store::Comment>),
+    CommentJump(crate::comments_store::Comment, Vec<crate::comments_store::Comment>),
     CommentExport(Vec<crate::comments_store::Comment>),
     CommentImport(Vec<crate::comments_store::Comment>),
     PreviewTemplate(crate::TemplateKind),
@@ -719,7 +721,7 @@ impl AppDialog {
     fn cancel_result(&self) -> DialogResult<AppDialogResult> {
         match self {
             AppDialog::NewProject { state } => DialogResult::Ok(AppDialogResult::NewProjectCancelled(state.clone())),
-            AppDialog::Comments { list, dirty: true, .. } => DialogResult::Ok(AppDialogResult::Comments(list.clone())),
+            AppDialog::Comments { list, dirty: true, copy_only: false, .. } => DialogResult::Ok(AppDialogResult::Comments(list.clone())),
             AppDialog::Snippets { list, dirty: true, .. } => DialogResult::Ok(AppDialogResult::Snippets(list.clone(), None)),
             _ => DialogResult::Cancel,
         }
@@ -2963,7 +2965,15 @@ impl AppDialog {
                     ui.add(egui::Label::new(egui::RichText::new(text.as_str()).monospace()).wrap());
                 });
             }
-            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty } => {
+            AppDialog::Comments { list, stale, selected, text, reply, reply_to, suggestion, anchor, focus, dirty, copy_only } => {
+                if *copy_only {
+                    ui.add(
+                        egui::Label::new(t(
+                            "Stored comments changed. This copy is read-only; copy its JSON if needed, then close and reopen Comments.",
+                        ))
+                        .wrap(),
+                    );
+                }
                 egui::ScrollArea::vertical().id_salt("comment-list").max_height(200.0).show(ui, |ui| {
                     for (index, comment) in list.iter().enumerate() {
                         let mut label = comment.text.clone();
@@ -2971,7 +2981,7 @@ impl AppDialog {
                             label.push_str(&format!(" ({})", t("resolved")));
                         }
                         if stale.get(index).copied().unwrap_or(false) {
-                            label.push_str(&format!(" ({})", t("moved")));
+                            label.push_str(&format!(" ({})", t("anchor needs checking")));
                         }
                         if !comment.replies.is_empty() {
                             label.push_str(&format!(" · {}", tf("{count} replies", &[("count", &comment.replies.len().to_string())])));
@@ -2989,6 +2999,22 @@ impl AppDialog {
                         }
                     }
                 });
+                if *copy_only {
+                    if let Some(comment) = selected.and_then(|index| list.get(index)) {
+                        ui.label(t("Quoted text"));
+                        ui.add(egui::Label::new(comment.quote.as_str()).selectable(true).wrap());
+                        if let Some(replacement) = &comment.suggestion {
+                            ui.label(t("Diff"));
+                            ui.add(egui::Label::new(suggestion_diff(&comment.quote, replacement)).selectable(true).wrap());
+                        }
+                    }
+                    if crate::components::button(ui, t("Copy comments JSON"), crate::components::Kind::Secondary).clicked()
+                        && let Ok(json) = serde_json::to_string_pretty(list)
+                    {
+                        ui.ctx().copy_text(json);
+                    }
+                    return (result, cancelled);
+                }
                 if let Some(index) = *selected
                     && index < list.len()
                 {
@@ -3000,17 +3026,25 @@ impl AppDialog {
                         }
                         if crate::components::button(ui, t("Delete comment"), crate::components::Kind::Ghost).clicked() {
                             list.remove(index);
-                            stale.remove(index);
+                            if index < stale.len() {
+                                stale.remove(index);
+                            }
                             *selected = None;
                             *reply_to = None;
                             *dirty = true;
                         }
                         if crate::components::button(ui, t("Go to comment"), crate::components::Kind::Ghost).clicked()
+                            && *selected == Some(index)
                             && let Some(comment) = list.get(index)
                         {
-                            result = Some(AppDialogResult::CommentJump(comment.file.clone(), comment.start, list.clone()));
+                            result = Some(AppDialogResult::CommentJump(comment.clone(), list.clone()));
                         }
                     });
+                }
+                // Delete may have removed the selected (including the last) comment above.
+                if let Some(index) = *selected
+                    && index < list.len()
+                {
                     if !list[index].replies.is_empty() {
                         ui.label(t("Replies"));
                         for (reply_index, entry) in list[index].replies.iter().enumerate() {
@@ -3080,7 +3114,20 @@ impl AppDialog {
                             *dirty = true;
                         }
                         if list[index].suggestion.is_some() {
-                            if crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary).clicked() {
+                            if crate::components::button_with(
+                                ui,
+                                t("Apply suggestion"),
+                                crate::components::Kind::Primary,
+                                None,
+                                crate::components::Density::Regular,
+                                !stale.get(index).copied().unwrap_or(true)
+                                    && !*dirty
+                                    && reply.trim().is_empty()
+                                    && text.trim().is_empty()
+                                    && suggestion.trim() == list[index].suggestion.as_deref().unwrap_or("").trim(),
+                            )
+                            .clicked()
+                            {
                                 result = Some(AppDialogResult::CommentApplySuggestion(list.clone(), index));
                             }
                             if crate::components::button(ui, t("Reject suggestion"), crate::components::Kind::Ghost).clicked() {
@@ -3090,6 +3137,14 @@ impl AppDialog {
                             }
                         }
                     });
+                    if list[index].suggestion.is_some()
+                        && (*dirty
+                            || !reply.trim().is_empty()
+                            || !text.trim().is_empty()
+                            || suggestion.trim() != list[index].suggestion.as_deref().unwrap_or("").trim())
+                    {
+                        ui.add(egui::Label::new(t("Save and reopen comments before applying a suggestion.")).wrap());
+                    }
                 }
                 if let Some((file, start, end, quote)) = anchor.clone() {
                     ui.label(tf("Comment on “{quote}” in {file}", &[("quote", &quote), ("file", &file)]));
@@ -3516,6 +3571,7 @@ mod tests {
             anchor: None,
             focus: true,
             dirty: true,
+            copy_only: false,
         };
         assert!(matches!(comments.cancel_result(), DialogResult::Ok(AppDialogResult::Comments(list)) if list == vec![comment()]));
         let clean_comments = AppDialog::Comments {
@@ -3529,6 +3585,7 @@ mod tests {
             anchor: None,
             focus: true,
             dirty: false,
+            copy_only: false,
         };
         assert!(matches!(clean_comments.cancel_result(), DialogResult::Cancel));
         let snippets = AppDialog::Snippets {

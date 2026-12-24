@@ -145,7 +145,7 @@ fn write_zip_limited(dest: &Path, root: &Path, files: &[(String, std::path::Path
     Ok(central.len())
 }
 
-fn open_directory(path: &Path) -> io::Result<fs::File> {
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     #[cfg(unix)]
     {
         use rustix::fs::{Mode, OFlags, open};
@@ -168,7 +168,7 @@ fn open_directory(path: &Path) -> io::Result<fs::File> {
     }
 }
 
-fn open_beneath(root_handle: &fs::File, root: &Path, path: &Path) -> io::Result<Option<fs::File>> {
+pub(crate) fn open_beneath(root_handle: &fs::File, root: &Path, path: &Path) -> io::Result<Option<fs::File>> {
     use std::path::Component;
     let relative = path.strip_prefix(root).map_err(|_| io::Error::other("archive source outside project"))?;
     let parts: Vec<_> = relative.components().collect();

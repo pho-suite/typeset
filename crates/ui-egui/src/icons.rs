@@ -27,6 +27,8 @@ pub const LAYOUT: &str = "ms_space_dashboard";
 pub const EXPORT: &str = "ms_download";
 pub const UPLOAD: &str = "ms_upload";
 pub const SEARCH: &str = "ms_search";
+/// The existing craft-ui note/chat glyph; no new icon assets.
+pub const REVIEW: &str = "note";
 pub const SETTINGS: &str = "ms_settings";
 pub const HELP: &str = "ms_help";
 pub const PLUS: &str = "ms_add";

@@ -1,7 +1,7 @@
 //! Local review comments per project, stored beside the recovery drafts. Nothing is shared.
 
 use std::fs;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -113,9 +113,8 @@ pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
 
 /// Reads a review comments export (or a bare comment list), rejecting bad versions and oversized files.
 pub(crate) fn import(path: &Path) -> io::Result<Vec<Comment>> {
-    let file = fs::File::open(path)?;
-    let mut bytes = Vec::new();
-    if file.take(MAX_BYTES + 1).read_to_end(&mut bytes)? > MAX_BYTES as usize {
+    let bytes = pho_typeset_engine::read_review_state_file(path, MAX_BYTES)?;
+    if bytes.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("the comments file is larger than the import limit"));
     }
     let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
@@ -186,20 +185,11 @@ pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
 }
 
 pub(crate) fn load(path: &Path) -> Result<Vec<Comment>, LoadError> {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
+    let bytes = match pho_typeset_engine::read_review_state_file(path, MAX_BYTES) {
+        Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(LoadError::Io(error.to_string())),
     };
-    if let Ok(metadata) = file.metadata()
-        && !metadata.is_file()
-    {
-        return Err(LoadError::Io("the comments path is not a regular file".into()));
-    }
-    let mut bytes = Vec::new();
-    if let Err(error) = file.take(MAX_BYTES + 1).read_to_end(&mut bytes) {
-        return Err(LoadError::Io(error.to_string()));
-    }
     if bytes.len() as u64 > MAX_BYTES {
         return Err(LoadError::TooLarge(bytes.len() as u64));
     }
@@ -223,7 +213,10 @@ fn ensure_replaceable(path: &Path) -> io::Result<()> {
             if metadata.len() > MAX_BYTES {
                 return Err(io::Error::other(format!("the existing comments file is too large ({} bytes; limit {MAX_BYTES})", metadata.len())));
             }
-            let bytes = fs::read(path)?;
+            let bytes = pho_typeset_engine::read_review_state_file(path, MAX_BYTES)?;
+            if bytes.len() as u64 > MAX_BYTES {
+                return Err(io::Error::other("the existing comments file is too large"));
+            }
             let existing = serde_json::from_slice::<Vec<Comment>>(&bytes)
                 .map_err(|error| io::Error::other(format!("refusing to overwrite unreadable comments: {error}")))?;
             if existing.len() > MAX_COMMENTS {
@@ -256,26 +249,86 @@ pub(crate) fn save(path: &Path, comments: &[Comment]) -> io::Result<()> {
     Ok(())
 }
 
-/// Keep an anchor usable after an edit: if the quote moved, point it at the nearest
-/// occurrence; if the quote is gone, keep the old range so the comment shows as moved.
+/// A snapshot-relative identity for selection in the reader. It survives filtering, ordering,
+/// resolve/reply updates, and never selects a different row if the anchor itself changes.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CommentIdentity {
+    file: String,
+    start: usize,
+    end: usize,
+    quote: String,
+    text: String,
+    suggestion: Option<String>,
+}
+
+impl Comment {
+    pub(crate) fn identity(&self) -> CommentIdentity {
+        CommentIdentity {
+            file: self.file.clone(),
+            start: self.start,
+            end: self.end,
+            quote: self.quote.clone(),
+            text: self.text.clone(),
+            suggestion: self.suggestion.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AnchorStatus {
+    Exact(usize, usize),
+    Moved(usize, usize),
+    Invalid,
+    Missing,
+    Ambiguous,
+    Unavailable,
+}
+
+impl AnchorStatus {
+    pub(crate) fn range(self) -> Option<(usize, usize)> {
+        match self {
+            Self::Exact(start, end) | Self::Moved(start, end) => Some((start, end)),
+            _ => None,
+        }
+    }
+}
+
+fn well_formed(comment: &Comment) -> bool {
+    !comment.quote.is_empty() && comment.end.checked_sub(comment.start) == Some(comment.quote.chars().count())
+}
+
+fn unique_quote(comment: &Comment, text: &str) -> AnchorStatus {
+    let Some(first) = text.find(&comment.quote) else { return AnchorStatus::Missing };
+    // Advance by one complete scalar, not the quote length: overlapping repetitions also
+    // constitute ambiguity (e.g. "aa" occurs twice in "aaa").
+    let next = first + text[first..].chars().next().map_or(1, char::len_utf8);
+    if text[next..].contains(&comment.quote) {
+        return AnchorStatus::Ambiguous;
+    }
+    let start = text[..first].chars().count();
+    AnchorStatus::Moved(start, start + comment.quote.chars().count())
+}
+
+/// Exact character coordinates are stronger than a repeated quote. Only a stale, well-formed
+/// address can be relocated, and only when its quote appears exactly once.
+pub(crate) fn anchor_status(comment: &Comment, text: &str) -> AnchorStatus {
+    if !well_formed(comment) || comment.end > text.chars().count() {
+        return AnchorStatus::Invalid;
+    }
+    if anchored(comment, text) { AnchorStatus::Exact(comment.start, comment.end) } else { unique_quote(comment, text) }
+}
+
+/// Editing demands stronger evidence than a read-only jump: the exact quote at the
+/// original range must also be its only occurrence in the current buffer.
+pub(crate) fn safe_to_apply(comment: &Comment, text: &str) -> bool {
+    anchored(comment, text) && unique_quote(comment, text) == AnchorStatus::Moved(comment.start, comment.end)
+}
+
+/// Keep a moved comment on a unique quote; do not turn an ambiguous match into an exact anchor.
 pub(crate) fn relocate(comment: &Comment, text: &str) -> Comment {
-    if anchored(comment, text) {
-        return comment.clone();
-    }
-    let mut best: Option<(usize, usize)> = None;
-    for (byte, _) in text.match_indices(comment.quote.as_str()) {
-        let start = text[..byte].chars().count();
-        let distance = start.abs_diff(comment.start);
-        if best.is_none_or(|(_, previous)| distance < previous) {
-            best = Some((start, distance));
-        }
-    }
-    match best {
-        Some((start, _)) => {
-            let end = start + comment.quote.chars().count();
-            Comment { start, end, ..comment.clone() }
-        }
-        None => comment.clone(),
+    match anchor_status(comment, text) {
+        AnchorStatus::Moved(start, end) => Comment { start, end, ..comment.clone() },
+        _ => comment.clone(),
     }
 }
 
@@ -290,25 +343,51 @@ pub(crate) struct EditMap {
 impl EditMap {
     /// Moves the anchor when the edit is entirely before or after it; `None` when it overlaps.
     pub(crate) fn shift(&self, comment: &Comment) -> Option<Comment> {
+        if !well_formed(comment) || comment.end > self.before_chars {
+            return None;
+        }
         if comment.end <= self.prefix_chars {
             return Some(comment.clone());
         }
         let changed_end = self.before_chars.checked_sub(self.suffix_chars)?;
         if comment.start >= changed_end {
-            let delta = self.after_chars as isize - self.before_chars as isize;
-            let start = (comment.start as isize + delta).max(0) as usize;
-            let end = (comment.end as isize + delta).max(0) as usize;
-            return Some(Comment { start, end, ..comment.clone() });
+            let shift = |offset: usize| {
+                if self.after_chars >= self.before_chars {
+                    offset.checked_add(self.after_chars - self.before_chars)
+                } else {
+                    offset.checked_sub(self.before_chars - self.after_chars)
+                }
+            };
+            let (start, end) = (shift(comment.start)?, shift(comment.end)?);
+            return (end <= self.after_chars).then(|| Comment { start, end, ..comment.clone() });
         }
         None
     }
 }
 
+/// A verified transaction delta can explain old coordinates extending past the new text. It
+/// still does not authorize choosing among duplicate quotes.
+pub(crate) fn relocate_with_delta(comment: &Comment, text: &str, delta: Option<&EditMap>) -> Comment {
+    if anchored(comment, text) {
+        return comment.clone();
+    }
+    if let Some(mapped) = delta.and_then(|map| map.shift(comment))
+        && anchored(&mapped, text)
+        && unique_quote(comment, text) == AnchorStatus::Moved(mapped.start, mapped.end)
+    {
+        return mapped;
+    }
+    relocate(comment, text)
+}
+
 /// Whether the comment's quote still sits at its char range in `text`.
 pub(crate) fn anchored(comment: &Comment, text: &str) -> bool {
+    if !well_formed(comment) || comment.end > text.chars().count() {
+        return false;
+    }
     let start = text.char_indices().nth(comment.start).map_or(text.len(), |(byte, _)| byte);
     let end = text.char_indices().nth(comment.end).map_or(text.len(), |(byte, _)| byte);
-    !comment.quote.is_empty() && text.get(start..end) == Some(comment.quote.as_str())
+    text.get(start..end) == Some(comment.quote.as_str())
 }
 
 #[cfg(test)]
@@ -411,7 +490,16 @@ mod tests {
         let link = dir.path().join("comments.json");
         std::os::unix::fs::symlink(&outside, &link).unwrap();
         assert!(save(&link, &[comment()]).is_err());
+        assert!(load(&link).is_err());
+        assert!(import(&link).is_err());
         assert_eq!(fs::read_to_string(&outside).unwrap(), "[]");
+        let fifo = dir.path().join("fifo.json");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(load(&fifo).is_err() && import(&fifo).is_err());
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap(), "FIFO read must be refused without blocking");
         let folder = dir.path().join("comments-dir.json");
         fs::create_dir(&folder).unwrap();
         assert!(save(&folder, &[comment()]).is_err());
@@ -476,6 +564,39 @@ mod tests {
         assert_eq!(after_edit.shift(&comment).unwrap(), comment);
         let overlap = EditMap { prefix_chars: 1, suffix_chars: 3, before_chars: 10, after_chars: 9 };
         assert!(overlap.shift(&comment).is_none());
+    }
+
+    #[test]
+    fn review_anchor_rejects_malformed_or_overlapping_ambiguous_quotes() {
+        let mut c = comment();
+        c.quote = "đề".into();
+        c.start = 2;
+        c.end = 4;
+        assert_eq!(anchor_status(&c, "🦀 đề"), AnchorStatus::Exact(2, 4));
+        assert_eq!(anchor_status(&c, "some đề"), AnchorStatus::Moved(5, 7));
+        assert_eq!(anchor_status(&c, "đề x đề"), AnchorStatus::Ambiguous);
+        assert_eq!(relocate(&c, "đề x đề"), c);
+        assert_eq!(anchor_status(&c, "gone"), AnchorStatus::Missing);
+        c.start = usize::MAX;
+        c.end = 1;
+        assert_eq!(anchor_status(&c, "đề"), AnchorStatus::Invalid);
+        c.start = 0;
+        c.end = usize::MAX;
+        assert!(!anchored(&c, "đề"));
+        c.start = 0;
+        c.end = 2;
+        c.quote = String::new();
+        assert_eq!(anchor_status(&c, "abc"), AnchorStatus::Invalid);
+        c.start = 4;
+        c.end = 6;
+        c.quote = "aa".into();
+        assert_eq!(anchor_status(&c, "aaa zz"), AnchorStatus::Ambiguous);
+        c.start = 0;
+        c.end = 2;
+        assert_eq!(anchor_status(&c, "aaa"), AnchorStatus::Exact(0, 2)); // read-only location
+        assert!(!safe_to_apply(&c, "aaa")); // but overlapping anchors cannot edit
+        assert!(!safe_to_apply(&c, "aa aa"));
+        assert!(safe_to_apply(&c, "aa bb"));
     }
 
     #[test]

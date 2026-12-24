@@ -69,6 +69,19 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   missing `\n`; log with `Warning:` inside a source line, biber `WARN -`; `.bib` with missing `}`,
   `@string`, `@booklet`; SyncTeX missing records or records after Content; comment import with a
   `file` outside the project.
+- **Review**: an imported comment's path and char range are untrusted data. Exercise absolute and
+  traversal names, names absent from the exact current project index, symlink or FIFO replacement
+  of an indexed file, swapped parent directories, invalid UTF-8/char ranges, empty/stale/overlapping
+  quotes, duplicates, and changing the file between inspection and navigation. Reading and opening
+  use non-following directory-relative traversal starting at the filesystem root, reject reparse
+  points and retain ancestor directory handles on Windows, verify the file/root handle against its
+  current project path before and after bounded reading, prefer a checked open buffer, and re-check
+  content before activating a tab. Stale uniquely moved quotes can navigate; legacy Apply requires
+  an exact, unique quote plus a fresh, uniquely identified stored record. The read-only reader
+  does not send or write source. State-file reads use a fixed local state path or the explicit
+  file-picker selection, resolve the authorized parent once and securely traverse that canonical
+  parent, reject final links/FIFOs, and re-check the parent and handle before/after bounded reading.
+  Test state-file symlinks/FIFOs, invalid/oversized source and deletion of the last comment.
 - **Git**: URL with `@` in the password; switching branch while files are modified/deleted.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
@@ -79,9 +92,11 @@ The items below do not yet meet the invariants in §3 and need a regression test
 - `completion::reference` returns a char offset but `Session::complete` uses a byte offset; adds 1
   byte instead of `len_utf8()` when slicing after a non-ASCII space
   (`crates/engine/src/completion.rs`).
-- Comment import does not check containment (`crates/ui-egui/src/app_dialogs.rs`,
-  `comments_store.rs`); `Project::contains` compares lexically only; `open_file` only checks when
-  there is a recovery draft.
+- Imported comment metadata can retain unavailable paths as untrusted data. The review reader
+  and legacy comment listing/jump/apply now enforce exact indexed containment before source
+  access (`crates/engine/src/review_source.rs`); the general `Project::contains` lexical comparison
+  and general `open_file` policy remain separate gaps. Multi-round import and transactional
+  suggestion resolution/Undo are not part of this slice.
 - A2 protected tokens miss math environments with `*` and other reference commands (`rewrite.rs`).
 - The confirmation dialog keeps focus on Cancel every frame (`crates/ui-egui/src/dialogs.rs`).
 - `tables::delete_row` deletes to the next `\n` and can swallow `\end{tabular}`.
