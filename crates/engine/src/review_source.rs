@@ -256,9 +256,9 @@ pub fn publish_legacy_review_export(path: &Path, private_roots: &[&Path], bytes:
             candidate.display()
         ))
     };
-    stage.file.write_all(bytes).map_err(&report)?;
-    checked().map_err(&report)?;
-    stage.publish_new_verified(name, bytes, LIMIT).map_err(&report)?;
+    stage.file.write_all(bytes).map_err(report)?;
+    checked().map_err(report)?;
+    stage.publish_new_verified(name, bytes, LIMIT).map_err(report)?;
     checked().map_err(report)?;
     Ok(())
 }
