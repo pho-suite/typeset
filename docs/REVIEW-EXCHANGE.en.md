@@ -2,10 +2,11 @@
 
 **Status:** format design and separate R2-1 bounded wire codec are complete. R2-2 adds a
 strict, guarded private local envelope, explicit migration/backup primitives and pure
-metadata merge plans in `crates/engine/src/review_exchange_store.rs`. These typed engine
+metadata merge plans in `crates/engine/src/review_exchange_store.rs`. R2-3A adds pure
+stable-ID local edit and decision plans. These typed engine
 primitives are exercised only by synthetic tests; no application action invokes them yet.
 Legacy UI readers/writers and decisions remain unchanged. No project source access/edit,
-automatic upgrade, import/export workflow, CLI/MCP command or network. R2-3 must integrate
+automatic upgrade, import/export workflow, CLI/MCP command or network. The remaining R2-3 slices must integrate
 all callers, guarded current source sampling, explicit preview/confirmation and outbound
 issuance/publication before enabling exchange. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
@@ -137,7 +138,8 @@ Export v2 only by explicit selection of threads/series and user-picked new desti
 
 The envelope uses `local_format: "pho-typeset-local-review"`, `version: 2`, the exact
 canonical private `root` discriminator, `rows`, `removed`, `series_links`, `cores`,
-`reply_versions`, `received`, `issued`, `legacy_aliases` and `reply_tombstones`.
+`reply_versions`, `received`, `issued`, `legacy_aliases`, `reply_tombstones`,
+`retained_variants` and `local_reply_tombstones`.
 Each row has an opaque local ID, optional series/enrollment (active core/reply revisions),
 the legacy logical projection and stable local reply IDs in its exact display order,
 plus its separate nullable local decision. Migration assigns IDs independently even to
@@ -176,6 +178,41 @@ use synthetic roots for byte/identity substitution, link/FIFO, actual held lock 
 backup collision/failure, capacity, and post-publication uncertainty. Native platform
 qualification and UI-side live receipt/fresh-source validation are still required.
 
+### R2-3A implemented pure local actions (not yet enabled)
+
+Local actions address a stable local row/reply ID and require the full exact expected
+current row, including enrollment revisions, parent order and local decision. Publication
+still requires the existing checked full store snapshot; a stale row or same-text
+version mismatch is not editable. A local-only row can optionally hold a `local_source`
+tuple from an explicit exact source sample; enrolled rows use the core's manifest tuple.
+Migrated rows remain detached. Samples validate byte length, digest, exact scalar range
+and unique quote over supplied text, not path authority: future controllers must obtain
+fresh guarded indexed source and prove the applicable source/recovery/receipt checks.
+An imported detached/mismatched anchor needs an explicit checked re-anchor before
+acceptance; no automatic relocation. Ordinary edits/replies/removal reject protected rows.
+
+Intentional enrolled core edits (body/proposal/status or explicit re-anchor) and reply
+body edits mint direct-base revisions; stable reply parent/order cannot change. A known
+same-entity core variant can be explicitly adopted only with its exact bound sample;
+reply adoption keeps parent/order unchanged. Every displaced enrolled composition,
+including unissued local versions, is retained with its row/series and ordered active
+revision references. No cap-driven pruning; retained compositions count toward the
+4,000 version/provenance limit, and local-only deleted leaf replies retain stable ID,
+parent and body under the tombstone limit. No implicit deletion/reparenting of children.
+Copying a conflict to a separate new thread/series with provenance and outbound issuance
+remain future explicit preview actions.
+
+Named local decision plans begin Pending or record Reject, clear the exact Pending
+after verified rollback, finalize Pending after verified explicit Save, or reconcile/
+reopen after explicit confirmation. They preserve the portable core/replies, proposal
+and shared status. A local-only `local_reopened` flag can represent a locally open
+proposal whose enrolled shared core is resolved; reopening is never an undo of source.
+Only an intentional shared-status edit changes shared status. The pure marker is not
+an engine Undo token or proof of a saved source. Future integration must preserve the
+existing guarded source transaction, recovery/checkpoint and exact live receipt
+semantics. No legacy writer has been switched; activate migration only when every local
+reader/writer and decision caller uses the same checked versioned store.
+
 
 ## 6. Explicit caps and threat check (implementation gate)
 
@@ -188,9 +225,9 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 | Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
 | Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
 
-**Release decision:** the original format-design PR was R0; R2-1 and R2-2 provide the
-codec, guarded local-state I/O and pure metadata planner only. The remaining owner-approved
-R2 slice must integrate every legacy reader/writer/decision path, explicitly confirmed
+**Release decision:** the original format-design PR was R0; R2-1, R2-2 and R2-3A provide
+the codec, guarded local-state I/O and pure merge/local-action plans only. The remaining
+owner-approved R2 slices must integrate every legacy reader/writer/decision path, explicitly confirmed
 migration/import/export and conflict UI, guarded fresh source proof and outbound issuance.
 Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;
 any further dependency/manifest, primitive/pin, sandbox/permissions or network scope

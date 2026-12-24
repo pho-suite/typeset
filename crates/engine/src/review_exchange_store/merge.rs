@@ -17,6 +17,7 @@ pub struct MergeSummary {
     pub legacy_associated: usize,
     pub removed_threads: usize,
     pub removed_replies: usize,
+    pub local_decision_changed: bool,
 }
 
 /// A plan has no authority to publish. The checked store requires its exact prior
@@ -24,7 +25,7 @@ pub struct MergeSummary {
 pub struct MergePlan {
     pub(super) before: LocalState,
     pub(super) after: LocalState,
-    summary: MergeSummary,
+    pub(super) summary: MergeSummary,
 }
 impl MergePlan {
     pub fn before(&self) -> &LocalState {
@@ -41,7 +42,7 @@ impl MergePlan {
     }
 }
 
-fn finish(before: &LocalState, after: LocalState, summary: MergeSummary) -> StoreResult<MergePlan> {
+pub(super) fn finish(before: &LocalState, after: LocalState, summary: MergeSummary) -> StoreResult<MergePlan> {
     // This is a second independent invariant, not merely a convention in the
     // planner. Even a changed series association may not rewrite a protected record,
     // active version, reply identity/order or local disposition.
@@ -56,6 +57,8 @@ fn finish(before: &LocalState, after: LocalState, summary: MergeSummary) -> Stor
                 && next.decision == row.decision
                 && next.local_reply_ids == row.local_reply_ids
                 && next.enrollment == row.enrollment
+                && next.local_source == row.local_source
+                && next.local_reopened == row.local_reopened
                 && row.series_id.as_ref().is_none_or(|series| next.series_id.as_ref() == Some(series)),
             "protected local review record would change",
         )?;
@@ -123,7 +126,7 @@ fn incoming_reply(packet: &wire::ExchangePacket, thread: &Thread, reply: &Reply)
     StoredReply { series_id: packet.series_id.clone(), thread_id: thread.thread_id.clone(), reply: reply.clone() }
 }
 
-fn retain_core(state: &mut LocalState, record: StoredCore) -> StoreResult<()> {
+pub(super) fn retain_core(state: &mut LocalState, record: StoredCore) -> StoreResult<()> {
     if let Some(known) = state.core(&record.core.revision) {
         conflict_unless(*known == record, "known core version has different canonical fields or source tuple")?;
         return Ok(());
@@ -143,7 +146,7 @@ fn retain_core(state: &mut LocalState, record: StoredCore) -> StoreResult<()> {
     Ok(())
 }
 
-fn retain_reply(state: &mut LocalState, record: StoredReply) -> StoreResult<()> {
+pub(super) fn retain_reply(state: &mut LocalState, record: StoredReply) -> StoreResult<()> {
     if let Some(known) = state.reply(&record.reply.revision) {
         conflict_unless(*known == record, "known reply version has different canonical fields")?;
         return Ok(());
@@ -266,7 +269,13 @@ fn update_existing(
             && (stable_anchor || evidence.iter().any(|sample| sample.matches(incoming)))
         {
             let replies = std::mem::take(&mut row.projection.replies);
+            // Body/proposal or reply changes do not cancel an explicit local reopen
+            // of an otherwise unchanged shared resolved status.
+            row.local_reopened &= prior_core.core.status == thread.status;
             row.projection = Projection::from_core(thread, replies);
+            if row.local_reopened {
+                row.projection.resolved = false;
+            }
             enrollment.core_revision = thread.revision.clone();
             summary.updated_cores += 1;
         } else {
@@ -387,7 +396,13 @@ pub fn plan_v2(
             summary.previously_removed += 1;
             summary.held_versions += held_new_versions(before, thread);
         } else if let Some(row) = after.rows.iter_mut().find(|row| row.exchange_identity() == identity) {
+            let prior = row.clone();
             update_existing(before, row, &core, thread, evidence, &mut allocator, &mut summary)?;
+            if row.enrollment != prior.enrollment || row.local_reopened != prior.local_reopened {
+                // Preserve the complete displaced composition even if independent
+                // local core/reply edits were never issued together in a packet.
+                after.retain_active(&prior)?;
+            }
         } else {
             after.rows.push(new_row(&packet.series_id, thread, &mut allocator)?);
             summary.added_threads += 1;
@@ -529,49 +544,4 @@ pub fn plan_legacy(
     }
     conflict_unless(by_digest.is_empty(), "legacy association choice did not match a new record")?;
     finish(before, after, summary)
-}
-
-/// Explicit metadata-only removal of an unprotected row; retain the complete
-/// tombstone and all version/alias/receipt history. No portable deletion command.
-pub fn plan_remove_thread(before: &LocalState, local_id: &str) -> StoreResult<MergePlan> {
-    encode_local(before)?;
-    let mut after = before.clone();
-    let index = after.rows.iter().position(|row| row.local_id == local_id).ok_or(StoreError::Conflict("row is absent or already removed"))?;
-    conflict_unless(!after.rows[index].protected(), "protected review record cannot be removed")?;
-    after.removed.push(after.rows.remove(index));
-    finish(before, after, MergeSummary { removed_threads: 1, ..Default::default() })
-}
-
-/// Prepare an explicit removal of an enrolled, unprotected leaf reply. Parent
-/// removal cannot implicitly reparent/delete children. There is no UI action yet.
-pub fn plan_remove_reply(before: &LocalState, local_id: &str, local_reply_id: &str) -> StoreResult<MergePlan> {
-    encode_local(before)?;
-    let mut after = before.clone();
-    let row = after.rows.iter_mut().find(|row| row.local_id == local_id).ok_or(StoreError::Conflict("row is missing"))?;
-    conflict_unless(!row.protected(), "protected review reply cannot be removed")?;
-    let series = row.series_id.clone().ok_or(StoreError::Conflict("reply is not enrolled in an exchange series"))?;
-    let enrollment = row.enrollment.as_mut().ok_or(StoreError::Conflict("reply is not enrolled"))?;
-    let index = row.local_reply_ids.iter().position(|id| id == local_reply_id).ok_or(StoreError::Conflict("local reply is missing"))?;
-    conflict_unless(
-        !row.projection.replies.iter().any(|reply| reply.parent == Some(index as u64)),
-        "reply has children; no implicit reparenting or removal",
-    )?;
-    let active = enrollment.replies.remove(index);
-    let local_reply_id = row.local_reply_ids.remove(index);
-    row.projection.replies.remove(index);
-    for reply in &mut row.projection.replies {
-        if let Some(parent) = &mut reply.parent
-            && *parent > index as u64
-        {
-            *parent -= 1;
-        }
-    }
-    after.reply_tombstones.push(ReplyTombstone {
-        series_id: series,
-        thread_id: enrollment.thread_id.clone(),
-        reply_id: active.reply_id,
-        revision: active.revision,
-        local_reply_id,
-    });
-    finish(before, after, MergeSummary { removed_replies: 1, ..Default::default() })
 }

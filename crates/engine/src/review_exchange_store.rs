@@ -12,13 +12,17 @@ use serde::{Deserialize, Serialize, de};
 
 use crate::review_exchange::{self as wire, LegacyComment, LegacyReply, Reply, SourceVersion, Status, Thread};
 
+mod local_actions;
 mod merge;
 mod state_io;
 mod validate;
 
+pub use local_actions::{
+    CoreEdit, DecisionAction, DecisionPlan, LocalAnchorSample, LocalDraft, checked_local_row, plan_add_local, plan_add_local_reply, plan_adopt_core,
+    plan_adopt_reply, plan_decision, plan_edit_core, plan_edit_local_reply, plan_reanchor, plan_remove_reply, plan_remove_thread,
+};
 pub use merge::{
-    ExactAnchorSample, LegacyCandidate, LegacyChoice, LegacyDisposition, MergePlan, MergeSummary, legacy_candidates, plan_legacy, plan_remove_reply,
-    plan_remove_thread, plan_v2,
+    ExactAnchorSample, LegacyCandidate, LegacyChoice, LegacyDisposition, MergePlan, MergeSummary, legacy_candidates, plan_legacy, plan_v2,
 };
 pub use state_io::{Publication, StoreContents, StoreSnapshot, UpgradePlan};
 
@@ -113,7 +117,9 @@ pub struct Projection {
 }
 
 impl Projection {
-    pub fn portable_legacy(&self) -> LegacyComment {
+    // Logical legacy projection for local validation/legacy fingerprint candidates.
+    // This is not shared export status for an enrolled row with a local decision.
+    fn portable_legacy(&self) -> LegacyComment {
         LegacyComment {
             file: self.file.clone(),
             start: self.start,
@@ -197,14 +203,14 @@ impl From<RawLocalRecord> for LegacyLocalRecord {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActiveReply {
     pub reply_id: String,
     pub revision: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Enrollment {
     pub thread_id: String,
@@ -222,6 +228,13 @@ pub struct LocalRow {
     pub series_id: Option<String>,
     #[serde(deserialize_with = "required_object_option")]
     pub enrollment: Option<Enrollment>,
+    // An unenrolled local comment may be explicitly bound to a supplied exact
+    // source sample. Enrolled rows use their active core's source tuple instead.
+    #[serde(deserialize_with = "required_object_option")]
+    pub local_source: Option<SourceVersion>,
+    // Explicitly reopening a local proposal is not publication of shared "open"
+    // status. Only needed when an unprotected row's shared core remains resolved.
+    pub local_reopened: bool,
     #[serde(deserialize_with = "wire::read_object")]
     pub projection: Projection,
     #[serde(deserialize_with = "local_reply_ids")]
@@ -236,6 +249,34 @@ impl LocalRow {
     fn exchange_identity(&self) -> Option<(&str, &str)> {
         Some((self.series_id.as_deref()?, self.enrollment.as_ref()?.thread_id.as_str()))
     }
+
+    /// Shared feedback status for an enrolled core, independent of the local
+    /// resolved projection and the local decision. None for an unenrolled row.
+    /// A prospective action must still resolve the exact current row.
+    pub fn shared_status(&self, state: &LocalState) -> Option<Status> {
+        let enrollment = self.enrollment.as_ref()?;
+        Some(state.core(&enrollment.core_revision)?.core.status)
+    }
+
+    /// An asserted source version, never permission to access or edit the source.
+    pub fn source_version<'a>(&'a self, state: &'a LocalState) -> Option<&'a SourceVersion> {
+        match &self.enrollment {
+            Some(enrollment) => state.core(&enrollment.core_revision)?.source.as_ref(),
+            None => self.local_source.as_ref(),
+        }
+    }
+}
+
+/// Retain a displaced complete enrolled composition, including local provenance,
+/// even if none of its versions was issued or received as one packet.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetainedVariant {
+    pub local_id: String,
+    pub series_id: String,
+    #[serde(deserialize_with = "wire::read_object")]
+    pub enrollment: Enrollment,
+    pub local_reopened: bool,
 }
 
 /// Core/reply versions are independent; a core never embeds a reply array.
@@ -326,6 +367,18 @@ pub struct ReplyTombstone {
     pub local_reply_id: String,
 }
 
+/// An explicitly removed local-only reply did not have portable identity yet.
+/// Retain its own stable ID, parent and exact body; never invent a wire deletion.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalReplyTombstone {
+    pub local_id: String,
+    pub local_reply_id: String,
+    #[serde(deserialize_with = "wire::required_optional")]
+    pub parent_local_reply_id: Option<String>,
+    pub text: String,
+}
+
 fn local_reply_ids<'de, D: de::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     wire::bounded_list::<D, String, { wire::MAX_REPLIES_PER_THREAD }>(d)
 }
@@ -340,9 +393,11 @@ bounded_objects!(
     rows: LocalRow, wire::MAX_THREADS;
     cores: StoredCore, MAX_VERSIONS;
     reply_versions: StoredReply, MAX_VERSIONS;
+    retained_variants: RetainedVariant, MAX_VERSIONS;
     receipts: Receipt, MAX_RECEIPTS;
     legacy_aliases: LegacyAlias, MAX_ALIASES_TOMBSTONES;
     reply_tombstones: ReplyTombstone, MAX_ALIASES_TOMBSTONES;
+    local_reply_tombstones: LocalReplyTombstone, MAX_ALIASES_TOMBSTONES;
     raw_local_records: RawLocalRecord, wire::MAX_THREADS;
 );
 
@@ -366,6 +421,8 @@ pub struct LocalState {
     cores: Vec<StoredCore>,
     #[serde(deserialize_with = "reply_versions")]
     reply_versions: Vec<StoredReply>,
+    #[serde(deserialize_with = "retained_variants")]
+    retained_variants: Vec<RetainedVariant>,
     #[serde(deserialize_with = "receipts")]
     received: Vec<Receipt>,
     #[serde(deserialize_with = "receipts")]
@@ -374,6 +431,8 @@ pub struct LocalState {
     legacy_aliases: Vec<LegacyAlias>,
     #[serde(deserialize_with = "reply_tombstones")]
     reply_tombstones: Vec<ReplyTombstone>,
+    #[serde(deserialize_with = "local_reply_tombstones")]
+    local_reply_tombstones: Vec<LocalReplyTombstone>,
 }
 impl LocalState {
     fn empty(root: PathBuf) -> Self {
@@ -386,10 +445,12 @@ impl LocalState {
             series_links: Vec::new(),
             cores: Vec::new(),
             reply_versions: Vec::new(),
+            retained_variants: Vec::new(),
             received: Vec::new(),
             issued: Vec::new(),
             legacy_aliases: Vec::new(),
             reply_tombstones: Vec::new(),
+            local_reply_tombstones: Vec::new(),
         }
     }
 
@@ -411,6 +472,9 @@ impl LocalState {
     pub fn reply_versions(&self) -> &[StoredReply] {
         &self.reply_versions
     }
+    pub fn retained_variants(&self) -> &[RetainedVariant] {
+        &self.retained_variants
+    }
     pub fn received(&self) -> &[Receipt] {
         &self.received
     }
@@ -422,6 +486,21 @@ impl LocalState {
     }
     pub fn reply_tombstones(&self) -> &[ReplyTombstone] {
         &self.reply_tombstones
+    }
+    pub fn local_reply_tombstones(&self) -> &[LocalReplyTombstone] {
+        &self.local_reply_tombstones
+    }
+
+    fn retain_active(&mut self, row: &LocalRow) -> StoreResult<()> {
+        if let Some(enrollment) = &row.enrollment {
+            let series_id = row.series_id.clone().ok_or(StoreError::Invalid("retained enrolled row has no series"))?;
+            let variant =
+                RetainedVariant { local_id: row.local_id.clone(), series_id, enrollment: enrollment.clone(), local_reopened: row.local_reopened };
+            if !self.retained_variants.contains(&variant) {
+                self.retained_variants.push(variant);
+            }
+        }
+        Ok(())
     }
 
     fn all_rows(&self) -> impl Iterator<Item = &LocalRow> {
@@ -440,6 +519,7 @@ impl LocalState {
         self.all_rows()
             .flat_map(|row| std::iter::once(row.local_id.clone()).chain(row.local_reply_ids.iter().cloned()))
             .chain(self.reply_tombstones.iter().map(|tombstone| tombstone.local_reply_id.clone()))
+            .chain(self.local_reply_tombstones.iter().map(|tombstone| tombstone.local_reply_id.clone()))
             .collect()
     }
 }
@@ -519,7 +599,7 @@ impl Allocator {
     ) -> StoreResult<LocalRow> {
         let local_id = self.take()?;
         let local_reply_ids = (0..projection.replies.len()).map(|_| self.take()).collect::<StoreResult<Vec<_>>>()?;
-        Ok(LocalRow { local_id, series_id, enrollment, projection, local_reply_ids, decision })
+        Ok(LocalRow { local_id, series_id, enrollment, local_source: None, local_reopened: false, projection, local_reply_ids, decision })
     }
 }
 

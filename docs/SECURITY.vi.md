@@ -170,6 +170,19 @@
   chắc chắn sau công bố. Không ghi nguồn/recovery, thao tác migrate/import runtime, đổi caller
   legacy, endpoint API hay mạng; UI thật, phát hành gói xuất và bằng chứng nguồn live có bảo
   vệ thuộc R2-3.
+- **Thao tác góp ý local (R2-3A)**: plan thuần chưa bật yêu cầu ID local ổn định
+  và đầy đủ hàng hiện tại chính xác theo dự kiến cùng công bố toàn store đã kiểm.
+  Mẫu rõ ràng kiểm digest/phạm vi/trích dẫn duy nhất UTF-8 có giới hạn, không cấp
+  quyền đọc/sửa. Detached/sai phiên bản cần re-anchor rõ ràng; thao tác thường không
+  sửa quyết định bảo vệ. Sửa enrollment tạo revision base trực tiếp, giữ cha/thứ
+  tự trả lời bất biến, tổ hợp chưa phát hành bị thay thế, tombstone lá chỉ local
+  và giới hạn không prune. Chuyển marker local có tên giữ status chia sẻ, core/
+  trả lời và đề xuất; reopen local không phải Undo nguồn. Controller sau này
+  phải kiểm nguồn có bảo vệ thật, receipt live chính xác, checkpoint rollback/Save
+  và reconcile rõ ràng trước công bố chuyển trạng thái. Test gồm revision cũ cùng
+  văn bản, ID ổn định trùng nội dung, nhánh bị thay giữ lại, ID/tombstone trả lời,
+  nguồn detached/mơ hồ, quyết định local bảo vệ. Không bật runtime, I/O nguồn/
+  recovery, dependency mới, API hay mạng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

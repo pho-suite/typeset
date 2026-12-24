@@ -185,6 +185,19 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   backup collision/readback and post-publication uncertainty. No source/recovery writes,
   runtime migration/import action, legacy caller changes, API endpoint or network;
   actual UI, outbound issuance and guarded live source proof are deferred to R2-3.
+- **Feedback local actions (R2-3A)**: inert pure plans require stable local IDs and
+  full expected current row plus checked whole-store publication. Explicit sample
+  validates exact bounded UTF-8 digest/range/unique quote, not read/edit authority.
+  Detached/mismatch must be explicitly re-anchored; ordinary actions cannot mutate
+  protected decisions. Enrolled edit uses direct-base revision; preserve immutable
+  reply parent/order, displaced unissued compositions, local-only leaf tombstones
+  and limits without pruning. Named local marker transitions leave shared status,
+  core/replies and proposal intact; local reopen is not source Undo. Future
+  controller must verify actual guarded source, exact live receipt, rollback/Save
+  checkpoint and explicit reconcile before publishing those transitions. Tests
+  cover stale same-text revision, duplicate stable IDs, retained displaced branches,
+  reply identity/tombstones, detached/ambiguous source and frozen local decisions.
+  No runtime activation, source/recovery I/O, new dependency, API or network.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
