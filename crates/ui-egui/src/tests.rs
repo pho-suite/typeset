@@ -4871,6 +4871,31 @@ fn history_view_restore_asks_for_confirmation() {
 }
 
 #[test]
+fn history_restore_abandons_live_review_acceptance_without_clearing_pending_proposal() {
+    let (_root, _recovery, mut app, comment, store) = review_fixture("text", "replacement");
+    let ctx = host_context();
+    let path = app.session.active_document().unwrap().path.clone();
+    let id = app.session.execute("history.capture", &serde_json::json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+    app.accept_review(&ctx, comment);
+    assert!(app.review_acceptance.is_some());
+    let pending = crate::comments_store::load(&store).unwrap();
+    assert_eq!(pending[0].decision, Some(crate::comments_store::Decision::Pending));
+    app.confirm(&ctx, Confirmation::RestoreHistory(id));
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Continue);
+    assert!(app.review_acceptance.is_none());
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(crate::comments_store::load(&store).unwrap(), pending);
+    // A separate later edit can happen to match the proposal. Saving it is not proof that
+    // the abandoned acceptance survived the restore, so the review must remain Pending.
+    app.session.active_document_mut().unwrap().text = "replacement".into();
+    app.session.mark_dirty(0);
+    assert!(app.write_files(false));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), pending);
+}
+
+#[test]
 fn history_restore_keeps_unsaved_new_file_and_does_not_schedule_source_autosave() {
     let ctx = host_context();
     let root = tempfile::tempdir().unwrap();

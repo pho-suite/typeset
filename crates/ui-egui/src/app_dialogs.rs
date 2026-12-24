@@ -449,11 +449,21 @@ impl PhoTypesetApp {
                                 self.recovery_autosave.retain(|path| dirty.contains(path));
                                 self.recovery_tabs.retain(|path, _| self.session.has_pending_draft(path));
                                 self.tree = self.session.project().map(FileTree::build);
-                                if let Some(root) = self.session.project().map(|project| project.root().to_path_buf())
-                                    && let Some(paths) = value["restored_paths"].as_array()
-                                {
-                                    for path in paths.iter().filter_map(|path| path.as_str()) {
-                                        self.reset_editor_after_disk_change(ctx, root.join(path));
+                                if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
+                                    // A restore supersedes any live review acceptance on an affected
+                                    // file. Retain its durable Pending proposal for explicit metadata
+                                    // reconciliation, not automatic finalization by a future Save.
+                                    if let Some(paths) = value["restored_paths"].as_array() {
+                                        for path in paths.iter().filter_map(|path| path.as_str()) {
+                                            let path = root.join(path);
+                                            self.review_closed(&path);
+                                            self.reset_editor_after_disk_change(ctx, path);
+                                        }
+                                    }
+                                    if let Some(paths) = value["uncertain_paths"].as_array() {
+                                        for path in paths.iter().filter_map(|path| path.as_str()) {
+                                            self.review_closed(&root.join(path));
+                                        }
                                     }
                                 }
                                 // Restore is not a typing event. Do not schedule a new autosave
