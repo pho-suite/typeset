@@ -10,7 +10,7 @@ shipped features or verified replacement routes. Reconcile this ledger against t
 implementation/rebase candidate, particularly F03/F05/F07, before removing any legacy route.
 No build, new permission, network action, storage schema or security decision is authorized here.
 
-**Current status:** [Roadmap status index](ROADMAP-STATUS.en.md). M0 #54 is merged as inventory only. Since its audited UI baseline, F05 #50 Remove, History titlebar #51, F07 #52 PDF worker, F03 #53 measurement, F04 #55 all-open-project Trash and F01 #59 fail-closed source evidence have merged. The row/caption/PDF predicates below intentionally describe the historical audit SHA; reconcile them with exact current code (including F01 #59 checked source samples) before adding tested aliases or removing any legacy route.
+**Current status:** [Roadmap status index](ROADMAP-STATUS.en.md). M0 #54 is merged as inventory only. Sections 1–7 preserve the historical audit and proposed destinations. The new §8 reconciles the merged runtime through #60 at exact main `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; use its current predicates and handler boundaries, then recheck the actual M1 candidate before any alias or route removal.
 
 ## 1. Reading the ledger
 
@@ -412,3 +412,168 @@ Record each PR's base/head, route coverage and diffs, test results, independent 
 full `REQUIRE_SNAPSHOTS=1 ./scripts/security-check.sh`/CI, any remaining native acceptance
 and unchanged limitations. This ledger is the inventory, not a claim that M1/M2 or any
 of the proposed replacement routes has passed.
+
+## 8. Current-main reconciliation (24 December 2026, R0)
+
+**Static source audit, not implementation or acceptance:** main
+`9eec75cc07e8f4903336b1c004720ad4d99fb47e` (#60). Compared the exact runtime against the
+§1–7 baseline `7402403`/#48 and its #54 inventory. F05 #50, History chrome #51,
+F07 #52, F03 #53 (measurement only), F04 #55, Tables #56, Unicode completion #57,
+A2 #58 and F01 #59 are in this main. All references in §8 use the current SHA;
+filenames without a path are under `crates/ui-egui/src/`. No compilation, test rerun,
+native QA, network access or runtime change by this refresh. Existing merged tests are
+regression targets, not results of new alias tests. Re-audit if the implementation base changes.
+
+### 8.1. Current surfaces and catalog
+
+- The six editor menu roots and row names/counts in §2 are unchanged: File 22 (21 on Windows),
+  Edit 15, Insert 17 LaTeX / 11 Typst, Format 15 / 12, Help 4, View conditional with inline Layout
+  (`shell.rs:70–339,837–936`; `editor.rs:1763+`). The only changed shared catalog enablement is
+  Export PDF (below). File recovery is still `pending_recovery_count() > 0` → `confirm(RecoverDrafts)`,
+  independent of D; the editor's pending-draft hint (`editor.rs:1190–1193`) is text pointing back to File,
+  not a universally reachable new recovery button. File Compare is D and Reload is clean D without pending
+  draft (`shell.rs:126–144`). Direct New file remains Files header (P) or explicit tree folder
+  (`shell.rs:568–574,692–704`; `tree.rs:74–155`), not a File menu row. Keep Rename/Copy path/Delete
+  (!main), folder Import, selected-file identity and checked mutation; Compare/Reload remains active-file scoped.
+- The title menu still requires a project to render; its six rows at `shell.rs:410–433` keep the raw root
+  read-only label, Export PDF (new predicate), Source ZIP, local preflight, Main document, Project history and
+  metadata Rename (store Some). Top History (`shell.rs:452–459`) remains A → `open_history`; File and palette
+  History remain P. Top Layout and View share `layout_menu`. In integrated compact chrome a title may be a
+  folder icon or absent if no room; never make it the sole route (`shell.rs:340–463`).
+- Rail (`shell.rs:465–519`): Files toggle, Search/Review toggles call `open_project_search`/`open_review`
+  (clear Focus, reveal panel, focus search/invalidate Review; `lib.rs:2382–2394`), even when no project;
+  corresponding menu/catalog gates P remain distinct. Bibliography rail remains LaTeX-only, while
+  Insert discovery/DOI/Zotero/bibliography import remain P, and Edit Local reference library is A
+  (`shell.rs:195–243,495–500`; `local_references.rs:196–216`; `bibliography.rs:30,106–204,350+`).
+  Local library opener resets the selected sample/plan; no startup auto-read or implicit import. Settings,
+  Bibliography entry actions and Review Manage retain their existing context-specific handlers and scope.
+- Editor tabs/toolbar still have guarded Close, compact More (heading choices inside the same popup),
+  language-specific actions and exactly Code/Visual (`editor.rs:973–1149`). The selection-only
+  Fix grammar/Make concise/Suggest edit… routes (`editor.rs:1190–1229`) have no new command IDs.
+  Comments…/Manage is P at View and uses `open_comments` with unsaved-feedback guard/mode-aware
+  store (`editor.rs:409–442`; `review_runtime.rs:335–379`); it is not auto-add, never aliases Accept/Reject,
+  Undo, manual reconcile, import/export or upgrade to a generic command. Existing References pending Save/Undo,
+  explicit Review Save/checkpoint, stale import/export/anchor/receipt and unsaved draft ownership remain.
+- Format keeps D (alignment D/L), View Table cells keeps D/L and existing commands; #56 only bounds engine row insert/delete to
+  verified body/header (`crates/engine/src/tables.rs`). #57 repairs `editor.complete` scalar cursor / verified
+  byte prefix, path and ambiguous Unicode suffix checks; #58 protects literal starred math and order in
+  `editor.rewrite.preview/check/apply` (`crates/engine/src/completion.rs`, `rewrite.rs`, `lib.rs`;
+  `ai_flow.rs:80–139,237+`). These are action guards, not new routes, new AI capability, or broader parser claims.
+  Explicit preview/Send/Apply, unchanged on rejection, ordinary unsaved edit/Undo, no implicit Save/Build.
+- Welcome (`shell.rs:812–834`) still opens New project / Open project / Open file / Open sample.
+  Dashboard remains distinct File/Edit/Help (`dashboard.rs:229–295`); no-project setup/help/theming/language,
+  template and Open folder routes, Resume (active session not barred by current record), Quit
+  dispatch via `DashboardAction` at `lib.rs:1917–1955`. Read-only Docs/Help destinations in §2 are still proposed.
+
+`palette.rs:13–123` is unchanged (enum, ALL, IDs/JSON conversion), and `shell.rs:1004–1112` still implements
+one typed UI dispatch and the enabled JSON helper. Exactly **22** IDs; labels and chords in §4 remain current.
+The following is the current enablement cross-check, not a new catalog. A/P/D/L/C retain §1 meanings;
+**V** = accepted preview path flag `loaded_pdf.is_some()` (possibly old/zero pages); **E** =
+`can_export_preview(): no pending load && loaded_pdf_file.is_some()`. Neither means fresh source evidence.
+
+| Stable ID(s) | Current catalog predicate → same handler | Existing route / chord notes |
+|---|---|---|
+| `build.run` / `build.cancel` | P && !running / running → build / cancel_build | Compile split (Compile/Recompile/Stop compiling); C+Enter for build, no new cancel chord |
+| `file.save` / `file.save_all` | dirty D / any dirty document → save(false/true) | File, C+S / C+Shift+S; action's actual Save checks remain |
+| `editor.find` / `editor.replace` | D → search.open(false/true) | Edit/Find bar, C+F / C+Shift+F; open UI, no instant replace |
+| `project.search` | P → open_project_search | Edit, C+Shift+G; rail also toggles panel |
+| `ui.show_pdf` / `ui.show_log` | P → clear Focus, if EditorOnly switch Split, choose Preview/Log | C+Shift+P/L; Edit Find in PDF calls ShowPdf; toolbar log/Back to PDF switches tab |
+| `project.open` | A → show_project_dialog | File, C+O; separate welcome/Dashboard picker dispatch |
+| `ui.new_from_template` | A → template_open/focus | File; Dashboard also opens chooser or a specific card |
+| `ui.ai_agent` | P → open_ai_agent | Edit; exact existing preview/Send |
+| `ui.settings` | A → open_settings(Editor) | Edit, rail and Editor settings |
+| `ui.history` | P → open_history | File; title/top History have the distinct gates above |
+| `document.stats` / `spell.check` | D → open_word_count / check_spelling | File / Edit |
+| `project.export_zip` | P → download_source | File / title; same explicit picker |
+| `ui.export_pdf` | **E** → export_pdf | File/title command menu, palette/enabled JSON; PDF Preview toolbar uses E too |
+| `ui.zoom_in` / `ui.zoom_out` / `ui.fit_width` | V → pdf.zoom_in / zoom_out / fit_width | View, C+= (also Plus) / C+- / C+0; toolbar uses actual pages separately |
+| `ui.dashboard` | A → request_release(Dashboard) | File and palette, not a direct screen assignment |
+
+The C+K palette still filters disabled commands, searches localized labels/IDs and optional text-file matches;
+it is not the full menu/disabled-state directory (`palette.rs:133–257`). Preserve focus restore and
+`open_file_at` (`shell.rs:977–1002`). Global shortcut dispatch at `shell.rs:1186–1265` runs after alternate
+screens return, excludes presenter and lifecycle/live host contexts; Focus toggle has extra dialogue/palette/popup
+gates. Save/Open and F12 invoke their handlers directly (Save has its own changed/reference-save checks,
+`lib.rs:2031–2095`); other catalog checks are not a universal shortcut/modal fence. In particular, do not claim
+all shortcuts are consumed behind every menu. M1 must test input ownership and no duplicate source edits;
+keep C+W/K consumption, format chords, C+Tab/numbered tabs and existing per-editor Undo/Redo/Select all.
+
+### 8.2. Dashboard current record/selection boundary (F04/F05)
+
+| Surface, current code | Actual predicate and effect to retain |
+|---|---|
+| Row/menu (`dashboard.rs:813–878,918–956`) | Open !missing && !trashed; clicking row/title or a single valid search hit opens the actual root via Release::Open. Rename/Add tag/Remove tag/Favorite/Archive/Unarchive/Trash/Restore/Remove from list… remain visible actions with actual record ID (Remove captures full record); Locate… only missing. The Trash/Remove row is not disabled solely because open; action-time guard refuses. Remove tag retains the existing exact rollback path (`1390–1409`). No file deletion. |
+| Selection/group (`431–459,476–529,593–610,1345–1385,1461–1483`) | Search/tag/section retain only visible record IDs; Templates clears selection. Select all toggles visible only, Clear selection remains. Trash section offers Restore selected for trashed; Archive offers Unarchive selected for archived; elsewhere Archive (!archived&&!trashed), Unarchive (archived), Trash (!trashed) when an applicable selected row exists. Flag actions operate on the applicable visible subset; never relabel them Remove. The legacy flag path calls mutate/save and clears the selection after the bulk attempt even on error (`967–995,1245–1256`); do not claim its save path has F05 removal's rollback/publication semantics. |
+| Trash / Trash selected (#55, `940–946,967–995,1278–1339`) | Actual active root + every open tab from `lib.rs:1917–1930`. Resolve target record IDs then check all applicable roots before any flag change; exact open spelling blocks, then check canonical open/selected paths conservatively, refuse aliases or unverifiable open/selected paths (missing closed record allowed; no-open-set returns after exact check). Whole blocked applicable subset remains untrashed. Restore does not require the closed-root guard. Metadata flags only; path checking is not a filesystem identity CAS. |
+| Remove from list… / Remove selected from list… (#50, `515–525,948–965,1062–1214`) | Single full row or nonempty visible selected set, even Archive/Trash; no hidden rows, no partial skip. Explicit plan binds section/tag/search, exact records and bulk selected IDs. Reject live edit or competing/ambiguous request before preview; recheck exact view/selection/records and open roots on request and Confirm. While card active exclude competing row/bulk/edit actions; count + title/root and ID (8 identities per page, scroll; accessible compact footer) before **Remove from list** / **Remove selected from list** or Cancel/Esc. Neither project files nor recovery are removed. |
+| Checked registry publication (`crates/project/src/library.rs:308–354,389–440`) | `validate_removal` rejects duplicate library IDs/root paths, malformed/missing/changed records, duplicate request. One checked candidate under the existing store lock, temporary-file sync/rename; no in-memory change on prepublication error. If rename succeeds but durability is uncertain, adopt published candidate, remove only those selections, show reopen / do not retry old plan; no false unchanged/rollback claim. Not a generic atomic replacement of other metadata actions. |
+
+Preserve exact filter identity, full title/path/tag/record-ID accessible names and Recent chronology;
+no new registry mutation on opening a category. Synthetic regression targets already present:
+`dashboard_trash_accesskit_guards_all_open_roots_without_changing_unrelated_records`,
+`dashboard_bulk_remove_accesskit_filters_confirms_mixed_flags_and_keeps_files`,
+`dashboard_remove_accesskit_guards_open_tabs_and_changed_preview`,
+`dashboard_remove_accesskit_prepublication_failure_and_uncertain_keeps_exact_selection` and the compact VI footer test.
+
+### 8.3. PDF/compile/preflight current distinction (F07/F01)
+
+Current inputs **are not** the accepted PDF bytes: `lib.rs:2098–2160` retains dirty, pending local
+reference/cleanup, trust and retex gates; build start takes `session.pdf_source_fingerprint().ok()`.
+On successful build only, the captured sample accompanies the pinned candidate. `crates/engine/src/pdf_fingerprint.rs:132–209`
+requires a fresh complete scan and checked session root + file paths, required main, verified optional config absence,
+scanned name/alias and artifact exclusions; no cached-list fallback. Existing small-content (≤2 MiB text/Other)
+versus metadata-only policy remains. Failure cannot be a matching sample. `pdf_pane.rs:731–765` sets, in this exact precedence: Unknown if no accepted PDF; otherwise Outdated if pending load/notice;
+otherwise Unverified if not session-built (even if source is dirty); only then, for a session-built
+PDF, Outdated if any document is dirty; otherwise compare complete build/current samples:
+UpToDate for two successful equal samples, Outdated for unequal successful samples, and
+InputsUnavailable for missing build-start or failed current source evidence.
+The checked source sample is on the UI path (debounced and periodic at `shell.rs:1117–1140`);
+F03 #53 measures scans only, not resume, fingerprint UI latency or cold/slow/network I/O. No atomic snapshot,
+complete dynamic input or native case-insensitive FS claim.
+
+| Surface, current code | Actual gate and action boundary |
+|---|---|
+| Load/Cancel/Retry (`pdf_pane.rs:238–262,493–601`; `pdf.rs:300–406,1894+`) | Single bounded preview worker; current pin and exact pending generation must match result + intended session before acceptance. Reading PDF…/Cancel PDF loading while pending, Retry PDF preview on notice. Old accepted pages may remain visible (Showing the previous PDF preview); never promote unaccepted results. Reset document interactions on load/accept, retain reading preferences. Hidden-pane polling; cancel/release/quit invalidation. Not a promise to interrupt parser/kernel-blocked I/O or cap decoded memory. |
+| Edit Find in PDF… (`shell.rs:183–186`), View Zoom/Fit/Present (`879–899`); PDF toolbar (`pdf_pane.rs:228–234`; `pdf.rs:885–1130`) | Edit opener V → ShowPdf + open_search (toolbar displays Find in PDF field when opened, not a second independent opener). Show PDF/log P; menu/shortcut zoom V, toolbar zoom/custom 25–400%, fit/presets/page controls require accepted pages where drawn; invert toggle even without pages, thumbnails/previous/next >1, direct Copy text requires selection and !compact; direct Annotate needs pages, !loading and !compact (compact = available width <384 logical points). In compact mode both actions move to the zoom menu when pages exist, with the same selection / !loading gates respectively. Keep scrollable compact zoom menu. Present V && pages>0 → start_presenting, can show prior pages; no claim of current source mapping merely by presenting. |
+| Export PDF… / Export PDF (`shell.rs:92,414,1104`; `pdf_pane.rs:229,603–624,767–812`; `app_dialogs.rs:536–542`) | Catalog/toolbar E is only cheap visible gate; action requires `current_pdf_key()` (no pending, accepted actual file verifies session, path + content fingerprint). Refresh source evidence. Any non-UpToDate incl InputsUnavailable requires explicit stale-export confirmation with exact display generation; recheck generation, current key before picker and after, exact bytes/digest. Save As explicit target, no source-file alias or final link/FIFO/nonregular destination, verify destination handle/name before truncation, permissions guard, detect change (`pdf_pane.rs:10–93`); existing explicit overwrite, not universal cross-process atomic export. No exporting unaccepted bytes or suppressing confirmation in alias. |
+| Jump PDF to cursor / divider arrows / inverse click (`shell.rs:898–901`; `pdf_pane.rs:330–373,814–822,933–957`) | Menu visible with P/L and cached UpToDate; divider additionally V, SyncTeX available and Preview tab. Handlers `sync_ready` refresh complete source evidence and verify current file; forward needs active document; inverse opens mapped checked location; no use of stale/failed/unverified or pending generation. Do not use V alone or bypass engine index/no-record errors. |
+| Presenter (`pdf_pane.rs:826–931`) | Fullscreen separate viewport only; slide navigation on accepted pages, Esc/close stops. Notes/overlay require presenting, no pending/notice, session-built accepted verified intended file, UpToDate, no dirty or unsettled/new revision; clear on invalidation. No new separate-window feature, no current notes on old preview. |
+| Annotation and local preflight (`pdf_pane.rs:318–329,619–650,690–726`; `app_dialogs.rs:692–701,1527–1540`; `dialogs.rs:1742–1767`; `editor.rs:738–846`) | Annotation draft requires current accepted-file key, save rechecks interaction generation/page/current key, stale text remains copy/cancel not saved to a new PDF. Check for submission P runs existing local scan, requests reload if the accepted file no longer verifies and no load is pending, and adds the stale-PDF issue only if `loaded_pdf.is_some() && pdf_freshness != UpToDate` (not merely Unknown without an accepted PDF); analysis uses current key (not proof of source freshness), matching profile/worker result and fingerprint, no analysis of pending invalid file. No remote Submit or certification. |
+
+Existing #52/#59 regressions for Cancel/Retry previous preview, same-byte substitution, stale annotation/selection,
+presenter notes and ScanLimit/config/pending load can be referenced (e.g. `tests.rs:8237–8699`);
+test these gates again on the actual alias candidate, including adopted, dirty, Outdated, InputsUnavailable,
+missing file, accepted old/pending/cancel, successful current and new generation after confirmation.
+
+### 8.4. History Back/caption, native fallback and M1a prerequisites
+
+`lib.rs:2407–2472` opens History via list; integrated `window_chrome.rs:184–226` draws one Back to editor
+alongside caption actions. Back is enabled only with no lifecycle block, live host dialog or queued template,
+symbol, Settings, About or Shortcuts host; stale spell/DOI editor flags do not trap Back. Captions have their
+separate broader `!lifecycle_blocked() && !dialog_open()` gate. Simultaneous Close takes priority and requests
+Release::Quit, never direct exit. In native fallback draw only inline Back (`history_view.rs:634–670`); actual
+History modal Escape uses lifecycle/live host gate, cancels label edit before leaving; Back only drops the view,
+not project or source. The existing Timeline Snapshot now (saved source), Refresh, All history/Labels,
+From/To stable IDs, explicit Compare/Refresh current source, label Save/Cancel and Restore To snapshot with exact ID
+confirmation remain (`history_view.rs:312–334,396–557`). No Restore Current or implicit source Save.
+
+The one true blank drag region excludes Back and captions. `window_chrome.rs:28–109,136–153,228–275`
+retains eligible Linux/Windows non-tiling integration only with usable root viewport facts; native preference,
+macOS/unsupported fallback and maximized/fullscreen behavior remain. Paint reserved themed gutter before inner clipping,
+keep eight exclusive resize zones; primary drag on the true blank region moves, on reserved edges resizes (no popup;
+`lib.rs:2483–2517` also blocks resize for dialog/lifecycle/palette). Native close uses Release::Quit/CancelClose;
+Gallery retains standalone chrome. Existing `titlebar_history_*` and `history_escape_cancels_label_first_and_respects_modal`
+are relevant, not native OS proof.
+
+**M1a is still unimplemented and requires its own scoped approval.** Use §7 and this refresh as the acceptance
+ledger: first expose UI-only named aliases through existing checked handlers, not new permissions or automatic
+mutations. Priority: recovery accessible even without active file; explicit New file target (root vs folder),
+Compare/Reload active clean/draft state; global local-library/discovery/import for P/A and Typst; Git/setup/MCP
+opener, sample and Dashboard/Quit; Comment opener, Code/Visual exact existing switch, semantic definition/references,
+SyncTeX and settings/transient toggles. Preserve old rows, File recovery, distinct Dashboard/History and title/rail routes.
+No new public/JSON/MCP IDs merely to make aliases searchable; retain existing 22 stable IDs and enabled semantics.
+Require actual new-entry click/keyboard/AccessKit equivalence and cancel/error/disabled checks, including the F04/F05,
+F07/F01, guarded History/modal and source-edit regressions above, EN/VI compact bounds and shortcut ownership.
+M1b grouping and M2 route/native matrix remain later; no deletion of unverified legacy routes. R1 only for equivalent
+UI navigation; any persistent/source-write/security change needs separately scoped R2, build permission/confirmation,
+dependency/CI/release/security-policy R3 stays human-only. This R0 refresh grants neither.
