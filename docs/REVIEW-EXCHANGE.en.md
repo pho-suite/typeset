@@ -1,0 +1,140 @@
+# Local review exchange format (P2) — design proposal
+
+**Status:** design only, for owner review. Nothing here is implemented or authorized to import, export, migrate or write source. This is the format-design PR required by the local-feedback exchange roadmap; a separate R2 implementation plan and approval are required. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
+
+## 1. Purpose and constraints
+
+Exchange feedback files manually between copies of a local project. The useful unit is a thread, its replies, its proposed replacement and the version of the source that was reviewed. Importing an identical packet twice must not duplicate feedback; receiving a later or divergent version must not lose a reply or status. No account, identity provider, server, cloud synchronization, network request, automatic source save, compilation, or transfer is part of this feature.
+
+Today `comments_store.rs` stores a bare list locally and exports `{"version":1,"comments":[...]}`; it also reads a bare list. A reply uses an optional parent **array index**, including the older string-only reply representation. The existing merge detects duplicates by file/range/body/proposal, not stable IDs or reply/status versions. Local Review has separate, durable Pending/Accepted/Rejected decisions and an in-memory exact Undo receipt. A Pending marker is not proof of saved source. That boundary must survive the format upgrade.
+
+## 2. Proposed portable JSON v2
+
+UTF-8 JSON, one object with exactly these required keys; nullable fields below are present as JSON null. No floating-point values, duplicate object keys, unknown v2 fields, or unknown versions. Reject, rather than silently ignore, invalid records, IDs, duplicate thread/reply IDs, cycles and inconsistent digests. JSON field/array ordering and insignificant whitespace are not identity; canonical encodings are defined below. File extension is a convenience, not authority.
+
+```json
+{
+  "format": "pho-typeset-review-exchange",
+  "version": 2,
+  "series_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchange_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "previous_exchange_id": null,
+  "manifest_sha256": "36b0d59c532de3165c164c3680d348e5cb511ee237ac5107369bc3e823619cee",
+  "payload_sha256": "de0099905e11380d843449b4544a0514801882b84cd3ad6f18d84885f1bddb86",
+  "source_versions": [
+    {
+      "path": "chapters/intro.tex",
+      "byte_len": 14,
+      "sha256": "ea791326b05a3f6d0ff824eaab56932916ebbeb0c95a45cc23fdba3206621c85"
+    }
+  ],
+  "threads": [
+    {
+      "thread_id": "cccccccccccccccccccccccccccccccc",
+      "revision": "a769a786ffee1e52bc22108383a3a6cb1abff46a9894b3076042dfd9ff7c21ff",
+      "base_revision": null,
+      "anchor": {
+        "path": "chapters/intro.tex",
+        "source_sha256": "ea791326b05a3f6d0ff824eaab56932916ebbeb0c95a45cc23fdba3206621c85",
+        "start_char": 6,
+        "end_char": 13,
+        "quote": "Results"
+      },
+      "body": "Clarify the result.",
+      "proposal": "Findings",
+      "status": "open",
+      "replies": [
+        {
+          "reply_id": "dddddddddddddddddddddddddddddddd",
+          "parent_reply_id": null,
+          "revision": "efef46d1747e269ce4ff08eb371b03bcc759021d329d5dbcdee8e4c54375ea4d",
+          "base_revision": null,
+          "order_hint": 0,
+          "body": "Will review."
+        }
+      ]
+    }
+  ]
+}
+```
+
+This is a synthetic interoperability vector: the exact UTF-8 source bytes are `Intro\nResults\n` (14 bytes, LF), range [6,13) selects “Results”. Repeated-hex IDs are illustrative test values, not an ID generation technique. The digest values are computed from the framing in §3.
+
+| Field | Meaning |
+|---|---|
+| `format`, `version` | Fixed discriminator and integer 2, separate from legacy v1. |
+| `series_id` | Opaque local exchange-series ID. User explicitly links a series to a selected local project; no inferred global project identity. A project can have several series. An enrolled thread belongs to one series; sharing it in a different series is an explicit copy with new thread/reply IDs. |
+| `exchange_id`, `previous_exchange_id` | ID of one issued packet, and optional preceding issued packet in that series (a lineage hint, not authorization). New payload/version means a new ID; retry of the identical issued packet retains the ID. |
+| `source_versions` | List of referenced project-relative path + exact source byte length + SHA-256 pairs, including distinct revisions of the same path if needed. No source file payload. |
+| `manifest_sha256`, `payload_sha256` | Recomputed manifest and packet fingerprints. Include exact source length, anchor, text, proposal, status, reply identity/parent/order and revisions through the prescribed encoding. Not signatures. |
+| `thread_id`, `reply_id` | Opaque stable IDs, independent of text, position, list order and status. IDs are 32 lowercase hex chars from 128 random bits generated once with an approved OS randomness mechanism. Scope is (series, thread), with reply IDs unique within the series and parent references within their thread. Collision or conflicting reuse is an error/conflict, never identity proof. No machine name, absolute path, timestamp-derived ID or account data. |
+| `revision`, `base_revision` | A content revision (64 lowercase hex SHA-256) and its direct predecessor, or null at creation. Core and replies have independent revisions. A new revision is minted on edit/status/re-anchor, with the previous revision as base; merely exporting/importing unchanged content does not change it. |
+| `anchor` | Exact relative path, original file fingerprint (null = explicitly detached/unverified), scalar-character start inclusive/end exclusive, exact nonempty quote. Non-null fingerprint must reference one exact path+hash in `source_versions`; every manifest tuple must be referenced by at least one non-detached anchor (no unrelated manifest reads). |
+| `body`, `proposal`, `status` | Nonblank comment; proposed replacement text or null (empty replacement is valid deletion proposal); shared feedback status open/resolved only. **Never** Pending/Accepted/Rejected or Undo state. |
+| Reply `parent_reply_id`, `order_hint`, `body` | Null means thread-root reply; otherwise an existing reply ID in the same packet/thread. Parent and nonnegative creation-order hint are immutable for the reply ID; display parent before children, then siblings by order hint and ID. Order hints are not time or precedence. Reply body is nonblank. |
+
+Shared status is distinct from the local record's resolved projection when a local decision is protected. During migration the old resolved flag becomes an open/resolved feedback hint; it is never an acceptance claim. A later local Review decision does not silently publish a shared status revision: export previews the shared status and lets the user explicitly publish a resolved/open update, without changing or exposing the local decision.
+
+IDs correlate versions only within the explicitly linked series. They and SHA-256 do not authenticate a reviewer, author, computer, source ownership or trust. No last-writer-wins based on clocks; a sender can forge an ID, status, base or hash. Names, author attribution and real-time ordering are out of scope.
+
+### Source and anchor boundary
+
+Canonical portable paths use literal UTF-8 forward-slash-separated normal components; reject absolute paths, drive/UNC prefixes, empty/repeated separators, dot/parent segments, backslashes, colon/ADS, NUL/control chars, Windows-forbidden ASCII characters `< > " | ? *`, trailing spaces/dots in a segment and Windows reserved device aliases (case-insensitive CON, PRN, AUX, NUL, COM1–9, LPT1–9, superscript-digit forms, CONIN$, CONOUT$, including extension forms). Do not case-fold, NFC-normalize, URL-decode, expand tilde, or repair into a different path. Require exact path spelling and unique membership in the pinned current project's index, using the existing guarded Review source traversal (regular, bounded UTF-8 source; no followed final/parent symlink, reparse point, FIFO or root substitution). Initial v2 exchange targets indexed TeX/Typst/Bib/Class/Style source; other local comments remain local or legacy-compatible export, without silently omitting them. Only explicitly included, referenced files may be read.
+
+Source digest is SHA-256 over the exact UTF-8 bytes (including BOM, LF/CRLF and final newline), not over displayed or normalized text. Path and byte length are part of version identity. A detached anchor has a null digest; no invented historical fingerprint. Existing comments may bind a new version only after an explicit checked re-anchor or confirmation of the sampled exact range on the chosen current source. A stored historical digest may be transmitted with its original anchor even when current source differs; label that version, do not replace its hash with today's. A matching old quote alone does not establish a matching file version.
+
+Import preview reports **matching version and exact unique quote**, changed-version/ambiguous anchor, detached/unavailable source, dirty-disk conflict or unresolved recovery. Unicode offsets count scalar values, not bytes, graphemes or UTF-16; range length must equal quote scalar count; verify exact original text and uniqueness including overlapping matches. Compare to checked live buffer when open; dirty samples must be explicitly identified and checked against saved/original bytes with the guarded per-file boundary before any actionable binding. If that check is unavailable, keep feedback read-only/detached until explicit re-anchor. Do not read unrelated paths or use general path-based open. A mismatch stays metadata-only, even if the quote matches exactly or moves uniquely. No automatic relocation/re-anchoring from an imported manifest.
+
+## 3. Deterministic digests (normative)
+
+Do not hash arbitrary JSON serialization. Use the following typed binary framing to make semantic equality independent of formatting and key order:
+
+- `U(n)` = unsigned 64-bit big-endian integer; `S(s)` = U(exact UTF-8 byte count) followed by those UTF-8 bytes; `O(s)` = byte 0 for null, otherwise byte 1 followed by S(s); `A(items)` = U(item count) followed by their encoded entries. No text normalization. `H(domain, fields...)` = lowercase hex SHA-256 of S(domain) followed by the concatenated field encodings. Digests and IDs in S/O are their lowercase hex strings.
+- `manifest_sha256 = H("PHO-REVIEW-SOURCES/2", A(S(path), U(byte_len), S(sha256)))`, each array entry is the concatenation of those fields; sort entries by UTF-8 path bytes then hash. Reject duplicate path+hash entries.
+- Thread `revision = H("PHO-REVIEW-THREAD/2", S(series_id), S(thread_id), O(base_revision), S(anchor.path), O(anchor.source_sha256), U(start_char), U(end_char), S(quote), S(body), O(proposal), S(status))`. Reply revisions are deliberately independent from the core thread revision.
+- Reply `revision = H("PHO-REVIEW-REPLY/2", S(series_id), S(thread_id), S(reply_id), O(base_revision), O(parent_reply_id), U(order_hint), S(body))`.
+- `payload_sha256 = H("PHO-REVIEW-PACKET/2", S(series_id), S(exchange_id), O(previous_exchange_id), S(manifest_sha256), A(thread_entries))`. Each thread entry is S(thread_id), S(revision), A(reply_entries); each reply entry is S(reply_id), S(revision). Sort threads and each thread's replies by their ID bytes. Recompute all nested digests before accepting the packet. No digest includes itself.
+- Verify the content under a known revision matches the stored canonical fields, not merely a hash or an asserted base. Base links must not be self-referential, cyclic, or point to a different entity when known. An unknown base is divergence, not proof of succession.
+
+SHA-256 is a version fingerprint only. The workspace already uses SHA-256 in setup and has randomness primitives in its lockfile, not necessarily direct dependencies in Review. This design does not add, repin or enable them; a later implementation must identify an approved existing primitive/wiring, or seek separate manifest/dependency approval per R3. No homemade crypto, FNV/version hint used as source authorization, or global authentication claim.
+
+## 4. Import preview and merge — never replace silently
+
+1. After the user chooses the JSON file, parse/validate one bounded packet with the existing checked state-file read boundary. Verify IDs, parent graph, fields and all digests. Explicitly choose the open project and link the series; a foreign/conflicting series mapping is not silently transferred. Preview all proposed metadata changes, reply versions/status, exact target paths, source availability and quote/replacement diff. No source write, tab activation, recovery checkpoint, or auto-accept on preview.
+2. Compare against fresh persisted local state, not a stale dialog or UI cache. Build a pure plan for the whole packet. No partial import on malformed data/limit failure. Re-check checked project identity, exact local state/decisions, chosen file bytes, source sample/anchor state and limits at Confirm; if anything changed, abort and show a refreshed preview. Metadata-only commit under the existing cooperating project lock, one staged bounded, validated atomic local-state replacement in the checked private state directory. Recheck exact expected bytes/identity and reject link/special-file or directory substitution at commit; prefer existing vetted directory-relative/atomic helpers and document platform limits. Report uncertainty after a possible commit and reload checked state, never retry blindly. No cross-process CAS guarantee or write to the recovery store.
+3. Apply this deterministic table to the composite identity (series, thread, reply if any). Replies with distinct stable IDs are independently unioned; one reply's conflict does not erase another. Preserve existing display order, append otherwise-new siblings deterministically by order hint/ID, always parent before child. No omission means deletion.
+
+| Condition | Planned result (must be shown before Confirm) |
+|---|---|
+| Known exchange ID and identical canonical payload | No-op. Same ID with different payload is a hard conflict: refuse the packet, preserve original receipt and data. New exchange with entirely known revisions is duplicates/no data change; record its receipt only on explicit confirmation. |
+| Unknown thread/reply ID, valid content | Add once with the received identity. Source mismatch/unknown anchor is non-actionable metadata, not permission to alter a source. Reply parent must belong to same thread; no invented parent. |
+| Known entity, identical known revision/content | No-op; an older previously known revision does not replace the active one. |
+| Incoming direct base equals local active revision, no protected local decision/anchor conflict | After preview, fast-forward just this core/reply's metadata revision, retain lineage. Reply additions are independent. Changed anchor/proposal/version on a changed or unavailable source is held for explicit conflict/re-anchor, not actionable. Shared status moves only as reviewed metadata, never a local decision. |
+| Unknown base, divergent known base, same entity ID with different branch, changed immutable reply parent/order, or valid out-of-order packet | Keep active local version unchanged and preserve complete incoming variant (body, quote, proposal, reply, status, base, provenance). Show both alternatives. Do not duplicate an actionable thread or discard an incoming reply. Later known lineage may help a user resolve, never auto-select a winner on a timestamp or asserted ancestry. |
+| Local Pending/Accepted/Rejected record | Freeze the exact local record/decision, including its quote, proposal, reply order and status. Store incoming replies/core/status as separate read-only variants in the **same** local metadata envelope; they must not appear as updates to the protected record or alter its local resolved flag. User may inspect/reconcile manually (existing local Review controls); import never attaches an Undo receipt, clears Pending, marks Accepted/Rejected, reapplies a proposal or infers a saved edit from source text. |
+| Tombstoned locally removed entity | Show “previously removed”; do not resurrect on replay. User may explicitly restore/copy later. V2 contains no deletion command; omitted thread/reply is not a tombstone. |
+
+Conflict UX: display both complete versions and their known relation. User can keep the local active version, explicitly adopt a metadata alternative (only unprotected record, fresh state and valid anchor), or copy to a separate thread with new stable IDs and recorded provenance. Preserve other variants/history even after choosing an active one, within bounds. Re-anchor or local decision reconciliation is a separate explicit action; accepting a suggestion is **only** the existing guarded unsaved Review transaction after exact current-version/source/range/unique-quote revalidation, no automatic publication. Imported resolved is shared feedback state, not acceptance. The import never calls source edit/save/build APIs or changes autosave/recovery exclusion.
+
+## 5. Durable local state and v1 compatibility
+
+Stable IDs, lineage, conflict versions and replay state must survive reopen/crash. Propose a **versioned local envelope** at the existing project comments-store location, not a second sidecar with cross-file consistency risk. Conceptual fields: `local_format`, `version`, `local_threads` (stable local/series/thread/reply IDs and validated projection of existing Comment/Reply fields), `versions` (core/reply revisions and conflict variants), `series_links` (local project association), `received` (exchange ID + digest/receipt), `issued` (outbound version receipt), `legacy_aliases`, and local `tombstones`. Local-only decision and recovery bindings stay local and are never portable; the live Undo receipt is never serialized. Any reply-index projection must validate stable parent IDs and preserve old order, use stable IDs for changes thereafter.
+
+No automatic upgrade on merely opening Review. Explicit opt-in migration with a preview and exact original regular-file backup under existing private state; read/validate raw list, do not silently filter a malformed decision/blank record, collapse ambiguous duplicates, rewrite quote, lose reply nesting/status, or reinterpret accepted proposals. Migrate valid records by assigning stable IDs once and mapping each old parent index deterministically to its reply ID (legacy string reply has no parent); preserve exact logical old Comment and decision data, validate and read back new state. If unsupported/corrupt/over limit/backup or publish fails, retain exact old state or report post-publication uncertainty; leave source and recovery untouched. Older builds must refuse unknown local envelope (no auto-downgrade). The implementation plan must update every local read/edit/save/relocate/Accept/Reject path to respect frozen decision invariants; every intentional portable core or reply change creates its own revision with the prior current revision as base; no use of generic v1 whole-list save that would discard IDs or variants.
+
+Read both v1 objects and bare comment arrays with the documented legacy fields and string/index replies. Treat any local `decision` in a legacy input as non-authoritative and strip it; terminal resolved is only a shared status hint, never local acceptance. Legacy has neither stable ID nor file-version proof. Use `legacy_digest = H("PHO-REVIEW-LEGACY/1", S(path), U(start), U(end), S(quote), S(body), O(proposal), S(status), A(reply_entries))`, where status is open/resolved from the portable resolved flag (never local decision), missing suggestion/replies use null/empty, and each reply entry is optional parent index (byte 0 if null, otherwise byte 1 then U(index)) followed by S(body), in original list order. The legacy string reply maps to null parent. This complete portable-content fingerprint includes **all** replies, not the partial v1 merge tuple; retain per-series legacy fingerprint→stable ID/receipt in the same bounded local envelope. An identical unambiguous complete record can be associated once and a replay is a no-op. Similar v1 identity with changed reply/status/body is only a candidate: show both and require explicit association or separate copy, never the old partial merge-key skip/overwrite. Ambiguous identical multiplicities or invalid/out-of-range/forward/cyclic legacy parents or unsafe paths cannot be repaired silently: reject the packet and keep incoming file for correction. Legacy source anchors require explicit checked re-anchor before actionable use; do not retroactively claim a historical source digest. Keep explicit legacy v1 export as a lossy compatibility copy, after preview warns that IDs, lineage and conflict details do not travel; if unresolved alternatives cannot be represented, require v2 or explicitly selected representable comments. No silent conflict flattening.
+
+Export v2 only by explicit selection of threads/series and user-picked new destination. Preview exact relative paths, quotes, replies, proposals, versions/digests, any unsaved sampled source and local metadata/IDs to be assigned. V2 permits one revision per entity ID in a packet; if unresolved local variants exist, require explicit variant selection (or separate packets) with a list of not-included alternatives, never flatten or delete them locally. No full source file or absolute root, state/recovery/draft paths, account, author or host data. Quote/feedback/path/hash may itself disclose private information; user decides what leaves their machine. A checked version unavailable at export stays marked detached/historical, not fabricated; offer safe re-anchor first. Stage ID/issued receipt metadata locally before publishing the chosen packet (single envelope), then bounded atomic no-clobber publication to selected parent, never overwrite existing destination/symlink/FIFO or copy arbitrary source files. If file publication fails, report it and keep metadata/proposals; retry identical issued content only with same ID, otherwise issue a new ID after confirmation. Local metadata and exported file are separate files, not a global transaction. No network/send action; the user transfers the file themselves.
+
+## 6. Explicit caps and threat check (implementation gate)
+
+Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.
+
+| R2 threat question | Required behavior / synthetic test evidence |
+|---|---|
+| What is untrusted? | Chosen JSON, IDs/base/revision/parent, source manifest and metadata labels, legacy arrays, paths, proposal text, local file/tree/decision changes. Reject duplicate/unknown keys, bad versions, forged digest/ID reuse, malformed fields, invalid UTF-8/limits and reply cycles/foreign parents. |
+| Can it get outside project/process/data? | Reject traversal, absolute/UNC/ADS/backslash/device aliases, ambiguous normalization, unindexed targets and same-path replacement root, symlink/reparse/FIFO, oversized file and unsafe state/export destination. Tests use temp project/outside dummy and root/parent/final swaps; no reading external source bytes, no filesystem traversal from imported paths. |
+| Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
+| Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
+
+**Release decision:** this document is R0 only. A separate owner-approved R2 design/implementation PR must specify migration, exact parser/store limits and negative tests, fresh local decision checks, checked local-state I/O and UI preview/confirmation. Independent review, normal full security gate, cargo-deny and human CODEOWNERS required; any necessary direct dependency/manifest, new primitive/pin, sandbox/permissions or network scope is R3, separate human approval, not authorized here. No code or dependency changes are proposed in this docs PR.
