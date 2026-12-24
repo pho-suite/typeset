@@ -55,7 +55,7 @@ impl ReviewStoreView {
     }
 }
 
-fn no_live_acceptance(session: &Session, live_ui_acceptance: bool) -> StoreResult<()> {
+pub(super) fn no_live_acceptance(session: &Session, live_ui_acceptance: bool) -> StoreResult<()> {
     conflict_unless(!live_ui_acceptance && session.last_review_receipt.is_none(), "finish the live local review acceptance first")
 }
 
@@ -179,14 +179,14 @@ impl BoundAnchorEvidence {
     }
 }
 
-const MAX_SAMPLE_BYTES: u64 = 64 * 1024 * 1024;
+pub(super) const MAX_SAMPLE_BYTES: u64 = 64 * 1024 * 1024;
 
-struct CurrentSource {
-    path: PathBuf,
-    text: String,
-    saved_byte_len: u64,
-    saved_sha256: String,
-    dirty: bool,
+pub(super) struct CurrentSource {
+    pub(super) path: PathBuf,
+    pub(super) text: String,
+    pub(super) saved_byte_len: u64,
+    pub(super) saved_sha256: String,
+    pub(super) dirty: bool,
 }
 
 fn source_error(error: crate::EngineError) -> StoreError {
@@ -199,6 +199,14 @@ fn read_current(session: &Session, file: &str, limit: u64) -> StoreResult<Curren
     wire::validate_path(file)?;
     let _guard = session.review_project_guard().map_err(source_error)?;
     let (path, disk) = session.review_source_limited(file, false, limit).map_err(source_error)?;
+    current_from_checked_disk(session, file, path, disk, limit)
+}
+
+/// Shared baseline/dirty check after a guarded, bounded indexed saved-file read.
+/// The caller must establish the checked file identity before passing its bytes.
+/// This function never opens a path or changes the live buffer/recovery state.
+pub(super) fn current_from_checked_disk(session: &Session, file: &str, path: PathBuf, disk: String, limit: u64) -> StoreResult<CurrentSource> {
+    require(disk.len() as u64 <= limit, "review saved source sample exceeds its byte limit")?;
     conflict_unless(!session.has_pending_draft(&path), "resolve pending recovery before sampling review source")?;
     let saved_byte_len = disk.len() as u64;
     let saved_sha256 = wire::source_digest(disk.as_bytes());

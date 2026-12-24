@@ -212,6 +212,16 @@
   nguồn/recovery, I/O đích, dependency hay mạng. D2 phải xác nhận lại state ghim/bằng
   chứng mới, kiểm công bố/load metadata trước xuất không ghi đè rõ ràng; không tự thử
   lại khi công bố chưa chắc chắn.
+- **Preview nhập góp ý có bảo vệ (R2-3C1)**: preview engine dùng một lần, chưa bật;
+  chỉ gói local được chọn rõ, giữ ghim thư mục/file thường trong suốt thao tác,
+  giải mã nghiêm có cap trước lấy mẫu nguồn. Chọn đúng series/link/bản ghi legacy.
+  Chỉ lấy mẫu tập con đường dẫn có chỉ mục được chọn rõ trong gói, kiểm tra
+  live/disk/recovery theo B1, giữ ghim file/thư mục cha, tính chi phí kiểm tra
+  literal/proof có cap. Metadata không khả dụng/detached không cấp quyền nguồn.
+  Xác nhận kiểm tra lại đúng gói, store/root, identity/bằng chứng nguồn và plan
+  tất định với cùng ID; cũ thì dừng, replay là no-op đã kiểm, không tự thử lại
+  khi công bố chưa chắc chắn. Chỉ công bố metadata, không caller runtime,
+  ghi nguồn/recovery hay mạng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
