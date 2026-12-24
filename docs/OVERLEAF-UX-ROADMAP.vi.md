@@ -4,6 +4,8 @@
 **Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
 **Trạng thái:** kế hoạch giao diện; chưa triển khai đổi style và chưa xác nhận QA native mới.
 
+**Tài liệu đi kèm:** [Roadmap thao tác và menu](OVERLEAF-FEATURE-ROADMAP.vi.md) đối chiếu sáu menu trong ảnh với lệnh local và các PR tính năng đề xuất. VUX-4 phụ trách trình bày; FP1 phụ trách đường vào lệnh.
+
 ## 1. Mục tiêu và bằng chứng
 
 Mục tiêu của người dùng: làm workspace viết tài liệu gần trải nghiệm Overleaf nhất trong khả

@@ -4,6 +4,8 @@
 **Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
 **Status:** visual plan only; no style implementation or new native acceptance in this document.
 
+**Companion:** [Workflow and menu roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) maps the six observed menus to real local commands and proposed feature PRs. VUX-4 owns visual treatment; FP1 owns command routing.
+
 ## 1. Goal and evidence
 
 Owner goal: make the writing workspace as familiar to Overleaf users as practical, including the

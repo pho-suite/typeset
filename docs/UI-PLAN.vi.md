@@ -11,6 +11,8 @@ nhận ra cùng một sản phẩm — và **nhanh**: không tốn CPU khi đứ
 
 **Roadmap visual mới (24/12/2026, chỉ kế hoạch):** [UI/UX theo tham chiếu Overleaf](OVERLEAF-UX-ROADMAP.vi.md), gồm palette riêng Typeset, button, baseline và nghiệm thu từng phase. Giữ backlog reliability/R2 tách riêng.
 
+**Kế hoạch thao tác và menu (chỉ kế hoạch):** [Roadmap tính năng, đường vào menu và nghiệm thu PR](OVERLEAF-FEATURE-ROADMAP.vi.md). FP0–FP7 tách chức năng khỏi style; M0–M2 bao quát khả năng tìm lệnh và menu gọn. Không cấp thêm quyền triển khai hay thay đổi bảo mật.
+
 File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong thì chuyển vào
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) (nơi mô tả cái đang có).
 
