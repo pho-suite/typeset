@@ -552,3 +552,6 @@ fn vux0b_editor_state_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux0b2_toolbar_qa.rs"]
+mod toolbar;
