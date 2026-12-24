@@ -258,6 +258,68 @@ chưa chắc chắn). Test AccessKit headless kích hoạt nút Accept legacy th
 đề xuất, nguồn, recovery không đổi. Không bật v2.
 
 
+### R2-3D1 planner phát hành thuần (chưa phải luồng xuất)
+
+`review_exchange_store/issuance.rs` chuẩn bị một plan metadata typed bất biến và
+preview gói v2 chuẩn đầy đủ cho series và tập hàng local hiện tại chính xác, khác
+rỗng do người dùng chọn rõ ràng. Thread đã enroll cần chọn revision core và các
+revision trả lời rõ ràng, tối đa một revision mỗi ID trả lời. Thiếu/khác chủ thể cha,
+chọn trùng, hàng chính xác đã cũ, khác series, thread/trả lời đã xóa khi phát hành mới,
+hay vượt cap byte/bản ghi thì từ chối cả plan. Không tự chọn biến thể active/mới nhất,
+hợp trả lời, đọc dependency, dựng lại nguồn, đổi quyết định hay lưu cả danh sách.
+Codec kiểm đồ thị và fingerprint chuẩn; sắp mảng theo định danh wire ổn định (tuple
+nguồn theo path/hash) để mã hóa lặp lại được. Preview riêng liệt kê các revision core/
+trả lời không gửi, composition active/retained/receipt đầy đủ không gửi, alias legacy
+và ID trả lời legacy đã xóa local; bản ghi, biến thể, provenance và tombstone gốc
+vẫn giữ trong envelope local.
+
+Enroll **rõ ràng** một hàng local-only chưa được bảo vệ dùng ID thread/trả lời
+portable mới từ pool có cap cung cấp, kiểm trùng với định danh local và trao đổi đã
+có. ID local ổn định, phép chiếu chính xác, thứ tự/cha trả lời, liên kết legacy và
+tuple nguồn đã khai báo vẫn giữ; neo portable dùng nguyên tuple cũ hoặc vẫn detached.
+Shared status của thread đã enroll là status của core portable bất biến đã chọn,
+không phải cờ resolved override local hay marker Pending/Accepted/Rejected. Planner
+này không enroll hàng local-only được bảo vệ; copy/hòa giải nếu duyệt riêng cần
+định danh/provenance rõ ràng và an toàn quyết định trước khi xuất. Không thêm chuyển
+series/copy, enroll ngầm, xuất v1 lossy mới hay xóa local trong đợt này.
+
+Preview nguồn phân biệt detached, lịch sử/không khả dụng, và khớp chính xác với
+mẫu nguồn **được cung cấp** (gồm trạng thái chưa lưu cung cấp). Mẫu phải khớp
+đúng neo literal đã chọn và tuple path/hash/length đầy đủ; không gán fingerprint
+cho hàng detached, không neo lại biến thể cũ hay cấp quyền nguồn lâu dài. Controller
+sau phải lấy bằng chứng live/đĩa indexed có bảo vệ mới và xác nhận lại; không cung
+cấp mẫu thì giữ phiên bản lịch sử chưa xác minh. Không thêm tệp nguồn, toàn bộ văn
+bản nguồn, root tuyệt đối, quyết định local, ID/phép chiếu local, trạng thái recovery,
+cờ chưa lưu preview hay danh sách bỏ qua riêng vào gói portable. Path/quote/body/
+đề xuất/trả lời portable được chọn tự nó nhạy cảm và cần xem trước.
+
+Plan mới stage một receipt `issued` chính xác trong cùng envelope `LocalState`
+có cap, gồm revision được chọn chuẩn và fingerprint manifest/payload. Link series
+mới cần cho phép rõ ràng, exchange ID mới không trùng định danh đã giữ, predecessor
+nếu có phải là receipt đã biết trong series đó. Không tái dùng ID đã nhận để phát
+hành local. Tái dùng ID đã phát hành cùng nội dung chuẩn đầy đủ là plan metadata
+không đổi; nội dung khác là xung đột cứng, không phải phiên bản mới của ID đó.
+Retry rõ ràng cần receipt đã phát hành chính xác được giữ, kiểm toàn store và phục
+dựng gói trước giống byte kể cả hàng local đã sửa/xóa sau đó; định danh thread/trả
+lời đã xóa nếu có hiện trong preview riêng, không hồi sinh bản ghi. Hết cap không
+prune receipt. Bỏ plan là Hủy. D1 không I/O hay sinh ID; typed plan tự nó không
+có quyền công bố.
+
+D2 phải nối preview biến thể/bỏ qua thực và xác nhận rõ ràng, kiểm lại store trước
+đã ghim, project/session và bằng chứng đã chọn với không có receipt acceptance
+đang sống, công bố metadata có bảo vệ trước rồi load/phục dựng receipt issued đúng
+trước khi công bố đích không ghi đè có kiểm tra. Lỗi hoặc công bố metadata chưa chắc
+chắn không cho quyền ghi gói hay thử lại mù quáng; mở lại state đã kiểm và xác nhận
+lại. Công bố tệp wire là thao tác riêng, không transaction nguyên tử với metadata
+local. Retry giống hệt là rõ ràng, không tự động. UI thật, kiểm đích, công bố tệp
+portable và luồng hai project offline/bàn phím/AT/native chưa được D1 triển khai.
+Xuất v1 lossy chọn bản biểu diễn được và copy xuyên series có thể quyết định riêng.
+Test tổng hợp: 9 test D1, tổng 63/63 test engine `review_exchange` chọn lọc đạt trên
+base B1, gồm encode/decode/retry local đúng hệt, tuple detached/lịch sử, trùng ID mới,
+composition không gửi, status quyết định được bảo vệ/reopen local, cha/trả lời đã xóa,
+chọn cũ, cap receipt và envelope mã hóa độc lập. Không nghiệm thu runtime/native.
+
+
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
 Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.

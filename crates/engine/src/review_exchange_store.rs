@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize, de};
 use crate::review_exchange::{self as wire, LegacyComment, LegacyReply, Reply, SourceVersion, Status, Thread};
 
 mod adapter;
+mod issuance;
 mod local_actions;
 mod merge;
 mod state_io;
@@ -21,6 +22,10 @@ mod validate;
 pub use adapter::{
     AnchorRequest, BoundAnchorEvidence, DecisionPublication, LocalChange, LocalChangePreview, LocalDraftRequest, LocalReplyView, LocalRowView,
     PendingPreview, ReviewStoreView, UpgradePreview, UpgradeSummary, VersionedReviewView,
+};
+pub use issuance::{
+    IssuePlan, IssueRequest, OutboundChoice, OutboundComposition, OutboundSample, OutboundSelection, OutboundSourceStatus, OutboundThreadPreview,
+    plan_issue, plan_retry_issue,
 };
 pub use local_actions::{
     CoreEdit, DecisionAction, DecisionPlan, LocalAnchorSample, LocalDraft, checked_local_row, plan_add_local, plan_add_local_reply, plan_adopt_core,
