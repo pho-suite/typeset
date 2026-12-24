@@ -662,7 +662,7 @@ Các đường có tên hiện có **không cần alias lặp**:
   compact còn lại của menu cũ cần test/fix viewport riêng, không lặp
   đường lệnh.
 
-Test candidate (`tests_m1a.rs`): compact EN/VI scale hiệu dụng 125%,
+Test local thật (`tests_m1a.rs`): compact EN/VI scale hiệu dụng 125%,
 chuột/AT focus/Enter thật và bounds hit thực; Dashboard giữ dirty Quit
 → confirm cũ → Cancel/Escape, AT Click stale khi đang quyết định không
 thay hay duyệt nó. Không có dự án, thư viện local hiện vị trí đã nhớ
@@ -673,5 +673,11 @@ lập không khả dụng không dùng được alias kể cả Resume vắng m�
 AT stale/disable không làm gì. Restore record fixture, Resume và
 đường Editor Edit cũ vẫn mở thư viện. Test mới không dùng picker
 native, dữ liệu user, model/network, compiler hay công bố source.
-Chờ focused test và full gate/CI; chưa khẳng định nghiệm thu native
-AT/IME/window-manager hay M2.
+Source được chạy đúng `dc08ec72f0991dee9268c35dd362e7233e9c9dd4` pass
+**6/6 M1a** (hai test Dashboard mới, bốn M1a-1 cũ) và **54/54 regression
+exact liên quan** (1 Bib, 29 engine, 24 UI; 60 test riêng ở hai lượt),
+offline và serial. Clippy nghiêm ngặt workspace all-target
+`--locked --offline -j1 -- -D warnings` pass. Inventory phát hiện
+engine 372, project 37, UI 451 (hai test mới), không phải số full-gate
+pass. Không GPU/update golden; chờ full gate/CI; chưa khẳng định
+nghiệm thu native AT/IME/window-manager hay M2.

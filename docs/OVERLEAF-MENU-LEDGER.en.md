@@ -678,7 +678,7 @@ or regrouping. Existing named routes **do not need a duplicate**:
   remaining compact reachability problem of a legacy menu is a
   separate viewport test/fix, not a reason to duplicate commands.
 
-Candidate tests (`tests_m1a.rs`): compact EN/VI at actual 125% scaling,
+Actual local tests (`tests_m1a.rs`): compact EN/VI at actual 125% scaling,
 real pointer/AT focus/Enter activation and actual hit bounds; dirty
 retained Dashboard Quit → existing confirmation → Cancel/Escape, stale
 AT Click during that decision does not replace or approve it. With no
@@ -690,6 +690,12 @@ and an artificially unavailable synthetic record cannot use the alias
 even when Resume is absent; stale and disabled AT actions are inert.
 After restoring that fixture record, Resume and the existing Editor
 Edit library route work. No native picker, user data, model/network,
-compiler or source publication in the new tests. Focused results and
-full gate/CI pending; no native AT/IME/window-manager or M2 acceptance
-claim.
+compiler or source publication in the new tests. The exact exercised
+source `dc08ec72f0991dee9268c35dd362e7233e9c9dd4` passed **6/6 M1a**
+(two new Dashboard tests, four existing M1a-1) and **54/54 exact related
+regressions** (1 Bib, 29 engine, 24 UI; 60 distinct tests across both
+runs), offline and serial. Strict workspace all-target Clippy
+`--locked --offline -j1 -- -D warnings` passed. Discovered inventory
+engine 372, project 37, UI 451 (two new), not a full-gate pass count.
+No GPU or golden update; full gate/CI pending; no native
+AT/IME/window-manager or M2 acceptance claim.
