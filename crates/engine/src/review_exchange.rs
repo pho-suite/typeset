@@ -867,17 +867,23 @@ pub fn match_anchor(anchor: &Anchor, version: Option<&SourceVersion>, text: &str
     if version.byte_len != text.len() as u64 || source_digest(text.as_bytes()) != digest {
         return AnchorMatch::ChangedVersion;
     }
-    if anchor.end_char > text.chars().count() as u64 {
+    match_sample_range(anchor.start_char, anchor.end_char, &anchor.quote, text)
+}
+
+/// The same exact scalar/unique quote check for a supplied local-only sample. The
+/// caller separately checks the literal source path/version; no relocation or I/O.
+pub(crate) fn match_sample_range(start: u64, end: u64, quote: &str, text: &str) -> AnchorMatch {
+    if validate_range(start, end, quote).is_err() || text.len() as u64 > MAX_SOURCE_BYTES || end > text.chars().count() as u64 {
         return AnchorMatch::Invalid;
     }
     let byte_at = |index| text.char_indices().nth(index as usize).map_or(text.len(), |(byte, _)| byte);
-    let begin = byte_at(anchor.start_char);
-    let end = byte_at(anchor.end_char);
-    if text.get(begin..end) != Some(anchor.quote.as_str()) {
+    let begin = byte_at(start);
+    let end = byte_at(end);
+    if text.get(begin..end) != Some(quote) {
         return AnchorMatch::Invalid;
     }
     let Some(first) = text[begin..].chars().next() else { return AnchorMatch::Invalid };
-    if text.find(&anchor.quote) != Some(begin) || text[begin + first.len_utf8()..].contains(&anchor.quote) {
+    if text.find(quote) != Some(begin) || text[begin + first.len_utf8()..].contains(quote) {
         return AnchorMatch::Ambiguous;
     }
     AnchorMatch::Exact

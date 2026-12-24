@@ -80,6 +80,7 @@ fn review_exchange_store_raw_legacy_migration_preserves_duplicates_decisions_ord
         assert_eq!(local.local_reply_ids.len(), 2);
         assert_eq!(local.projection.replies[1].parent, Some(0));
         assert!(local.enrollment.is_none() && local.series_id.is_none());
+        assert!(local.local_source.is_none() && !local.local_reopened);
     }
     assert_ne!(next.rows()[0].local_id, next.rows()[1].local_id);
     assert_ne!(next.rows()[0].local_reply_ids, next.rows()[1].local_reply_ids);
@@ -340,8 +341,8 @@ fn review_exchange_store_frozen_decisions_preserve_all_incoming_variants() {
         let variant = validate::packet_for_receipt(plan.after(), &plan.after().received()[1]).unwrap();
         assert_eq!(variant.threads[0].body, "Incoming text");
         assert_eq!(variant.threads[0].replies.len(), 2);
-        assert!(plan_remove_thread(plan.after(), &protected.local_id).is_err());
-        assert!(plan_remove_reply(plan.after(), &protected.local_id, &protected.local_reply_ids[0]).is_err());
+        assert!(plan_remove_thread(plan.after(), &protected).is_err());
+        assert!(plan_remove_reply(plan.after(), &protected, &protected.local_reply_ids[0]).is_err());
     }
 }
 
@@ -349,7 +350,7 @@ fn review_exchange_store_frozen_decisions_preserve_all_incoming_variants() {
 fn review_exchange_store_tombstones_do_not_resurrect_thread_or_reply_and_no_implicit_reparent() {
     let (state, packet) = first();
     let row = state.rows()[0].clone();
-    let removed = plan_remove_thread(&state, &row.local_id).unwrap();
+    let removed = plan_remove_thread(&state, &row).unwrap();
     assert!(removed.after().rows().is_empty());
     assert_eq!(removed.after().removed()[0], row);
     let replay = plan_v2(removed.after(), &packet, false, &[], pool(20, 0)).unwrap();
@@ -366,7 +367,7 @@ fn review_exchange_store_tombstones_do_not_resurrect_thread_or_reply_and_no_impl
     assert_eq!(received.after().received().len(), 2);
 
     let original_reply_id = packet.threads[0].replies[0].reply_id.clone();
-    let removed_reply = plan_remove_reply(&state, &row.local_id, &row.local_reply_ids[0]).unwrap();
+    let removed_reply = plan_remove_reply(&state, &row, &row.local_reply_ids[0]).unwrap();
     assert!(removed_reply.after().rows()[0].projection.replies.is_empty());
     assert_eq!(removed_reply.after().reply_tombstones()[0].reply_id, original_reply_id);
     let mut child = packet.clone();
@@ -378,7 +379,7 @@ fn review_exchange_store_tombstones_do_not_resurrect_thread_or_reply_and_no_impl
     assert_eq!(held.summary().previously_removed, 1);
     assert_eq!(held.summary().held_versions, 1);
     let active_child = plan_v2(&state, &child, false, &[], pool(20, 4)).unwrap();
-    assert!(plan_remove_reply(active_child.after(), &row.local_id, &row.local_reply_ids[0]).is_err());
+    assert!(plan_remove_reply(active_child.after(), &active_child.after().rows()[0], &row.local_reply_ids[0]).is_err());
 }
 
 #[test]
@@ -454,7 +455,7 @@ fn review_exchange_store_legacy_requires_explicit_association_and_preserves_alia
     assert!(new_row.decision.is_none());
     assert!(new_row.enrollment.is_none());
     assert_ne!(new_row.local_id, selected.local_id);
-    let removed = plan_remove_thread(copied.after(), &new_row.local_id).unwrap();
+    let removed = plan_remove_thread(copied.after(), new_row).unwrap();
     let replay = plan_legacy(removed.after(), &new_series, &[record], false, &[], pool(50, 0)).unwrap();
     assert!(!replay.changed());
     assert_eq!(replay.summary().previously_removed, 1);
@@ -759,4 +760,420 @@ fn review_exchange_store_requires_live_lock_and_refuses_live_acceptance_receipt_
     assert!(snapshot.publish_upgrade(&fixture.session, plan).is_err());
     assert_eq!(fs::read(&fixture.file).unwrap(), raw);
     assert_eq!(fs::read(&fixture.main).unwrap(), b"source");
+}
+
+fn local_sample() -> LocalAnchorSample {
+    LocalAnchorSample::from_sample("main.tex", 0, 1, "x", "x rest").unwrap()
+}
+fn local_draft(sample: Option<LocalAnchorSample>) -> LocalDraft {
+    LocalDraft { file: "main.tex".into(), start: 0, end: 1, quote: "x".into(), text: "Local proposal".into(), suggestion: Some("y".into()), sample }
+}
+fn first_local(sample: Option<LocalAnchorSample>) -> LocalState {
+    plan_add_local(&empty(), &[local_draft(sample)], pool(1000, 1)).unwrap().after().clone()
+}
+fn golden_sample() -> LocalAnchorSample {
+    LocalAnchorSample::from_sample("chapters/intro.tex", 6, 13, "Results", "Intro\nResults\n").unwrap()
+}
+fn edit_text(text: &str) -> CoreEdit {
+    CoreEdit { body: Some(text.into()), ..Default::default() }
+}
+
+#[test]
+fn review_exchange_store_local_batch_add_preserves_duplicate_stable_ids_and_requires_exact_record() {
+    let before = empty();
+    let draft = local_draft(Some(local_sample()));
+    let added = plan_add_local(&before, &[draft.clone(), draft.clone()], pool(1000, 2)).unwrap();
+    assert_eq!(added.summary().added_threads, 2);
+    let state = added.after();
+    assert!(before.rows().is_empty());
+    let first = state.rows()[0].clone();
+    let second = state.rows()[1].clone();
+    assert_ne!(first.local_id, second.local_id);
+    assert_eq!(first.projection, second.projection);
+    assert_eq!(first.local_source, Some(local_sample().version().clone()));
+    assert!(first.enrollment.is_none() && first.series_id.is_none());
+    assert!(first.shared_status(state).is_none());
+    let edited = plan_edit_core(state, &second, &edit_text("Only the second duplicate")).unwrap();
+    assert_eq!(edited.after().rows()[0], first);
+    assert_eq!(edited.after().rows()[1].projection.text, "Only the second duplicate");
+    assert_eq!(edited.after().rows()[1].local_id, second.local_id);
+    assert!(edited.after().cores().is_empty(), "unenrolled local fields do not invent portable revisions");
+    assert!(plan_edit_core(edited.after(), &second, &edit_text("Stale second row")).is_err());
+    assert_eq!(checked_local_row(edited.after(), &first).unwrap(), &first);
+    assert!(checked_local_row(edited.after(), &second).is_err());
+    let mut wrong_sample = draft.clone();
+    wrong_sample.file = "other.tex".into();
+    assert!(plan_add_local(state, &[draft.clone(), wrong_sample], pool(2000, 2)).is_err());
+    assert!(plan_add_local(state, &[draft.clone(), draft.clone()], pool(2000, 1)).is_err());
+    assert!(plan_add_local(state, &[draft], pool(1000, 1)).is_err());
+    assert_eq!(state.rows(), &[first, second]);
+    assert!(LocalAnchorSample::from_sample("../outside.tex", 0, 1, "x", "x").is_err());
+    assert!(LocalAnchorSample::from_sample("main.tex", 0, 2, "aa", "aaa").is_err());
+    assert!(LocalAnchorSample::from_sample("main.tex", 1, 2, "x", "x rest").is_err());
+}
+
+#[test]
+fn review_exchange_store_local_detached_reanchor_exact_unicode_and_changed_version_blocks_pending() {
+    let state = first_local(None);
+    let original = &state.rows()[0];
+    let sample = local_sample();
+    assert!(plan_decision(&state, original, DecisionAction::BeginPending(&sample)).is_err());
+    let bound = plan_reanchor(&state, original, &sample).unwrap();
+    let row = &bound.after().rows()[0];
+    assert_eq!(row.projection, original.projection);
+    assert_eq!(row.local_id, original.local_id);
+    assert_eq!(row.local_source.as_ref(), Some(sample.version()));
+    let changed = LocalAnchorSample::from_sample("main.tex", 0, 1, "x", "x changed version").unwrap();
+    assert!(plan_decision(bound.after(), row, DecisionAction::BeginPending(&changed)).is_err());
+    assert!(plan_decision(bound.after(), row, DecisionAction::BeginPending(&sample)).is_ok());
+
+    let unicode = LocalAnchorSample::from_sample("notes.txt", 1, 3, "é\u{301}", "🦀é\u{301} local\r\n").unwrap();
+    let reanchored = plan_reanchor(bound.after(), row, &unicode).unwrap();
+    let new_row = &reanchored.after().rows()[0];
+    assert_eq!(new_row.projection.file, "notes.txt");
+    assert_eq!((new_row.projection.start, new_row.projection.end), (1, 3));
+    assert_eq!(new_row.projection.quote, "é\u{301}");
+    assert_eq!(new_row.projection.suggestion, original.projection.suggestion);
+    assert_eq!(new_row.local_source.as_ref(), Some(unicode.version()));
+    assert!(
+        plan_decision(reanchored.after(), new_row, DecisionAction::BeginPending(&unicode)).is_ok(),
+        "local-only safe text can be checked without v2 enrollment"
+    );
+    assert!(!plan_reanchor(reanchored.after(), new_row, &unicode).unwrap().changed());
+    let (imported, _) = first();
+    assert!(plan_reanchor(&imported, &imported.rows()[0], &unicode).is_err(), "unsupported portable source kind must not enroll");
+}
+
+#[test]
+fn review_exchange_store_local_enrolled_core_direct_base_noop_and_same_projection_stale_revision() {
+    let (state, _) = first();
+    let original = state.rows()[0].clone();
+    let old_core = state.core(&original.enrollment.as_ref().unwrap().core_revision).unwrap().clone();
+    let edit = CoreEdit { body: Some("Local author edit".into()), proposal: Some(Some(String::new())), status: None };
+    let plan = plan_edit_core(&state, &original, &edit).unwrap();
+    let row = &plan.after().rows()[0];
+    let core = plan.after().core(&row.enrollment.as_ref().unwrap().core_revision).unwrap();
+    assert_eq!(core.core.base_revision.as_deref(), Some(old_core.core.revision.as_str()));
+    assert_eq!(core.core.revision, wire::thread_revision(&core.series_id, &core.core));
+    assert_eq!(core.core.status, old_core.core.status);
+    assert_eq!(core.source, old_core.source);
+    assert_eq!(row.projection.suggestion.as_deref(), Some(""));
+    assert_eq!(row.local_reply_ids, original.local_reply_ids);
+    assert_eq!(row.enrollment.as_ref().unwrap().replies, original.enrollment.as_ref().unwrap().replies);
+    assert_eq!(plan.after().retained_variants()[0].enrollment, original.enrollment.clone().unwrap());
+    assert_eq!(plan.after().received(), state.received());
+    assert!(!plan_edit_core(plan.after(), row, &edit).unwrap().changed());
+
+    let restore = CoreEdit { body: Some(original.projection.text.clone()), proposal: Some(original.projection.suggestion.clone()), status: None };
+    let restored = plan_edit_core(plan.after(), row, &restore).unwrap();
+    let equivalent = &restored.after().rows()[0];
+    assert_eq!(equivalent.projection, original.projection);
+    assert_ne!(equivalent.enrollment, original.enrollment);
+    assert!(plan_edit_core(restored.after(), &original, &edit_text("stale revision")).is_err(), "equal text is not equal versioned identity");
+    assert!(plan_remove_thread(restored.after(), &original).is_err());
+    assert!(checked_local_row(restored.after(), &original).is_err());
+    assert!(!golden_sample().matches_row(restored.after(), &original));
+    assert!(golden_sample().matches_row(restored.after(), equivalent));
+    let cleared = plan_edit_core(restored.after(), equivalent, &CoreEdit { proposal: Some(None), ..Default::default() }).unwrap();
+    assert!(cleared.after().rows()[0].projection.suggestion.is_none());
+    let sample = LocalAnchorSample::from_sample("chapters/intro.tex", 4, 11, "Results", "New Results\n").unwrap();
+    let prior_core = cleared.after().rows()[0].enrollment.as_ref().unwrap().core_revision.clone();
+    let changed = plan_reanchor(cleared.after(), &cleared.after().rows()[0], &sample).unwrap();
+    let changed_row = &changed.after().rows()[0];
+    let changed_core = changed.after().core(&changed_row.enrollment.as_ref().unwrap().core_revision).unwrap();
+    assert_eq!(changed_core.core.base_revision.as_deref(), Some(prior_core.as_str()));
+    assert_eq!(changed_core.source.as_ref(), Some(sample.version()));
+    assert_eq!((changed_row.projection.start, changed_row.projection.end), (4, 11));
+    assert!(changed_row.local_source.is_none(), "portable enrollment owns its source tuple");
+}
+
+#[test]
+fn review_exchange_store_local_reply_actions_stable_unenrolled_ids_and_leaf_tombstones() {
+    let state = first_local(Some(local_sample()));
+    let original = &state.rows()[0];
+    let root = plan_add_local_reply(&state, original, None, "first", pool(2000, 1)).unwrap();
+    let root_row = &root.after().rows()[0];
+    let parent_id = root_row.local_reply_ids[0].clone();
+    let child = plan_add_local_reply(root.after(), root_row, Some(&parent_id), "child", pool(2001, 1)).unwrap();
+    let child_row = &child.after().rows()[0];
+    let child_id = child_row.local_reply_ids[1].clone();
+    assert_eq!(child_row.projection.replies[1].parent, Some(0));
+    assert!(plan_add_local_reply(child.after(), root_row, Some(&parent_id), "stale", pool(3000, 1)).is_err());
+    assert!(plan_add_local_reply(child.after(), child_row, Some(&id(9999)), "foreign", pool(3000, 1)).is_err());
+    let edit = plan_edit_local_reply(child.after(), child_row, &child_id, "edited child").unwrap();
+    let edited = &edit.after().rows()[0];
+    assert_eq!(edited.local_reply_ids, child_row.local_reply_ids);
+    assert_eq!(edited.projection.replies[1].parent, Some(0));
+    assert_eq!(edited.projection.replies[1].text, "edited child");
+    assert!(plan_remove_reply(edit.after(), edited, &parent_id).is_err(), "cannot implicitly delete a reply's children");
+    let remove_child = plan_remove_reply(edit.after(), edited, &child_id).unwrap();
+    let remaining = &remove_child.after().rows()[0];
+    let remove_parent = plan_remove_reply(remove_child.after(), remaining, &parent_id).unwrap();
+    let remaining = &remove_parent.after().rows()[0];
+    assert!(remaining.projection.replies.is_empty());
+    let tombstones = remove_parent.after().local_reply_tombstones();
+    assert_eq!(tombstones.len(), 2);
+    assert_eq!(tombstones[0].local_reply_id, child_id);
+    assert_eq!(tombstones[0].parent_local_reply_id.as_deref(), Some(parent_id.as_str()));
+    assert_eq!(tombstones[0].text, "edited child");
+    assert!(plan_add_local_reply(remove_parent.after(), remaining, None, "cannot reuse", pool(2001, 1)).is_err());
+    let deleted = plan_remove_thread(remove_parent.after(), remaining).unwrap();
+    assert!(deleted.after().rows().is_empty());
+    assert_eq!(deleted.after().removed()[0], *remaining);
+    assert_eq!(deleted.after().local_reply_tombstones(), tombstones);
+    assert!(plan_edit_core(deleted.after(), remaining, &edit_text("cannot edit removed")).is_err());
+}
+
+#[test]
+fn review_exchange_store_local_enrolled_reply_base_and_immutable_parent_order() {
+    let (state, _) = first();
+    let original = &state.rows()[0];
+    let old_reply = state.reply(&original.enrollment.as_ref().unwrap().replies[0].revision).unwrap().clone();
+    let parent_id = original.local_reply_ids[0].clone();
+    let add = plan_add_local_reply(&state, original, Some(&parent_id), "local nested reply", pool(2000, 2)).unwrap();
+    let row = &add.after().rows()[0];
+    let new_id = &row.local_reply_ids[1];
+    let enrolled = row.enrollment.as_ref().unwrap();
+    let stored = add.after().reply(&enrolled.replies[1].revision).unwrap();
+    assert_eq!(stored.reply.parent_reply_id.as_deref(), Some(old_reply.reply.reply_id.as_str()));
+    assert_eq!(stored.reply.order_hint, old_reply.reply.order_hint + 1);
+    assert_ne!(new_id, &stored.reply.reply_id);
+    assert!(stored.reply.base_revision.is_none());
+    let collision = IdPool::from_ids(vec![id(999), old_reply.reply.reply_id.clone()]).unwrap();
+    assert!(plan_add_local_reply(add.after(), row, None, "wire collision", collision).is_err());
+    let edited = plan_edit_local_reply(add.after(), row, new_id, "changed local body").unwrap();
+    let edited_row = &edited.after().rows()[0];
+    let revision = &edited_row.enrollment.as_ref().unwrap().replies[1].revision;
+    let edited_reply = edited.after().reply(revision).unwrap();
+    assert_eq!(edited_reply.reply.base_revision.as_deref(), Some(stored.reply.revision.as_str()));
+    assert_eq!(edited_reply.reply.parent_reply_id, stored.reply.parent_reply_id);
+    assert_eq!(edited_reply.reply.order_hint, stored.reply.order_hint);
+    assert_eq!(edited_reply.reply.reply_id, stored.reply.reply_id);
+    assert_eq!(edited_row.local_reply_ids, row.local_reply_ids);
+    assert_eq!(edited_row.enrollment.as_ref().unwrap().core_revision, enrolled.core_revision);
+    assert!(plan_edit_local_reply(edited.after(), row, new_id, "stale reply edit").is_err());
+    let removed = plan_remove_reply(edited.after(), edited_row, new_id).unwrap();
+    assert_eq!(removed.after().reply_tombstones()[0].local_reply_id, *new_id);
+    assert_eq!(removed.after().reply_tombstones()[0].revision, *revision);
+    assert_eq!(removed.after().rows()[0].projection.replies.len(), 1);
+    assert!(removed.after().retained_variants().iter().any(|variant| variant.enrollment == *edited_row.enrollment.as_ref().unwrap()));
+}
+
+#[test]
+fn review_exchange_store_local_displaced_unissued_branch_retains_complete_provenance_on_adoption() {
+    let (state, mut packet) = first();
+    let local = plan_edit_core(&state, &state.rows()[0], &edit_text("Unissued local core")).unwrap();
+    let local_row = &local.after().rows()[0];
+    let local_reply_id = local_row.local_reply_ids[0].clone();
+    let edited = plan_edit_local_reply(local.after(), local_row, &local_reply_id, "Unissued local reply").unwrap();
+    let unissued = edited.after().rows()[0].clone();
+    let previous = unissued.enrollment.clone().unwrap();
+    next_exchange(&mut packet, 910);
+    packet.threads[0].base_revision = Some(packet.threads[0].revision.clone());
+    packet.threads[0].body = "Incoming divergent core".into();
+    packet.threads[0].replies[0].base_revision = Some(packet.threads[0].replies[0].revision.clone());
+    packet.threads[0].replies[0].body = "Incoming divergent reply".into();
+    seal(&mut packet);
+    let held = plan_v2(edited.after(), &packet, false, &[], pool(4000, 0)).unwrap();
+    assert_eq!(held.after().rows()[0], unissued);
+    let incoming = &packet.threads[0];
+    let adopted = plan_adopt_core(held.after(), &unissued, &incoming.revision, &golden_sample()).unwrap();
+    let row = &adopted.after().rows()[0];
+    assert_eq!(row.projection.text, "Incoming divergent core");
+    assert_eq!(row.projection.replies[0].text, "Unissued local reply");
+    assert!(adopted.after().retained_variants().iter().any(|variant| variant.local_id == row.local_id && variant.enrollment == previous));
+    let adopted = plan_adopt_reply(adopted.after(), row, &local_reply_id, &incoming.replies[0].revision).unwrap();
+    assert_eq!(adopted.after().rows()[0].projection.replies[0].text, "Incoming divergent reply");
+    assert!(adopted.after().core(&previous.core_revision).is_some());
+    assert!(adopted.after().reply(&previous.replies[0].revision).is_some());
+    assert!(adopted.after().issued().is_empty(), "displaced composition was never issued");
+    assert!(adopted.after().retained_variants().iter().any(|variant| variant.enrollment == previous));
+    let bytes = encode_local(adopted.after()).unwrap();
+    assert_eq!(decode_local(&bytes, adopted.after().root()).unwrap(), StoreContents::Versioned(Box::new(adopted.after().clone())));
+    let mut orphan = adopted.after().clone();
+    orphan.retained_variants.clear();
+    assert!(matches!(validate::state(&orphan), Err(StoreError::Invalid("orphan retained review revision"))));
+
+    let mut conflicting = packet.clone();
+    next_exchange(&mut conflicting, 911);
+    conflicting.threads[0].replies[0].base_revision = Some(conflicting.threads[0].replies[0].revision.clone());
+    conflicting.threads[0].replies[0].order_hint += 1;
+    seal(&mut conflicting);
+    let held = plan_v2(adopted.after(), &conflicting, false, &[], pool(4000, 0)).unwrap();
+    assert!(plan_adopt_reply(held.after(), &held.after().rows()[0], &local_reply_id, &conflicting.threads[0].replies[0].revision).is_err());
+    let wrong_version = LocalAnchorSample::from_sample("chapters/intro.tex", 6, 13, "Results", "Intro\nResults\nchanged").unwrap();
+    assert!(plan_adopt_core(held.after(), &held.after().rows()[0], &previous.core_revision, &wrong_version).is_err());
+}
+
+#[test]
+fn review_exchange_store_local_remote_fast_forward_retains_displaced_unissued_combination() {
+    let (state, mut packet) = first();
+    let core = plan_edit_core(&state, &state.rows()[0], &edit_text("Local draft")).unwrap();
+    let local_row = &core.after().rows()[0];
+    let reply = plan_edit_local_reply(core.after(), local_row, &local_row.local_reply_ids[0], "Local reply draft").unwrap();
+    let prior = reply.after().rows()[0].enrollment.clone().unwrap();
+    next_exchange(&mut packet, 920);
+    packet.threads[0].base_revision = Some(prior.core_revision.clone());
+    packet.threads[0].body = "Incoming direct base".into();
+    packet.threads[0].replies[0].base_revision = Some(prior.replies[0].revision.clone());
+    packet.threads[0].replies[0].body = "Incoming direct reply".into();
+    seal(&mut packet);
+    let merged = plan_v2(reply.after(), &packet, false, &[], pool(3000, 0)).unwrap();
+    assert_eq!(merged.summary().updated_cores, 1);
+    assert_eq!(merged.summary().updated_replies, 1);
+    assert!(merged.after().retained_variants().iter().any(|variant| variant.enrollment == prior));
+}
+
+#[test]
+fn review_exchange_store_local_decision_plan_exact_marker_rollback_and_reconcile() {
+    let draft = local_draft(Some(local_sample()));
+    let initial = plan_add_local(&empty(), &[draft.clone(), draft], pool(1000, 2)).unwrap();
+    let state = initial.after();
+    let original = &state.rows()[0];
+    let second = &state.rows()[1];
+    let sample = local_sample();
+    let begin = plan_decision(state, original, DecisionAction::BeginPending(&sample)).unwrap();
+    assert_eq!(begin.before_row(), original);
+    let marker = begin.after_row().clone();
+    assert_eq!(marker.decision, Some(LocalDecision::Pending));
+    assert_eq!(marker.projection, original.projection);
+    assert_eq!(marker.local_source, original.local_source);
+    assert_eq!(begin.after().rows()[1], *second);
+    assert!(plan_decision(begin.after(), second, DecisionAction::BeginPending(&sample)).is_err());
+    assert!(plan_decision(begin.after(), original, DecisionAction::ClearPendingAfterVerifiedRollback).is_err());
+    assert!(plan_edit_core(begin.after(), &marker, &edit_text("protected")).is_err());
+    assert!(plan_add_local_reply(begin.after(), &marker, None, "protected", pool(3000, 1)).is_err());
+    assert!(plan_remove_thread(begin.after(), &marker).is_err());
+    assert!(plan_decision(begin.after(), &marker, DecisionAction::RejectProposal).is_err());
+    let rollback = plan_decision(begin.after(), &marker, DecisionAction::ClearPendingAfterVerifiedRollback).unwrap();
+    assert_eq!(rollback.after_row(), original);
+    assert_eq!(rollback.after(), state);
+    let saved = plan_decision(begin.after(), &marker, DecisionAction::FinalizePendingAfterVerifiedSave).unwrap();
+    assert_eq!(saved.after_row().decision, Some(LocalDecision::Accepted));
+    assert!(saved.after_row().projection.resolved);
+    assert_eq!(saved.after_row().projection.suggestion, original.projection.suggestion);
+    let reconcile = plan_decision(begin.after(), &marker, DecisionAction::ReconcilePendingAccepted).unwrap();
+    assert_eq!(reconcile.after(), saved.after());
+    assert!(plan_decision(saved.after(), saved.after_row(), DecisionAction::FinalizePendingAfterVerifiedSave).is_err());
+    let reopen = plan_decision(saved.after(), saved.after_row(), DecisionAction::ReopenRecordedProposal).unwrap();
+    assert_eq!(reopen.after(), state);
+    let rejected = plan_decision(state, second, DecisionAction::RejectProposal).unwrap();
+    assert_eq!(rejected.after_row().decision, Some(LocalDecision::Rejected));
+    let reopen = plan_decision(rejected.after(), rejected.after_row(), DecisionAction::ReopenRecordedProposal).unwrap();
+    assert_eq!(reopen.after(), state);
+    let marker_plan = begin.into_publication();
+    assert!(marker_plan.summary().local_decision_changed);
+}
+
+#[test]
+fn review_exchange_store_local_decision_keeps_shared_revision_and_reopened_status_override() {
+    let (state, mut packet) = first();
+    let row = &state.rows()[0];
+    let begin = plan_decision(&state, row, DecisionAction::BeginPending(&golden_sample())).unwrap();
+    let saved = plan_decision(begin.after(), begin.after_row(), DecisionAction::FinalizePendingAfterVerifiedSave).unwrap();
+    assert_eq!(saved.after().cores(), state.cores());
+    assert_eq!(saved.after().reply_versions(), state.reply_versions());
+    assert_eq!(saved.after().received(), state.received());
+    assert_eq!(saved.after_row().enrollment, row.enrollment);
+    assert!(saved.after_row().projection.resolved, "local acceptance resolves its local projection");
+    assert_eq!(enrolled_status(saved.after(), saved.after_row()), Status::Open, "no shared status mutation");
+    let reopened = plan_decision(saved.after(), saved.after_row(), DecisionAction::ReopenRecordedProposal).unwrap();
+    assert_eq!(reopened.after(), &state);
+
+    // Simulate a pre-existing accepted local row enrolled with an independently
+    // shared resolved status. Clearing its marker must not publish shared Open.
+    let shared_resolved = plan_edit_core(&state, row, &CoreEdit { status: Some(Status::Resolved), ..Default::default() }).unwrap();
+    let mut protected = shared_resolved.after().clone();
+    protected.rows[0].decision = Some(LocalDecision::Accepted);
+    encode_local(&protected).unwrap();
+    let prior = protected.rows()[0].clone();
+    let reopened = plan_decision(&protected, &prior, DecisionAction::ReopenRecordedProposal).unwrap();
+    let row = reopened.after_row();
+    assert!(row.local_reopened && row.decision.is_none() && !row.projection.resolved);
+    assert_eq!(row.enrollment, prior.enrollment);
+    assert_eq!(reopened.after().cores(), protected.cores());
+    assert_eq!(enrolled_status(reopened.after(), row), Status::Resolved);
+    next_exchange(&mut packet, 930);
+    packet.threads[0].base_revision = Some(row.enrollment.as_ref().unwrap().core_revision.clone());
+    packet.threads[0].status = Status::Resolved;
+    packet.threads[0].body = "Incoming body update only".into();
+    seal(&mut packet);
+    let merged = plan_v2(reopened.after(), &packet, false, &[], pool(3000, 0)).unwrap();
+    assert_eq!(merged.summary().updated_cores, 1);
+    let merged_row = &merged.after().rows()[0];
+    assert!(merged_row.local_reopened && !merged_row.projection.resolved);
+    assert_eq!(merged_row.shared_status(merged.after()), Some(Status::Resolved));
+    let begin = plan_decision(reopened.after(), row, DecisionAction::BeginPending(&golden_sample())).unwrap();
+    let rollback = plan_decision(begin.after(), begin.after_row(), DecisionAction::ClearPendingAfterVerifiedRollback).unwrap();
+    assert_eq!(rollback.after_row(), row);
+    let body = plan_edit_core(reopened.after(), row, &edit_text("Local body only")).unwrap();
+    let body_row = &body.after().rows()[0];
+    assert!(body_row.local_reopened && !body_row.projection.resolved);
+    assert_eq!(enrolled_status(body.after(), body_row), Status::Resolved);
+    let intentional = plan_edit_core(body.after(), body_row, &CoreEdit { status: Some(Status::Open), ..Default::default() }).unwrap();
+    let intentional_row = &intentional.after().rows()[0];
+    assert!(!intentional_row.local_reopened && !intentional_row.projection.resolved);
+    assert_eq!(enrolled_status(intentional.after(), intentional_row), Status::Open);
+}
+fn enrolled_status(state: &LocalState, row: &LocalRow) -> Status {
+    row.shared_status(state).unwrap()
+}
+
+#[test]
+fn review_exchange_store_local_imported_detached_and_mismatched_version_require_reanchor() {
+    let mut packet = golden();
+    packet.source_versions.clear();
+    packet.threads[0].anchor.source_sha256 = None;
+    seal(&mut packet);
+    let imported = plan_v2(&empty(), &packet, true, &[], pool(1000, 10)).unwrap();
+    let detached = &imported.after().rows()[0];
+    let sample = golden_sample();
+    assert!(plan_decision(imported.after(), detached, DecisionAction::BeginPending(&sample)).is_err());
+    let bound = plan_reanchor(imported.after(), detached, &sample).unwrap();
+    let row = &bound.after().rows()[0];
+    assert!(row.local_source.is_none());
+    assert_eq!(row.source_version(bound.after()), Some(sample.version()));
+    let changed = LocalAnchorSample::from_sample("chapters/intro.tex", 6, 13, "Results", "Intro\nResults\nchanged").unwrap();
+    assert!(plan_decision(bound.after(), row, DecisionAction::BeginPending(&changed)).is_err());
+    assert!(plan_decision(bound.after(), row, DecisionAction::BeginPending(&sample)).is_ok());
+}
+
+#[test]
+fn review_exchange_store_local_malformed_binding_override_and_tombstone_fail_closed() {
+    let (state, _) = first();
+    let mut bad = state.clone();
+    bad.rows[0].local_source = Some(golden_sample().version().clone());
+    assert!(validate::state(&bad).is_err());
+    let mut bad = state.clone();
+    bad.rows[0].local_reopened = true;
+    assert!(validate::state(&bad).is_err());
+    let mut bad = state.clone();
+    bad.retained_variants.push(RetainedVariant {
+        local_id: id(9999),
+        series_id: state.rows()[0].series_id.clone().unwrap(),
+        enrollment: state.rows()[0].enrollment.clone().unwrap(),
+        local_reopened: false,
+    });
+    assert!(validate::state(&bad).is_err());
+    let mut capped = state.clone();
+    let variant = RetainedVariant {
+        local_id: state.rows()[0].local_id.clone(),
+        series_id: state.rows()[0].series_id.clone().unwrap(),
+        enrollment: state.rows()[0].enrollment.clone().unwrap(),
+        local_reopened: false,
+    };
+    capped.retained_variants = vec![variant; MAX_VERSIONS + 1];
+    assert!(matches!(validate::state(&capped), Err(StoreError::Invalid("local version limit exceeded"))));
+    let mut bad = first_local(None);
+    let row = &bad.rows()[0];
+    let bad_reply =
+        LocalReplyTombstone { local_id: row.local_id.clone(), local_reply_id: id(2000), parent_local_reply_id: Some(id(2000)), text: "cycle".into() };
+    bad.local_reply_tombstones.push(bad_reply);
+    assert!(validate::state(&bad).is_err());
+    let mut bad = first_local(Some(local_sample()));
+    bad.rows[0].local_source.as_mut().unwrap().path = "other.tex".into();
+    assert!(validate::state(&bad).is_err());
+    let mut bad = first_local(Some(local_sample()));
+    bad.rows[0].local_source.as_mut().unwrap().byte_len = wire::MAX_SOURCE_BYTES + 1;
+    assert!(validate::state(&bad).is_err());
 }
