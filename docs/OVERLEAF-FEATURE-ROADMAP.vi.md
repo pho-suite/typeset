@@ -1,6 +1,6 @@
 # PHO Typeset: roadmap thao tác và menu theo tham chiếu Overleaf
 
-[English](OVERLEAF-FEATURE-ROADMAP.en.md) · [Roadmap giao diện](OVERLEAF-UX-ROADMAP.vi.md) · [Kế hoạch UI](UI-PLAN.vi.md)
+[English](OVERLEAF-FEATURE-ROADMAP.en.md) · [Roadmap giao diện](OVERLEAF-UX-ROADMAP.vi.md) · [Kế hoạch UI](UI-PLAN.vi.md) · [Bảng đường vào menu M0](OVERLEAF-MENU-LEDGER.vi.md)
 
 **Quyết định thiết kế, 24/12/2026.** Chỉ là kế hoạch. Mốc sản phẩm: main `c57409ee` (đến PR47); kế hoạch giao diện được viết trên mốc đó. Mục tiêu: người quen Overleaf có thể tìm đúng việc cần làm, kể cả khi ngoại tuyến. Ưu tiên vị trí và thứ tự lệnh trước khi thêm chức năng. Giữ đúng **Code | Visual**: mở rộng dần Visual thành bề mặt WYSIWYG cho nội dung được hỗ trợ nhưng vẫn dùng nguyên source LaTeX/Typst. Giữ bản xem PDF thật, lưu có chủ đích và trạng thái trung thực. Visual theo ngữ nghĩa không bảo đảm ngắt trang như PDF.
 
@@ -33,6 +33,8 @@ Giữ **sáu menu đúng thứ tự ảnh**. Lệnh thường dùng chọn trự
 | View | Nhóm Layout hoặc Layout ▸ khi cửa sổ thấp; Focus, Code/Visual · bật/tắt thành phần editor đã hỗ trợ · Command palette · Present, PDF zoom ▸. | Giữ nút Layout trên thanh đầu và các bố cục thực có, Reset layout, Project and outline và tùy chọn title bar native nếu hỗ trợ. Panel/rail hoặc palette cho Review, Comments, Headings, Table cells, thông tin ký hiệu, Go to definition, Find references, SyncTeX. Vim/ngôn ngữ/theme về nơi cài đặt dễ tìm; không giả lập bật/tắt tab editor hay cửa sổ PDF phụ không toàn màn hình. Code/Visual là bề mặt soạn thảo, không phải quyền sửa hay review. |
 | Format | Bold, Italic · danh sách và thụt lề · kiểu đoạn hỗ trợ. Hiện kiểu đoạn trực tiếp khi đủ chỗ; cửa sổ thấp có thể dùng một cấp Styles ▸. | Giữ căn lề LaTeX riêng của PHO, điều kiện cú pháp/vùng chọn, Undo và shortcut hiện có. Không đưa kiểu chưa thực hiện vào chỉ để giống ảnh. |
 | Help | Phím tắt, tài liệu local nếu đã đóng gói, About. | Giữ phần cài compiler/MCP ở Tools/Setup có tên hoặc đúng trang Settings và palette; giữ tùy chọn retex thử nghiệm ở Compiler settings trên nền tảng hỗ trợ với opt-in hiện có. Không hiện Contact giả; mở Help không mở URL ngoài, tải hay cài gì. |
+
+**Kiểm kê M0:** [Các đường vào menu và danh mục ID ổn định đã đối chiếu](OVERLEAF-MENU-LEDGER.vi.md). Đã lập bảng mốc; triển khai và nghiệm thu M1/M2 vẫn là việc tương lai.
 
 **Các bước:** (M0) lập bảng ánh xạ **mọi lệnh đang có**, cả lệnh ngữ cảnh/phục hồi/nâng cao, phím theo nền tảng, điều kiện khả dụng và nơi chịu trách nhiệm; (M1) thêm điểm vào có tên/alias tìm bằng bàn phím còn thiếu, dùng chung handler, rồi chuyển menu và bỏ dòng trùng; (M2) kiểm lại bảng ánh xạ cùng ma trận hình ảnh/bàn phím. M0 là R0; M1 là R1 nếu chỉ điều hướng đến lệnh có sẵn (kể cả mở UI setup), R2 nếu đổi settings lưu trữ, đường ghi source hoặc ranh giới trust khác trong chính sách hiện có; đổi quyền build/xác nhận, dependency, CI/release hay chính sách bảo mật là R3 chỉ người có thẩm quyền duyệt, PR riêng. Tách PR menu khỏi thêm tính năng và sửa PDF/registry. Palette/Help chỉ ra vị trí lệnh; chọn nhóm không tự gọi thao tác file/ghi/tải/AI. Kế hoạch này chưa phê duyệt triển khai.
 
