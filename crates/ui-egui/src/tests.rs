@@ -7340,6 +7340,125 @@ fn review_versioned_import_accesskit_v2_cancel_samples_confirm_replay() {
 }
 
 #[test]
+fn review_versioned_import_accesskit_compact_vi_keeps_options_preview_and_cancel_reachable() {
+    use pho_typeset_engine::{
+        review_exchange as wire,
+        review_exchange_store::{Publication, ReviewStoreView},
+    };
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0));
+    for scale in [1.25, 1.5] {
+        assert!(i18n::set_language("vi"));
+        let (root, mut app, store, _) = feedback_runtime_fixture(&[]);
+        // This test targets the actual portable import dialogs, not legacy
+        // upgrade layout (covered separately by the upgrade AccessKit test).
+        let publication =
+            ReviewStoreView::load(&app.session).unwrap().prepare_upgrade(&app.session, false).unwrap().confirm(&app.session, false).unwrap();
+        assert!(matches!(publication, Publication::Published { .. }));
+        let original_store = std::fs::read(&store).unwrap();
+        let revision = app.session.revision();
+        let packet_dir = tempfile::tempdir().unwrap();
+        let basename = format!("goi-gop-y-{}ket-thuc.json", "van-ban-dai-".repeat(13));
+        let packet_path = packet_dir.path().canonicalize().unwrap().join(&basename);
+        let long_path = format!("sections/{}/{}.tex", "chuong-dai-".repeat(8), "phan-tich-".repeat(8));
+        let long_body = "Nội dung góp ý dài cần kiểm tra khi cuộn. ".repeat(120);
+        let mut packet = feedback_import_packet();
+        // First preview record is detached with an exact long path and large
+        // detail. The other record retains the main-source fingerprint; neither
+        // path is selected for sampling in this compact layout regression.
+        packet.threads[0].anchor.path = long_path.clone();
+        packet.threads[0].anchor.source_sha256 = None;
+        packet.threads[0].body = long_body.clone();
+        packet.threads[1].anchor.path = "main.tex".into();
+        packet.threads[1].anchor.source_sha256 = Some(packet.source_versions[0].sha256.clone());
+        for thread in &mut packet.threads {
+            thread.revision = wire::thread_revision(&packet.series_id, thread);
+        }
+        packet.payload_sha256 = wire::payload_digest(&packet);
+        let encoded = wire::encode_v2(&packet).unwrap();
+        std::fs::write(&packet_path, &encoded).unwrap();
+
+        let ctx = host_context();
+        let mut frames = Frames::new(&ctx);
+        let frame = |app: &mut PhoTypesetApp, frames: &mut Frames, events: Vec<egui::Event>| {
+            let mut input = egui::RawInput { events, screen_rect: Some(screen), ..Default::default() };
+            input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+            let frame = &mut frames.frame;
+            crate::fonts::pho_input(&frames.ctx);
+            let mut output = frames.ctx.run_ui(input, |ui| app.ui(ui, frame));
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        let click = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+            let bounds = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == role && node.label() == Some(label) && !node.is_disabled())
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing enabled compact {label:?} at {scale}: {:?}",
+                        tree.nodes.iter().filter_map(|(_, node)| node.label()).collect::<Vec<_>>()
+                    )
+                });
+            assert!(
+                bounds.x0 >= 0.0
+                    && bounds.y0 >= 0.0
+                    && bounds.x1 <= f64::from(screen.width())
+                    && bounds.y1 <= f64::from(screen.height())
+                    && bounds.x1 > bounds.x0
+                    && bounds.y1 > bounds.y0,
+                "compact import control {label:?} clipped at VI {scale}: {bounds:?}"
+            );
+            feedback_click(tree, role, label)
+        };
+
+        // Actual options Cancel, preview Cancel, and preview Confirm; no
+        // AccessKit action is allowed to mask a footer outside the viewport.
+        for (show_preview, publish) in [(false, false), (true, false), (true, true)] {
+            app.open_comments();
+            frame(&mut app, &mut frames, vec![]);
+            let tree = frame(&mut app, &mut frames, vec![]);
+            assert!((ctx.pixels_per_point() - scale).abs() < 0.001);
+            assert_eq!(i18n::language(), "vi");
+            crate::review_import::pick_next_packet(packet_path.clone());
+            frame(&mut app, &mut frames, click(&tree, egui::Role::Button, i18n::t("Import feedback…")));
+            frame(&mut app, &mut frames, vec![]);
+            let tree = frame(&mut app, &mut frames, vec![]);
+            assert!(feedback_tree_contains(&tree, &basename));
+            frame(&mut app, &mut frames, click(&tree, egui::Role::CheckBox, i18n::t("Link this series to this project")));
+            let tree = frame(&mut app, &mut frames, vec![]);
+            let options_cancel = click(&tree, egui::Role::Button, i18n::t("Cancel"));
+            let options_preview = click(&tree, egui::Role::Button, i18n::t("Preview import"));
+            if show_preview {
+                frame(&mut app, &mut frames, options_preview);
+                frame(&mut app, &mut frames, vec![]);
+                let tree = frame(&mut app, &mut frames, vec![]);
+                assert!(feedback_tree_contains(&tree, &basename));
+                assert_eq!(std::fs::read(&store).unwrap(), original_store);
+                let preview_cancel = click(&tree, egui::Role::Button, i18n::t("Cancel"));
+                let preview_confirm = click(&tree, egui::Role::Button, i18n::t("Import feedback"));
+                frame(&mut app, &mut frames, if publish { preview_confirm } else { preview_cancel });
+            } else {
+                frame(&mut app, &mut frames, options_cancel);
+            }
+            frame(&mut app, &mut frames, vec![]);
+            assert!(!app.review_runtime.has_slot());
+            if !publish {
+                assert_eq!(std::fs::read(&store).unwrap(), original_store);
+            }
+        }
+        let view = app.load_versioned_review().unwrap();
+        assert_eq!(view.state().rows().len(), 2);
+        assert!(view.state().rows().iter().any(|row| row.projection.file == long_path && row.projection.text == long_body));
+        assert_eq!(app.session.revision(), revision);
+        assert!(!app.session.active_document().unwrap().dirty);
+        assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+        assert_eq!(std::fs::read(&packet_path).unwrap(), encoded);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn review_versioned_import_accesskit_legacy_explicit_protected_association_copy_and_replay() {
     use pho_typeset_engine::review_exchange_store::LocalDecision;
     let mut note = feedback_note();

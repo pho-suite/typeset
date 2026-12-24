@@ -145,9 +145,9 @@ impl Page {
 }
 
 fn content_height(ui: &egui::Ui) -> f32 {
-    // Leave title/close and the explicit action footer reachable even at a
-    // compact logical viewport; long packet paths/text must scroll, not expand it.
-    (ui.ctx().content_rect().height() - 4.0 * crate::theme::size::DIALOG_HEADER).clamp(80.0, 560.0)
+    // Leave title/close, the metadata-only warning and the explicit footer
+    // reachable on compact localized viewports; long content must scroll.
+    (ui.ctx().content_rect().height() - 5.0 * crate::theme::size::DIALOG_HEADER).clamp(80.0, 560.0)
 }
 
 fn label(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) {
