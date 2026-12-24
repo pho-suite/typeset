@@ -85,7 +85,8 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Local Accept pins the opened root identity across the session, publishes a checked Pending
   marker before one unsaved editor transaction, retains the original proposal, and excludes its
   buffer from autosave until explicit Save. Undo requires the exact live receipt; recovery or
-  metadata failures preserve Pending rather than infer a decision. Reject and confirmed manual
+  metadata failures preserve the proposal and report uncertainty rather than infer a decision;
+  any remaining Pending marker blocks replay. Reject and confirmed manual
   reconciliation change metadata only. Test malformed decision records, same-path root
   replacement, stale receipts, checked-save and checkpoint failures, and unrelated symlink/FIFO
   substitution; Review Accept/Undo must not reload unrelated source. The separate stores and

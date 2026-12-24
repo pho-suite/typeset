@@ -77,8 +77,9 @@
   Test symlink/FIFO của tệp trạng thái, UTF-8/kích thước không hợp lệ và xoá góp ý cuối.
   Chấp nhận cục bộ giữ định danh thư mục dự án suốt phiên, ghi trạng thái Đang chờ đã kiểm
   tra trước một transaction chưa lưu, giữ đề xuất gốc và loại buffer khỏi tự lưu đến khi Lưu
-  rõ ràng. Undo cần đúng receipt còn hiệu lực; lỗi khôi phục/metadata giữ Đang chờ, không tự
-  suy đoán quyết định. Từ chối và đối soát có xác nhận chỉ cập nhật metadata. Test quyết định
+  rõ ràng. Undo cần đúng receipt còn hiệu lực; lỗi khôi phục/metadata giữ đề xuất và báo chưa
+  xác minh được, không tự suy đoán quyết định; trạng thái Đang chờ còn lại ngăn áp dụng lại.
+  Từ chối và đối soát có xác nhận chỉ cập nhật metadata. Test quyết định
   hỏng, thư mục thật bị thay thế tại cùng đường dẫn, receipt cũ, lỗi lưu/checkpoint và symlink/FIFO
   của tệp khác; Chấp nhận/Undo không đọc lại nguồn không liên quan. Hai store và kiểm tra đường
   dẫn trên Unix không phải transaction nguyên tử liên tiến trình; QA Windows thật vẫn còn.
