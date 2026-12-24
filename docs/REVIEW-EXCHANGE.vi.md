@@ -445,8 +445,10 @@ read-only chỉnh sửa legacy cũ, không lưu đè v2 hay mở hộp chọn nh
 cũ. Gate mọi ghi cả danh sách legacy, từ chối object versioned. Xuất legacy chỉ
 tạo tệp ngoài mới: parent canonical hiện có được chọn và định danh ancestor đã
 kiểm phải ngoài root state riêng app và root recovery cấu hình (kể cả alias tới vị trí thực khác); không tạo thư mục, ghi đè
-hay fallback. Stage/đọc lại dùng thư mục bảo vệ, không lấy path từ metadata;
-không có CAS toàn cục khi thư mục bị đổi đồng thời có ác ý. Góp ý thủ công/AI
+hay fallback. Stage ngoài dùng chung rename không ghi đè và đọc lại đúng byte qua ghim file
+thực tế của D2, tắt cleanup và chỉ báo tên stage ứng viên để chẩn đoán khi lỗi;
+không fallback link/unlink hoặc xóa tên chưa chắc chắn. Không có CAS toàn cục
+khi thư mục hoặc tên stage bị đổi đồng thời có ác ý. Góp ý thủ công/AI
 authored cũ, chưa xác minh hoặc lỗi giữ text nháp chỉ sao chép kể cả mode legacy.
 Góp ý v2 và thêm/
 sửa bình luận/trả lời/đề xuất/status/xóa dùng plan typed đúng snapshot. Thêm

@@ -248,8 +248,9 @@
   hàng ổn định dự kiến, nếu không chỉ sao chép. Input authored lỗi/cũ (kể cả
   legacy/AI) giữ chỉ đọc. Xuất legacy chỉ công bố tên tệp ngoài mới qua thư mục
   canonical có sẵn đã kiểm, từ chối định danh root app và root recovery cấu hình/
-  ancestor riêng kể cả alias; không mkdir/ghi đè và đọc lại có giới hạn; không CAS
-  toàn cục khi đổi thư mục.
+  ancestor riêng kể cả alias; không mkdir, dùng chung rename không ghi đè D2 và
+  đọc lại byte qua ghim file thật; không link/unlink, không xóa tên chưa chắc chắn;
+  không CAS toàn cục khi đổi thư mục/tên stage.
   Chỉ anchor chính xác
   chọn đã kiểm, lại kiểm nguồn đĩa/original/live có bảo vệ sau Pending, re-anchor/
   adopt rõ ràng, không auto-relocate hay thêm writer nguồn. Hai mode marker

@@ -268,8 +268,9 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   proposed stable row, otherwise copy-only. Failed or stale authored input
   (including legacy/AI) remains read-only. Legacy export only publishes a new
   external filename via checked existing canonical directory, private app and
-  configured recovery root/ancestor identity refusal (including aliases), no mkdir/no-clobber and
-  bounded readback; no global directory-move CAS. Selected exact checked anchor
+  configured recovery root/ancestor identity refusal (including aliases), no mkdir and
+  D2 external exclusive no-replace rename with actual pinned bounded readback; no
+  link/unlink or cleanup of uncertain names; no global directory/stage-move CAS. Selected exact checked anchor
   only, guarded disk/original/live source proof again after Pending, explicit
   re-anchor/adoption, no auto-relocation or new source writer. Both local marker
   modes use the existing exact live receipt/recovery checkpoint/autosave

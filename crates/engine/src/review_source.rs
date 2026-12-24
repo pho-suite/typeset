@@ -193,8 +193,9 @@ pub fn read_review_state_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
 /// The chosen *existing* parent is canonicalized, pinned and checked; the
 /// private state roots and every destination ancestor are compared by name and
 /// checked directory identity (including aliases). No mkdir, no overwrite,
-/// and no use of a path supplied by feedback metadata. As for other checked
-/// publication, a hostile concurrent directory move is not a global CAS.
+/// and no use of a path supplied by feedback metadata. Reuse the explicit external
+/// no-replace stage and actual pinned readback; never remove uncertain names.
+/// A hostile concurrent directory or pre-rename stage-name move is not a global CAS.
 pub fn publish_legacy_review_export(path: &Path, private_roots: &[&Path], bytes: &[u8]) -> io::Result<()> {
     use crate::history_io::Directory;
 
@@ -246,18 +247,19 @@ pub fn publish_legacy_review_export(path: &Path, private_roots: &[&Path], bytes:
         Ok(())
     };
     checked()?;
-    let mut stage = parent_dir.stage()?;
-    stage.file.write_all(bytes)?;
-    checked()?;
-    stage
-        .publish_new(name)
-        .map_err(|error| io::Error::other(format!("review export not verified; inspect the chosen destination before retrying: {error}")))?;
-    checked().map_err(|error| io::Error::other(format!("review export published but its location could not be verified: {error}")))?;
-    let readback =
-        parent_dir.read(name, LIMIT).map_err(|error| io::Error::other(format!("review export publication could not be verified: {error}")))?;
-    if readback.bytes != bytes {
-        return Err(io::Error::other("review export publication could not be verified; inspect the chosen destination before retrying"));
-    }
+    parent_dir.require_absent(name)?;
+    let mut stage = parent_dir.stage_external()?;
+    let candidate = stage.stage_path();
+    let report = |error: io::Error| {
+        io::Error::other(format!(
+            "review export was not verified; inspect the chosen destination and stage candidate {} before approving a new export; candidate ownership is not established: {error}",
+            candidate.display()
+        ))
+    };
+    stage.file.write_all(bytes).map_err(&report)?;
+    checked().map_err(&report)?;
+    stage.publish_new_verified(name, bytes, LIMIT).map_err(&report)?;
+    checked().map_err(report)?;
     Ok(())
 }
 

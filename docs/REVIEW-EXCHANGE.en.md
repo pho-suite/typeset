@@ -417,9 +417,10 @@ but never saved over v2 or used to open an import/export picker. Existing legacy
 whole-list writes are gated and reject versioned objects. Legacy export writes
 only a new external file: the chosen existing canonical parent and its checked
 ancestor identities must be outside both the private app-state root and configured recovery root
-(including aliases to different actual locations); no directory creation, clobber or fallback. Staging and readback use
-the guarded directory, not a metadata path; a hostile concurrent directory move
-is not a global CAS. Stale, unverified or failed authored manual/AI suggestions
+(including aliases to different actual locations); no directory creation, clobber or fallback. External staging uses the same exclusive no-replace rename and actual
+pinned-byte readback as D2, with cleanup disabled and only a diagnostic stage
+candidate on failure; no link/unlink fallback or deletion of uncertain names. A
+hostile concurrent directory or stage-name move is not a global CAS. Stale, unverified or failed authored manual/AI suggestions
 retain their input as copy-only draft text, including failures in legacy mode.
 V2 suggestions and local
 comment/reply/proposal/status/remove actions use typed exact snapshot plans instead.
