@@ -162,6 +162,7 @@ impl PhoTypesetApp {
         // As tall as the editor's tab row (the strip sits on its rule with no gap), so the rules
         // under the file tree title, the editor tabs and this bar meet at one height.
         let height = theme::size::TAB_BAR;
+        let mut zoom_cancelled = false;
         ui.horizontal(|ui| {
             ui.set_min_height(height);
             let narrow = ui.available_width() < 400.0;
@@ -231,14 +232,15 @@ impl PhoTypesetApp {
                 if icons::icon_button_enabled(ui, icons::EXPORT, i18n::t("Export PDF"), self.can_export_preview()).clicked() {
                     self.export_pdf(ui.ctx());
                 }
-                self.pdf.toolbar(ui);
+                let escape_enabled = !self.dialog_open() && !self.palette.is_open();
+                zoom_cancelled = self.pdf.toolbar(ui, escape_enabled);
             }
         });
         // Find must not allocate after the right-aligned zoom controls in
         // the Compile row: that clipped all but 8/200 points of the field
         // at both supported compact viewport widths (VUX-0b3b).
         if self.right_tab == RightTab::Preview {
-            let search_escape = !self.dialog_open() && !self.palette.is_open();
+            let search_escape = !zoom_cancelled && !self.dialog_open() && !self.palette.is_open();
             self.pdf.search_toolbar(ui, search_escape);
         }
     }

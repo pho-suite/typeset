@@ -891,8 +891,12 @@ impl PdfPane {
         (25.0..=400.0).contains(&percent).then_some(percent / 100.0)
     }
 
-    pub fn toolbar(&mut self, ui: &mut Ui) {
+    /// The zoom popup is the first owner of Escape while it is open. Return
+    /// whether it cancelled so the separate PDF Find strip does not also close
+    /// on the toolkit's same-pass Escape report.
+    pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) -> bool {
         self.drain(ui.ctx());
+        let mut zoom_cancelled = false;
         ui.horizontal(|ui| {
             let compact = ui.available_width() < 384.0;
             if !compact && let Some(text) = self.selected_text() {
@@ -929,14 +933,31 @@ impl PdfPane {
                 if zoom.clicked() {
                     self.zoom_input = zoom_text.clone();
                 }
-                crate::components::menu_for(&zoom)
-                    .align(egui::RectAlign::BOTTOM_END)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| {
-                        // Keep the final presets reachable even on the shortest supported windows.
-                        let menu_height = (ui.ctx().content_rect().height() - 3.0 * crate::theme::size::TOOLBAR).max(96.0);
-                        ScrollArea::vertical().id_salt("pdf-zoom-menu-scroll").max_height(menu_height).auto_shrink([true, true]).show(ui, |ui| {
-                            ui.set_min_width(192.0);
+                let popup_id = egui::Popup::default_response_id(&zoom.response);
+                zoom_cancelled = escape_enabled
+                    && egui::Popup::is_id_open(ui.ctx(), popup_id)
+                    && (crate::widgets::escape_pressed(ui) || pho_ui::runtime::keys::escape_mods(ui.ctx()).is_some());
+                let mut menu = crate::components::menu_for(&zoom);
+                if zoom_cancelled {
+                    // Only the popup that owned the Escape returns focus. An
+                    // outside click or choosing a row still uses egui's normal
+                    // dismissal/activation path.
+                    menu = menu.open_memory(Some(egui::SetOpenCommand::Bool(false)));
+                }
+                menu.align(egui::RectAlign::BOTTOM_END).width(280.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    // Override the Area's broad default width. Measure the
+                    // localized rows using their actual menu font/columns
+                    // and reserve the scrollbar instead of clipping them
+                    // when the final presets need a scroll viewport.
+                    let menu_width = Self::zoom_menu_row_width(ui) + ui.spacing().scroll.allocated_width().ceil() + 2.0;
+                    ui.set_width(menu_width);
+                    let menu_height = (ui.ctx().content_rect().height() - 3.0 * crate::theme::size::TOOLBAR).max(96.0);
+                    ScrollArea::vertical()
+                        .id_salt("pdf-zoom-menu-scroll")
+                        .max_width(menu_width)
+                        .max_height(menu_height)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
                             if loaded {
                                 let field = crate::components::field(
                                     ui,
@@ -1023,7 +1044,11 @@ impl PdfPane {
                                 }
                             }
                         });
-                    });
+                });
+                if zoom_cancelled {
+                    pho_ui::runtime::focus::request(ui.ctx(), pho_ui::runtime::focus::FocusTarget::Id(zoom.response.id));
+                    ui.ctx().request_repaint();
+                }
                 // As Overleaf's PDF bar, right to left from the zoom menu: [Invert] [Previous Next]
                 // [page / N] [Zoom out, Zoom in] [zoom ▾]; 4 points inside a group, 8 between
                 // groups. Prioritize the page box; the other groups show in this order while
@@ -1104,6 +1129,45 @@ impl PdfPane {
                 }
             });
         });
+        zoom_cancelled
+    }
+
+    /// Space for the widest supported localized label, mark, optional
+    /// shortcut, and a clear gap between label and shortcut. Keep a modest
+    /// common row width at normal size, allowing wider text at larger font
+    /// sizes without changing the shared menu component.
+    fn zoom_menu_row_width(ui: &Ui) -> f32 {
+        let spacing = crate::theme::spacing::SM;
+        let mut width = 248.0_f32;
+        for (label, shortcut) in [
+            ("Zoom in", Some("=")),
+            ("Zoom out", Some("-")),
+            ("Fit width", Some("0")),
+            ("Fit height", None),
+            ("Fit page", None),
+            ("Annotate PDF", None),
+            ("Annotating PDF", None),
+            ("Copy text", None),
+            ("Page thumbnails", None),
+            ("Invert PDF preview colors", None),
+            ("Previous page", None),
+            ("Next page", None),
+        ] {
+            let label = egui::WidgetText::from(crate::i18n::t(label))
+                .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body)
+                .size()
+                .x;
+            let keys = shortcut.map_or(0.0, |key| {
+                egui::WidgetText::from(egui::RichText::new(crate::components::chord(key)).small())
+                    .into_galley(ui, None, f32::INFINITY, egui::TextStyle::Small)
+                    .size()
+                    .x
+            });
+            // Mark column 14 + two 8pt insets, right inset, and a
+            // separate gap even where a shortcut is present.
+            width = width.max((label + keys + 14.0 + 4.0 * spacing).ceil());
+        }
+        width
     }
 
     /// The existing Find strip is a separate row below Compile and the
@@ -1627,8 +1691,8 @@ fn pdf_pages_and_thumbnails_expose_accessible_names() {
     pane.show_thumbnails = true;
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0));
     let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-        pane.toolbar(ui);
-        pane.search_toolbar(ui, true);
+        let zoom_cancelled = pane.toolbar(ui, true);
+        pane.search_toolbar(ui, !zoom_cancelled);
         pane.body(ui, false);
     });
     output.textures_delta.clear();
@@ -1748,7 +1812,7 @@ fn narrow_pdf_zoom_menu_scrolls_to_the_last_preset() {
         let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
             ui.style_mut().animation_time = 0.0;
             ui.add_space(crate::theme::size::TOOLBAR * 3.0);
-            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui));
+            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui, true));
         });
         output.textures_delta.clear();
         output.platform_output.accesskit_update.unwrap()
@@ -2346,8 +2410,8 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
             ..Default::default()
         },
         |ui| {
-            pane.toolbar(ui);
-            pane.search_toolbar(ui, true);
+            let zoom_cancelled = pane.toolbar(ui, true);
+            pane.search_toolbar(ui, !zoom_cancelled);
         },
     );
     output.textures_delta.clear();
