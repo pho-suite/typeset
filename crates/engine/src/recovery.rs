@@ -147,6 +147,16 @@ impl Drop for Recovery {
 }
 
 impl Recovery {
+    /// For a guarded review-state publication, ensure the currently named lock under
+    /// the checked canonical state directory is the same file this session holds.
+    /// This does not read/write drafts, acquire a different lock, or alter recovery.
+    pub(crate) fn verify_review_lock(&self, canonical_base: &Path) -> io::Result<()> {
+        let folder = self.path.parent().ok_or_else(|| io::Error::other("missing recovery lock directory"))?;
+        let name = folder.file_name().ok_or_else(|| io::Error::other("missing recovery lock directory name"))?;
+        let checked = crate::history_io::Directory::open(&canonical_base.join(name))?;
+        checked.verify_regular_handle(std::ffi::OsStr::new("lock"), &self._lock)
+    }
+
     pub fn open(base: &Path, root: &Path) -> io::Result<Self> {
         // A stable filename across app versions. The root stored in the snapshot detects collisions.
         let hash =

@@ -99,6 +99,15 @@ impl RootIdentity {
     }
 }
 
+#[cfg(all(test, unix))]
+impl RootIdentity {
+    /// Demonstrate that an unlinked synthetic file is still held by the actual
+    /// descriptor rather than just a remembered device/inode pair.
+    pub(crate) fn test_metadata(&self) -> io::Result<fs::Metadata> {
+        self.0.metadata()
+    }
+}
+
 pub(crate) struct Directory {
     path: PathBuf,
     handle: File,
@@ -312,6 +321,16 @@ impl Directory {
 
     pub(crate) fn pin_regular(&self, name: &OsStr) -> io::Result<RootIdentity> {
         Ok(RootIdentity(self.open_regular(name)?))
+    }
+
+    /// Compare an already-held regular-file handle with its checked current directory
+    /// entry without reading its contents. Used to verify the cooperating recovery lock.
+    pub(crate) fn verify_regular_handle(&self, name: &OsStr, expected: &File) -> io::Result<()> {
+        let current = self.open_regular(name)?;
+        if !expected.metadata()?.is_file() || identity(&current)? != identity(expected)? {
+            return Err(invalid());
+        }
+        self.verify()
     }
 
     pub(crate) fn read(&self, name: &OsStr, limit: u64) -> io::Result<CheckedFile> {

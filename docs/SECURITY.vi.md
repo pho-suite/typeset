@@ -153,6 +153,23 @@
   và Save trùng, autosave tệp liên quan/khác, xác nhận headless thật. Lock/quarantine recovery
   thường và writer legacy ngoài hardening đọc/checkpoint có mục tiêu này; nghiệm thu recovery/
   rename native còn mở.
+- **Envelope/planner góp ý riêng (R2-2)**: raw local v1 chặt chẽ khác bộ giải mã portable;
+  giữ hàng local trùng, đúng quyết định/thứ tự cha và byte legacy trong backup không ghi
+  đè đã xác minh trước nâng cấp rõ ràng. Load chỉ đọc. Kiểm định danh root dự án/thư mục
+  riêng thật, tệp khóa recovery hiện tại đúng handle khóa đang giữ, byte/định danh/quyền
+  state trước; giữ descriptor tệp đến đọc ghim cuối (chống tái dùng inode Unix; Windows
+  chỉ thả ghim đích bổ sung trước thay tệp đã kiểm cuối). Stage/thay có giới hạn và đọc lại
+  đã kiểm, không CAS toàn cục/nơi không exchange.
+  Công bố chưa chắc chắn tiêu thụ plan, thử đọc lại đúng vị trí ghim và báo quan sát không
+  khẳng định bền vững hay tự thử lại. Giữ mọi xung đột/lịch sử/tham chiếu receipt và bản ghi
+  Pending/Accepted/Rejected local; so trường đã biết cùng tuple manifest path/hash/length
+  chính xác, từ chối định danh xung đột/giới hạn, không merge một phần hay prune. Biến thể
+  trả lời mới không tự tạo con lạc/đổi cha/quá sâu active; tombstone không hồi sinh khi replay.
+  Test gồm migrate local trùng, tái dùng manifest sai độ dài, replay chuẩn, biến thể bảo vệ/
+  xung đột, thay tệp/root/khóa thật cùng byte, symlink/FIFO, trùng/lỗi đọc lại backup và chưa
+  chắc chắn sau công bố. Không ghi nguồn/recovery, thao tác migrate/import runtime, đổi caller
+  legacy, endpoint API hay mạng; UI thật, phát hành gói xuất và bằng chứng nguồn live có bảo
+  vệ thuộc R2-3.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

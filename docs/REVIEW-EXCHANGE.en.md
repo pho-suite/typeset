@@ -1,12 +1,13 @@
 # Local review exchange format (P2) — design proposal
 
-**Status:** format design approved; separately approved R2-1 implements only the bounded
-byte-to-byte codec and canonical fingerprints in `crates/engine/src/review_exchange.rs`.
-The pure codec checks strict v2 and legacy records, verifies an explicitly supplied source
-sample, and exposes approved opaque ID generation. It is not connected to Session, the
-filesystem, a UI action, CLI or MCP. There is no migration, import/export workflow, project
-source access/change, or change to local Review decisions. The remaining design below still
-requires the guarded store/planner and explicit UI integration. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
+**Status:** format design and separate R2-1 bounded wire codec are complete. R2-2 adds a
+strict, guarded private local envelope, explicit migration/backup primitives and pure
+metadata merge plans in `crates/engine/src/review_exchange_store.rs`. These typed engine
+primitives are exercised only by synthetic tests; no application action invokes them yet.
+Legacy UI readers/writers and decisions remain unchanged. No project source access/edit,
+automatic upgrade, import/export workflow, CLI/MCP command or network. R2-3 must integrate
+all callers, guarded current source sampling, explicit preview/confirmation and outbound
+issuance/publication before enabling exchange. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
 ## 1. Purpose and constraints
 
@@ -132,6 +133,50 @@ Read both v1 objects and bare comment arrays with the documented legacy fields a
 
 Export v2 only by explicit selection of threads/series and user-picked new destination. Preview exact relative paths, quotes, replies, proposals, versions/digests, any unsaved sampled source and local metadata/IDs to be assigned. V2 permits one revision per entity ID in a packet; if unresolved local variants exist, require explicit variant selection (or separate packets) with a list of not-included alternatives, never flatten or delete them locally. No full source file or absolute root, state/recovery/draft paths, account, author or host data. Quote/feedback/path/hash may itself disclose private information; user decides what leaves their machine. A checked version unavailable at export stays marked detached/historical, not fabricated; offer safe re-anchor first. Stage ID/issued receipt metadata locally before publishing the chosen packet (single envelope), then bounded atomic no-clobber publication to selected parent, never overwrite existing destination/symlink/FIFO or copy arbitrary source files. If file publication fails, report it and keep metadata/proposals; retry identical issued content only with same ID, otherwise issue a new ID after confirmation. Local metadata and exported file are separate files, not a global transaction. No network/send action; the user transfers the file themselves.
 
+### R2-2 implemented private state (not yet enabled)
+
+The envelope uses `local_format: "pho-typeset-local-review"`, `version: 2`, the exact
+canonical private `root` discriminator, `rows`, `removed`, `series_links`, `cores`,
+`reply_versions`, `received`, `issued`, `legacy_aliases` and `reply_tombstones`.
+Each row has an opaque local ID, optional series/enrollment (active core/reply revisions),
+the legacy logical projection and stable local reply IDs in its exact display order,
+plus its separate nullable local decision. Migration assigns IDs independently even to
+identical existing local rows; it does **not** use the portable decoder, collapse duplicate
+records or strip local decisions. No migrated legacy row acquires a historical source
+fingerprint. Whole removed rows and leaf reply tombstones retain identity/history.
+
+Stored core and reply versions are independent. A core retains its exact manifest tuple,
+including declared source byte length; a conflicting length for the same path/hash is a
+hard conflict across packets even with an equal core revision. Receipts store canonical
+core/reply revision references sufficient to reconstruct the complete originally received
+metadata packet (including held variants), not duplicate full bodies. The planner validates
+known base ownership/cycles, active parent/order, source tuples and all receipt references.
+A previously held revision does not become active by replay. New replies append in
+deterministic parent-before-child order; an unavailable, removed or too-deep active parent
+holds the incoming child variant. Unseen legacy complete fingerprints require an explicit
+copy/association choice (bounded candidate list); associations preserve the entire incoming
+variant and never edit the local record. All protected decision projections/active revisions
+remain exact; no plan gives source/decision authority. The `issued` ledger is validated
+and recognized for replay, but outbound issuance is still R2-3.
+
+A checked store snapshot is tied to the actual open project's root, the private state
+directory identity, the currently named file identity/bytes/permissions, and the live
+cooperating recovery lock's actual checked named handle. Keep the existing regular-file
+descriptor live through the final pinned comparison (prevent unlink/inode reuse on Unix).
+Windows releases the extra destination pin only before the helper's final checked
+replacement; the non-exchange race limitation still applies. Merely loading missing/raw/v2
+state is read-only. An explicit upgrade plan requires distinct supplied IDs, refuses a
+live engine acceptance receipt, and verifies a no-clobber exact raw backup in the existing
+private directory before replacing an old list. A missing store has no original to back up.
+A plan is consumed at publication, with staged checked replacement/readback and the
+same no-exchange platform race limitation as History. On uncertain publication a checked
+reload of the same pinned location reports its observation, never durable success or
+an automatic retry; the raw verified backup remains. No source/recovery write. Tests
+use synthetic roots for byte/identity substitution, link/FIFO, actual held lock replacement,
+backup collision/failure, capacity, and post-publication uncertainty. Native platform
+qualification and UI-side live receipt/fresh-source validation are still required.
+
+
 ## 6. Explicit caps and threat check (implementation gate)
 
 Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.
@@ -143,4 +188,11 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 | Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
 | Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
 
-**Release decision:** the original format-design PR was R0; the R2-1 codec alone does not enable exchange. The remaining owner-approved R2 slices must implement migration, exact store limits and negative tests, fresh local decision checks, checked local-state I/O and UI preview/confirmation. Independent review, normal full security gate, cargo-deny and human CODEOWNERS required; any further direct dependency/manifest, new primitive/pin, sandbox/permissions or network scope is R3, separate human approval. The SHA-256 and entropy edges were approved and merged in a distinct R3 PR; this codec does not change dependencies.
+**Release decision:** the original format-design PR was R0; R2-1 and R2-2 provide the
+codec, guarded local-state I/O and pure metadata planner only. The remaining owner-approved
+R2 slice must integrate every legacy reader/writer/decision path, explicitly confirmed
+migration/import/export and conflict UI, guarded fresh source proof and outbound issuance.
+Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;
+any further dependency/manifest, primitive/pin, sandbox/permissions or network scope
+is R3, separate human approval. SHA-256/entropy edges were approved and merged in a
+distinct R3 PR; these R2 slices do not change dependencies.
