@@ -21,23 +21,22 @@ version history all run on your machine. Native Rust, built on the storytold egu
 - **Editor:** tabs, file tree and outline, syntax colours, completion for commands, environments,
   citations, labels and files, go to definition (`F12`), equation preview, find/replace, project
   search, formatting toolbar (`Ctrl+B`, `Ctrl+I`), word count, command palette (`Ctrl+K`).
-- **Visual editor:** the LaTeX/Typst source edited in place, as Overleaf's Visual mode: headings,
-  lists, references and the title drawn formatted; the preamble, display formulas (typeset by your
-  TeX once you approve compiling), tables and figures folded into blocks that open as source when
-  the caret enters them (in Visual). A third **WYSIWYG** view also draws the caret's line
-  formatted and edits through the displayed characters (typing, Paste, IME
+- **Code / Visual editor:** Code shows the LaTeX/Typst source. Visual edits that same source in place
+  with rich text, including the active line; headings, lists, references and the title draw formatted,
+  while display formulas (typeset by your TeX after approving compilation), tables and figures
+  are folded blocks. Visual edits through displayed characters (typing, Paste, IME
   preedit/commit/delete-surrounding, Backspace/Delete, arrows, Enter, Copy/Cut and single- or
   multi-line selections keep hidden headings, formatting commands, list markers and reference
   keys in the source; lines holding only structural markup stay hidden and are skipped by caret
   navigation, while folded blocks stay rendered read-only with their source hidden—the preamble
   bar remains an explicit disclosure that opens the preamble source—and `\maketitle` stays the
   generated title/author/date block with the caret at its end, edits leaving the command intact).
-  In WYSIWYG the Bullet list/Numbered list toolbar actions create lists from plain lines, convert
+  In Visual the Bullet list/Numbered list toolbar actions create lists from plain lines, convert
   `itemize`/`enumerate` (or Typst `-`/`+` markers), and repeat the active kind to remove a simple
   list without exposing raw environment markers; the Format menu's Center/Flush left/Flush right
   actions similarly create, convert or remove `center`/`flushleft`/`flushright` wrappers (LaTeX),
   leaving lists/folds/complex selections unchanged. The `\centering` declaration and
-  figure/table internals still need Code/Visual. Code remains the default.
+  figure/table internals still need Code. Code remains the default; older saved Visual and WYSIWYG modes both reopen as Visual.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable

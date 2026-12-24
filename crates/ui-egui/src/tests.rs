@@ -1783,14 +1783,19 @@ fn painted_toolbar_controls_answer_accesskit_clicks() {
             data: None,
         })]
     };
-    // Code | Visual | WYSIWYG: each side is a radio button.
+    // Exactly Code and Visual are available. Visual uses the semantic editor.
     let visual = node(&tree, egui::Role::RadioButton, "Visual");
+    node(&tree, egui::Role::RadioButton, "Code");
+    assert!(!tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::RadioButton && node.label() == Some("WYSIWYG")));
+    let before = app.session.active_document().unwrap().text.clone();
     frames.step(&mut app, click(visual));
     assert!(app.editor_mode == EditorMode::Visual);
     let tree = frames.step(&mut app, vec![]);
-    let wysiwyg = node(&tree, egui::Role::RadioButton, "WYSIWYG");
-    frames.step(&mut app, click(wysiwyg));
-    assert!(app.editor_mode == EditorMode::Wysiwyg);
+    let code = node(&tree, egui::Role::RadioButton, "Code");
+    frames.step(&mut app, click(code));
+    assert!(app.editor_mode == EditorMode::Source);
+    assert_eq!(app.session.active_document().unwrap().text, before);
+    assert!(!app.session.active_document().unwrap().dirty);
     // Compile asks to trust the project before its first build.
     let tree = frames.step(&mut app, vec![]);
     let compile = node(&tree, egui::Role::Button, "Compile");
@@ -2150,6 +2155,11 @@ fn layout_preference_round_trips() {
     let text = serde_json::to_string(&visual).unwrap();
     assert!(text.contains("\"editor_view\":\"visual\""));
     assert_eq!(serde_json::from_str::<settings::UiSettings>(&text).unwrap().editor_view, EditorMode::Visual);
+    for previous in ["visual", "wysiwyg", "WYSIWYG"] {
+        let loaded: settings::UiSettings = serde_json::from_value(serde_json::json!({"editor_view": previous})).unwrap();
+        assert_eq!(loaded.editor_view, EditorMode::Visual);
+        assert_eq!(serde_json::to_value(&loaded).unwrap()["editor_view"], "visual");
+    }
     assert_eq!(serde_json::from_str::<settings::UiSettings>("{}").unwrap().editor_view, EditorMode::Source);
 }
 
@@ -4223,7 +4233,7 @@ fn wysiwyg_mode_edits_formatted_lines_without_touching_markup() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (path, id) = app.editor_id.clone().unwrap();
@@ -4316,7 +4326,7 @@ fn wysiwyg_multiline_selection_and_ime_keep_hidden_markup() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4399,7 +4409,7 @@ fn wysiwyg_skips_hidden_structural_lines() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4484,7 +4494,7 @@ fn wysiwyg_draws_maketitle_formatted_and_keeps_command_intact() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4532,7 +4542,7 @@ fn wysiwyg_keeps_folded_blocks_locked() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4612,7 +4622,7 @@ fn wysiwyg_toolbar_lists_create_convert_and_remove_semantically() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4674,7 +4684,7 @@ fn wysiwyg_toolbar_wrappers_create_convert_and_remove_semantically() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();
@@ -4731,7 +4741,7 @@ fn wysiwyg_preamble_stays_folded_until_disclosure() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.screen = Screen::Editor;
     app.pane_layout = PaneLayout::EditorOnly;
-    app.editor_mode = EditorMode::Wysiwyg;
+    app.editor_mode = EditorMode::Visual;
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let (_, id) = app.editor_id.clone().unwrap();

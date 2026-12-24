@@ -229,6 +229,28 @@ mod tests {
     }
 
     #[test]
+    fn legacy_visual_and_wysiwyg_workspace_modes_both_open_as_visual() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("project");
+        let mut state = snapshot(&root);
+        state.view = crate::EditorMode::Visual;
+        state.drafts = vec![Tab { path: "main.tex".into(), caret: 42, scroll: [0.0, 10.0] }];
+        let file = filename(dir.path(), &root, Path::new("main.tex"));
+        for previous in ["visual", "wysiwyg", "WYSIWYG"] {
+            let mut json = serde_json::to_value(&state).unwrap();
+            json["view"] = serde_json::json!(previous);
+            fs::write(&file, serde_json::to_vec(&json).unwrap()).unwrap();
+            let loaded = load(dir.path(), &root, Path::new("main.tex")).unwrap();
+            assert_eq!(loaded.view, crate::EditorMode::Visual);
+            assert_eq!(loaded.drafts, state.drafts);
+            assert_eq!(loaded.tabs, state.tabs);
+            save(dir.path(), &loaded).unwrap();
+            let stored: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            assert_eq!(stored["view"], "visual");
+        }
+    }
+
+    #[test]
     fn bounded_versioned_snapshot_roundtrips_without_source_or_trust() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("project");
