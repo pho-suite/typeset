@@ -1,6 +1,12 @@
 # Định dạng trao đổi góp ý cục bộ (P2) — đề xuất thiết kế
 
-**Trạng thái:** chỉ thiết kế, chờ chủ dự án duyệt. Chưa triển khai và không cấp quyền nhập, xuất, migrate hay ghi mã nguồn. Đây là PR thiết kế định dạng tách riêng theo roadmap trao đổi góp ý qua tệp; cần một kế hoạch và phê duyệt R2 khác trước khi triển khai. English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
+**Trạng thái:** thiết kế định dạng đã được duyệt; đợt R2-1 được duyệt riêng chỉ triển khai
+codec byte-đến-byte có giới hạn và fingerprint chuẩn trong `crates/engine/src/review_exchange.rs`.
+Codec thuần kiểm cấu trúc v2/legacy, xác minh mẫu nguồn được cung cấp rõ ràng và cung cấp
+cách sinh ID mờ đã duyệt. Chưa nối với Session, hệ thống tệp, thao tác UI, CLI hay MCP.
+Chưa có luồng migrate, nhập/xuất, truy cập/đổi nguồn dự án hay thay quyết định Review local.
+Thiết kế còn lại bên dưới vẫn cần store/planner có bảo vệ và UI xác nhận rõ ràng.
+English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
 
 ## 1. Mục tiêu và phạm vi
 
@@ -137,4 +143,4 @@ Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/co
 | Có mất dữ liệu hay lộ bí mật không? | Giữ backup legacy chính xác/quyết định local, biến thể xung đột, liên kết cha/trả lời/trạng thái, không âm thầm prune receipt/tombstone; nhập gói giống hệt không thêm luồng/trả lời; trạng thái/trả lời phân nhánh, base sai thứ tự/chưa biết, nguồn đổi/xung đột dirty, phiên bản thiếu và quote lặp không ghi đè hoặc áp dụng. Preview xuất chỉ hiện trích dẫn/đề xuất/đường dẫn/fingerprint/trạng thái chưa lưu đã chọn, không bundle nguồn, root, ID local ngoài định danh trao đổi mờ, recovery hay thông tin đăng nhập; không tự lưu file/nguồn/biên dịch/mạng. |
 | Test nào chứng minh? | Vector digest chuẩn (gồm đổi thứ tự JSON), v1/object/mảng trần/trả lời chuỗi/chỉ số và nhập lặp, migration backup/đọc-sau-ghi/lỗi giới hạn và quyết định local hỏng, ID trùng/cùng ID khác payload bị từ chối, update base trực tiếp so với phân nhánh/tiền nhiệm chưa biết, hợp trả lời khác ID/lồng nhau, tombstone local nhập lại, Pending/Accepted/Rejected bảo vệ trước trạng thái/trả lời nhập, nguồn đổi/kiểu newline/BOM/khoảng Unicode/quote lặp chồng lấn/xung đột dirty/recovery chờ, preview cũ store/root bị thay, lỗi ghi stage hoặc sync/đọc lại trước/sau commit, không đổi nguồn/dirty/recovery hay dự án khác; headless preview/Hủy/Xác nhận và bàn phím/AT, smoke Windows/macOS/Linux thật offline. |
 
-**Quyết định phát hành:** tài liệu này chỉ R0. PR triển khai/kế hoạch R2 riêng được chủ dự án duyệt phải cụ thể hóa migration, giới hạn parser/store và test âm, kiểm quyết định local mới, I/O state local đã kiểm và UI preview/xác nhận. Cần review độc lập, full security gate thông thường, cargo-deny và human CODEOWNERS; mọi manifest/dependency trực tiếp cần có, primitive/pin mới, phạm vi sandbox/quyền hoặc mạng là R3, cần phê duyệt người riêng, không được cấp ở đây. PR tài liệu này không đề xuất đổi mã hay dependency.
+**Quyết định phát hành:** PR thiết kế định dạng ban đầu là R0; riêng codec R2-1 chưa bật trao đổi. Các đợt R2 còn lại đã được chủ dự án duyệt cần triển khai migration, giới hạn store và test âm, kiểm lại quyết định local, I/O state local đã kiểm và UI preview/xác nhận. Cần review độc lập, full security gate thông thường, cargo-deny và human CODEOWNERS; mọi manifest/dependency trực tiếp, primitive/pin mới, phạm vi sandbox/quyền hoặc mạng thêm là R3, cần phê duyệt người riêng. Các cạnh SHA-256 và entropy đã được duyệt và merge qua PR R3 riêng; codec này không đổi dependency.

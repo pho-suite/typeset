@@ -129,6 +129,17 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   exchange as History above; report uncertain metadata save, never auto-retry. No changes to
   generic ui.json I/O. Separate R2-B approval/implementation must prove a fresh guarded,
   recoverable buffer-only import and explicit Save; no such action exists here.
+- **Feedback exchange codec (R2-1)**: strict bounded byte-level v2/legacy JSON only;
+  require object shapes, explicit nullable v2 fields, exact portable paths, unique IDs,
+  referenced manifests and bounded acyclic reply graphs. Recompute canonical SHA-256
+  fingerprints using the separately approved locked primitive; IDs use approved OS
+  randomness, neither authenticates a sender. Strip imported legacy decision metadata;
+  source samples need exact version and unique scalar quote, never automatic relocation.
+  Synthetic tests cover the design vector, format/order changes, duplicate/unknown/missing
+  fields and positional arrays, malformed paths, graph/revision/digest/limit failures,
+  legacy parent/status/reply identity, Unicode and overlapping quotes. No file or project
+  access, merge, store upgrade, source edit, user-facing API or UI action in this slice;
+  the later guarded store/planner and preview/confirmation remain separate R2 work.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

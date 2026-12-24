@@ -41,6 +41,7 @@ mod preflight;
 mod provider;
 mod recovery;
 mod references;
+pub mod review_exchange;
 mod review_source;
 mod rewrite;
 mod search;

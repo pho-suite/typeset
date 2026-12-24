@@ -1,6 +1,12 @@
 # Local review exchange format (P2) — design proposal
 
-**Status:** design only, for owner review. Nothing here is implemented or authorized to import, export, migrate or write source. This is the format-design PR required by the local-feedback exchange roadmap; a separate R2 implementation plan and approval are required. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
+**Status:** format design approved; separately approved R2-1 implements only the bounded
+byte-to-byte codec and canonical fingerprints in `crates/engine/src/review_exchange.rs`.
+The pure codec checks strict v2 and legacy records, verifies an explicitly supplied source
+sample, and exposes approved opaque ID generation. It is not connected to Session, the
+filesystem, a UI action, CLI or MCP. There is no migration, import/export workflow, project
+source access/change, or change to local Review decisions. The remaining design below still
+requires the guarded store/planner and explicit UI integration. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
 ## 1. Purpose and constraints
 
@@ -137,4 +143,4 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 | Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
 | Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
 
-**Release decision:** this document is R0 only. A separate owner-approved R2 design/implementation PR must specify migration, exact parser/store limits and negative tests, fresh local decision checks, checked local-state I/O and UI preview/confirmation. Independent review, normal full security gate, cargo-deny and human CODEOWNERS required; any necessary direct dependency/manifest, new primitive/pin, sandbox/permissions or network scope is R3, separate human approval, not authorized here. No code or dependency changes are proposed in this docs PR.
+**Release decision:** the original format-design PR was R0; the R2-1 codec alone does not enable exchange. The remaining owner-approved R2 slices must implement migration, exact store limits and negative tests, fresh local decision checks, checked local-state I/O and UI preview/confirmation. Independent review, normal full security gate, cargo-deny and human CODEOWNERS required; any further direct dependency/manifest, new primitive/pin, sandbox/permissions or network scope is R3, separate human approval. The SHA-256 and entropy edges were approved and merged in a distinct R3 PR; this codec does not change dependencies.
