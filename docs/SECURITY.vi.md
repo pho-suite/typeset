@@ -261,6 +261,20 @@
   Test headless upgrade/backup thật, state cũ, chọn trùng, acceptance/rollback/
   Save nguồn và chưa chắc chắn. Chưa trao đổi v2, mạng, dependency hay quyền
   tới C/D review riêng.
+- **Runtime nhập góp ý portable (R2-3C2)**: chỉ Manage sạch đã upgrade,
+  chọn gói chặt chẽ rõ ràng; chuyển snapshot store ghim chính xác hiện có
+  vào C1 thay vì mở độc lập. Kiểm scope trong bộ nhớ không đọc mode qua
+  đường state bị thay; snapshot typed ghim là quyền xác định mode. Pin selection/preview không clone trong slot
+  thế hệ bị bỏ khi Cancel/Escape/đổi dự án. Liên kết chuỗi, sao chép/liên
+  kết legacy từng digest mới và tập đường dẫn nguồn tham chiếu tùy chọn
+  (mặc định không lấy mẫu). Hiển thị metadata dự kiến, xung đột giữ lại,
+  quyết định local bảo vệ, khớp/lịch sử/dirty/không khả dụng/chưa lấy mẫu;
+  phân trang và cuộn chi tiết không đổi định danh. Confirm kiểm lại C1
+  chính xác một lần; lỗi cũ/chưa chắc chắn báo rõ, không retry hay fallback
+  legacy. Replay idempotent, không đổi nguồn/checkpoint recovery/gói, tự lưu nguồn,
+  neo lại, biên dịch, mạng, dependency hoặc quyền mới; xuất v2 vẫn tắt.
+  Bằng chứng test AccessKit tổng hợp thật và adapter C1; QA native picker/
+  nền tảng/AT vẫn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

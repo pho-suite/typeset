@@ -280,6 +280,21 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   action. Headless actual upgrade/backup, stale state, duplicate selection,
   source acceptance/rollback/Save and uncertainty regressions. No v2 exchange,
   network, dependency or permission until separately reviewed C/D.
+- **Feedback portable import runtime (R2-3C2)**: clean upgraded Manage only,
+  explicit picked strict packet; transfer its existing exact pinned store snapshot
+  into C1 instead of independently reopening it. In-memory scope checks never
+  read mode from a substituted state path; the typed pinned snapshot is the mode
+  authority. Nonclone selection/preview pins
+  in a generation slot dropped on Cancel/Escape/project change. Explicit series
+  linking, legacy copy/association per new digest and optional referenced source
+  subset (default none). Display proposed metadata, retained conflicts, protected
+  local decisions, source match/historical/dirty/unavailable/not-sampled status;
+  bounded paginated lists and scrollable details do not alter identities. Confirm
+  one-use exact C1 recheck; stale/uncertain fail visibly, no retry or legacy fallback.
+  Replay idempotent, no source/recovery-checkpoint/packet mutation or source autosave, re-anchor,
+  compile, network, dependency or new permission; v2 export still disabled.
+  Synthetic actual AccessKit and C1 checked adapter regression evidence; native
+  picker/platform/AT qualification remains open.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

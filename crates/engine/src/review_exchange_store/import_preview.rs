@@ -1,5 +1,5 @@
-//! Checked, inert portable import selection and one-shot metadata preview. No UI
-//! invokes this adapter yet. Paths inside a packet are data, not filesystem
+//! Checked portable import selection and one-shot metadata preview. The explicit
+//! UI transfers its pinned Manage view. Packet paths are data, not filesystem
 //! authority. Only explicitly selected, exactly indexed sources may be sampled.
 
 use std::{collections::BTreeMap, path::Component};
@@ -416,6 +416,20 @@ impl ImportSelection {
         adapter::no_live_acceptance(session, live_ui_acceptance)?;
         let packet = CheckedPacket::open(path)?;
         let snapshot = StoreSnapshot::load(session)?;
+        Self::from_checked(session, snapshot, packet)
+    }
+
+    /// The actual runtime transfers its pre-picker checked Manage snapshot.
+    /// The same file/parent identity stays pinned until Confirm or cancellation.
+    pub(super) fn with_snapshot(session: &Session, path: &Path, snapshot: StoreSnapshot, live_ui_acceptance: bool) -> StoreResult<Self> {
+        adapter::no_live_acceptance(session, live_ui_acceptance)?;
+        snapshot.verify_current(session)?;
+        let packet = CheckedPacket::open(path)?;
+        snapshot.verify_current(session)?;
+        Self::from_checked(session, snapshot, packet)
+    }
+
+    fn from_checked(session: &Session, snapshot: StoreSnapshot, packet: CheckedPacket) -> StoreResult<Self> {
         conflict_unless(matches!(snapshot.contents(), StoreContents::Versioned(_)), "upgrade the review store explicitly before importing")?;
         let main = session.project().ok_or(StoreError::Conflict("open a project before importing feedback"))?.main().to_owned();
         Ok(Self { snapshot, packet, revision: session.revision(), main })

@@ -28,9 +28,22 @@ impl Scope {
     }
 }
 
+#[cfg(all(test, unix))]
+thread_local! {
+    // Security regression seam: checked import must never fall back to an
+    // unpinned mode probe while its actual store identity is held.
+    static MODE_PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(all(test, unix))]
+pub(crate) fn mode_probe_count() -> usize {
+    MODE_PROBES.with(std::cell::Cell::get)
+}
+
 /// Inspect ONLY the existing local comment file, using its checked bounded read.
 /// Any object must pass the strict versioned adapter, never fall back to raw v1.
 pub(crate) fn mode(session: &Session, directory: &Path) -> Result<Mode, String> {
+    #[cfg(all(test, unix))]
+    MODE_PROBES.with(|count| count.set(count.get() + 1));
     let root = session.project().ok_or_else(|| i18n::t("Open a project to review comments.").to_owned())?.root();
     let path = comments_store::path(directory, root);
     match pho_typeset_engine::read_review_state_file(&path, 512 * 1024) {
@@ -103,11 +116,24 @@ fn projection_fields(row: &pho_typeset_engine::review_exchange_store::Projection
     }
 }
 
-enum Slot {
+pub(crate) enum Slot {
     Upgrade(Box<UpgradePreview>),
+    ImportSelection {
+        selection: Box<pho_typeset_engine::review_exchange_store::ImportSelection>,
+        series: Option<String>,
+        scope: crate::review_import::ImportScope,
+    },
+    ImportPreview {
+        preview: Box<pho_typeset_engine::review_exchange_store::ImportPreview>,
+        scope: crate::review_import::ImportScope,
+    },
     Manage(Box<VersionedReviewView>),
     Change(Box<LocalChangePreview>),
-    Reconcile { view: Box<VersionedReviewView>, row: Box<LocalRow>, accepted: bool },
+    Reconcile {
+        view: Box<VersionedReviewView>,
+        row: Box<LocalRow>,
+        accepted: bool,
+    },
 }
 
 #[derive(Default)]
@@ -118,16 +144,19 @@ pub(crate) struct Runtime {
 }
 
 impl Runtime {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
+    }
     pub(crate) fn has_slot(&self) -> bool {
         self.slot.is_some()
     }
-    fn put(&mut self, slot: Slot) -> u64 {
+    pub(crate) fn put(&mut self, slot: Slot) -> u64 {
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
         self.slot = Some((generation, slot));
         generation
     }
-    fn take(&mut self, generation: u64) -> Result<Slot, String> {
+    pub(crate) fn take(&mut self, generation: u64) -> Result<Slot, String> {
         if self.slot.as_ref().is_some_and(|(id, _)| *id == generation)
             && let Some((_, slot)) = self.slot.take()
         {
@@ -249,6 +278,7 @@ impl DraftFields {
 }
 
 pub(crate) enum Command {
+    Import,
     Add(LocalDraftRequest),
     Edit(Box<LocalRow>, CoreEdit),
     Reanchor(Box<LocalRow>, AnchorRequest),
@@ -270,7 +300,7 @@ impl Command {
     // copy, not a generic store/export payload or retry.
     fn target_id(&self) -> Option<String> {
         match self {
-            Self::Add(_) | Self::Remove(_) => None,
+            Self::Import | Self::Add(_) | Self::Remove(_) => None,
             Self::Edit(row, _)
             | Self::Reanchor(row, _)
             | Self::AddReply(row, _, _)
@@ -554,6 +584,10 @@ impl PhoTypesetApp {
         let remaining = drafts.map(|drafts| drafts.remaining(&command));
         let selected = remaining.as_ref().and_then(|drafts| drafts.selected.clone()).or_else(|| command.target_id());
         let result = match command {
+            Command::Import => {
+                self.begin_versioned_import(view);
+                return;
+            }
             Command::Jump(row) => {
                 self.jump_versioned_review(view, &row);
                 return;
@@ -808,7 +842,7 @@ impl ManageState {
         use crate::{components, i18n::t, widgets};
         use pho_typeset_engine::review_exchange::Status;
         ui.add(egui::Label::new(t("Versioned local feedback")).wrap());
-        ui.add(egui::Label::new(t("Import and export are unavailable for versioned feedback until exchange is enabled.")).wrap());
+        ui.add(egui::Label::new(t("Export is not yet available for versioned feedback.")).wrap());
         ui.add(egui::Label::new(t("Save each change explicitly. Other unsaved fields are kept until saved or discarded.")).wrap());
         let button = |ui: &mut egui::Ui, label, enabled| {
             let output = components::button_with(ui, t(label), components::Kind::Secondary, None, components::Density::Compact, enabled);
@@ -831,6 +865,7 @@ impl ManageState {
                 }
             });
         }
+        let mut command = button(ui, "Import feedback…", !self.has_unsaved_fields()).then_some(Command::Import);
         let mut chosen = None;
         egui::ScrollArea::vertical().id_salt("feedback-v2-rows").max_height(160.0).show(ui, |ui| {
             for row in &self.rows {
@@ -851,7 +886,6 @@ impl ManageState {
         if let Some(id) = chosen {
             self.select(&id);
         }
-        let mut command = None;
         let valid_text = |text: &str| {
             text.chars().take(pho_typeset_engine::review_exchange::MAX_TEXT_CHARS + 1).count() <= pho_typeset_engine::review_exchange::MAX_TEXT_CHARS
         };

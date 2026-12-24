@@ -1,6 +1,7 @@
 //! Private local Feedback v2 envelope, checked metadata planning and preview.
 //! The local Review UI can use this store only after an explicit checked upgrade;
-//! the legacy path remains separate. Portable import/export has no runtime command.
+//! the legacy path remains separate. Portable import has an explicit checked UI
+//! entry; no CLI/MCP exchange command or outbound runtime is added here.
 
 use std::{
     collections::{HashSet, VecDeque},
