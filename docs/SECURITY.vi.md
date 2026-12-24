@@ -307,6 +307,27 @@
   main đã chọn lưu được, không lưu build trust. Cơ chế này liên quan lỗi
   tranh chấp khóa gián đoạn khi test song song, không khẳng định nguyên nhân
   của lần lỗi cụ thể; QA khóa nền tảng native vẫn mở.
+- **Xoá khỏi thư viện dự án (R2 F05)**: title, ID, root, filter đang hiện,
+  lựa chọn, tab mở và lỗi registry là input không tin cậy cho xoá. Preview
+  title/root/ID đúng theo trang và số lượng xác nhận rõ ràng cho xoá metadata
+  một hay nhiều. Từ chối đích trùng/mơ hồ, bản ghi đầy đủ sai/đã đổi,
+  filter/lựa chọn cũ, và mọi root đang active/mở được chọn (kể cả alias root
+  đã kiểm; không xác minh root mở thì từ chối). Bản ghi thiếu vẫn đủ điều kiện
+  nếu không mơ hồ root mở. Archive/Trash chỉ là trạng thái metadata, không
+  cấp quyền xóa tệp; mọi bản ghi đang hiện dùng cùng policy xoá. Kiểm cả
+  request trước dưới khóa ProjectStore đã lấy, dựng candidate đọc lại được
+  có giới hạn, giữ thứ tự và bản ghi khác, ghi một lần theo thay thế registry
+  atomic riêng hiện có. Lỗi trước rename giữ bản ghi trong RAM/lựa chọn hiện;
+  lỗi create temp độc quyền không cấp quyền dọn tên đó. Rename thành công
+  nhận candidate; lỗi mở/sync thư mục sau đó báo chưa xác minh độ bền,
+  không báo disk không đổi hay cho retry plan cũ. Chỉ ngữ nghĩa khóa/rename
+  local hợp tác, không tuyên bố CAS chống thay tên ác ý hay readback mới
+  theo path. Không đổi tệp/thư mục dự án, nháp recovery hoặc nguồn; không
+  dependency, quyền hay mạng. Test engine tổng hợp kiểm trùng/cũ/cap/lỗi
+  trước công bố và cả lỗi open/sync sau rename. AccessKit thật kiểm hủy/
+  xác nhận, hàng trộn/ẩn, tab active/không active đang mở, preview cũ, lỗi
+  giữ/điều chỉnh lựa chọn và footer VI gọn. QA rename/sync native và bàn
+  phím/AT vẫn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

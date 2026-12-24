@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod library;
 
-pub use library::{ProjectRecord, ProjectStore, project_id};
+pub use library::{ProjectRecord, ProjectStore, RegistryPublication, project_id};
 
 /// The largest source file we read while looking for the main document.
 const MAX_SCAN_BYTES: u64 = 2 * 1024 * 1024;

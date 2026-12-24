@@ -331,6 +331,30 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   saved selected main and no persisted build trust. This mechanism is relevant
   to intermittent lock contention in parallel tests, not proof of the exact
   prior failure cause; native platform lock qualification remains open.
+- **Project library Remove (R2 F05)**: titles, IDs, roots, current visible
+  filters, selection, open tabs and registry failure are untrusted for removal.
+  Explicit count and paged exact title/root/ID preview for single or bulk
+  metadata removal. Reject duplicate/ambiguous identities, invalid or changed
+  full records, stale filters/selection, and any selected active/open root
+  (including checked root aliases; uncertain open roots fail closed).
+  Missing records remain eligible with no open-root ambiguity. Archive/Trash
+  are metadata states, not permission to delete a file; all visible records
+  use the same removal policy. Validate the whole request first under the
+  acquired ProjectStore lock, build a bounded readable candidate preserving
+  order and unrelated records, write it once with the existing private
+  atomic registry replacement. A pre-rename failure leaves the in-memory
+  records/visible selection unchanged; a failed exclusive temp create cannot
+  authorize cleanup of that name. Successful rename adopts the candidate;
+  attempted directory open/sync failure reports durability uncertainty, not
+  an unchanged disk or permission to retry the old plan. Local cooperating
+  lock/rename semantics, not a hostile name-substitution CAS or new path
+  readback claim. No project files, folders, recovery drafts or source
+  mutation; no dependency, permission or network. Synthetic engine tests
+  check duplicate/stale/cap/prepublication and both postrename open/sync
+  faults. Actual AccessKit exercises cancel/confirm, visible mixed/hidden
+  rows, active/inactive open tabs, stale preview, error preserving/adjusting
+  selection and localized compact footer. Native platform rename/sync and
+  keyboard/AT qualification remain open.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
