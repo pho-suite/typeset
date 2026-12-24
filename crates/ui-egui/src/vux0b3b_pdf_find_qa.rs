@@ -195,3 +195,6 @@ fn vux0b3b_compact_pdf_find_actual_hit_observations() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux2c_pdf_find_qa.rs"]
+mod fixed_find;
