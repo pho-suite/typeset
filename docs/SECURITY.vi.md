@@ -442,8 +442,9 @@
   thật sau capture hợp lệ, thay tệp giữa scan/đọc/lỗi quyền, config thật sự
   vắng, hồi phục scan khớp và preview đang chờ. Focus PDF local 56/56 (4 ignore)
   và preflight 14/14 qua, gồm config/hardlink mới phân biệt hoa/thường thật và
-  từ chối đọc; Clippy workspace all-target strict qua. Nhánh không phân biệt
-  hoa/thường dương tính và gate/CI đầy đủ đã review vẫn còn mở.
+  từ chối đọc; Clippy workspace all-target strict qua. Sau đó [PR59](https://github.com/pho-suite/typeset/pull/59)
+  đã merge (full gate đúng head đã review 927 đạt/0 lỗi/12 ignore, cả hai CI SUCCESS).
+  Nhánh filesystem không phân biệt hoa/thường dương tính còn chưa kiểm chứng.
   Giữ giới hạn policy input bỏ qua/động và chỉ metadata/race scan; lấy mẫu đã kiểm vẫn trên đường
   UI-thread, đo scan-only F03 không bao gồm. QA filesystem native không phân
   biệt hoa/thường còn mở. Không đọc path rộng, ghi nguồn/recovery, dependency,
@@ -485,8 +486,11 @@
      sau `%` literal và prose thường có ví dụ trơ. Giữ buffer, revision và đĩa nguyên
      trạng khi từ chối; áp trần kích thước hiện có và sửa chỉ prose đúng vẫn chưa lưu.
      Filter `rewrite` workspace-lib local chạy tuần tự qua 19/19 test (engine 15,
-     UI 4), Clippy strict workspace all-target qua. Không gọi model/provider. Cần
-     gate đầy đủ và review độc lập; lệnh tham chiếu khác giữ phạm vi riêng.
+     UI 4), Clippy strict workspace all-target qua. Không gọi model/provider. Sau đó
+     [PR58](https://github.com/pho-suite/typeset/pull/58) đã merge: head đúng được reviewer
+     độc lập duyệt `43c4466e4ae3a8722dd139b17ba8dfcbb440241f`, full gate 937 đạt/0 lỗi/12 ignore
+     (engine 372/372 đạt, project 36 đạt/1 ignore, UI 421 đạt/9 ignore), cả hai CI SUCCESS. Không khẳng định QA native/provider;
+     lệnh tham chiếu khác và giới hạn lexical/ngữ cảnh ở trên vẫn là phạm vi riêng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

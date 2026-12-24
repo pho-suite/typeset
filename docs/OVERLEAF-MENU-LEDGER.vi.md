@@ -10,6 +10,8 @@ tính năng đã giao hay đường thay thế đã kiểm chứng. Đối chi�
 nhất là F03/F05/F07, trước khi bỏ đường vào cũ.
 Không cấp quyền build, thay đổi quyền, gọi mạng, schema lưu trữ hay quyết định bảo mật mới.
 
+**Trạng thái hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md). M0 #54 đã merge chỉ kiểm kê. Sau mốc UI đã rà, F05 #50 Remove, caption History #51, worker PDF F07 #52, đo F03 #53, F04 #55 Trash mọi project đang mở và F01 #59 bằng chứng nguồn fail-closed đã merge. Predicate dòng/caption/PDF bên dưới cố ý mô tả SHA lịch sử; đối chiếu đúng code hiện tại (gồm mẫu nguồn đã kiểm F01 #59) trước thêm alias đã test hay bỏ đường cũ.
+
 ## 1. Cách đọc bảng
 
 Tên file code trong tài liệu thuộc `crates/ui-egui/src/` tại SHA đã kiểm kê.
@@ -308,9 +310,9 @@ thực và các predicate hiện có, không đổi metadata chỉ vì mở menu
 | Remove tag {tag} | Một lệnh cho mỗi tag thực; `RemoveTag(id,tag) → remove_tag_and_save` | Giữ ID record, nội dung tag đã chọn, kiểm tra không phân biệt hoa/thường và rollback nếu lưu lỗi; >5 tag dùng cuộn. |
 | Add to favorites / Remove from favorites | Nhãn theo cờ favorite; `Favorite(id,!favorite)` | Chỉ toggle metadata hiện có. |
 | Archive / Unarchive | Nhãn theo cờ archive; `Archive(id,true/false)` | Chỉ toggle metadata hiện có. |
-| Trash / Restore | Nhãn theo cờ trash; `Trash(id,true/false)` | Cờ metadata hiện có; tại mốc chặn active root khi đặt Trash, không xóa file/recovery. |
+| Trash / Restore | Nhãn theo cờ trash; `Trash(id,true/false)` | Cờ metadata hiện có; tại mốc chặn active root khi đặt Trash, đã mở rộng mọi root đang mở ở #55; không xóa file/recovery. |
 | Locate… | Chỉ record missing; `Locate(id) → locate` | Picker thư mục chủ động, relocate có kiểm tra; nút Locate trực tiếp trùng menu dòng. |
-| Remove from list… | Mọi dòng; `Remove(id,title) → confirm_remove` | Tại mốc thanh xác nhận một record có Remove from list / Cancel và Esc; chỉ xóa record registry sau xác nhận, không xóa project trên đĩa. F05 tăng chặt riêng xác nhận/publication/bảo vệ open root; đối chiếu tại SHA merge thực. |
+| Remove from list… | Mọi dòng; `Remove(id,title) → confirm_remove` | Tại mốc thanh xác nhận một record có Remove from list / Cancel và Esc; chỉ xóa record registry sau xác nhận, không xóa project trên đĩa. F05 #50 đã merge với xác nhận/publication/bảo vệ open root chặt hơn; đối chiếu tại main hiện tại. |
 
 Toolbar chọn nhiều tại mốc (`dashboard.rs:438–472,538–550,895–924,1086–1128`):
 Select all projects chỉ bật/tắt ID đang hiện; giữ check từng dòng và Clear selection;
@@ -320,8 +322,9 @@ các section khác có Archive selected (!archived && !trashed), Unarchive selec
 Trash selected (!trashed) khi có record chọn đang hiện mà hành động áp dụng được.
 Lựa chọn hỗn hợp chỉ đổi tập con áp dụng, giữ chặn active root khi Trash tại mốc, lưu registry
 và báo trạng thái hiện có; không biến hành động cờ thành Remove. Bulk **Remove selected from
-list…** F05 không thuộc mốc kiểm kê này, là ứng viên R2 đã duyệt phạm vi riêng; chỉ giữ
-xác nhận all-or-none tập chọn đang hiện của F05 sau tích hợp có kiểm chứng.
+list…** F05 không thuộc mốc kiểm kê này và đã merge ở #50; giữ đúng xác nhận
+all-or-none tập chọn đang hiện của F05 khi đối chiếu đường vào. Guard Trash active root tại mốc
+đã thay bằng guard mọi root đang mở ở #55.
 Không thêm bulk action hay hành vi metadata trong M1 điều hướng.
 
 Giữ section sidebar Dashboard (All, Recent, Favorites, Templates, Workspace, Archive, Trash),

@@ -4,6 +4,8 @@
 
 **Quyết định thiết kế, 24/12/2026.** Chỉ là kế hoạch. Mốc sản phẩm: main `c57409ee` (đến PR47); kế hoạch giao diện được viết trên mốc đó. Mục tiêu: người quen Overleaf có thể tìm đúng việc cần làm, kể cả khi ngoại tuyến. Ưu tiên vị trí và thứ tự lệnh trước khi thêm chức năng. Giữ đúng **Code | Visual**: mở rộng dần Visual thành bề mặt WYSIWYG cho nội dung được hỗ trợ nhưng vẫn dùng nguyên source LaTeX/Typst. Giữ bản xem PDF thật, lưu có chủ đích và trạng thái trung thực. Visual theo ngữ nghĩa không bảo đảm ngắt trang như PDF.
 
+[Chỉ mục trạng thái roadmap hiện tại](ROADMAP-STATUS.vi.md) theo dõi runtime và bằng chứng merge sau này, không đổi mốc thiết kế/sản phẩm của tài liệu.
+
 ## 1. Bằng chứng: sáu menu trong ảnh đã cung cấp
 
 Quan sát ảnh tham chiếu theme sáng 1920×1080. Số đếm là **dòng chọn được**, không tính tiêu đề/đường phân cách. Dấu · ngăn nhóm; ▸ là mũi tên submenu nhìn thấy. Đây là mô tả ảnh, không phải cam kết làm hết mọi lệnh hay thông số pixel bắt buộc. Không cần đưa ảnh cá nhân, dữ liệu project, asset bên thứ ba hoặc tài khoản từ xa vào repository.
@@ -34,7 +36,7 @@ Giữ **sáu menu đúng thứ tự ảnh**. Lệnh thường dùng chọn trự
 | Format | Bold, Italic · danh sách và thụt lề · kiểu đoạn hỗ trợ. Hiện kiểu đoạn trực tiếp khi đủ chỗ; cửa sổ thấp có thể dùng một cấp Styles ▸. | Giữ căn lề LaTeX riêng của PHO, điều kiện cú pháp/vùng chọn, Undo và shortcut hiện có. Không đưa kiểu chưa thực hiện vào chỉ để giống ảnh. |
 | Help | Phím tắt, tài liệu local nếu đã đóng gói, About. | Giữ phần cài compiler/MCP ở Tools/Setup có tên hoặc đúng trang Settings và palette; giữ tùy chọn retex thử nghiệm ở Compiler settings trên nền tảng hỗ trợ với opt-in hiện có. Không hiện Contact giả; mở Help không mở URL ngoài, tải hay cài gì. |
 
-**Kiểm kê M0:** [Các đường vào menu và danh mục ID ổn định đã đối chiếu](OVERLEAF-MENU-LEDGER.vi.md). Đã lập bảng mốc; triển khai và nghiệm thu M1/M2 vẫn là việc tương lai.
+**Kiểm kê M0:** [Các đường vào menu và danh mục ID ổn định đã đối chiếu](OVERLEAF-MENU-LEDGER.vi.md). Bảng mốc đã merge (#54); đối chiếu lại guard runtime hiện tại trước M1a. Triển khai và nghiệm thu M1/M2 vẫn là việc tương lai.
 
 **Các bước:** (M0) lập bảng ánh xạ **mọi lệnh đang có**, cả lệnh ngữ cảnh/phục hồi/nâng cao, phím theo nền tảng, điều kiện khả dụng và nơi chịu trách nhiệm; (M1) thêm điểm vào có tên/alias tìm bằng bàn phím còn thiếu, dùng chung handler, rồi chuyển menu và bỏ dòng trùng; (M2) kiểm lại bảng ánh xạ cùng ma trận hình ảnh/bàn phím. M0 là R0; M1 là R1 nếu chỉ điều hướng đến lệnh có sẵn (kể cả mở UI setup), R2 nếu đổi settings lưu trữ, đường ghi source hoặc ranh giới trust khác trong chính sách hiện có; đổi quyền build/xác nhận, dependency, CI/release hay chính sách bảo mật là R3 chỉ người có thẩm quyền duyệt, PR riêng. Tách PR menu khỏi thêm tính năng và sửa PDF/registry. Palette/Help chỉ ra vị trí lệnh; chọn nhóm không tự gọi thao tác file/ghi/tải/AI. Kế hoạch này chưa phê duyệt triển khai.
 
@@ -46,7 +48,7 @@ Mỗi dòng là một quyết định triển khai tách phạm vi, **không ph�
 
 | Phase / ưu tiên | Đã có | Kết quả tách riêng tiếp theo và bằng chứng |
 |---|---|---|
-| FP0 / P0, R0 | Workspace, Visual theo ngữ nghĩa, dashboard, Review/history có kiểm tra, thư viện local, trao đổi feedback, Git và toolbar PDF. | Kiểm kê lệnh → handler → bề mặt UI; trạng thái trước/sau bằng dữ liệu tổng hợp, điều kiện cho phép thực thi, vị trí cần vô hiệu. Theo dõi F03 scan, F05 metadata và F07 nạp PDF riêng; PR nháp hay ca native chưa chạy không tính là đã giao. |
+| FP0 / P0, R0 | Workspace, Visual theo ngữ nghĩa, dashboard, Review/history có kiểm tra, thư viện local, trao đổi feedback, Git và toolbar PDF. | Đã có kiểm kê M0 lệnh → handler → UI (#54), baseline tổng hợp VUX-0 một phần. Đối chiếu guard đúng main và chụp lại trạng thái tổng hợp trước/sau, điều kiện vô hiệu trung thực. F03 chỉ đo (#53), F05 (#50), F04 (#55), F07 (#52), F01 (#59) đã merge riêng; không suy runtime/QA native từ kế hoạch. |
 | FP1 / P1, menu R1 | Menu chính/palette, History/Layout trên cùng và menu tên project. | Hoàn tất M0–M2 ở trên cùng VUX-4. Nút và toolbar theo VUX-1/2, không lặp PR style thứ hai. Đạt test bàn phím/AT và đối chiếu điểm vào cũ → mới. |
 | FP2 / P1, tìm kiếm R2 | Find toàn project đọc buffer chưa lưu, có hoa/thường, nguyên từ, điều hướng bàn phím; regex hiện chỉ dùng trong thay thế. | Thêm **Find bằng regex** có chỉ báo, giới hạn tài nguyên. Mẫu sai/tốn tài nguyên báo rõ, không ghi, không treo; truy vấn cũ/hủy không được đẩy kết quả vào giao diện mới. Giữ tối đa 500 kết quả, 64 MiB đầu vào và 10 MiB ngân sách biên dịch pattern; kiểm offset Unicode, buffer chưa lưu, khớp rỗng và mẫu sai. Thay thế vẫn cần preview/xác nhận. |
 | FP3a / P1, sao chép R2 | Có template project, đổi tên, import file, source ZIP. | Thiết kế **Make a copy** vào thư mục mới do người dùng chọn: preview danh sách source cho phép và quy tắc với buffer chưa lưu; từ chối đích đã tồn tại/chồng lấn/không an toàn hoặc trạng thái mơ hồ; loại build, state riêng, dữ liệu nhạy cảm review/recovery và liên kết ra ngoài. Không retry ghi đè đích đã đổi; lỗi giữ nguyên bản gốc và báo đúng phần đích đã tạo. Không tự lưu/build. |

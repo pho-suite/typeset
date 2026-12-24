@@ -2,8 +2,12 @@
 
 **Tiếng Việt:** [AI-PLAN.vi.md](AI-PLAN.vi.md)
 
-**Updated:** 2026-12-18. Boundaries and status of AI features. PHO Typeset is fully usable without
+**Updated:** 2026-12-24. Boundaries and status of AI features. PHO Typeset is fully usable without
 AI; every AI part is **off by default**.
+
+[Current roadmap status index](ROADMAP-STATUS.en.md): at the audited main through PR59
+(including PR58), A0/A1/A2/A5 and the scoped A2 protected-token hardening are merged
+with the boundaries below. No A3/A4 or new AI workflow is approved by this status.
 
 ## 1. Immutable boundaries
 
@@ -63,7 +67,10 @@ markers, active-to-verbatim changes and ordinary inert bare-marker examples
 require no model/network call. Focused local `cargo test --workspace --lib --locked --offline -j1 rewrite -- --test-threads=1`
 passed 19/19 (engine 15, including 10 new regressions, and UI 4 existing tests for
 request preview, selection actions, protected Apply and suggestion behavior).
-Strict workspace all-target Clippy passed. Full gate/CI still required.
+Strict workspace all-target Clippy passed. Subsequently [PR58](https://github.com/pho-suite/typeset/pull/58)
+merged: final independently approved head `43c4466e4ae3a8722dd139b17ba8dfcbb440241f`,
+full gate 937 passed/0 failed/12 ignored (engine 372/372 passed, project 36 passed/1 ignored,
+UI 421 passed/9 ignored), both CI SUCCESS. This was local synthetic coverage, not native or provider QA.
 
 Limit: protection is a lexical heuristic over the selected passage, not a
 TeX interpreter, macro expansion, full-document context or guarantee of semantic
@@ -71,8 +78,8 @@ equivalence. A selection completely inside a math environment that contains
 neither boundary marker, or a selection with context outside its boundaries,
 may still escape this environment guard; other reference commands such as `\vref` and `\nameref` remain a separate gap.
 Only the existing supported-token and size policy is in scope; no broadened
-AI capability or automatic Send/Apply. Full approved gate and independent
-review are required.
+AI capability or automatic Send/Apply. The scoped change passed the full approved gate and
+independent review above; further AI scope needs separate approval and tests.
 
 **Providers** (Edit → AI Settings…): Anthropic, OpenAI, Google Gemini, OpenAI-compatible endpoint
 (OpenRouter, Groq, Together, Ollama, LM Studio, vLLM…). Keys: `ANTHROPIC_API_KEY`,

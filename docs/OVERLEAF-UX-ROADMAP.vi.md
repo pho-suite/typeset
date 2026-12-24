@@ -6,6 +6,8 @@
 
 **Tài liệu đi kèm:** [Roadmap thao tác và menu](OVERLEAF-FEATURE-ROADMAP.vi.md) đối chiếu sáu menu trong ảnh với lệnh local và các PR tính năng đề xuất. VUX-4 phụ trách trình bày; FP1 phụ trách đường vào lệnh.
 
+[Chỉ mục trạng thái roadmap hiện tại](ROADMAP-STATUS.vi.md): giữ nguyên baseline ảnh/bằng chứng gốc bên dưới; trạng thái merge theo dõi riêng.
+
 ## 1. Mục tiêu và bằng chứng
 
 Mục tiêu của người dùng: làm workspace viết tài liệu gần trải nghiệm Overleaf nhất trong khả
@@ -67,9 +69,9 @@ cảnh báo/lỗi/diff.
 | 09–13 Sidebar | Git/References/Review/AI/help local; Review và quyết định có guard | rail icon và selected đồng bộ, tiêu đề/close rõ, tab Current file/Overview ở nơi có luồng thật; không làm chat collaborator hay integration giả |
 | 14–19 Settings | Editor/Compiler/Appearance/References... local | layout tab trái, field phải, mô tả secondary, toggle xanh, control border rõ, footer scroll; không subscription/account/notification cloud |
 | 20–26 Menu | command catalog, editor/insert/format | Icon/text không fill lúc idle, hover/check/disabled, nhóm separator, shortcut phải, popup cuộn và menu con tốt; không thêm hành vi phá huỷ |
-| 27 History | timeline/labels/compare/restore an toàn local đã merge | view lịch sử riêng, list file trái, diff read-only giữa, timeline/label phải, restore wording an toàn; không premium gate |
+| 27 History | timeline/labels/compare/restore an toàn local đã merge (#27–28); Back trên hàng caption và gutter #51 đã merge | view lịch sử riêng, list file trái, diff read-only giữa, timeline/label phải, restore wording an toàn; không premium gate |
 | 28 Layout | split/editor-only/PDF-only/focus, title bar tích hợp | popover check + icon/label/shortcut, caption sau Layout ở nền tảng hỗ trợ; giữ native fallback |
-| 29–32 Compile/Logs/PDF | compile/Stop có trust, PDF last-good, logs, zoom/download, đang làm F07 | split button xanh và dropdown riêng, toolbar gọn, tab/count/diagnostic/back PDF, page/zoom bên phải, menu cuộn khi hẹp; không che stale/trust/error |
+| 29–32 Compile/Logs/PDF | compile/Stop có trust, PDF last-good, logs, zoom/download, worker F07 có guard (#52) và F01 bằng chứng nguồn fail-closed (#59) đã merge | split button xanh và dropdown riêng, toolbar gọn, tab/count/diagnostic/back PDF, page/zoom bên phải, menu cuộn khi hẹp; không che stale/trust/error |
 | 33 AI | opt-in hiện có | chỉ chỉnh style của control thật, không TeXGPT brand, model/service mới hay auto-send |
 
 ## 3. Chuẩn component và geometry
@@ -145,4 +147,6 @@ field settings/registry mới phải scope và xin duyệt riêng. P3 tùy chọ
 
 **Thứ tự khuyến nghị:** VUX-0/1/2 trước để giải quyết ngay màu/button/chrome, giữ an toàn các
 chức năng đã có. Chỉ cập nhật bảng design system thực thi sau khi mỗi PR visual merge.
-F03/F05/F07/ProjectStore và QA nền tảng vẫn là công việc tách riêng, không trộn redesign vào R2.
+F03 chỉ đo (#53), F05 Remove (#50), F04 Trash project mở (#55), worker F07 (#52) và lock
+ProjectStore (#47) đã merge riêng; QA nền tảng/native và đo I/O chậm/luồng UI thật vẫn là việc
+riêng còn mở. Không trộn redesign vào R2.

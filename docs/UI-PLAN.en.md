@@ -13,6 +13,8 @@ recognizes the same product — and **fast**: no CPU spent when idle, typing doe
 
 **Workflow and menu plan (plan only):** [Feature roadmap, menu routes and PR acceptance](OVERLEAF-FEATURE-ROADMAP.en.md). FP0–FP7 separate capabilities from visual polish; M0–M2 cover command reachability and compact menus. No new implementation or security approval.
 
+**Current merge/acceptance status:** [Roadmap status index](ROADMAP-STATUS.en.md) distinguishes runtime, evidence-only, pending work and manual release QA. The dated sections below retain their historical scope.
+
 This file describes the *destination* and the *order of work*. Anything finished moves into
 [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) (which describes what exists now).
 
@@ -259,7 +261,7 @@ before polish:
    `SessionBuilt { build_revision }` and `OnDisk { modified, source_fingerprint }`; labels
    Up-to-date/Outdated/Unverified; keep the last-good PDF on build failure; exporting an old PDF is still allowed
    but with warning/confirmation; SyncTeX only used on matching fingerprint.
-   **F01 checked-input follow-up (R2):** incomplete fresh scan/read evidence can
+   **F01 checked-input follow-up (R2; merged PR59):** incomplete fresh scan/read evidence can
    never match a build-start fingerprint; see §10.18.
 3. **P1 — F04 Trash active session.** Block trashing an open project or route through close guard;
    Cancel or Save failure does not change metadata; Archive still works if clearly explained; all operations
@@ -272,7 +274,7 @@ before polish:
    tests, clippy `-D warnings`, fmt, `REQUIRE_SNAPSHOTS=1 sh scripts/ui-check.sh` (snapshots
    actually ran), LaTeX sample build + diagnose with no diagnostics. Typst smoke skipped because
    no compiler; GUI/manual QA not run. F02/ED-01/Rope/retex not implemented in this step.
-   **F04 all-open-project follow-up (2026-12-24, R2):** the original guard checked only
+   **F04 all-open-project follow-up (2026-12-24, R2; merged PR55):** the original guard checked only
    the active session. Both row and bulk Trash now use the complete active session and
    inactive open-tab roots supplied to the dashboard (the same F05 checked root guard).
    Resolve all applicable visible selected IDs before any flag update. Exact open path
@@ -367,19 +369,19 @@ before polish:
    UI-thread loading and no cancellation. See §10.17 for F07 checked worker implementation.
    **F01 freshness follow-up:** dirty buffer now makes PDF `Outdated` (not just comparing disk file),
    Export warns correctly; bidirectional SyncTeX checks freshness at click time instead of using
-   cached state. Regressions for both. Detecting newly added source files outside the app in the
-   fingerprint still open.
+   cached state. Regressions for both. Detecting newly added source files outside the app was
+   still open at that increment; see later fresh scan and merged F01 §10.18.
    **Fingerprint fresh scan (2026-12-11):** `pdf_fingerprint` rescans root (`scan_root`) instead
    of using cached list, so files added outside the app make PDF `Outdated`/Export warns.
    The historical fallback to cached files on scan errors/ScanLimit is removed by §10.18.
    Has regression. Cost at that increment: one scan per fingerprint calculation
    (debounce 1 s after edit, check 5 s, build/export), ~0.8 ms/100 files and ~30 ms/3,900 files measured
-   at F03 — UI thread; not moved to worker and p95 not measured.
+   at that F03 increment — UI thread; not moved to worker. PR53 below later measures isolated scan p95, not end-to-end UI fingerprint latency.
 9. **P2 — F03 scan performance.** Measure scan timings on real local storage and tmpfs, then assess whether slow I/O needs a separate investigation; optimize only after numbers exist. See [F03 measurement protocol](F03-SCAN-BENCHMARK.en.md).
    **Local measurement (2026-12-10, release, 1 run, local tempdir):** `Project::open` 100 files
    ~0.82 ms, 1,000 files ~7.9 ms, 3,900 files ~30.5 ms; `refresh_files` respectively ~0.13 / 1.2 /
    5.2 ms. The old timing labels are filler files plus one main: actual totals 101/1,001/3,901. **4,000 included files are allowed; the 4,001st is rejected** (guard before appending when `files.len() >= 4000`). p95/slow I/O/non-tmpfs FS not measured in the old run; scan code path unchanged.
-   **F03 follow-up measured (2026-12-24):** release, 20 samples on NTFS3 and tmpfs each.
+   **F03 follow-up measured (2026-12-24; evidence-only PR53 merged):** release, 20 samples on NTFS3 and tmpfs each.
    At 3,901 total files, NTFS3 open/refresh p95 37.345/6.566 ms, tmpfs 31.930/4.033 ms.
    Actual 4,000-file open/refresh succeeded; 4,001 returned ScanLimit without changing the
    exact previous list. See [full p50/p95/min/max, protocol and limitations](F03-SCAN-BENCHMARK.en.md).
@@ -390,7 +392,7 @@ before polish:
     All/Workspace, Unarchive in Archive, Restore in Trash; mixed selection only changes records the action
     applies to, count reports exact number changed; active-project guard runs only on applicable list. Has
     unit test for policy.
-    **F05 metadata Remove increment:** single and bulk Remove form one exact,
+    **F05 metadata Remove increment (merged PR50):** single and bulk Remove form one exact,
     paged title/root/ID confirmation over the selected visible records. Available
     in every real project section, including Archive and Trash (All still hides
     Trash); mixed visible states can be removed, never silently skip targets.
@@ -2356,6 +2358,8 @@ and explicit lossy versioned-to-v1 export remain separate, not implied by D3.
 
 ### 10.17. F07 checked asynchronous PDF load (R2)
 
+**Runtime merged:** [PR52](https://github.com/pho-suite/typeset/pull/52); native and separate analyzer/slow-I/O limitations remain below.
+
 The previous synchronous preview read/hash is replaced, not the shared parser
 or raster implementation. The intended current project's last successful
 published PDF or configured output path is selected; no arbitrary path picker,
@@ -2504,7 +2508,7 @@ was case-sensitive; nonprivileged mode-000 read denial was observed, and the
 distinct case-sensitive file and same-inode hardlink branches ran. The positive
 case-insensitive filesystem branches were not exercised locally. Synthetic
 fixtures only; sample PDF copied from the existing same-source repo fixture.
-Full reviewed gate/CI, snapshots and native acceptance are not claimed here.
+These focused results alone did not claim the full gate. Subsequently [PR59](https://github.com/pho-suite/typeset/pull/59) merged after the exact reviewed full gate (927 passed, 0 failed, 12 ignored) and both CI SUCCESS; native acceptance and positive case-insensitive filesystem qualification remain open.
 
 This is existing local freshness evidence, not an all-input compiler
 attestation or an atomic filesystem snapshot. Existing scanner exclusions

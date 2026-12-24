@@ -10,6 +10,8 @@ shipped features or verified replacement routes. Reconcile this ledger against t
 implementation/rebase candidate, particularly F03/F05/F07, before removing any legacy route.
 No build, new permission, network action, storage schema or security decision is authorized here.
 
+**Current status:** [Roadmap status index](ROADMAP-STATUS.en.md). M0 #54 is merged as inventory only. Since its audited UI baseline, F05 #50 Remove, History titlebar #51, F07 #52 PDF worker, F03 #53 measurement, F04 #55 all-open-project Trash and F01 #59 fail-closed source evidence have merged. The row/caption/PDF predicates below intentionally describe the historical audit SHA; reconcile them with exact current code (including F01 #59 checked source samples) before adding tested aliases or removing any legacy route.
+
 ## 1. Reading the ledger
 
 All source filenames refer to `crates/ui-egui/src/` at the audited SHA.
@@ -311,9 +313,9 @@ and existing predicates; do not change metadata merely by opening a menu.
 | Remove tag {tag} | One action for each actual tag; `RemoveTag(id,tag) → remove_tag_and_save` | Preserve record ID, selected tag text, existing case-insensitive validation and rollback on failed save; >5 tags scroll. |
 | Add to favorites / Remove from favorites | Text follows favorite flag; `Favorite(id,!favorite)` | Existing metadata toggle only. |
 | Archive / Unarchive | Text follows archive flag; `Archive(id,true/false)` | Existing metadata toggle only. |
-| Trash / Restore | Text follows trash flag; `Trash(id,true/false)` | Existing metadata-only flags; baseline active-root guard on setting Trash, no file/recovery deletion. |
+| Trash / Restore | Text follows trash flag; `Trash(id,true/false)` | Existing metadata-only flags; audited baseline active-root guard on setting Trash, superseded by all-open roots in #55; no file/recovery deletion. |
 | Locate… | Only missing record; `Locate(id) → locate` | Explicit folder picker and checked relocation; inline Locate duplicates row menu. |
-| Remove from list… | Any row; `Remove(id,title) → confirm_remove` | Baseline single-record confirmation bar has Remove from list / Cancel and Esc; only confirmed registry removal, never underlying project deletion. F05 separately strengthens confirmation/publication/open-root protection; re-audit at its actual merge SHA. |
+| Remove from list… | Any row; `Remove(id,title) → confirm_remove` | Baseline single-record confirmation bar has Remove from list / Cancel and Esc; only confirmed registry removal, never underlying project deletion. F05 #50 merged with stronger confirmation/publication/open-root protection; re-audit at its current merge descendant. |
 
 Baseline selected-row toolbar (`dashboard.rs:438–472,538–550,895–924,1086–1128`):
 Select all projects toggles visible IDs only; individual checks and Clear selection remain;
@@ -324,8 +326,9 @@ at least one selected is archived; other sections offer Archive selected
 only for visible selected records to which the action applies. Mixed selections update
 the applicable subset, with baseline active-root Trash guard, existing registry save
 and status; do not convert those flag actions into Remove. F05 bulk **Remove selected from
-list…** is not part of this audited baseline, separately approved R2 candidate;
-retain its exact all-or-none visible selection confirmation only after verified integration.
+list…** was not part of this audited baseline and is now merged in #50;
+retain its exact all-or-none visible selection confirmation when reconciling routes. The
+baseline active-root Trash guard was superseded by the all-open-root guard in #55.
 No new bulk action or metadata behavior in M1 navigation.
 
 Dashboard sidebar sections (All, Recent, Favorites, Templates, Workspace, Archive, Trash),

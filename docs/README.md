@@ -1,6 +1,6 @@
 # PHO Typeset documentation
 
-**Updated:** 2026-12-17. Every document here describes the code as it is today. Docs are in
+**Updated:** 2026-12-24. Documents separate implemented behavior, evidence and planned work; the status index records the audited main. Docs are in
 Vietnamese and English: each topic below has a `.vi.md` and `.en.md` pair. The naming record is
 not translated.
 
@@ -10,10 +10,11 @@ not translated.
 | Architecture | [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md) | [ARCHITECTURE.en.md](ARCHITECTURE.en.md) | Crates, data flow, storage, commands, security, decisions, tech debt |
 | Design system | [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) | [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) | Colour layers, sizes, type, icons, widgets, layout, shortcuts, UI checklist |
 | UI plan | [UI-PLAN.vi.md](UI-PLAN.vi.md) | [UI-PLAN.en.md](UI-PLAN.en.md) | UI plan: verified Preview 2 baseline, Preview 3 lifecycle/UX (§1.1) and the Preview 4 backlog from the 10/12 review (§1.2), phases P0–P8 and V, performance budget, guards |
+| Roadmap status index | [ROADMAP-STATUS.vi.md](ROADMAP-STATUS.vi.md) | [ROADMAP-STATUS.en.md](ROADMAP-STATUS.en.md) | Current audited main, runtime versus evidence/plan, pending PRs, native QA and next slices |
 | Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
 | Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
 | Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
-| AI plan | [AI-PLAN.vi.md](AI-PLAN.vi.md) | [AI-PLAN.en.md](AI-PLAN.en.md) | AI boundaries, what exists (A0–A2), what comes later |
+| AI plan | [AI-PLAN.vi.md](AI-PLAN.vi.md) | [AI-PLAN.en.md](AI-PLAN.en.md) | AI boundaries, what exists (A0/A1/A2/A5), what comes later (A3/A4) |
 | Toolchain setup | [TOOLCHAIN-SETUP.vi.md](TOOLCHAIN-SETUP.vi.md) | [TOOLCHAIN-SETUP.en.md](TOOLCHAIN-SETUP.en.md) | Installing Typst, TinyTeX and biber when a machine lacks them: sources, checksums, folders, UI and CLI |
 | Feature names | [feature-names.md](feature-names.md) | — | Display name and trademark check |
 
