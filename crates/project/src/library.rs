@@ -63,13 +63,28 @@ fn default_owner() -> String {
     DEFAULT_OWNER.to_string()
 }
 
+/// Owns only a successfully acquired registry lock. On Unix, dropping a
+/// File alone can leave its open-file-description lock held by a duplicated
+/// or briefly fork-inherited descriptor. Release our actual lock explicitly
+/// when ownership ends, including on a failed registry load.
+#[derive(Debug)]
+struct LibraryLock(File);
+
+impl Drop for LibraryLock {
+    fn drop(&mut self) {
+        // Best effort, then File's normal close. Never reopen/unlink the
+        // named lock or attempt to unlock a different holder on failure.
+        let _ = self.0.unlock();
+    }
+}
+
 /// An open project library. Mutations are in memory until [`ProjectStore::save`].
 #[derive(Debug)]
 pub struct ProjectStore {
     base: PathBuf,
     records: Vec<ProjectRecord>,
     /// Held for the lifetime of the store to keep other processes out.
-    _lock: File,
+    _lock: LibraryLock,
 }
 
 impl ProjectStore {
@@ -93,13 +108,13 @@ impl ProjectStore {
             .write(true)
             .open(&lock_path)
             .map_err(|error| io_at(&lock_path, "open library lock", error))?;
-        match lock.try_lock() {
-            Ok(()) => {}
+        let lock = match lock.try_lock() {
+            Ok(()) => LibraryLock(lock),
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(io::Error::new(io::ErrorKind::WouldBlock, format!("{} is locked by another process", lock_path.display())));
             }
             Err(std::fs::TryLockError::Error(error)) => return Err(io_at(&lock_path, "lock library", error)),
-        }
+        };
 
         let records = load_records(&base.join("projects.json"))?;
         Ok(Self { base, records, _lock: lock })
@@ -536,13 +551,114 @@ mod tests {
         assert!(leftovers.is_empty(), "temporary files must be renamed, not left behind");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn drop_releases_library_lock_while_duplicate_descriptor_is_alive() {
+        let base = tempfile::tempdir().unwrap();
+        let root = project_dir(base.path(), "paper");
+        let source = root.join("main.tex");
+        fs::write(&source, "source unchanged").unwrap();
+        let mut store = ProjectStore::open(base.path()).unwrap();
+        let id = store.upsert(&root, Some("Paper".into())).unwrap().id.clone();
+        store.set_main(&id, "main.tex".into()).unwrap();
+        store.set_tags(&id, vec!["Research".into()]).unwrap();
+        store.save().unwrap();
+        let registry = fs::read(base.path().join("projects.json")).unwrap();
+        // On Unix a dup (or a briefly inherited descriptor in a forked
+        // child) shares the lock's actual open-file description. Keep this
+        // duplicate alive across destruction of the real owning store.
+        let inherited = store._lock.0.try_clone().unwrap();
+        assert_eq!(ProjectStore::open(base.path()).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        assert_eq!(
+            ProjectStore::open(base.path()).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock,
+            "a failed contender must not remove the owner's exclusion"
+        );
+        drop(store);
+
+        let reopened = ProjectStore::open(base.path()).unwrap();
+        assert_eq!(reopened.get(&id).unwrap().main.as_deref(), Some(Path::new("main.tex")));
+        assert_eq!(reopened.get(&id).unwrap().tags, vec!["Research".to_string()]);
+        drop(inherited);
+        assert_eq!(
+            ProjectStore::open(base.path()).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock,
+            "closing a previous store's inherited descriptor must not release the new owner's lock"
+        );
+        drop(reopened);
+        assert!(ProjectStore::open(base.path()).is_ok());
+        assert_eq!(fs::read(base.path().join("projects.json")).unwrap(), registry);
+        assert_eq!(fs::read_to_string(source).unwrap(), "source unchanged");
+        assert!(base.path().join("projects.lock").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_library_owner_does_not_unlock_or_remove_replacement_name() {
+        let base = tempfile::tempdir().unwrap();
+        let store = ProjectStore::open(base.path()).unwrap();
+        let lock_path = base.path().join("projects.lock");
+        let old_path = base.path().join("previous.lock");
+        fs::rename(&lock_path, &old_path).unwrap();
+        // A different holder at the same path is deliberately outside the
+        // old open-file description. Test only lock lifecycle, not registry
+        // mutation after a hostile name substitution.
+        let mut replacement = OpenOptions::new().read(true).write(true).create_new(true).open(&lock_path).unwrap();
+        replacement.write_all(b"replacement lock").unwrap();
+        replacement.try_lock().unwrap();
+        drop(store);
+
+        assert_eq!(ProjectStore::open(base.path()).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        assert_eq!(fs::read(&lock_path).unwrap(), b"replacement lock");
+        assert!(old_path.is_file());
+        replacement.unlock().unwrap();
+        drop(replacement);
+        assert!(ProjectStore::open(base.path()).is_ok());
+    }
+
     #[test]
     fn corrupt_registry_is_an_error() {
         let base = tempfile::tempdir().unwrap();
-        fs::write(base.path().join("projects.json"), "{ not json").unwrap();
+        let registry = base.path().join("projects.json");
+        let corrupt = b"{ not json";
+        fs::write(&registry, corrupt).unwrap();
         let error = ProjectStore::open(base.path()).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(error.to_string().contains("invalid project library"));
+        assert_eq!(fs::read(&registry).unwrap(), corrupt, "failed load must not change the registry");
+        // Successful lock acquisition followed by failed load must still
+        // release its ownership; next attempt can diagnose the same error.
+        assert_eq!(ProjectStore::open(base.path()).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        // Simulate the user's explicit repair of the corrupt bytes.
+        fs::write(&registry, b"[]").unwrap();
+        assert!(ProjectStore::open(base.path()).is_ok());
+        assert!(base.path().join("projects.lock").is_file());
+    }
+
+    #[test]
+    fn failed_library_save_keeps_live_lock_and_project_files_untouched() {
+        let base = tempfile::tempdir().unwrap();
+        let root = project_dir(base.path(), "paper");
+        let source = root.join("main.tex");
+        fs::write(&source, "source unchanged").unwrap();
+        let mut store = ProjectStore::open(base.path()).unwrap();
+        store.upsert(&root, None).unwrap();
+        // Prevent final registry replacement without editing any real project
+        // or relying on platform-specific permission errors.
+        let registry = base.path().join("projects.json");
+        fs::create_dir(&registry).unwrap();
+        let sentinel = registry.join("keep");
+        fs::write(&sentinel, "unchanged").unwrap();
+        assert!(store.save().is_err());
+        assert_eq!(ProjectStore::open(base.path()).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "unchanged");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "source unchanged");
+        drop(store);
+        assert_eq!(ProjectStore::open(base.path()).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "unchanged");
+        fs::remove_file(&sentinel).unwrap();
+        fs::remove_dir(&registry).unwrap();
+        assert!(ProjectStore::open(base.path()).is_ok());
     }
 
     #[test]

@@ -147,6 +147,7 @@ branch, fetch/push/delete_remote_branch, network.poll/cancel), `history.*`, `rec
 |---|---|---|
 | A1 | TeX/Typst là process ngoài | Tương thích tối đa, không đóng gói engine |
 | A2 | `ProjectStore` chỉ giữ metadata | Archive/trash an toàn |
+| A9 | Guard khóa registry chỉ sở hữu descriptor lấy khóa thành công và mở khóa rõ ràng khi drop | Giữ độc quyền khi hoạt động; tránh descriptor kế thừa ngắn giữ khóa cũ sau khi store đóng, không xóa hay mở khóa tên thay thế |
 | A3 | Lịch sử là snapshot cục bộ | Đơn giản, không cần git/cloud |
 | A4 | UI trên egui fork + `craft-ui`; editor và canvas PDF tự vẽ | craft-ui không có editor LaTeX hay canvas PDF |
 | A5 | PDF bằng `craft-pdf`/hayro | Cùng bộ thư viện craft-libs; trích chữ không cần công cụ ngoài |
