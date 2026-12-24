@@ -6448,6 +6448,84 @@ mod tests {
     }
 
     #[test]
+    fn table_row_delete_boundary_engine_transaction_preserves_closer_and_undo() {
+        for newline in ["\n", "\r\n"] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("main.tex");
+            let prefix = format!("Đầu 🦀{newline}\\begin{{tabular}}{{ll}}{newline}Tên & A \\\\{newline}");
+            let suffix = format!("\\end{{tabular}}{newline}\\section{{Keep}}{newline}Unchanged");
+            let source = format!("{prefix}Cuối & đích{suffix}");
+            fs::write(&path, &source).unwrap();
+            let mut session = Session::new();
+            session.open_project(root.path()).unwrap();
+            let value = session.execute("tables.cells", &json!({})).unwrap();
+            let cells = value["tables"][0]["cells"].as_array().unwrap();
+            let start = cells.iter().find(|cell| cell["text"] == "Cuối").unwrap()["start"].as_u64().unwrap();
+            session.execute("tables.delete_row", &json!({"start":start})).unwrap();
+            assert_eq!(session.active_document().unwrap().text, format!("{prefix}{suffix}"));
+            assert!(session.active_document().unwrap().dirty);
+            assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
+            session.execute("edit.undo_transaction", &json!({})).unwrap();
+            assert_eq!(session.active_document().unwrap().text, source);
+            assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
+        }
+    }
+
+    #[test]
+    fn table_row_delete_boundary_engine_rejection_leaves_buffer_disk_and_revision_untouched() {
+        for body in ["A & B \\\\ C & D \\\\\n", "A & B \\\\\nC & D \\\\[2pt"] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("main.tex");
+            let source = format!("\\begin{{tabular}}{{ll}}\n{body}\\end{{tabular}}\n] KEEP");
+            fs::write(&path, &source).unwrap();
+            let mut session = Session::new();
+            session.open_project(root.path()).unwrap();
+            let start = source.find("C & D").unwrap();
+            let revision = session.revision();
+            let result = session.execute("tables.delete_row", &json!({"start":start}));
+            assert!(matches!(result, Err(EngineError::BadParams { .. })), "{source:?}");
+            assert_eq!(session.revision(), revision);
+            let document = session.active_document().unwrap();
+            assert_eq!(document.text, source);
+            assert!(!document.dirty);
+            assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
+        }
+    }
+
+    #[test]
+    fn table_row_delete_boundary_engine_rejects_partial_header_without_mutation() {
+        for header in [
+            "\\begin{tabular}{\nll}\n",
+            "\\begin{tabular}{l% }\nl}\n",
+            "\\begin{tabular}{l\\}\nl}\n",
+            "\\begin{tabular}{ll}Inline & data \\\\\n",
+            "\\begin{tabular}\n",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("main.tex");
+            let source = format!("{header}A & B \\\\\nC & D \\\\\n\\end{{tabular}}\nAFTER");
+            fs::write(&path, &source).unwrap();
+            let mut session = Session::new();
+            session.open_project(root.path()).unwrap();
+            let listed = session.execute("tables.cells", &json!({})).unwrap();
+            let cells = listed["tables"][0]["cells"].as_array().unwrap();
+            let first = cells[0]["start"].as_u64().unwrap();
+            let c = cells.iter().find(|cell| cell["text"] == "C").unwrap()["start"].as_u64().unwrap();
+            let revision = session.revision();
+            for start in [first, c] {
+                for cmd in ["tables.delete_row", "tables.insert_row"] {
+                    assert!(matches!(session.execute(cmd, &json!({"start":start})), Err(EngineError::BadParams { .. })), "{source:?}");
+                    assert_eq!(session.revision(), revision);
+                    let document = session.active_document().unwrap();
+                    assert_eq!(document.text, source);
+                    assert!(!document.dirty);
+                    assert_eq!(fs::read(&path).unwrap(), source.as_bytes());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn table_columns_insert_and_delete_with_one_undo() {
         let root = tempfile::tempdir().unwrap();
         let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
