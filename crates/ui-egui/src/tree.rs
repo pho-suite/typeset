@@ -72,6 +72,27 @@ impl PhoTypesetApp {
         }
     }
 
+    /// Shared by the File menu and the active file result in the tree.
+    pub(crate) fn compare_active_file_with_disk(&mut self) {
+        if self.session.active_document().is_none() {
+            return;
+        }
+        match self.session.execute("file.compare_disk", &serde_json::json!({})) {
+            Ok(snapshot) => {
+                self.dialogs.open(dialogs::AppDialog::FileComparison {
+                    ours: snapshot["ours"].as_str().unwrap_or_default().to_owned(),
+                    theirs: snapshot["theirs"].as_str().unwrap_or_default().to_owned(),
+                    dirty: snapshot["dirty"] == true,
+                });
+            }
+            Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    pub(crate) fn can_reload_active_file(&self) -> bool {
+        self.session.active_document().is_some_and(|document| !document.dirty && !self.session.has_pending_draft(&document.path))
+    }
+
     pub(crate) fn apply_tree_action(&mut self, ctx: &egui::Context, action: TreeAction) {
         match action {
             TreeAction::Open(path) => self.open_file(path),
@@ -91,6 +112,18 @@ impl PhoTypesetApp {
                 let name = if self.is_typst() { "new.typ" } else { "new.tex" };
                 let path = if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") };
                 self.file_action = Some(FileActionState { action: FileAction::New, path, target: None, error: None, focus: true });
+            }
+            // A tree menu only aliases the active-file command. Never switch
+            // documents or act on a different file if its context changed.
+            TreeAction::CompareActive(path) => {
+                if self.session.active_document().is_some_and(|document| document.path == path) {
+                    self.compare_active_file_with_disk();
+                }
+            }
+            TreeAction::ReloadActive(path) => {
+                if self.session.active_document().is_some_and(|document| document.path == path) && self.can_reload_active_file() {
+                    self.reload_clean_file(ctx);
+                }
             }
             TreeAction::ImportInto(folder) => {
                 let Some(source) = rfd::FileDialog::new().set_title(i18n::t("Import a file into the project")).pick_file() else { return };
@@ -116,16 +149,19 @@ pub(crate) enum TreeAction {
     CopyPath(String),
     NewFileIn(String),
     ImportInto(String),
+    CompareActive(PathBuf),
+    ReloadActive(PathBuf),
 }
 
 pub(crate) struct TreePlaces<'a> {
     pub(crate) root: &'a Path,
     pub(crate) active: Option<&'a Path>,
     pub(crate) main: Option<&'a Path>,
+    pub(crate) can_reload_active: bool,
 }
 
 /// The items of a file's menu, shared by its ⋮ button and its right-click menu.
-pub(crate) fn file_menu(ui: &mut Ui, relative: &str, is_main: bool, action: &mut Option<TreeAction>) {
+pub(crate) fn file_menu(ui: &mut Ui, relative: &str, path: &Path, is_main: bool, places: &TreePlaces<'_>, action: &mut Option<TreeAction>) {
     if components::menu_item(ui, i18n::t("Rename…"), true).clicked() {
         *action = Some(TreeAction::Rename(relative.to_owned()));
         ui.close();
@@ -136,6 +172,16 @@ pub(crate) fn file_menu(ui: &mut Ui, relative: &str, is_main: bool, action: &mut
     }
     if components::menu_item(ui, i18n::t("Delete…"), !is_main).on_disabled_hover_text(i18n::t("The main file cannot be deleted")).clicked() {
         *action = Some(TreeAction::Delete(relative.to_owned()));
+        ui.close();
+    }
+    components::menu_separator(ui);
+    let active = places.active == Some(path);
+    if components::menu_item(ui, i18n::t("Compare active file with disk"), active).clicked() {
+        *action = Some(TreeAction::CompareActive(path.to_owned()));
+        ui.close();
+    }
+    if components::menu_item(ui, i18n::t("Reload clean active file"), active && places.can_reload_active).clicked() {
+        *action = Some(TreeAction::ReloadActive(path.to_owned()));
         ui.close();
     }
     components::menu_separator(ui);
@@ -197,7 +243,9 @@ pub(crate) fn show_tree(
         if response.clicked() && kind.is_text() {
             *action = Some(TreeAction::Open(file.path.clone()));
         }
-        response.context_menu(|ui| file_menu(ui, &relative, is_main, action));
+        egui::Popup::context_menu(&response).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            components::bounded_file_menu(ui, "file-row-menu-scroll", |ui| file_menu(ui, &relative, file.path.as_path(), is_main, places, action));
+        });
         if is_main || selected {
             widgets::overlay(ui, after_text, |ui| {
                 if is_main {
@@ -207,7 +255,11 @@ pub(crate) fn show_tree(
                 if selected {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let more = icons::icon_button(ui, icons::MORE, &i18n::tf("Actions for {file}", &[("file", &file.name)]));
-                        crate::components::menu_for(&more).show(|ui| file_menu(ui, &relative, is_main, action));
+                        crate::components::menu_for(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                            components::bounded_file_menu(ui, "file-row-menu-scroll", |ui| {
+                                file_menu(ui, &relative, file.path.as_path(), is_main, places, action);
+                            });
+                        });
                     });
                 }
             });

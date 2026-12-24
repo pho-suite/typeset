@@ -67,87 +67,90 @@ impl PhoTypesetApp {
             egui::MenuBar::new().ui(ui, |ui| {
                 components::brand_mark(ui);
                 ui.add_space(theme::spacing::XS);
-                ui.menu_button(i18n::t("File"), |ui| {
-                    if components::menu_item(ui, i18n::t("Restore unsaved changes…"), self.session.pending_recovery_count() > 0).clicked() {
-                        self.confirm(ui.ctx(), Confirmation::RecoverDrafts);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("History…"), self.session.project().is_some()).clicked() {
-                        self.open_history();
-                        ui.close();
-                    }
-                    self.command_menu_item(ui, palette::Command::OpenProject);
-                    if components::menu_item(ui, i18n::t("Open file…"), true).clicked() {
-                        self.show_file_dialog(ui.ctx());
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Import project from ZIP…"), true).clicked() {
-                        self.import_zip_project(ui.ctx());
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Import file…"), self.session.project().is_some()).clicked() {
-                        self.show_import_dialog(ui.ctx());
-                        ui.close();
-                    }
-                    self.command_menu_item(ui, palette::Command::ExportPdf);
-                    self.command_menu_item(ui, palette::Command::DownloadSource);
-                    if components::menu_item(ui, i18n::t("Version control…"), self.session.project().is_some()).clicked() {
-                        self.open_git();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Check for submission…"), self.session.project().is_some()).clicked() {
-                        self.open_preflight();
-                        ui.close();
-                    }
-                    // Opt-in per build; the external toolchain stays the default and there is no fallback.
-                    #[cfg(not(windows))]
-                    components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex);
-                    self.command_menu_item(ui, palette::Command::WordCount);
-                    if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {
-                        self.show_new_project_dialog(ui.ctx(), TemplateKind::Article);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("New Typst project…"), true).clicked() {
-                        self.show_new_project_dialog(ui.ctx(), TemplateKind::TypstNote);
-                        ui.close();
-                    }
-                    self.command_menu_item(ui, palette::Command::NewFromTemplate);
-                    if components::menu_item(ui, i18n::t("Open sample"), true).clicked() {
-                        self.show_sample(ui.ctx());
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Dashboard"), true).clicked() {
-                        self.request_release(ui.ctx(), Release::Dashboard);
-                        ui.close();
-                    }
-                    components::menu_separator(ui);
-                    self.command_menu_item(ui, palette::Command::Save);
-                    self.command_menu_item(ui, palette::Command::SaveAll);
-                    if components::menu_item(ui, i18n::t("Compare file with disk"), self.session.active_document().is_some()).clicked() {
-                        match self.session.execute("file.compare_disk", &serde_json::json!({})) {
-                            Ok(snapshot) => {
-                                self.dialogs.open(dialogs::AppDialog::FileComparison {
-                                    ours: snapshot["ours"].as_str().unwrap_or_default().to_owned(),
-                                    theirs: snapshot["theirs"].as_str().unwrap_or_default().to_owned(),
-                                    dirty: snapshot["dirty"] == true,
-                                });
+                egui::menu::MenuButton::new(i18n::t("File"))
+                    .config(egui::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+                    .ui(ui, |ui| {
+                        components::bounded_file_menu(ui, "file-menu-scroll", |ui| {
+                            if components::menu_item(ui, i18n::t("Restore unsaved changes…"), self.session.pending_recovery_count() > 0).clicked() {
+                                self.confirm(ui.ctx(), Confirmation::RecoverDrafts);
+                                ui.close();
                             }
-                            Err(error) => self.notify_error(error.to_string()),
-                        }
-                        ui.close();
-                    }
-                    let can_reload =
-                        self.session.active_document().is_some_and(|document| !document.dirty && !self.session.has_pending_draft(&document.path));
-                    if components::menu_item(ui, i18n::t("Reload clean file from disk"), can_reload).clicked() {
-                        self.reload_clean_file(ui.ctx());
-                        ui.close();
-                    }
-                    components::menu_separator(ui);
-                    if components::menu_item(ui, i18n::t("Quit"), true).clicked() {
-                        self.request_release(ui.ctx(), Release::Quit);
-                        ui.close();
-                    }
-                });
+                            if components::menu_item(ui, i18n::t("New file in project root…"), self.session.project().is_some()).clicked() {
+                                self.apply_tree_action(ui.ctx(), TreeAction::NewFileIn(String::new()));
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("History…"), self.session.project().is_some()).clicked() {
+                                self.open_history();
+                                ui.close();
+                            }
+                            self.command_menu_item(ui, palette::Command::OpenProject);
+                            if components::menu_item(ui, i18n::t("Open file…"), true).clicked() {
+                                self.show_file_dialog(ui.ctx());
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("Import project from ZIP…"), true).clicked() {
+                                self.import_zip_project(ui.ctx());
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("Import file…"), self.session.project().is_some()).clicked() {
+                                self.show_import_dialog(ui.ctx());
+                                ui.close();
+                            }
+                            self.command_menu_item(ui, palette::Command::ExportPdf);
+                            self.command_menu_item(ui, palette::Command::DownloadSource);
+                            if components::menu_item(ui, i18n::t("Version control…"), self.session.project().is_some()).clicked() {
+                                self.open_git();
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("Check for submission…"), self.session.project().is_some()).clicked() {
+                                self.open_preflight();
+                                ui.close();
+                            }
+                            // Opt-in per build; the external toolchain stays the default and there is no fallback.
+                            #[cfg(not(windows))]
+                            if components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex)
+                                && ui.input(|input| input.pointer.any_click())
+                            {
+                                // Preserve the old pointer-item close, but
+                                // keep the scrollbar itself interactive.
+                                ui.close();
+                            }
+                            self.command_menu_item(ui, palette::Command::WordCount);
+                            if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {
+                                self.show_new_project_dialog(ui.ctx(), TemplateKind::Article);
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("New Typst project…"), true).clicked() {
+                                self.show_new_project_dialog(ui.ctx(), TemplateKind::TypstNote);
+                                ui.close();
+                            }
+                            self.command_menu_item(ui, palette::Command::NewFromTemplate);
+                            if components::menu_item(ui, i18n::t("Open sample"), true).clicked() {
+                                self.show_sample(ui.ctx());
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("Dashboard"), true).clicked() {
+                                self.request_release(ui.ctx(), Release::Dashboard);
+                                ui.close();
+                            }
+                            components::menu_separator(ui);
+                            self.command_menu_item(ui, palette::Command::Save);
+                            self.command_menu_item(ui, palette::Command::SaveAll);
+                            if components::menu_item(ui, i18n::t("Compare file with disk"), self.session.active_document().is_some()).clicked() {
+                                self.compare_active_file_with_disk();
+                                ui.close();
+                            }
+                            if components::menu_item(ui, i18n::t("Reload clean file from disk"), self.can_reload_active_file()).clicked() {
+                                self.reload_clean_file(ui.ctx());
+                                ui.close();
+                            }
+                            components::menu_separator(ui);
+                            if components::menu_item(ui, i18n::t("Quit"), true).clicked() {
+                                self.request_release(ui.ctx(), Release::Quit);
+                                ui.close();
+                            }
+                        });
+                    });
 
                 ui.menu_button(i18n::t("Edit"), |ui| {
                     let enabled = self.session.active_document().is_some();
@@ -528,7 +531,6 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_left_panel(&mut self, ui: &mut Ui) {
-        let mut file_request = None;
         let mut tree_action = None;
         let tokens = theme::tokens(ui);
         let mut close = false;
@@ -579,7 +581,7 @@ impl PhoTypesetApp {
                                 self.show_import_dialog(ui.ctx());
                             }
                             if icons::icon_button(ui, icons::PLUS, i18n::t("New file")).clicked() {
-                                file_request = Some(FileAction::New);
+                                tree_action = Some(TreeAction::NewFileIn(String::new()));
                             }
                         }
                     });
@@ -654,7 +656,12 @@ impl PhoTypesetApp {
                     ScrollArea::vertical().id_salt("project-tree").auto_shrink([false, false]).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         if let Some(tree) = &self.tree {
-                            let places = TreePlaces { root: &root, active: active_path.as_deref(), main: Some(main.as_path()) };
+                            let places = TreePlaces {
+                                root: &root,
+                                active: active_path.as_deref(),
+                                main: Some(main.as_path()),
+                                can_reload_active: self.can_reload_active_file(),
+                            };
                             let mut nav = widgets::KeyNav::default();
                             show_tree(ui, tree, "", None, &places, &mut nav, &mut tree_action);
                             nav.finish(ui);
@@ -698,18 +705,6 @@ impl PhoTypesetApp {
                     self.open_file_at(&path, line);
                 }
             });
-        if let Some(action) = file_request {
-            let active = self.session.active_document().map(|document| document.relative.clone());
-            let path = match action {
-                FileAction::New => self
-                    .session
-                    .project()
-                    .map(|project| if project.is_typst() { "new.typ".to_string() } else { "new.tex".to_string() })
-                    .unwrap_or_default(),
-                FileAction::Rename | FileAction::Delete => active.unwrap_or_default(),
-            };
-            self.file_action = Some(FileActionState { action, target: None, path, error: None, focus: true });
-        }
         if let Some(action) = tree_action {
             self.apply_tree_action(ui.ctx(), action);
         }
@@ -1299,6 +1294,17 @@ impl PhoTypesetApp {
             egui::CentralPanel::default().frame(center).show(ui, |ui| {
                 if let Some(error) = &self.recovery_error {
                     ui.colored_label(theme::error(ui), error);
+                }
+                // Recovery belongs to the open session, not the active file. Keep
+                // the existing File menu and confirmation, but expose a route
+                // even with all editor tabs closed or in the PDF-only layout.
+                if self.session.pending_recovery_count() > 0 {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(i18n::t("Unsaved drafts are available in this project."));
+                        if components::button(ui, i18n::t("Restore unsaved changes…"), components::Kind::Secondary).clicked() {
+                            self.confirm(ui.ctx(), Confirmation::RecoverDrafts);
+                        }
+                    });
                 }
                 if pdf_only {
                     self.show_pdf_pane(ui);

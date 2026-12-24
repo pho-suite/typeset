@@ -235,6 +235,25 @@ fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>
     response
 }
 
+/// A bounded menu viewport for the File and file-tree popups that have
+/// acquired additional routes. Like the PDF zoom menu, scroll the popup, not
+/// the document. A newly keyboard/AT-focused offscreen row is brought into
+/// view once (without overriding subsequent deliberate wheel scrolling).
+pub(crate) fn bounded_file_menu(ui: &mut Ui, salt: &'static str, contents: impl FnOnce(&mut Ui)) {
+    let height = (ui.ctx().content_rect().height() - 3.0 * theme::size::TOOLBAR).max(3.0 * theme::size::CONTROL);
+    egui::ScrollArea::vertical().id_salt(salt).max_height(height).auto_shrink([true, true]).show(ui, |ui| {
+        contents(ui);
+        let focused = ui.memory(|memory| memory.focused());
+        if let Some(response) = focused.and_then(|id| ui.ctx().read_response(id))
+            && response.layer_id == ui.layer_id()
+            && response.gained_focus()
+            && !ui.clip_rect().contains_rect(response.rect)
+        {
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
+    });
+}
+
 /// A menu command.
 pub fn menu_item(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     menu_row(ui, label, None, None, false, enabled)
