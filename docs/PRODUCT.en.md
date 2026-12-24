@@ -37,8 +37,8 @@ declaration and figure/table internals still require Code. Older saved Visual/WY
 
 ## 2. Two screens
 
-1. **Dashboard** — project list (search, sort, tags), Templates, Workspace, Archive, Trash; create a
-   LaTeX/Typst project, open a folder, open a sample. Templates offers 8 templates (article, report,
+1. **Dashboard** — project list (search, sort, add/remove colored tags), Recent (last opened),
+   Favorites, Templates, Workspace, Archive, Trash; create a LaTeX/Typst project, open a folder, open a sample. Templates offers 8 templates (article, report,
    letter, book, Beamer slides, Typst note/report/letter) with previews. The registry is metadata
    only: archive/trash/removing from the list never deletes files.
 2. **Editor** — left rail, side panel (file tree + outline, project search, bibliography), file tabs,

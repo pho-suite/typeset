@@ -32,6 +32,7 @@ pub(crate) enum DashboardAction {
 enum Section {
     #[default]
     All,
+    Recent,
     Favorites,
     Templates,
     Workspace,
@@ -43,6 +44,7 @@ impl Section {
     fn label(self) -> &'static str {
         match self {
             Self::All => "All projects",
+            Self::Recent => "Recent projects",
             Self::Favorites => "Favorites",
             Self::Templates => "Templates",
             Self::Workspace => "Workspace",
@@ -54,6 +56,7 @@ impl Section {
     fn icon(self) -> &'static str {
         match self {
             Self::All => crate::icons::FILE,
+            Self::Recent => crate::icons::HISTORY,
             Self::Favorites => crate::icons::FAVORITE,
             Self::Templates => crate::icons::TEMPLATE,
             Self::Workspace => crate::icons::FOLDER_OPEN,
@@ -62,7 +65,7 @@ impl Section {
         }
     }
 
-    const ALL: [Self; 6] = [Self::All, Self::Favorites, Self::Templates, Self::Workspace, Self::Archive, Self::Trash];
+    const ALL: [Self; 7] = [Self::All, Self::Recent, Self::Favorites, Self::Templates, Self::Workspace, Self::Archive, Self::Trash];
 }
 
 struct Status {
@@ -87,6 +90,7 @@ enum RowAction {
     Open(PathBuf),
     Rename(String, String),
     AddTag(String),
+    RemoveTag(String, String),
     Favorite(String, bool),
     Archive(String, bool),
     Trash(String, bool),
@@ -98,7 +102,7 @@ enum RowAction {
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum SortBy {
     #[default]
-    Modified,
+    Date,
     Title,
 }
 
@@ -159,8 +163,10 @@ impl DashboardState {
             .show(ui, |ui| self.sidebar(ui, store.as_ref(), can_resume, &mut action));
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let width = (ui.available_width() - 48.0).clamp(320.0, 1080.0);
-                let margin = ((ui.available_width() - width) * 0.5).max(16.0);
+                let available = ui.available_width().min((ui.ctx().content_rect().right() - ui.cursor().left()).max(0.0));
+                let padding = if available < 368.0 { 16.0 } else { 48.0 };
+                let width = (available - padding).clamp(0.0, 1080.0);
+                let margin = ((available - width) * 0.5).max(0.0);
                 ui.horizontal(|ui| {
                     ui.add_space(margin);
                     ui.vertical(|ui| {
@@ -251,6 +257,9 @@ impl DashboardState {
         for section in Section::ALL {
             let selected = self.section == section && self.tag.is_none();
             if nav_item(ui, section.icon(), crate::i18n::t(section.label()), selected).clicked() {
+                if section == Section::Recent && self.section != Section::Recent {
+                    self.sort = SortBy::Date;
+                }
                 self.section = section;
                 self.tag = None;
             }
@@ -309,7 +318,18 @@ impl DashboardState {
             None => crate::i18n::t(self.section.label()).to_owned(),
         };
         ui.add_space(crate::theme::spacing::XL);
-        ui.label(RichText::new(&title).text_style(crate::fonts::HEADING).color(tokens.text_primary));
+        if self.tag.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&title).text_style(crate::fonts::HEADING).color(tokens.text_primary));
+                if components::button_with(ui, crate::i18n::t("Clear tag filter"), components::Kind::Ghost, None, components::Density::Compact, true)
+                    .clicked()
+                {
+                    self.tag = None;
+                }
+            });
+        } else {
+            ui.label(RichText::new(&title).text_style(crate::fonts::HEADING).color(tokens.text_primary));
+        }
         ui.add_space(crate::theme::spacing::MD);
         let mut enter = false;
         ui.horizontal(|ui| {
@@ -397,15 +417,16 @@ impl DashboardState {
         self.show_remove_bar(ui, store);
 
         let mut rows: Vec<ProjectRecord> = store.as_ref().map(|store| store.list().to_vec()).unwrap_or_default();
+        // Disambiguation is based on the library, not the visible subset, so filtering does
+        // not change the accessible identity of a row sharing its title with another record.
+        let mut title_paths: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        for record in &rows {
+            title_paths.entry(record.title.to_lowercase()).or_default().push(record.root.clone());
+        }
         let total = rows.iter().filter(|record| record_matches(record, self.section, None, "")).count();
         rows.retain(|record| record_matches(record, self.section, self.tag.as_deref(), &self.search));
         self.selected.retain(|id| rows.iter().any(|record| &record.id == id));
-        match self.sort {
-            SortBy::Modified => {
-                rows.sort_by(|a, b| b.modified_at.cmp(&a.modified_at).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())))
-            }
-            SortBy::Title => rows.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| b.modified_at.cmp(&a.modified_at))),
-        }
+        sort_records(&mut rows, self.section, self.sort);
         if enter_search && rows.len() == 1 && can_open(&rows[0]) {
             *action = Some(DashboardAction::Open { root: rows[0].root.clone() });
         }
@@ -439,6 +460,7 @@ impl DashboardState {
             // Each section says what belongs in it; a search or tag with no hits says so instead.
             let (icon, title, body) = match self.section {
                 _ if filtered => (crate::icons::SEARCH, "No projects match", "Try another search or tag."),
+                Section::Recent => (crate::icons::HISTORY, "No recent projects", "Projects you open appear here."),
                 Section::Archive => (crate::icons::ARCHIVE, "No archived projects", "Projects you archive appear here."),
                 Section::Favorites => (crate::icons::FAVORITE, "No favorite projects", "Projects you bookmark appear here."),
                 Section::Trash => (crate::icons::TRASH, "Trash is empty", "Projects you move to the trash appear here."),
@@ -458,7 +480,6 @@ impl DashboardState {
             }
         } else {
             let gap = 12.0;
-            let row_height = 52.0;
             let shown = rows.len();
             let semibold = egui::FontFamily::Name(crate::fonts::SEMIBOLD.into());
             let line = egui::Stroke::new(1.0, theme::tokens(ui).separator);
@@ -473,11 +494,29 @@ impl DashboardState {
                 .inner_margin(egui::Margin { left: 12, right: 12, top: 4, bottom: 4 })
                 .show(ui, |ui| {
                     // No Owner column: every project here belongs to the one local user.
-                    let table_width = ui.available_width();
-                    let title_width = (table_width - 24.0 - 190.0 - 28.0 - gap * 3.0).max(180.0);
+                    let table_width = ui.available_width().min((ui.ctx().content_rect().right() - ui.cursor().left() - theme::spacing::MD).max(0.0));
+                    // On a compact dashboard put the date below the path, retaining both sort
+                    // commands in the heading. Do not sacrifice the row actions or path to a
+                    // fixed date column (a wrapped tag list can expand the grid horizontally).
+                    let compact = table_width < 440.0;
+                    let columns: usize = if compact { 3 } else { 4 };
+                    let date_width = if compact {
+                        0.0
+                    } else if table_width < 520.0 {
+                        100.0
+                    } else if table_width < 640.0 {
+                        148.0
+                    } else {
+                        190.0
+                    };
+                    let reserve = 24.0 + date_width + 28.0 + gap * (columns - 1) as f32 + if compact { theme::spacing::MD } else { 0.0 };
+                    let title_width = (table_width - reserve).max(96.0);
+                    let thumbnail = !compact && title_width >= 200.0;
+                    let row_height = if compact { 68.0 } else { 52.0 };
                     let mut sort = self.sort;
                     let visible: Vec<String> = rows.iter().map(|record| record.id.clone()).collect();
-                    Grid::new("projects_table").num_columns(4).spacing([gap, 0.0]).show(ui, |ui| {
+                    let date_header = crate::i18n::t(if self.section == Section::Recent { "Last opened" } else { "Last modified" });
+                    Grid::new(("projects_table", compact)).num_columns(columns).min_col_width(24.0).spacing([gap, 0.0]).show(ui, |ui| {
                         // Select all: checked when every listed project is; a click selects them
                         // all, or clears them when they already were.
                         ui.allocate_ui_with_layout(egui::vec2(24.0, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -494,27 +533,45 @@ impl DashboardState {
                             }
                         });
                         // Column headers sort the table; the arrow marks the active column.
-                        let mut header = |ui: &mut Ui, text: &str, width: f32, key: SortBy| {
-                            ui.allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.set_min_width(width);
-                                let arrow = if sort == key { if key == SortBy::Modified { " ↓" } else { " ↑" } } else { "" };
-                                let label = RichText::new(format!("{text}{arrow}")).strong().family(semibold.clone()).color(tokens.text_secondary);
-                                let button =
-                                    ui.add(egui::Label::new(label).sense(egui::Sense::click())).on_hover_text(crate::i18n::t("Sort by this column"));
-                                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-                                if button.clicked() {
-                                    sort = key;
-                                }
-                            });
+                        let mut header_button = |ui: &mut Ui, text: &str, key: SortBy| {
+                            let arrow = if sort == key { if key == SortBy::Date { " ↓" } else { " ↑" } } else { "" };
+                            let label = RichText::new(format!("{text}{arrow}")).strong().family(semibold.clone()).color(tokens.text_secondary);
+                            let button = ui
+                                .add(egui::Label::new(label).wrap().sense(egui::Sense::click()))
+                                .on_hover_text(crate::i18n::t("Sort by this column"));
+                            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+                            if button.clicked() {
+                                sort = key;
+                            }
                         };
-                        header(ui, crate::i18n::t("Title"), title_width, SortBy::Title);
-                        header(ui, crate::i18n::t("Last modified"), 190.0, SortBy::Modified);
+                        ui.allocate_ui_with_layout(egui::vec2(title_width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_width(title_width);
+                            if compact {
+                                ui.horizontal_wrapped(|ui| {
+                                    header_button(ui, crate::i18n::t("Title"), SortBy::Title);
+                                    header_button(ui, date_header, SortBy::Date);
+                                });
+                            } else {
+                                header_button(ui, crate::i18n::t("Title"), SortBy::Title);
+                            }
+                        });
+                        if !compact {
+                            ui.allocate_ui_with_layout(egui::vec2(date_width, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_width(date_width);
+                                header_button(ui, date_header, SortBy::Date);
+                            });
+                        }
                         ui.allocate_ui_with_layout(egui::vec2(28.0, 30.0), egui::Layout::left_to_right(egui::Align::Center), |_ui| {});
                         ui.end_row();
                         let y = ui.cursor().top();
                         separators.push(y);
 
                         for record in &rows {
+                            let peers = &title_paths[&record.title.to_lowercase()];
+                            let duplicate = peers.len() > 1;
+                            let full_path = record.root.display().to_string();
+                            let spoken_title = if duplicate { format!("{} — {full_path}", record.title) } else { record.title.clone() };
+                            let display_path = if duplicate { distinct_root_path(&record.root, peers) } else { full_path.clone() };
                             let mut checked = self.selected.contains(&record.id);
                             let mut row_action = None;
                             let row_top = ui.cursor().top();
@@ -533,7 +590,7 @@ impl DashboardState {
                                 });
                             };
                             gy(ui, 24.0, &mut |ui| {
-                                crate::components::check(ui, crate::i18n::tf("Select {title}", &[("title", &record.title)]).as_str(), &mut checked);
+                                crate::components::check(ui, crate::i18n::tf("Select {title}", &[("title", &spoken_title)]).as_str(), &mut checked);
                             });
                             if checked != self.selected.contains(&record.id) {
                                 if checked {
@@ -546,30 +603,39 @@ impl DashboardState {
                             // it renders or when there is no PDF yet).
                             ui.allocate_ui_with_layout(egui::vec2(title_width, row_height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.set_min_width(title_width);
-                                let (slot, _) = ui.allocate_exact_size(egui::vec2(THUMB.x, THUMB.y), egui::Sense::hover());
-                                match self.thumbnails.get(&record.root) {
-                                    Some(texture) => {
-                                        let size = texture.size_vec2();
-                                        let scale = (THUMB.x / size.x).min(THUMB.y / size.y);
-                                        let picture = egui::Rect::from_center_size(slot.center(), size * scale);
-                                        ui.painter().image(
-                                            texture.id(),
-                                            picture,
-                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                            egui::Color32::WHITE,
-                                        );
-                                        ui.painter().rect_stroke(picture, 1.0, egui::Stroke::new(1.0, tokens.separator), egui::StrokeKind::Outside);
+                                if thumbnail {
+                                    let (slot, _) = ui.allocate_exact_size(egui::vec2(THUMB.x, THUMB.y), egui::Sense::hover());
+                                    match self.thumbnails.get(&record.root) {
+                                        Some(texture) => {
+                                            let size = texture.size_vec2();
+                                            let scale = (THUMB.x / size.x).min(THUMB.y / size.y);
+                                            let picture = egui::Rect::from_center_size(slot.center(), size * scale);
+                                            ui.painter().image(
+                                                texture.id(),
+                                                picture,
+                                                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                                egui::Color32::WHITE,
+                                            );
+                                            ui.painter().rect_stroke(
+                                                picture,
+                                                1.0,
+                                                egui::Stroke::new(1.0, tokens.separator),
+                                                egui::StrokeKind::Outside,
+                                            );
+                                        }
+                                        None => {
+                                            let fill =
+                                                if self.thumbnails.waiting(&record.root) { tokens.hover } else { tokens.hover.gamma_multiply(0.5) };
+                                            ui.painter().rect(slot, 1.0, fill, egui::Stroke::new(1.0, tokens.separator), egui::StrokeKind::Inside);
+                                        }
                                     }
-                                    None => {
-                                        let fill =
-                                            if self.thumbnails.waiting(&record.root) { tokens.hover } else { tokens.hover.gamma_multiply(0.5) };
-                                        ui.painter().rect(slot, 1.0, fill, egui::Stroke::new(1.0, tokens.separator), egui::StrokeKind::Inside);
-                                    }
+                                    ui.add_space(crate::theme::spacing::MD);
                                 }
-                                ui.add_space(crate::theme::spacing::MD);
-                                let text_width = (title_width - THUMB.x - crate::theme::spacing::MD - ui.spacing().item_spacing.x).max(80.0);
+                                let thumb_width = if thumbnail { THUMB.x + crate::theme::spacing::MD + ui.spacing().item_spacing.x } else { 0.0 };
+                                let text_width = (title_width - thumb_width).max(80.0);
                                 ui.allocate_ui_with_layout(egui::vec2(text_width, row_height), egui::Layout::top_down(egui::Align::Min), |ui| {
                                     ui.set_min_width(text_width);
+                                    ui.set_max_width(text_width);
                                     // Title and path centred in the row: the title line is one text line
                                     // tall (not a 28 px control row), with equal space above and below.
                                     ui.spacing_mut().interact_size.y = 18.0;
@@ -585,15 +651,32 @@ impl DashboardState {
                                         );
                                         title.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, can_open(record), &record.title));
                                         ui.ctx().accesskit_node_builder(title.id, |node| {
-                                            node.set_label(crate::i18n::tf("Open {title}", &[("title", &record.title)]))
+                                            node.set_label(crate::i18n::tf("Open {title}", &[("title", &spoken_title)]))
                                         });
-                                        title.clone().on_hover_text(record.root.display().to_string());
+                                        title.clone().on_hover_text(&full_path);
                                         let enter = title.has_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                                         if can_open(record) && (title.clicked() || enter) {
                                             row_action = Some(RowAction::Open(record.root.clone()));
                                         }
-                                        for tag in &record.tags {
-                                            crate::components::badge(ui, tag, crate::components::Tone::Neutral);
+                                        // A compact row needs room for its path and actions even with many tags.
+                                        // Show a few colored chips and an accessible remainder; the row menu
+                                        // still offers every tag individually.
+                                        let visible_tags = if compact { record.tags.len().min(2) } else { record.tags.len() };
+                                        for tag in record.tags.iter().take(visible_tags) {
+                                            let display_tag = if compact && tag.chars().count() > 12 {
+                                                format!("{}…", tag.chars().take(11).collect::<String>())
+                                            } else {
+                                                tag.clone()
+                                            };
+                                            let chip = crate::components::badge(ui, &display_tag, tag_tone(tag)).on_hover_text(tag);
+                                            ui.ctx().accesskit_node_builder(chip.id, |node| node.set_label(tag.clone()));
+                                        }
+                                        if visible_tags < record.tags.len() {
+                                            let count = record.tags.len() - visible_tags;
+                                            let label = crate::i18n::tf("{count} more tags", &[("count", &count.to_string())]);
+                                            let badge = crate::components::badge(ui, &format!("+{count}"), crate::components::Tone::Neutral)
+                                                .on_hover_text(&label);
+                                            ui.ctx().accesskit_node_builder(badge.id, |node| node.set_label(label));
                                         }
                                         if record.archived {
                                             crate::components::badge(ui, crate::i18n::t("Archived"), crate::components::Tone::Neutral);
@@ -614,19 +697,46 @@ impl DashboardState {
                                             }
                                         }
                                     });
-                                    let path = record.root.display().to_string();
-                                    ui.add(egui::Label::new(RichText::new(&path).small().color(tokens.text_secondary)).truncate())
-                                        .on_hover_text(path);
+                                    // Explicitly lay out the distinguishing path at the assigned text width.
+                                    // Long unbroken components must wrap instead of widening a grid cell.
+                                    let label = if duplicate {
+                                        let mut job = egui::text::LayoutJob::simple(
+                                            display_path.clone(),
+                                            egui::TextStyle::Small.resolve(ui.style()),
+                                            tokens.text_secondary,
+                                            text_width,
+                                        );
+                                        job.wrap.break_anywhere = true;
+                                        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                                        egui::Label::new(galley)
+                                    } else {
+                                        egui::Label::new(RichText::new(&display_path).small().color(tokens.text_secondary)).truncate()
+                                    };
+                                    let path = ui.add(label).on_hover_text(&full_path);
+                                    ui.ctx().accesskit_node_builder(path.id, |node| node.set_label(full_path.clone()));
+                                    if compact {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(date_text(record_date(record, self.section))).small().color(tokens.text_secondary),
+                                            )
+                                            .truncate(),
+                                        );
+                                    }
                                 });
                             });
-                            gy(ui, 190.0, &mut |ui| {
-                                ui.add(egui::Label::new(RichText::new(crate::relative_time(record.modified_at)).color(tokens.text_secondary)));
-                            });
+                            if !compact {
+                                gy(ui, date_width, &mut |ui| {
+                                    ui.add(
+                                        egui::Label::new(RichText::new(date_text(record_date(record, self.section))).color(tokens.text_secondary))
+                                            .truncate(),
+                                    );
+                                });
+                            }
                             gy(ui, 28.0, &mut |ui| {
                                 let actions_button = crate::icons::icon_button(
                                     ui,
                                     crate::icons::MORE,
-                                    &crate::i18n::tf("Actions for {file}", &[("file", &record.title)]),
+                                    &crate::i18n::tf("Actions for {file}", &[("file", &spoken_title)]),
                                 );
                                 let menu = crate::components::menu_for(&actions_button).show(|ui| {
                                     let mut chosen = None;
@@ -641,6 +751,19 @@ impl DashboardState {
                                     if components::menu_item(ui, crate::i18n::t("Add tag…"), true).clicked() {
                                         chosen = Some(RowAction::AddTag(record.id.clone()));
                                         ui.close();
+                                    }
+                                    let mut remove_tags = |ui: &mut Ui| {
+                                        for tag in &record.tags {
+                                            if components::menu_item(ui, &crate::i18n::tf("Remove tag {tag}", &[("tag", tag)]), true).clicked() {
+                                                chosen = Some(RowAction::RemoveTag(record.id.clone(), tag.clone()));
+                                                ui.close();
+                                            }
+                                        }
+                                    };
+                                    if record.tags.len() > 5 {
+                                        egui::ScrollArea::vertical().max_height(5.0 * theme::size::ROW).show(ui, remove_tags);
+                                    } else {
+                                        remove_tags(ui);
                                     }
                                     let favorite = if record.favorite { "Remove from favorites" } else { "Add to favorites" };
                                     if components::menu_item(ui, crate::i18n::t(favorite), true).clicked() {
@@ -681,7 +804,7 @@ impl DashboardState {
                                 }
                             });
                             ui.end_row();
-                            if can_open_row && row_background.clicked() {
+                            if row_action.is_none() && can_open_row && row_background.clicked() {
                                 row_action = Some(RowAction::Open(record.root.clone()));
                             }
                             let row_rect = egui::Rect::from_min_max(
@@ -725,6 +848,7 @@ impl DashboardState {
                 RowAction::AddTag(id) => {
                     self.edit = Some(Edit { id, kind: EditKind::AddTag, text: String::new(), focus: true });
                 }
+                RowAction::RemoveTag(id, tag) => self.remove_tag(store, &id, &tag),
                 RowAction::Favorite(id, favorite) => {
                     let saved = crate::i18n::t(if favorite { "Project added to Favorites." } else { "Project removed from Favorites." });
                     self.mutate(store, saved, |store| store.set_favorite(&id, favorite));
@@ -887,6 +1011,17 @@ impl DashboardState {
         }
     }
 
+    fn remove_tag(&mut self, store: &mut Option<ProjectStore>, id: &str, tag: &str) {
+        let result = store
+            .as_mut()
+            .ok_or_else(|| io::Error::other(crate::i18n::t("the project library is unavailable")))
+            .and_then(|store| remove_tag_and_save(store, id, tag));
+        match result {
+            Ok(()) => self.set_ok(crate::i18n::t("Tag removed.")),
+            Err(error) => self.set_error(crate::i18n::tf("Could not update the project library: {error}", &[("error", &error.to_string())])),
+        }
+    }
+
     fn mutate(&mut self, store: &mut Option<ProjectStore>, saved: &str, update: impl FnOnce(&mut ProjectStore) -> io::Result<()>) {
         let result = match store.as_mut() {
             Some(store) => match update(store) {
@@ -972,10 +1107,85 @@ fn bulk_actions(section: Section, rows: &[ProjectRecord], selected: &BTreeSet<St
     }
 }
 
+/// Do not leave a rejected tag removal in memory for a later unrelated metadata save. The
+/// existing set_tags API normalizes; reject malformed legacy tags rather than changing their
+/// spelling/order or dropping other entries during rollback. Other registry actions are unchanged.
+fn remove_tag_and_save(store: &mut ProjectStore, id: &str, tag: &str) -> io::Result<()> {
+    let mut matching = store.list().iter().filter(|record| record.id == id);
+    let Some(record) = matching.next() else { return Err(io::Error::other(crate::i18n::t("The project or tag no longer exists."))) };
+    let original = record.tags.clone();
+    let mut identities = BTreeSet::new();
+    if matching.next().is_some() || original.iter().any(|tag| tag.is_empty() || tag.trim() != tag || !identities.insert(tag.to_ascii_lowercase())) {
+        return Err(io::Error::other(crate::i18n::t("Invalid project or tag metadata; the library was left unchanged.")));
+    }
+    if !original.iter().any(|existing| existing.eq_ignore_ascii_case(tag)) {
+        return Err(io::Error::other(crate::i18n::t("The project or tag no longer exists.")));
+    }
+    store.remove_tag(id, tag)?;
+    if let Err(error) = store.save() {
+        // save returns errors before publishing the replacement. The preflight ensures
+        // set_tags restores exactly the same ordered strings without normalization changes.
+        store.set_tags(id, original)?;
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn record_date(record: &ProjectRecord, section: Section) -> u64 {
+    if section == Section::Recent { record.last_opened_at } else { record.modified_at }
+}
+
+fn date_text(timestamp: u64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(timestamp, |duration| duration.as_secs());
+    match now.saturating_sub(timestamp) {
+        0..=45 => crate::i18n::t("just now").to_owned(),
+        46..=90 => crate::i18n::t("1 min ago").to_owned(),
+        elapsed @ 91..=3599 => crate::i18n::tf("{count} min ago", &[("count", &(elapsed / 60).to_string())]),
+        3600..=7199 => crate::i18n::t("1 h ago").to_owned(),
+        elapsed => crate::i18n::tf("{count} h ago", &[("count", &(elapsed / 3600).to_string())]),
+    }
+}
+
+fn sort_records(rows: &mut [ProjectRecord], section: Section, sort: SortBy) {
+    rows.sort_by(|a, b| {
+        let date = || record_date(b, section).cmp(&record_date(a, section));
+        let title = || a.title.to_lowercase().cmp(&b.title.to_lowercase());
+        match sort {
+            SortBy::Date => date().then_with(title),
+            SortBy::Title => title().then_with(date),
+        }
+        .then_with(|| a.root.cmp(&b.root))
+    });
+}
+
+/// A stable, order-independent palette using the suite's readable soft badge tones. Match
+/// the library's case-insensitive ASCII tag identity; text remains the primary identifier.
+fn tag_tone(tag: &str) -> components::Tone {
+    let hash =
+        tag.trim().bytes().fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(byte.to_ascii_lowercase())).wrapping_mul(0x100000001b3));
+    const PALETTE: [components::Tone; 5] =
+        [components::Tone::Accent, components::Tone::Good, components::Tone::Warn, components::Tone::Bad, components::Tone::Neutral];
+    PALETTE[(hash % PALETTE.len() as u64) as usize]
+}
+
+/// Show the shortest whole-component suffix distinguishing a shared title. Preserve native
+/// path separators; when no suffix is unique (e.g. one root contains another), show the full path.
+fn distinct_root_path(root: &Path, peers: &[PathBuf]) -> String {
+    let parts: Vec<_> = root.components().collect();
+    for start in (0..parts.len()).rev() {
+        let suffix: PathBuf = parts[start..].iter().map(|part| part.as_os_str()).collect();
+        if peers.iter().filter(|peer| peer.ends_with(&suffix)).count() == 1 {
+            return if start == 0 { root.display().to_string() } else { format!("…{}{}", std::path::MAIN_SEPARATOR, suffix.display()) };
+        }
+    }
+    root.display().to_string()
+}
+
 fn record_matches(record: &ProjectRecord, section: Section, tag: Option<&str>, query: &str) -> bool {
     let in_section = match section {
         // All is the library minus the trash; Archive is the archived subset of it.
         Section::All => !record.trashed,
+        Section::Recent => !record.archived && !record.trashed && record.last_opened_at > 0,
         Section::Favorites => record.favorite && !record.trashed,
         Section::Templates => false,
         Section::Workspace => !record.archived && can_open(record),
@@ -1273,6 +1483,325 @@ mod tests {
         assert!(!can_open(&record("Missing", &[], false, false, true)));
         assert!(!can_open(&record("Trashed", &[], false, true, false)));
         assert!(!can_open(&record("Both", &[], false, true, true)));
+    }
+
+    fn dashboard_frame(
+        ctx: &egui::Context,
+        state: &mut DashboardState,
+        store: &mut Option<ProjectStore>,
+        width: f32,
+        events: Vec<egui::Event>,
+    ) -> (Option<DashboardAction>, accesskit::TreeUpdate) {
+        let mut action = None;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+            action = state.show(ui, store, None, None, &HashMap::new());
+        });
+        output.textures_delta.clear();
+        (action, output.platform_output.accesskit_update.expect("accesskit tree"))
+    }
+
+    fn named_node(tree: &accesskit::TreeUpdate, label: &str) -> accesskit::NodeId {
+        tree.nodes
+            .iter()
+            .find_map(|(id, node)| (node.label() == Some(label)).then_some(*id))
+            .unwrap_or_else(|| panic!("missing {label}: {:#?}", tree.nodes))
+    }
+
+    fn dashboard_action(id: accesskit::NodeId, action: accesskit::Action) -> egui::Event {
+        egui::Event::AccessKitActionRequest(accesskit::ActionRequest { action, target_node: id, target_tree: accesskit::TreeId::ROOT, data: None })
+    }
+
+    #[test]
+    fn dashboard_recent_uses_persisted_last_opened_not_modified() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for (name, title) in [("old", "Older"), ("new", "Newer"), ("archive", "Archived"), ("trash", "Trashed"), ("unknown", "Never opened")] {
+            let root = roots.path().join(name);
+            std::fs::create_dir(&root).unwrap();
+            opened.upsert(&root, Some(title.into())).unwrap();
+        }
+        let mut saved = opened.list().to_vec();
+        drop(opened);
+        for record in &mut saved {
+            match record.title.as_str() {
+                "Older" => {
+                    record.last_opened_at = 10;
+                    record.modified_at = 200;
+                }
+                "Newer" => {
+                    record.last_opened_at = 20;
+                    record.modified_at = 100;
+                }
+                "Archived" => {
+                    record.last_opened_at = 30;
+                    record.archived = true;
+                }
+                "Trashed" => {
+                    record.last_opened_at = 40;
+                    record.trashed = true;
+                }
+                _ => {
+                    record.last_opened_at = 0;
+                    record.modified_at = 999;
+                }
+            }
+        }
+        std::fs::write(library.path().join("projects.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
+        let mut store = Some(ProjectStore::open(library.path()).unwrap());
+        let mut state = DashboardState { sort: SortBy::Title, ..Default::default() };
+        dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![]);
+        let (_, tree) = dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![]);
+        let recent = named_node(&tree, "Recent projects");
+        dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![dashboard_action(recent, accesskit::Action::Click)]);
+        let (_, tree) = dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![]);
+        assert!(state.section == Section::Recent && state.sort == SortBy::Date);
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == accesskit::Role::Button && node.label() == Some("Last opened")));
+        let top = |label| tree.nodes.iter().find_map(|(_, node)| (node.label() == Some(label)).then(|| node.bounds()).flatten()).unwrap().y0;
+        assert!(top("Open Newer") < top("Open Older"));
+        assert!(!tree.nodes.iter().any(|(_, node)| matches!(node.label(), Some("Open Archived" | "Open Trashed" | "Open Never opened"))));
+        assert_eq!(store.as_ref().unwrap().list().iter().find(|r| r.title == "Older").unwrap().last_opened_at, 10);
+    }
+
+    #[test]
+    fn dashboard_tag_tones_and_duplicate_paths_are_stable() {
+        assert_eq!(tag_tone("Research"), tag_tone("research"));
+        assert_eq!(tag_tone(" Research "), tag_tone("research"));
+        let colors = ["research", "class", "thesis", "draft", "notes"].map(tag_tone);
+        assert!(colors.iter().any(|color| *color != colors[0]));
+        let alpha = PathBuf::from("alpha/paper");
+        let beta = PathBuf::from("beta/paper");
+        let peers = vec![alpha.clone(), beta.clone()];
+        assert!(distinct_root_path(&alpha, &peers).contains("alpha"));
+        assert!(distinct_root_path(&beta, &peers).contains("beta"));
+        assert_ne!(distinct_root_path(&alpha, &peers), distinct_root_path(&beta, &peers));
+    }
+
+    #[test]
+    fn dashboard_duplicate_titles_keyboard_tag_removal_filter_and_archive_are_metadata_only() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let alpha = roots.path().join("alpha/paper");
+        let beta = roots.path().join("beta/paper");
+        let other = roots.path().join("other");
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for (root, title) in [(&alpha, "Paper"), (&beta, "Paper"), (&other, "Other")] {
+            std::fs::create_dir_all(root).unwrap();
+            std::fs::write(root.join("main.tex"), format!("unchanged {title}")).unwrap();
+            opened.upsert(root, Some(title.into())).unwrap();
+        }
+        let alpha = alpha.canonicalize().unwrap();
+        let beta = beta.canonicalize().unwrap();
+        let a_id = opened.list().iter().find(|record| record.root == alpha).unwrap().id.clone();
+        let b_id = opened.list().iter().find(|record| record.root == beta).unwrap().id.clone();
+        opened.add_tag(&a_id, "Research").unwrap();
+        opened.add_tag(&a_id, "Keep").unwrap();
+        opened.add_tag(&b_id, "Research").unwrap();
+        opened.save().unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let width = 760.0;
+        let a_title = format!("Paper — {}", alpha.display());
+        let b_title = format!("Paper — {}", beta.display());
+        let frame = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| dashboard_frame(&ctx, state, store, width, events);
+        frame(&mut state, &mut store, vec![]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let a_open = format!("Open {a_title}");
+        let b_open = format!("Open {b_title}");
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == accesskit::Role::Link && node.label() == Some(&a_open)));
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == accesskit::Role::Link && node.label() == Some(&b_open)));
+        let a_menu = format!("Actions for {a_title}");
+        let b_menu = format!("Actions for {b_title}");
+        for name in [&a_open, &b_open, &a_menu, &b_menu] {
+            let node = &tree.nodes.iter().find(|(_, node)| node.label() == Some(name)).unwrap().1;
+            assert!(node.bounds().is_some_and(|rect| rect.x1 <= f64::from(width) + 1.0), "clipped {name}: {node:?}");
+        }
+        // A real focused Enter on the duplicate's accessible link returns exactly its root.
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, &b_open), accesskit::Action::Focus)]);
+        let (action, _) = frame(
+            &mut state,
+            &mut store,
+            vec![egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+        );
+        assert!(matches!(action, Some(DashboardAction::Open { root }) if root == beta));
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let (action, _) = frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, &a_menu), accesskit::Action::Click)]);
+        assert!(action.is_none());
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let remove = named_node(&tree, "Remove tag Research");
+        let (action, _) = frame(&mut state, &mut store, vec![dashboard_action(remove, accesskit::Action::Click)]);
+        assert!(action.is_none());
+        assert_eq!(store.as_ref().unwrap().get(&a_id).unwrap().tags, vec!["Keep"]);
+        assert_eq!(store.as_ref().unwrap().get(&b_id).unwrap().tags, vec!["Research"]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let select_a = named_node(&tree, &format!("Select {a_title}"));
+        frame(&mut state, &mut store, vec![dashboard_action(select_a, accesskit::Action::Click)]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let select_b = named_node(&tree, &format!("Select {b_title}"));
+        frame(&mut state, &mut store, vec![dashboard_action(select_b, accesskit::Action::Click)]);
+        assert_eq!(state.selected, BTreeSet::from([a_id.clone(), b_id.clone()]));
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, "Research (1)"), accesskit::Action::Click)]);
+        assert_eq!(state.tag.as_deref(), Some("Research"));
+        assert_eq!(state.selected, BTreeSet::from([b_id.clone()]));
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, "Clear tag filter"), accesskit::Action::Click)]);
+        assert!(state.tag.is_none());
+        assert_eq!(state.selected, BTreeSet::from([b_id.clone()]));
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, &format!("Select {a_title}")), accesskit::Action::Click)]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        frame(&mut state, &mut store, vec![dashboard_action(named_node(&tree, "Archive selected"), accesskit::Action::Click)]);
+        assert!(state.selected.is_empty());
+        drop(store.take());
+        let persisted = ProjectStore::open(library.path()).unwrap();
+        assert!(persisted.get(&a_id).unwrap().archived && persisted.get(&b_id).unwrap().archived);
+        assert_eq!(persisted.get(&a_id).unwrap().tags, vec!["Keep"]);
+        for root in [&alpha, &beta] {
+            assert_eq!(std::fs::read_to_string(root.join("main.tex")).unwrap(), "unchanged Paper");
+        }
+        assert_eq!(std::fs::read_to_string(other.join("main.tex")).unwrap(), "unchanged Other");
+    }
+
+    #[test]
+    fn dashboard_remove_tag_save_failure_rolls_back_and_malformed_metadata_is_not_normalized() {
+        let library = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        let id = opened.upsert(root.path(), Some("Paper".into())).unwrap().id.clone();
+        let original = vec!["Research".to_owned(), "KEEP".to_owned()];
+        opened.set_tags(&id, original.clone()).unwrap();
+        opened.save().unwrap();
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let registry = library.path().join("projects.json");
+        let backup = library.path().join("original.json");
+        std::fs::rename(&registry, &backup).unwrap();
+        std::fs::create_dir(&registry).unwrap(); // force atomic rename failure, no real user's files
+        state.remove_tag(&mut store, &id, "Research");
+        assert!(state.status.as_ref().unwrap().error);
+        assert_eq!(store.as_ref().unwrap().get(&id).unwrap().tags, original);
+        std::fs::remove_dir(&registry).unwrap();
+        std::fs::rename(&backup, &registry).unwrap();
+        store.as_mut().unwrap().rename_title(&id, "Renamed").unwrap();
+        store.as_ref().unwrap().save().unwrap();
+        drop(store.take());
+        let reopened = ProjectStore::open(library.path()).unwrap();
+        assert_eq!(reopened.get(&id).unwrap().tags, original);
+        let mut malformed = reopened.list().to_vec();
+        drop(reopened);
+        malformed[0].tags = vec!["Research".into(), "  Keep ".into(), "keep".into()];
+        let bytes = serde_json::to_vec(&malformed).unwrap();
+        std::fs::write(&registry, &bytes).unwrap();
+        let mut store = Some(ProjectStore::open(library.path()).unwrap());
+        state.remove_tag(&mut store, &id, "Research");
+        assert!(state.status.as_ref().unwrap().error);
+        assert_eq!(store.as_ref().unwrap().get(&id).unwrap().tags, malformed[0].tags);
+        assert_eq!(std::fs::read(&registry).unwrap(), bytes);
+    }
+
+    #[test]
+    fn dashboard_many_tags_menu_scrolls_without_hiding_row_actions() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let library = tempfile::tempdir().unwrap();
+        let roots = tempfile::tempdir().unwrap();
+        let long_a = roots.path().join("a-very-long-distinguishing-parent-title/paper");
+        let long_b = roots.path().join("another-very-long-distinguishing-parent-title/paper");
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        for root in [&long_a, &long_b] {
+            std::fs::create_dir_all(root).unwrap();
+            opened.upsert(root, Some("Paper".into())).unwrap();
+        }
+        let long_a = long_a.canonicalize().unwrap();
+        let id = opened.list().iter().find(|record| record.root == long_a).unwrap().id.clone();
+        for i in 0..12 {
+            opened.add_tag(&id, format!("Topic {i:02}")).unwrap();
+        }
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        let width = 640.0;
+        let frame = |state: &mut DashboardState, store: &mut Option<ProjectStore>, events| dashboard_frame(&ctx, state, store, width, events);
+        frame(&mut state, &mut store, vec![]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        let label = format!("Actions for Paper — {}", long_a.display());
+        let node = tree.nodes.iter().find(|(_, node)| node.label() == Some(&label)).unwrap();
+        assert!(
+            node.1.bounds().is_some_and(|rect| rect.x1 <= f64::from(width) + 1.0),
+            "actions bounds {:?}, width {width}; viewport {:?}; named nodes {:?}",
+            node.1.bounds(),
+            ctx.content_rect(),
+            tree.nodes.iter().filter_map(|(_, node)| node.label().map(|label| (label, node.bounds()))).collect::<Vec<_>>(),
+        );
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("10 more tags")));
+        frame(&mut state, &mut store, vec![dashboard_action(node.0, accesskit::Action::Click)]);
+        let (_, tree) = frame(&mut state, &mut store, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Archive") && node.role() == accesskit::Role::MenuItem));
+        let first = tree.nodes.iter().find(|(_, node)| node.label() == Some("Remove tag Topic 00")).unwrap().1.bounds().unwrap();
+        let point = egui::pos2(((first.x0 + first.x1) / 2.0) as f32, ((first.y0 + first.y1) / 2.0) as f32);
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -600.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        };
+        let mut visible_last = None;
+        let mut last_bounds = None;
+        for _ in 0..8 {
+            let (_, tree) = frame(&mut state, &mut store, vec![egui::Event::PointerMoved(point), wheel.clone()]);
+            if let Some((id, node)) = tree.nodes.iter().find(|(_, node)| node.label() == Some("Remove tag Topic 11")) {
+                last_bounds = node.bounds();
+                if last_bounds.is_some_and(|rect| {
+                    let center = (rect.y0 + rect.y1) / 2.0;
+                    rect.y1 > rect.y0 && center >= first.y0 - 2.0 && center <= first.y0 + f64::from(5.0 * theme::size::ROW) + 6.0
+                }) {
+                    visible_last = Some(*id);
+                    break;
+                }
+            }
+        }
+        let last = visible_last.unwrap_or_else(|| panic!("last tag remained clipped: {last_bounds:?}, viewport starts at {}", first.y0));
+        frame(&mut state, &mut store, vec![dashboard_action(last, accesskit::Action::Click)]);
+        assert_eq!(store.as_ref().unwrap().get(&id).unwrap().tags.len(), 11);
+        assert!(!store.as_ref().unwrap().get(&id).unwrap().tags.iter().any(|tag| tag == "Topic 11"));
+    }
+
+    #[test]
+    fn dashboard_missing_project_offers_existing_locate_and_preserves_files() {
+        let ctx = crate::fonts::test_context();
+        ctx.enable_accesskit();
+        let parent = tempfile::tempdir().unwrap();
+        let library = tempfile::tempdir().unwrap();
+        let old = parent.path().join("old");
+        let moved = parent.path().join("moved");
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("main.tex"), "source").unwrap();
+        let mut opened = ProjectStore::open(library.path()).unwrap();
+        let id = opened.upsert(&old, Some("Missing paper".into())).unwrap().id.clone();
+        std::fs::rename(&old, &moved).unwrap();
+        assert_eq!(opened.refresh_missing(), 1);
+        let mut store = Some(opened);
+        let mut state = DashboardState::default();
+        dashboard_frame(&ctx, &mut state, &mut store, 760.0, vec![]);
+        let (_, tree) = dashboard_frame(&ctx, &mut state, &mut store, 760.0, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Locate…") && node.role() == accesskit::Role::Button));
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Open Missing paper") && node.is_disabled()));
+        // Native picker itself is not invoked by a headless test. The existing relocate operation
+        // only repoints registry metadata to the chosen folder, preserving the source.
+        store.as_mut().unwrap().relocate(&id, &moved).unwrap();
+        store.as_mut().unwrap().save().unwrap();
+        dashboard_frame(&ctx, &mut state, &mut store, 760.0, vec![]);
+        let (_, tree) = dashboard_frame(&ctx, &mut state, &mut store, 760.0, vec![]);
+        assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Locate…")));
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Open Missing paper") && !node.is_disabled()));
+        assert_eq!(store.as_ref().unwrap().list()[0].root, moved.canonicalize().unwrap());
+        assert_eq!(std::fs::read_to_string(moved.join("main.tex")).unwrap(), "source");
     }
 
     #[test]

@@ -35,8 +35,8 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
 
 ## 2. Hai màn hình
 
-1. **Dashboard** — danh sách project (tìm, sắp xếp, tag), Templates, Workspace, Archive, Trash;
-   tạo project LaTeX/Typst, mở thư mục, mở sample. Templates có 8 mẫu (article, report, letter,
+1. **Dashboard** — danh sách project (tìm, sắp xếp, thêm/gỡ thẻ màu), Recent (lần mở cuối),
+   Favorites, Templates, Workspace, Archive, Trash; tạo project LaTeX/Typst, mở thư mục, mở sample. Templates có 8 mẫu (article, report, letter,
    book, Beamer slides, Typst note/report/letter), có xem trước. Registry chỉ là metadata:
    archive/trash/xoá khỏi danh sách không bao giờ xoá file.
 2. **Editor** — rail trái, side panel (cây file + outline, tìm trong project, bibliography), tab

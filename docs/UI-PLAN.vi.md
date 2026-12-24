@@ -1979,3 +1979,23 @@ dependency, mạng, đổi định dạng hay ghi mã nguồn. Test chọn hai m
 lọc nhãn, mốc cũ không khả dụng, nguồn hiện tại an toàn và xung đột nháp, tệp thiếu
 một bên, giới hạn diff, AccessKit và quay lại editor nguyên trạng. Nghiệm thu desktop
 ánh sáng/tối, DPI và công nghệ trợ năng vẫn còn.
+
+
+### 10.10. Hoàn thiện Dashboard (P2)
+
+Thư viện có mục Recent gồm project từng mở và không lưu trữ/ở thùng rác. Dùng timestamp
+`last_opened_at` đã lưu, mặc định mới nhất trước, không dùng thời gian sửa thư mục hay tạo nhật ký
+hoạt động giả. Tiêu đề cột là Mở lần cuối; All giữ sắp xếp Sửa lần cuối. Thẻ lấy màu từ bảng màu
+mềm của token giao diện, ổn định không theo thứ tự và không phân biệt hoa/thường ASCII như registry
+(nhãn chữ vẫn là định danh). Menu thao tác từng dòng cho phép gỡ từng thẻ (cuộn khi danh sách dài);
+nút Xóa bộ lọc thẻ không xóa tìm kiếm. Lỗi lưu khi gỡ thẻ khôi phục đúng danh sách thẻ đã chuẩn hóa
+trước đó; metadata thẻ cũ hỏng hoặc ID trùng bị từ chối, không tự chuẩn hóa khi rollback.
+
+Giữ chức năng Locate và dòng đường dẫn hiện có. Tiêu đề trùng dùng hậu tố đường dẫn ngắn nhất
+phân biệt được, xuống dòng khi hẹp; tên trợ năng Mở, Chọn và Thao tác đưa đường dẫn đầy đủ đã lưu.
+Bảng hẹp chừa chỗ cho thao tác dòng, đưa ngày xuống dưới đường dẫn nhưng giữ hai lệnh sắp xếp
+trên tiêu đề thay vì ép độ rộng cột ngày cũ. Dòng compact hiện hai thẻ màu đầu và số thẻ còn lại
+có tên trợ năng; mọi thẻ vẫn có trong menu cuộn. Test thứ tự lần mở cuối, gỡ/xóa
+bộ lọc thẻ, bàn phím/AccessKit chọn và mở, chọn nhiều khi lọc, lưu trữ chỉ metadata và Locate hiện
+có, menu nhiều thẻ và lỗi lưu khi gỡ thẻ. Không đổi schema project store, thao tác tệp nguồn, dependency hay quyền. Nghiệm thu bàn phím,
+trình đọc màn hình, DPI và desktop song ngữ thật vẫn còn mở.

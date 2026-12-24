@@ -556,6 +556,21 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_tag_palette_text_is_readable_in_both_themes() {
+        use pho_theme::variant::Tone;
+        for dark in [true, false] {
+            let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            let surface = Tokens::from_visuals(&visuals).surface;
+            for tone in [Tone::Neutral, Tone::Accent, Tone::Good, Tone::Warn, Tone::Bad] {
+                let (fill, ink) = tone_colors(dark, tone);
+                let background = over(fill, surface);
+                let ratio = contrast(over(ink, background), background);
+                assert!(ratio >= 4.5, "{} ({dark}): {ratio}", tone.name());
+            }
+        }
+    }
+
+    #[test]
     fn tokens_meet_contrast_on_every_layer() {
         for dark in [true, false] {
             let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };

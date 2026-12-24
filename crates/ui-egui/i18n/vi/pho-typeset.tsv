@@ -3,6 +3,21 @@
 	Skipped {count} saved tab(s) that could not be opened	Đã bỏ qua {count} tab đã lưu không thể mở
 	No templates match your search.	Không có mẫu nào khớp tìm kiếm.
 	Archived	Đã lưu trữ
+	Recent projects	Dự án mở gần đây
+	Last opened	Mở lần cuối
+	No recent projects	Chưa có dự án mở gần đây
+	Projects you open appear here.	Các dự án bạn mở sẽ xuất hiện ở đây.
+	Clear tag filter	Xóa bộ lọc thẻ
+	Remove tag {tag}	Gỡ thẻ {tag}
+	Tag removed.	Đã gỡ thẻ.
+	{count} more tags	Còn {count} thẻ
+	The project or tag no longer exists.	Dự án hoặc thẻ không còn tồn tại.
+	Invalid project or tag metadata; the library was left unchanged.	Metadata dự án hoặc thẻ không hợp lệ; thư viện được giữ nguyên.
+	just now	Vừa xong
+	1 min ago	1 phút trước
+	{count} min ago	{count} phút trước
+	1 h ago	1 giờ trước
+	{count} h ago	{count} giờ trước
 	Search templates	Tìm mẫu
 	Search templates…	Tìm mẫu…
 	The sources changed after this PDF was built. Compile again.	Nguồn đã thay đổi sau khi PDF này được build. Hãy compile lại.

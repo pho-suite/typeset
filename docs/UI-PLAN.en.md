@@ -1993,3 +1993,25 @@ is added. Tests cover stable non-adjacent selection/filter, stale/unavailable pa
 Current with and without dirty/recovery conflicts, neutral missing paths, output limits,
 AccessKit selection/restore, and returning to the unchanged editor. Native desktop
 light/dark, scaling and assistive-technology smoke remains pending.
+
+
+### 10.10. Dashboard polish (P2)
+
+The library now has a Recent view of previously opened, non-archived/non-trashed projects. It
+uses the existing persisted `last_opened_at` timestamp, newest first by default, not directory
+modification time or an invented activity log. The date header reads Last opened; All retains the
+existing Last modified order. Tags use an order-independent, case-normalized palette of the
+suite's soft theme tones (text remains the identifier). The row actions offer Remove tag for each
+existing tag (scrollable for long lists) and the active tag heading offers Clear tag filter without
+clearing the search. A failed tag-removal save restores the exact previous normalized tag list;
+malformed legacy tags or ambiguous record IDs are rejected rather than normalized on rollback.
+
+The existing Locate action and project-path line remain. Duplicate titles use the shortest
+distinguishing path suffix, wrap it in narrow rows, and expose the full stored path in the Open,
+Select and Actions accessibility names. Narrow tables reserve room for row actions rather than
+forcing the old fixed date width; compact rows put the date beneath the path and keep both sort
+commands in the heading. Compact rows show the first two color chips and an accessible count of
+the remaining tags; all tags stay available in the scrollable row menu. Tests cover last-opened ordering, tag removal and clear,
+keyboard/AccessKit selection and opening, filtered multiselection, metadata-only archive, and the
+existing missing/locate behavior, long tag menus, and failed tag-removal saves. No project-store schema, source-file action, dependency or
+permission changes. Native keyboard, screen reader, DPI and bilingual desktop QA remain pending.
