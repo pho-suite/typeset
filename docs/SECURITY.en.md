@@ -406,6 +406,40 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Parser internals/kernel-blocked reads are not
   interruptible or sandboxed by this change, input cap is not a decoded memory
   cap. Native Windows/macOS/Linux guard/picker/AT QA remains open.
+- **Table row deletion (R2, narrow source-preservation fix)**: the selected cell's
+  byte offset is resolved again by the engine against the current buffer. Record
+  raw row spans from the existing lexer and restrict the line/terminator to
+  that table's body; accept only an unambiguous same-line optional row-spacing
+  bracket, and consume only its row, optional horizontal space and at most one
+  LF/CRLF (or stop at the body's end). No search for a newline or option close
+  across the closing environment. For spacing, find the first of `]`, CR or LF
+  and validate only that immediate option, not the remaining physical line per
+  row (packed-row quadratic rescan avoided). Before either row mutation, use the
+  existing column-spec helper only to locate a candidate range before body_start;
+  raw counting alone is insufficient. Refuse comment/escaped-brace ambiguity
+  before the candidate close, including earlier width/position arguments; lex the
+  bounded header and require its candidate depth-zero opening and its first actual
+  depth-one closing brace to be the exact pair. Only horizontal space or a genuine
+  trailing header-line comment may follow that pair before the newline.
+  Fail closed for partial/multiline or inline-data headers, shared row lines,
+  ambiguous inline trailing text, standalone rule/comment mixed into a raw row,
+  unclosed/malformed spacing, and the only remaining data row. Rules outside the selected
+  row, environment delimiters and all following source are preserved. This also
+  bounds the shared row insertion helper, without adding a new action.
+  Threat-check: (1) untrusted current TeX bytes, row markers/spacing and selected
+  cell offsets; (2) checked UTF-8 slice within the current parsed body, no access
+  to files outside the buffer or separate disk write; (3) prevent loss of the
+  closing delimiter, adjacent rows/rules/remarks and subsequent source, or panic
+  on a body-crossing option; a successful edit is one existing undo transaction,
+  not an implicit source save/build; (4) module regressions check Unicode,
+  LF/CRLF/EOF, closer-adjacent last rows, optional spacing and negative malformed/
+  inline cases, and Session command regressions check exact buffer/disk, undo,
+  and unchanged revision on rejection. Additional regressions cover 512 packed
+  options, multiline/header-inline data and commented/escaped fake closing-brace
+  refusal (with Session buffer/disk/revision regressions), and a valid trailing
+  header comment. This is not a general TeX parser proof
+  or a new identity token binding a previously displayed dialog cell to a later
+  buffer; unsupported or ambiguous source remains available in Code mode.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
@@ -422,7 +456,6 @@ The items below do not yet meet the invariants in §3 and need a regression test
   as above; multi-round import, cross-process atomicity and native desktop acceptance remain open.
 - A2 protected tokens miss math environments with `*` and other reference commands (`rewrite.rs`).
 - The confirmation dialog keeps focus on Cancel every frame (`crates/ui-egui/src/dialogs.rs`).
-- `tables::delete_row` deletes to the next `\n` and can swallow `\end{tabular}`.
 - `setup::install_archive` does not re-check the destination just before replacing; rollback
   swallows errors.
 - `build::stop_child` fallback kills only the leader when `/bin/kill` is missing; retex writes the

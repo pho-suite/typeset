@@ -444,8 +444,29 @@ before polish:
 rule rows; ignores nested tables). Editing one cell replaces only that range via transaction; blocks
 newline/unescaped `&`/unbalanced brace/stale; engine + UI tests. **Rows v1 (2026-12-12):** dialog
 has "Insert row below"/"Delete row"; engine finds row by cell offset, inserts/deletes only when table is
-multi-line (inline table rejected), new row uses column count, via transaction/undo; deleting last row is
-blocked. **Columns v1 (2026-12-12):** "Insert column right"/"Delete column" apply to simple
+multi-line (inline table rejected), new row uses column count, via transaction/undo; deleting the only
+remaining data row is blocked. **R2 row boundary (2026-12-24):** row ranges now come from the lexer’s
+raw spans in the current table body, with bounded same-line row-break spacing and LF/CRLF/EOF
+handling. Last data row adjacent to its closing environment can be deleted when another row exists;
+the closer and subsequent bytes remain exact. Shared lines, ambiguous rules/comments and malformed
+spacing fall back to Code without changing the buffer; successful deletion is one undo transaction
+and not an implicit save. See the four threat checks in [SECURITY](SECURITY.en.md).
+Independent-review follow-up: the candidate column spec must end before the first newline, with
+its actual lexer opening/closing pair checked (not raw brace counting alone). Reject comment/escaped
+brace ambiguity before the close; only horizontal space or a genuine trailing header comment may
+follow. Otherwise row mutation refuses the ambiguous body start.
+The immediate spacing search stops at the first `]`/CR/LF even with many rows on a single physical
+line; no repeated scan to the whole line's end. Pre-review focused Linux evidence: the original
+reproducer removed the closer; after the initial fix it and the module/lexer suite passed (14/14),
+as did workspace filters 20/20 engine `table_` (six new tests), 11/11 `tables::tests` (overlapping),
+9/9 related UI and one related project test; 351 engine and 426 UI tests discovered, strict engine
+Clippy passed at that prior source tree. Review separately reproduced deletion of part of a
+multiline column spec, including two fake closing braces inside a comment or escape. After the
+lexical header check all three exact module harnesses passed 16/16 each (overlapping), including
+the packed options, partial/ambiguous header refusal and genuine CRLF trailing-comment tests. The new Session header refusal test and
+updated whole tree still need the Cargo gate; neither these focused results nor the prior gate
+are a complete suite/native acceptance for the reviewed follow-up.
+**Columns v1 (2026-12-12):** "Insert column right"/"Delete column" apply to simple
 specs (letters only, e.g. `ll`, `Xc`), add/remove exactly one spec character and one cell per row, still via
 transaction/undo; specs with `|`, `@`, `>`, `p{}`, `*{}` are rejected for manual editing. **Format v1
 (2026-12-12):** dialog has per-column Left/Center/Right alignment and Booktabs rules checkbox; engine

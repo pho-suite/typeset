@@ -377,6 +377,37 @@
   Parser bên trong/syscall đọc bị kernel chặn không được ngắt hay sandbox,
   cap input không là cap bộ nhớ decode. QA guard/picker/AT native
   Windows/macOS/Linux còn mở.
+- **Xóa hàng bảng (R2, sửa hẹp để giữ nguồn)**: engine tìm lại cell theo byte
+  offset trên buffer hiện tại. Ghi span hàng thô từ lexer có sẵn và giới hạn
+  dòng/kết thúc hàng trong thân bảng đó; chỉ chấp nhận ngoặc tùy chọn khoảng
+  cách hàng rõ ràng trên cùng dòng và chỉ bỏ đúng hàng, khoảng trắng ngang tùy
+  chọn và tối đa một LF/CRLF (hoặc dừng ở cuối thân). Không tìm newline/dấu đóng
+  tùy chọn qua delimiter đóng môi trường. Với spacing, tìm dấu đầu tiên trong
+  `]`, CR, LF và chỉ kiểm tùy chọn ngay đó, không scan phần còn lại của cả dòng
+  cho mỗi hàng (tránh scan bậc hai khi gom nhiều hàng cùng dòng). Trước mỗi thao
+  tác hàng dùng helper column-spec hiện có chỉ để tìm range ứng viên trước
+  body_start; đếm brace thô chưa đủ. Từ chối comment/brace escape mơ hồ trước
+  dấu đóng ứng viên, kể cả đối số width/position phía trước; lex header đã giới
+  hạn, yêu cầu brace mở ứng viên depth 0 và brace đóng thật đầu tiên depth 1
+  đúng cặp đó. Chỉ khoảng trắng ngang hoặc comment cuối header thực mới được
+  theo sau cặp đó trước newline. Từ chối header
+  thiếu/nhiều dòng hoặc chứa dữ liệu inline, hàng chung dòng, text theo sau cùng
+  dòng mơ hồ, rule/comment riêng trộn vào span hàng, spacing chưa đóng/lỗi, hay
+  chỉ còn một hàng dữ liệu. Giữ rule ngoài hàng đang chọn,
+  delimiter môi trường và toàn bộ nguồn phía sau. Helper chèn hàng dùng chung
+  cũng được giới hạn, không thêm thao tác mới.
+  Threat-check: (1) byte TeX hiện tại, dấu kết hàng/spacing và cell offset không
+  tin cậy; (2) slice UTF-8 đã kiểm trong thân bảng hiện tại, không truy cập file
+  ngoài buffer hay ghi đĩa riêng; (3) chặn mất delimiter đóng, hàng/rule/ghi chú
+  liền kề và nguồn phía sau, hoặc panic khi tùy chọn vượt thân; sửa thành công
+  là một transaction undo hiện có, không tự Save/build; (4) test module kiểm
+  Unicode, LF/CRLF/EOF, hàng cuối sát delimiter, spacing và ca âm lỗi/inline;
+  test lệnh Session kiểm buffer/đĩa đúng, undo và revision không đổi khi bị
+  từ chối. Test thêm cho 512 tùy chọn chung dòng, từ chối header nhiều dòng/có
+  dữ liệu inline và brace đóng giả vì comment/escape (regression buffer/đĩa/
+  revision Session), cùng comment cuối header hợp lệ. Đây không phải bằng chứng parser TeX tổng quát hay token định danh
+  mới ràng buộc cell đã hiển thị trong dialog với buffer về sau; nguồn không hỗ trợ
+  hoặc mơ hồ vẫn sửa được trong Code.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
@@ -392,7 +423,6 @@ Các điểm dưới đây chưa đạt bất biến ở mục 3 và cần regre
   nhập nhiều vòng, tính nguyên tử liên tiến trình và nghiệm thu desktop thật vẫn còn.
 - A2 protected-token thiếu môi trường math có `*` và lệnh tham chiếu khác (`rewrite.rs`).
 - Confirmation dialog giữ focus ở Cancel mỗi frame (`crates/ui-egui/src/dialogs.rs`).
-- `tables::delete_row` xoá tới `\n` kế tiếp có thể nuốt `\end{tabular}`.
 - `setup::install_archive` không kiểm lại thư mục đích ngay trước khi thay; rollback nuốt lỗi.
 - `build::stop_child` fallback giết chỉ leader khi thiếu `/bin/kill`; retex ghi PDF không atomic.
 - MCP: audit log chỉ rotate lúc mở, tool name không escape, tool `build` lộ khi thiếu `--trust-project`,

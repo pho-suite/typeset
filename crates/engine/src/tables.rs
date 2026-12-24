@@ -18,6 +18,16 @@ pub struct Table {
     pub body_start: usize,
     pub body_end: usize,
     pub cells: Vec<Cell>,
+    // Raw lexical row spans, indexed by the same zero-based row as each Cell.
+    // Trimmed cell ranges alone cannot identify the start of an empty row or
+    // distinguish two rows sharing one physical line.
+    row_spans: Vec<RowSpan>,
+}
+
+struct RowSpan {
+    start: usize,
+    content_end: usize,
+    end: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,19 +94,15 @@ pub fn insert_row(text: &str, table: &Table, row: usize) -> Option<String> {
     Some(format!("{}{cells} \\\\\n{}", &text[..end], &text[end..]))
 }
 
-/// Removes `row`'s line, including its `\\`; the last row may omit it.
+/// Removes only a line-formatted row inside the table body, including its own
+/// row break and an optional newline; the last row may omit either.
 pub fn delete_row(text: &str, table: &Table, row: usize) -> Option<String> {
-    if table.rows() < 2 {
+    // Rules-only pseudo rows are not a second data row.
+    if !table.cells.iter().any(|cell| cell.row != row) {
         return None;
     }
-    let (start, mut end) = row_bounds(text, table, row)?;
-    if start != table.body_start && !text[..start].ends_with('\n') {
-        return None;
-    }
-    if !text[..end].ends_with('\n') {
-        end += text[end..].find('\n')? + 1;
-    }
-    Some(format!("{}{}", &text[..start], &text[end..]))
+    let (start, end) = row_bounds(text, table, row)?;
+    apply_edits(text, vec![(start, end, String::new())])
 }
 
 /// Adds an empty cell after `column` in every row and one `l` to the spec.
@@ -564,37 +570,115 @@ fn apply_edits(text: &str, mut edits: Vec<(usize, usize, String)>) -> Option<Str
     Some(out)
 }
 
-/// The line holding `row`: from the start of its first cell's line through its terminator
-/// (`\\` with optional spacing and the newline), or through the last cell when it has none.
+/// Optional row-break spacing belongs to the same physical line, entirely in
+/// this table's body. Unclosed/nested options or an ambiguous comment/escape
+/// are unsupported; never search a later row or another environment for `]`.
+fn row_break_end(text: &str, after_break: usize, body_end: usize) -> Option<usize> {
+    let suffix = text.get(after_break..body_end)?;
+    let trimmed = suffix.trim_start_matches([' ', '\t']);
+    if !trimmed.starts_with('[') {
+        return Some(after_break);
+    }
+    let at = after_break + suffix.len() - trimmed.len();
+    // Stop at the first close/newline, not the end of the physical
+    // line. Otherwise packed rows with valid options repeatedly scan the
+    // entire remaining line and make the synchronous cell scan quadratic.
+    let close = trimmed.find([']', '\r', '\n'])?;
+    if trimmed.as_bytes().get(close) != Some(&b']') {
+        return None;
+    }
+    let argument = trimmed.get(1..close)?;
+    if argument.contains(['[', '%', '&']) || argument.ends_with('\\') || !valid_cell(argument) {
+        return None;
+    }
+    Some(at + close + 1)
+}
+
+/// The scanner's body_start is the first newline after \begin, which
+/// may fall inside a multiline column/width spec. Before a row mutation,
+/// verify a complete, unambiguous header ending before that newline.
+fn checked_row_header(text: &str, table: &Table) -> Option<()> {
+    let (spec_start, spec_close) = column_spec(text, table)?;
+    let header = text.get(table.start..table.body_start)?;
+    let open = spec_start.checked_sub(1)?.checked_sub(table.start)?;
+    let close = spec_close.checked_sub(table.start)?;
+    let through_spec = header.get(..=close)?;
+    // column_spec uses raw brace counting: a comment or escaped brace
+    // inside the header can make that raw candidate misleading, including
+    // in a preceding width/position argument. Fail closed, but still
+    // allow a genuine trailing comment after the checked specification.
+    if through_spec.contains('%') || through_spec.contains("\\{") || through_spec.contains("\\}") {
+        return None;
+    }
+    let lexed = crate::tex_lexer::lex(header);
+    let opening =
+        lexed.tokens.iter().position(|token| token.kind == crate::tex_lexer::TokenKind::OpenBrace && token.start == open && token.depth == 0)?;
+    let closing = lexed.tokens.get(opening + 1..)?.iter().find(|token| token.kind == crate::tex_lexer::TokenKind::CloseBrace && token.depth == 1)?;
+    if closing.start != close {
+        return None;
+    }
+    let header_tail = header.get(close.checked_add(1)?..)?.strip_suffix('\n')?;
+    let header_tail = header_tail.strip_suffix('\r').unwrap_or(header_tail).trim_start_matches([' ', '\t']);
+    if header_tail.contains(['\r', '\n']) || (!header_tail.is_empty() && !header_tail.starts_with('%')) {
+        return None;
+    }
+    Some(())
+}
+
+/// The verified physical line span of this lexical row. A row shared with
+/// adjacent data/rules, a trailing inline comment, or malformed metadata is
+/// not safely line-formatted. Do not consume a newline beyond the closing
+/// delimiter; if body_end immediately follows the row, stop there.
 fn row_bounds(text: &str, table: &Table, row: usize) -> Option<(usize, usize)> {
+    checked_row_header(text, table)?;
+    let span = table.row_spans.get(row)?;
     let first = table.cells.iter().filter(|cell| cell.row == row).min_by_key(|cell| cell.column)?;
     let last = table.cells.iter().filter(|cell| cell.row == row).max_by_key(|cell| cell.column)?;
-    let start = text[..first.start].rfind('\n').map_or(table.body_start, |newline| newline + 1);
-    let bytes = text.as_bytes();
-    let mut index = last.end;
-    while matches!(bytes.get(index), Some(b' ' | b'\t')) {
-        index += 1;
+    if span.start < table.body_start
+        || span.start > span.content_end
+        || span.content_end > span.end
+        || span.end > table.body_end
+        || first.column != 0
+        || first.start < span.start
+        || last.end < first.start
+        || last.end > span.content_end
+    {
+        return None;
     }
-    if text[index..].starts_with("\\\\") {
-        index += 2;
-        while matches!(bytes.get(index), Some(b' ' | b'\t')) {
-            index += 1;
-        }
-        if bytes.get(index) == Some(&b'[')
-            && let Some(close) = text[index..].find(']')
-        {
-            index += close + 1;
-        }
-        while matches!(bytes.get(index), Some(b' ' | b'\t')) {
-            index += 1;
-        }
-        if bytes.get(index) == Some(&b'\n') {
-            index += 1;
-        }
-    } else if bytes.get(index) == Some(&b'\n') {
-        index += 1;
+    let raw = text.get(span.start..span.content_end)?;
+    // An empty first cell records its raw, not trimmed, offset: it can
+    // precede the preceding row's newline. Locate this row's own first
+    // non-space marker instead (an ampersand or the row break).
+    let first_content = if first.text.is_empty() { span.start + raw.len() - raw.trim_start().len() } else { first.start };
+    let start = text.get(table.body_start..first_content)?.rfind('\n').map_or(table.body_start, |offset| table.body_start + offset + 1);
+    if start < span.start || !text.get(start..first_content)?.bytes().all(|byte| matches!(byte, b' ' | b'\t')) {
+        return None;
     }
-    Some((start, index.max(last.end)))
+    // Own-line rules/comments embedded in a raw row without a clear
+    // separator are ambiguous: do not remove them along with its data.
+    if text.get(start..span.content_end)?.lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.starts_with('%') || is_rule(trimmed)
+    }) {
+        return None;
+    }
+    if !text.get(last.end..span.content_end)?.chars().all(char::is_whitespace) {
+        return None;
+    }
+    let at = if span.end == span.content_end { last.end } else { span.end };
+    let tail = text.get(at..table.body_end)?;
+    let trimmed = tail.trim_start_matches([' ', '\t']);
+    let after_spaces = at + tail.len() - trimmed.len();
+    let end = if trimmed.starts_with("\r\n") {
+        after_spaces + 2
+    } else if trimmed.starts_with('\n') {
+        after_spaces + 1
+    } else if trimmed.is_empty() {
+        after_spaces
+    } else {
+        return None;
+    };
+    (start < end && end <= table.body_end).then_some((start, end))
 }
 
 const ENVIRONMENTS: [&str; 4] = ["tabular", "tabular*", "tabularx", "array"];
@@ -630,9 +714,11 @@ pub fn scan(text: &str) -> Vec<Table> {
         if body_start > env.body_end {
             continue;
         }
-        let cells = cells(text, body_start, env.body_end);
+        let Some((cells, row_spans)) = cells(text, body_start, env.body_end) else {
+            continue;
+        };
         if !cells.is_empty() {
-            tables.push(Table { start: env.start, end: env.end, body_start, body_end: env.body_end, cells });
+            tables.push(Table { start: env.start, end: env.end, body_start, body_end: env.body_end, cells, row_spans });
         }
     }
     tables
@@ -645,12 +731,13 @@ fn environment(rest: &str) -> Option<String> {
 
 /// Rows split at an unescaped `\\`, cells at an unescaped `&`, both outside braces, math,
 /// comments and verbatim-like regions. The shared lexer already hides those states.
-fn cells(text: &str, start: usize, end: usize) -> Vec<Cell> {
+fn cells(text: &str, start: usize, end: usize) -> Option<(Vec<Cell>, Vec<RowSpan>)> {
     let mut cells = Vec::new();
+    let mut row_spans = Vec::new();
     let (mut row, mut column) = (0usize, 0usize);
+    let mut row_start = start;
     let mut cell_start = start;
-    let lexed = crate::tex_lexer::lex(&text[start..end]);
-    let bytes = text.as_bytes();
+    let lexed = crate::tex_lexer::lex(text.get(start..end)?);
     let push = |cells: &mut Vec<Cell>, row: usize, column: usize, from: usize, to: usize| {
         // Rules sit on their own lines inside the body but not between cells: strip any that
         // start this cell rather than dropping the cell text after them.
@@ -688,13 +775,9 @@ fn cells(text: &str, start: usize, end: usize) -> Vec<Cell> {
                 push(&mut cells, row, column, cell_start, token_start);
                 row += 1;
                 column = 0;
-                let mut index = token_end;
-                // Skip an optional `[2pt]` row spacing.
-                if bytes.get(index) == Some(&b'[')
-                    && let Some(close) = text[index..].find(']')
-                {
-                    index += close + 1;
-                }
+                let index = row_break_end(text, token_end, end)?;
+                row_spans.push(RowSpan { start: row_start, content_end: token_start, end: index });
+                row_start = index;
                 skip_until = index;
                 cell_start = index;
             }
@@ -708,12 +791,13 @@ fn cells(text: &str, start: usize, end: usize) -> Vec<Cell> {
     }
     // Text after the last row break and before `\end{tabular}` is not a cell; an empty segment
     // after an `&`, on the other hand, is a deliberately empty cell.
-    if !(row > 0 && column == 0 && text[cell_start..end].trim().is_empty()) {
+    if !(row > 0 && column == 0 && text.get(cell_start..end)?.trim().is_empty()) {
         push(&mut cells, row, column, cell_start, end);
+        row_spans.push(RowSpan { start: row_start, content_end: end, end });
     }
     // Rules-only pseudo-cells (`\hline`, `\toprule`) are not columns.
     cells.retain(|cell| !is_rule(&cell.text));
-    cells
+    Some((cells, row_spans))
 }
 
 fn is_rule(text: &str) -> bool {
@@ -749,6 +833,121 @@ mod tests {
         assert_eq!(&text[cells[1].start..cells[1].end], "A \\& B");
         assert_eq!(cells[3].text, "$x & y$");
         assert_eq!(&text[cells[3].start..cells[3].end], "$x & y$");
+    }
+
+    #[test]
+    fn table_row_delete_boundary_keeps_closer_and_following_source_exactly() {
+        for newline in ["\n", "\r\n"] {
+            let prefix = format!("Đầu 🦀{newline}\\begin{{tabular}}{{ll}}{newline}A & B \\\\{newline}");
+            for row in ["Cuối & đích", "Cuối & đích \\\\", "Cuối & đích \\\\[2pt]", "Cuối & đích \\\\ [2pt]"] {
+                for separator in ["", newline] {
+                    for suffix in ["\\end{tabular}", "\\end{tabular}\n\\label{keep} AFTER"] {
+                        let source = format!("{prefix}{row}{separator}{suffix}");
+                        let tables = scan(&source);
+                        assert_eq!(tables.len(), 1, "{source:?}");
+                        assert_eq!(tables[0].rows(), 2, "{source:?}");
+                        assert_eq!(delete_row(&source, &tables[0], 1), Some(format!("{prefix}{suffix}")), "{source:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn table_row_delete_boundary_preserves_rules_empty_rows_and_other_lines() {
+        let prefix = "\\begin{tabular}{ll}\r\n\\toprule\r\nA & B \\\\[2pt]\r\n";
+        let row = " &  \\\\\r\n";
+        let suffix = "C & D \\\\\r\n\\bottomrule\r\n\\end{tabular}\r\nAFTER";
+        let source = format!("{prefix}{row}{suffix}");
+        let table = &scan(&source)[0];
+        assert_eq!(table.rows(), 3);
+        assert_eq!(delete_row(&source, table, 1), Some(format!("{prefix}{suffix}")));
+        assert_eq!(delete_row(&source, table, 2), Some(format!("{prefix}{row}\\bottomrule\r\n\\end{{tabular}}\r\nAFTER")));
+        let single = "\\begin{tabular}{l}\n\\toprule\nOne \\\\\n\\bottomrule\n\\end{tabular}";
+        assert!(delete_row(single, &scan(single)[0], 0).is_none());
+    }
+
+    #[test]
+    fn table_row_delete_boundary_refuses_shared_lines_and_trailing_comment_or_rule() {
+        for body in ["A & B \\\\ C & D \\\\\n", "A & B \\\\ % keep me\nC & D \\\\\n", "A & B \\\\\\hline\nC & D \\\\\n"] {
+            let source = format!("\\begin{{tabular}}{{ll}}\n{body}\\end{{tabular}}\nAFTER");
+            let tables = scan(&source);
+            assert_eq!(tables.len(), 1, "{source:?}");
+            assert!(delete_row(&source, &tables[0], 0).is_none(), "{source:?}");
+            // The second row is also ambiguous when it shares the first's physical line.
+            if body.starts_with("A & B \\\\ C") {
+                assert!(delete_row(&source, &tables[0], 1).is_none());
+            }
+        }
+        // Without a terminator it is unclear whether these separate lines
+        // belong to the final data row. They must not disappear.
+        for tail in ["\\bottomrule", "% leave this comment"] {
+            let source = format!("\\begin{{tabular}}{{ll}}\nA & B \\\\\nC & D\n{tail}\n\\end{{tabular}}\nAFTER");
+            let tables = scan(&source);
+            assert_eq!(tables.len(), 1, "{source:?}");
+            assert!(delete_row(&source, &tables[0], 1).is_none(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn table_row_delete_boundary_refuses_unclosed_or_ambiguous_spacing_without_panicking() {
+        for spacing in ["[2pt", " [2pt", "[2pt\n]", "[[2pt]]", "[2pt% hidden ]", "[2pt\\]", "[2pt{]", "[A&B]"] {
+            let source = format!("\\begin{{tabular}}{{ll}}\nA & B \\\\\nC & D \\\\{spacing}\\end{{tabular}}\n] unrelated source");
+            assert!(scan(&source).is_empty(), "{source:?}");
+        }
+        let missing = "\\begin{tabular}{ll}\nA & B \\\\\nC & D";
+        assert!(scan(missing).is_empty());
+    }
+
+    #[test]
+    fn table_row_delete_boundary_packed_spacing_keeps_each_suffix_local() {
+        // One physical line with hundreds of independently closed options.
+        // The scanner must inspect each immediate option, not the remaining line.
+        let mut prefix = "\\begin{tabular}{ll}\n".to_owned();
+        for n in 0..512 {
+            prefix.push_str(&format!("A{n} & B{n} \\\\[2pt] "));
+        }
+        prefix.push('\n');
+        let suffix = "\\end{tabular}\nAFTER";
+        let source = format!("{prefix}Cuối & đích{suffix}");
+        let tables = scan(&source);
+        assert_eq!(tables.len(), 1);
+        let table = &tables[0];
+        assert_eq!(table.rows(), 513);
+        assert_eq!(table.row_spans.len(), 513);
+        for span in &table.row_spans[..512] {
+            assert_eq!(&source[span.content_end..span.end], "\\\\[2pt]");
+        }
+        assert!(delete_row(&source, table, 0).is_none());
+        assert!(delete_row(&source, table, 511).is_none());
+        assert_eq!(delete_row(&source, table, 512), Some(format!("{prefix}{suffix}")));
+    }
+
+    #[test]
+    fn table_row_delete_boundary_rejects_partial_or_inline_headers() {
+        for header in [
+            "\\begin{tabular}{\nll}\n",
+            "\\begin{tabular}{l% }\nl}\n",
+            "\\begin{tabular}{l\\}\nl}\n",
+            "\\begin{tabular}{ll}Inline & data \\\\\n",
+            "\\begin{tabular}\n",
+            "\\begin{tabular*}{\\linewidth\n}{ll}\n",
+        ] {
+            let closer = if header.starts_with("\\begin{tabular*}") { "\\end{tabular*}" } else { "\\end{tabular}" };
+            let source = format!("{header}A & B \\\\\nC & D \\\\\n{closer}\nAFTER");
+            let tables = scan(&source);
+            assert_eq!(tables.len(), 1, "{source:?}");
+            for row in 0..tables[0].rows() {
+                assert!(delete_row(&source, &tables[0], row).is_none(), "{source:?}");
+                assert!(insert_row(&source, &tables[0], row).is_none(), "{source:?}");
+            }
+        }
+        let prefix = "\\begin{tabular}{ll} % keep header comment\r\nA & B \\\\\r\n";
+        let suffix = "\\end{tabular}\r\nAFTER";
+        let source = format!("{prefix}C & D{suffix}");
+        let tables = scan(&source);
+        assert_eq!(tables.len(), 1);
+        assert_eq!(delete_row(&source, &tables[0], 1), Some(format!("{prefix}{suffix}")));
     }
 
     #[test]

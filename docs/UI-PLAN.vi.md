@@ -440,8 +440,27 @@ trước polish:
 rule rows; bỏ qua bảng lồng nhau). Sửa một cell chỉ thay range đó qua transaction; chặn
 newline/`&` chưa escape/brace lệch/stale; có test engine + UI. **Rows v1 (2026-12-12):** dialog
 có “Insert row below”/“Delete row”; engine xác định dòng theo cell offset, chỉ chèn/xoá khi bảng
-xuống dòng (bảng inline bị từ chối), hàng mới theo số cột, qua transaction/undo; xoá hàng cuối bị
-chặn. **Columns v1 (2026-12-12):** “Insert column right”/“Delete column” áp dụng cho spec đơn
+xuống dòng (bảng inline bị từ chối), hàng mới theo số cột, qua transaction/undo; chặn xóa hàng
+dữ liệu duy nhất còn lại. **R2 biên hàng (24/12/2026):** lấy range hàng từ span thô lexer trong
+thân bảng hiện tại, giới hạn spacing cùng dòng và xử lý LF/CRLF/EOF. Xóa được hàng dữ liệu cuối
+sát delimiter đóng nếu còn hàng khác; giữ đúng delimiter và mọi byte phía sau. Hàng chung dòng,
+rule/comment mơ hồ và spacing lỗi trả về Code không đổi buffer; xóa thành công là một transaction
+undo, không tự lưu. Xem bốn câu threat-check trong [SECURITY](SECURITY.vi.md).
+Sửa tiếp sau review độc lập: column spec ứng viên phải kết thúc trước newline đầu tiên, kiểm
+đúng cặp brace mở/đóng bằng lexer (không chỉ đếm brace thô). Từ chối comment/brace escape mơ hồ
+trước dấu đóng; chỉ khoảng trắng ngang hoặc comment cuối header thật được theo sau. Nếu không
+từ chối thao tác hàng do biên thân mơ hồ.
+Tìm spacing ngay đó dừng ở dấu `]`/CR/LF đầu tiên cả khi nhiều hàng chung một dòng vật lý;
+không scan tới cuối dòng cho mỗi hàng. Bằng chứng Linux tập trung trước review: reproducer gốc
+xóa mất delimiter đóng; sau sửa đầu reproducer và suite module/lexer đạt 14/14; filter workspace
+đạt 20/20 engine `table_` (sáu test mới), 11/11 `tables::tests` (có phần giao), 9/9 UI liên
+quan và một test project liên quan. Phát hiện 351 engine, 426 UI; Clippy engine strict đạt ở cây
+source trước đó. Review đã tái hiện riêng ca xóa mất một phần column spec nhiều dòng, gồm cả
+hai brace đóng giả trong comment hoặc escape. Sau kiểm header bằng lexer, cả ba harness module
+đúng đạt 16/16 mỗi bên (có phần giao), gồm test nhiều spacing chung dòng, từ chối header thiếu/
+mơ hồ và comment cuối header CRLF thực hợp lệ. Test Session từ chối header mới và cây source đã cập nhật còn cần Cargo gate;
+không coi các test tập trung/gate trước đó là nghiệm thu cả suite/native của bản sửa tiếp.
+**Columns v1 (2026-12-12):** “Insert column right”/“Delete column” áp dụng cho spec đơn
 giản (chỉ chữ cái, ví dụ `ll`, `Xc`), thêm/bớt đúng một ký tự spec và một cell mỗi hàng, vẫn qua
 transaction/undo; spec có `|`, `@`, `>`, `p{}`, `*{}` bị từ chối để sửa tay. **Format v1
 (2026-12-12):** dialog có căn từng cột Left/Center/Right và checkbox Booktabs rules; engine
