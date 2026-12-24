@@ -1167,7 +1167,6 @@
 	Feedback draft (read only)	Bản nháp góp ý (chỉ đọc)
 	Feedback upgraded.	Đã nâng cấp góp ý.
 	Feedback upgraded. Original backup: {path}	Đã nâng cấp góp ý. Bản sao gốc: {path}
-	Export is not yet available for versioned feedback.	Chưa thể xuất góp ý có phiên bản.
 	Retained feedback versions	Các phiên bản góp ý được giữ lại
 	Review preview is stale; reopen Review.	Preview góp ý đã cũ; mở lại Review.
 	Review storage changed; reopen the project.	Kho góp ý đã đổi; mở lại dự án.
@@ -1286,3 +1285,86 @@
 	Exchange ID	ID trao đổi
 	Previous exchange ID	ID trao đổi trước
 	Source length: {count} bytes	Độ dài nguồn: {count} byte
+	Base revision	Bản sửa đổi cơ sở
+	Choose a new feedback export file	Chọn tệp xuất góp ý mới
+	Choose a series for a new packet, or explicitly retry an issued packet with its original ID and content.	Chọn chuỗi cho gói mới, hoặc thử lại rõ ràng gói đã phát hành với ID và nội dung gốc.
+	Choose at least one outgoing comment.	Chọn ít nhất một nhận xét để xuất.
+	Choose exactly one retained core revision.	Chọn đúng một bản sửa đổi nội dung đã giữ.
+	Choose export destination	Chọn đích xuất
+	Choose feedback export	Chọn cách xuất góp ý
+	Choose one core revision for every included enrolled comment.	Chọn một bản sửa đổi nội dung cho mỗi nhận xét đã đăng ký được đưa vào.
+	Choose reply versions explicitly (none by default). Select again to omit; include any parent. At most one version per reply.	Chọn rõ phiên bản trả lời (mặc định không chọn). Chọn lại để bỏ; gồm cả trả lời cha. Tối đa một phiên bản mỗi trả lời.
+	Confirm feedback export	Xác nhận xuất góp ý
+	Confirm records the issued receipt before publishing the selected new file. No automatic retry or overwrite.	Xác nhận ghi biên nhận phát hành trước khi công bố tệp mới đã chọn. Không tự thử lại hay ghi đè.
+	Create new outgoing series	Tạo chuỗi góp ý xuất mới
+	Current sampled fingerprint	Dấu vân tay mẫu hiện tại
+	Diagnostic candidate stage path (ownership not verified)	Đường dẫn tệp tạm ứng viên để chẩn đoán (chưa xác minh quyền sở hữu)
+	Enroll and include this comment with all current replies	Đăng ký và đưa nhận xét này cùng mọi trả lời hiện tại vào gói
+	Exact issued receipt retry. No current source has been sampled.	Thử lại biên nhận phát hành chính xác. Không lấy mẫu nguồn hiện tại.
+	Exact portable JSON: {count} bytes	JSON di động chính xác: {count} byte
+	Exact retry includes originally issued replies that were later removed locally.	Thử lại chính xác gồm các trả lời đã phát hành ban đầu nhưng bị xóa cục bộ sau đó.
+	Exact saved source sample	Mẫu nguồn đã lưu khớp chính xác
+	Exact unsaved source sample	Mẫu nguồn chưa lưu khớp chính xác
+	Explicit enrollment assigns stable portable IDs and includes all current local replies. It preserves the original local record and detached/historical version.	Đăng ký rõ ràng gán ID di động ổn định và gồm mọi trả lời cục bộ hiện tại. Giữ bản ghi cục bộ ban đầu và phiên bản tách rời/lịch sử.
+	Export feedback…	Xuất góp ý…
+	Feedback exported to {path}	Đã xuất góp ý đến {path}
+	Feedback file not verified	Tệp góp ý chưa được xác minh
+	File publication is unverified. Do not overwrite or delete the chosen name.	Công bố tệp chưa được xác minh. Không ghi đè hay xóa tên đã chọn.
+	Finish any live acceptance or lifecycle confirmation before exporting.	Hoàn tất chấp nhận góp ý đang diễn ra hoặc xác nhận vòng đời trước khi xuất.
+	Historical or unavailable source version	Phiên bản nguồn lịch sử hoặc không khả dụng
+	Include each selected reply's parent explicitly.	Chọn rõ cả trả lời cha của mỗi trả lời đã chọn.
+	Include this comment to explicitly choose its core and reply versions.	Đưa nhận xét này vào để chọn rõ phiên bản nội dung và trả lời.
+	Include this enrolled comment	Đưa nhận xét đã đăng ký này vào gói
+	Included	Đã đưa vào
+	Issued packets (exact retry)	Gói đã phát hành (thử lại chính xác)
+	Link this new outgoing series to this project	Liên kết chuỗi xuất mới này với dự án
+	Manifest fingerprint	Dấu vân tay danh mục
+	New packet in series {id}	Gói mới trong chuỗi {id}
+	Next JSON page	Trang JSON sau
+	Next comments	Nhận xét sau
+	Next core revisions	Bản sửa đổi nội dung sau
+	Next omitted versions	Phiên bản bỏ qua sau
+	Next outgoing comment	Nhận xét xuất sau
+	Next receipts	Biên nhận sau
+	Next reply versions	Phiên bản trả lời sau
+	No eligible comments in this series. Cancel and choose another series or retry a receipt.	Không có nhận xét đủ điều kiện trong chuỗi này. Hủy rồi chọn chuỗi khác hoặc thử lại biên nhận.
+	No full source file, recovery data or protected local decision is included. You transfer the file yourself.	Không gồm tệp nguồn đầy đủ, dữ liệu khôi phục hay quyết định cục bộ được bảo vệ. Bạn tự chuyển tệp.
+	No issued packets yet.	Chưa có gói đã phát hành.
+	No previous exchange	Không có trao đổi trước
+	Not included	Không đưa vào
+	Omitted alternatives and local-only associations/tombstones remain local.	Phương án bỏ qua và liên kết/dấu xóa chỉ cục bộ vẫn được giữ cục bộ.
+	Omitted composition	Tổ hợp bỏ qua
+	Omitted core revision	Bản sửa đổi nội dung bỏ qua
+	Omitted retained alternatives: {count}	Phương án đã giữ không đưa vào: {count}
+	Optional previous exchange (known receipt only).	Trao đổi trước tùy chọn (chỉ biên nhận đã biết).
+	Optional: sample only selected outgoing referenced source paths. No path is preselected.	Tùy chọn: chỉ lấy mẫu đường dẫn nguồn tham chiếu được chọn để xuất. Không chọn sẵn đường dẫn.
+	Parent reply ID	ID trả lời cha
+	Payload fingerprint	Dấu vân tay nội dung gói
+	Previous JSON page	Trang JSON trước
+	Previous comments	Nhận xét trước
+	Previous core revisions	Bản sửa đổi nội dung trước
+	Previous omitted versions	Phiên bản bỏ qua trước
+	Previous outgoing comment	Nhận xét xuất trước
+	Previous receipts	Biên nhận trước
+	Previous reply versions	Phiên bản trả lời trước
+	Protected local decision is not sent. Only the selected shared version can leave this machine.	Không gửi quyết định cục bộ được bảo vệ. Chỉ phiên bản chia sẻ đã chọn có thể rời máy.
+	Protected unenrolled comments and comments linked to other series are not eligible. Removed comments and replies are not newly exported.	Nhận xét được bảo vệ chưa đăng ký và nhận xét thuộc chuỗi khác không đủ điều kiện. Không xuất mới nhận xét và trả lời đã xóa.
+	Publish feedback file	Công bố tệp góp ý
+	Reply ID	ID trả lời
+	Reply order: {index}	Thứ tự trả lời: {index}
+	Retained core revision	Bản sửa đổi nội dung đã giữ
+	Retry issued packet {id}	Thử lại gói đã phát hành {id}
+	Retry never samples current source or changes the original issued packet. Choose a different new external filename.	Thử lại không lấy mẫu nguồn hiện tại hay đổi gói phát hành gốc. Chọn tên tệp mới bên ngoài khác.
+	Retry same issued packet	Thử lại đúng gói đã phát hành
+	Sample outgoing path {index}	Lấy mẫu đường dẫn xuất {index}
+	Sample outgoing source: {path}	Lấy mẫu nguồn xuất: {path}
+	Select outgoing feedback	Chọn góp ý để xuất
+	Selected export destination	Đích xuất đã chọn
+	Selected {selected} of {count} eligible comments	Đã chọn {selected}/{count} nhận xét đủ điều kiện
+	Show exact portable JSON	Xem JSON di động chính xác
+	The final file was not published.	Chưa công bố tệp cuối.
+	The issued receipt was verified. Reopen its checked state before an explicit retry with the same packet ID and a different new filename.	Biên nhận phát hành đã được xác minh. Mở lại state đã kiểm trước khi thử lại rõ ràng cùng ID gói và một tên tệp mới khác.
+	The next step chooses a new external .json name; no receipt or file is written until Confirm.	Bước sau chọn tên .json mới bên ngoài; không ghi biên nhận hay tệp trước Xác nhận.
+	The packet contains only selected feedback, relative source paths/versions, quotes, proposals and replies. These may be private.	Gói chỉ chứa góp ý đã chọn, đường dẫn/phiên bản nguồn tương đối, trích dẫn, đề xuất và trả lời. Chúng có thể riêng tư.
+	This candidate may remain or belong to another process. Do not automatically remove it.	Ứng viên này có thể còn tồn tại hoặc thuộc tiến trình khác. Không tự xóa.
+	This explicit enrollment assigns portable IDs.	Đăng ký rõ ràng này gán ID di động.

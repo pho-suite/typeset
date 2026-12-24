@@ -2117,7 +2117,7 @@ local có phiên bản. Cancel/Escape hoặc state cũ không ghi; không migrat
 Review và dialog Góp ý cục bộ có phiên bản mới dùng ID hàng/trả lời ổn định (kể cả
 trùng văn bản), plan metadata đã kiểm đúng một lần, re-anchor rõ ràng có bảo vệ cho
 anchor lịch sử/detached. Modal cho sửa text/đề xuất/status/trả lời/xóa local và chọn
-phiên bản giữ lại không sửa nguồn; chưa có nút Nhập/Xuất v2. Thêm local được kiểm hoặc
+phiên bản giữ lại không sửa nguồn; B2 chỉ local (C2/D3 thêm nút portable bên dưới). Thêm local được kiểm hoặc
 detached rõ ràng. Save một trường giữ các trường chưa lưu khác theo đúng hàng ổn định dự kiến; chuyển, quyết định và Close/Escape cần Save/Discard rõ ràng. Bản nháp lỗi chỉ sao chép. Xuất legacy chỉ tên ngoài mới, không ghi đè hay vào state riêng app. Giao dịch Review chưa lưu, Pending bền
 vững, Undo chính xác, checkpoint, Save rõ ràng, Reject/reconcile chỉ metadata và
 loại trừ autosave hiện có hỗ trợ marker có phiên bản không ngầm sửa status chia sẻ.
@@ -2126,7 +2126,7 @@ Thao tác legacy không xuyên nâng cấp/đổi project; không tự relocate 
 Test chấp nhận có nâng cấp/hủy headless thật, backup chính xác, chọn trùng ổn định/
 re-anchor, Accept/Undo/Save rõ ràng và đường lỗi. Nghiệm thu native Windows/macOS/Linux,
 picker, bàn phím/AT, DPI và layout nhỏ còn mở. Preview nhập/xuất portable, xung đột
-và phát hành còn là C/D riêng. Không thêm dependency, quyền, tự lưu nguồn hay mạng.
+và phát hành được triển khai ở các phần C/D riêng bên dưới. Không thêm dependency, quyền, tự lưu nguồn hay mạng.
 
 ### 10.14. Thanh tiêu đề cửa sổ tích hợp (R1, đã triển khai; QA native còn mở)
 
@@ -2195,8 +2195,24 @@ sử/tách rời/không khả dụng/chưa lấy mẫu, phân trang và chi ti�
 hạn. Footer Hủy/Xác nhận tách khỏi nội dung lớn. Cancel/Escape/đổi dự án bỏ pin
 dùng một lần; Confirm kiểm cùng store/gói/nguồn và plan tất định, báo cũ/chưa
 chắc chắn thay vì tự retry, chỉ đổi metadata. Không ghi nguồn, tự lưu, neo lại,
-build, mạng hay đổi quyền. Luồng v1 vẫn gate mode; xuất v2 chưa bật tới D.
+build, mạng hay đổi quyền. Luồng v1 vẫn gate mode; D3 bên dưới thêm xuất versioned riêng.
 AccessKit headless chạy nhập thật với kết quả chọn tệp tổng hợp, lựa chọn rõ
 ràng/hủy/xác nhận, replay/biến thể giữ lại, quyết định bảo vệ, nguồn dirty và
 gói/store/mẫu/scope dự án cũ. QA native picker, filesystem Windows/macOS/Linux
 và DPI nhỏ/bàn phím/AT vẫn mở.
+
+### 10.16. Xuất góp ý portable rõ ràng (R2-3D3)
+
+Manage versioned sạch → chuỗi liên kết có sẵn/mới hoặc retry đúng biên nhận issued
+→ hàng đủ điều kiện và từng phiên bản core/reply giữ lại chọn rõ, kiểm cha và
+path mẫu nguồn tùy chọn (không chọn sẵn) → picker .json mới bên ngoài → preview
+JSON portable đúng theo trang, nhánh local bỏ qua và phiên bản nguồn/dirty/
+detached/lịch sử/không khả dụng → Confirm riêng. Chuyển snapshot Manage ghim thực
+tế vào D2; không probe mode chưa ghim. Xác minh/nạp lại biên nhận trước, file
+mới độc quyền có kiểm sau; phân biệt lỗi/chưa chắc chắn và path ứng viên chẩn
+đoán, không mù quáng retry/ghi đè/xóa. Retry rõ nạp lại biên nhận giữ đúng, chọn
+tên bên ngoài chưa tồn tại lúc confirm (không giữ tên theo lịch sử), confirm cùng ID/nội dung không lấy mẫu nguồn. Không mutation nguồn/
+recovery, build, mạng, dependency hay fallback legacy. Trường tác giả dirty
+chặn thao tác; hủy/đổi project/session bỏ ghim. QA native picker, rename platform,
+bàn phím/AT/DPI còn mở. Copy khác chuỗi và xuất v1 mất dữ liệu rõ từ versioned
+vẫn riêng, không ngầm D3.

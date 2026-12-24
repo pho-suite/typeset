@@ -292,9 +292,23 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   bounded paginated lists and scrollable details do not alter identities. Confirm
   one-use exact C1 recheck; stale/uncertain fail visibly, no retry or legacy fallback.
   Replay idempotent, no source/recovery-checkpoint/packet mutation or source autosave, re-anchor,
-  compile, network, dependency or new permission; v2 export still disabled.
+  compile, network, dependency or new permission.
   Synthetic actual AccessKit and C1 checked adapter regression evidence; native
   picker/platform/AT qualification remains open.
+- **Feedback outbound export runtime (R2-3D3)**: clean versioned Manage only;
+  actual pinned nonclone view transfers through explicit new path picker, no
+  unpinned mode probe. In-memory generation/project/epoch/revision/live
+  acceptance guard, explicit new/existing series, row/core/reply/parent choice,
+  no implicit enrollment/copy/union/flatten or selected source by default.
+  Preview paged exact portable bytes and retained omissions, dirty/historical/
+  detached/unavailable sample status; no private decisions or recovery/source
+  files exported. Confirm once via D2 verified receipt-before-file and actual
+  no-replace checked readback; distinguish unverified metadata, verified receipt
+  with not-published/unverified file and diagnostic stage name. No cleanup of
+  unknown names; explicit fresh checked exact receipt retry to an explicitly chosen currently absent external name,
+  same ID/content, no source reads on retry. Cancel/Escape/project change drops
+  pins. No source/recovery write, compile, network, dependency, privilege or
+  legacy fallback; D2 name race/native qualification still open.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

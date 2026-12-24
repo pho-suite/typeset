@@ -6725,11 +6725,12 @@ fn review_versioned_accesskit_upgrade_cancel_exact_backup_duplicate_reanchor_acc
     let selected = rows[1].local_id.clone();
     frames.step(&mut app, vec![]);
     let tree = frames.step(&mut app, vec![]);
-    assert!(
-        tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|label| label.contains("Export is not yet available"))),
-        "versioned modal labels: {:?}",
-        tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>()
-    );
+    for label in ["Import feedback…", "Export feedback…"] {
+        assert!(
+            tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled()),
+            "missing enabled versioned exchange action {label}"
+        );
+    }
     assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Export comments…")));
     let modal_row = format!("main.tex · Duplicate feedback · {selected}");
     frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &modal_row));
@@ -7024,6 +7025,7 @@ fn review_versioned_accesskit_single_field_save_retains_other_drafts_and_blocks_
     assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Delete comment") && !node.is_disabled()));
     assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Resolve") && !node.is_disabled()));
     assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Import feedback…") && !node.is_disabled()));
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Export feedback…") && !node.is_disabled()));
     let saved_bytes = std::fs::read(&store).unwrap();
     frames.step(&mut app, feedback_escape());
     let tree = frames.step(&mut app, vec![]);
@@ -7646,4 +7648,451 @@ fn review_versioned_import_accesskit_stale_local_row_and_sample_do_not_publish()
     assert_eq!(std::fs::read(&store).unwrap(), edited);
     assert_eq!(std::fs::read_to_string(&source).unwrap(), "external source change");
     assert_eq!(app.load_versioned_review().unwrap().state().rows().len(), 1);
+}
+
+fn feedback_export_open(app: &mut PhoTypesetApp, frames: &mut Frames) -> egui::accesskit::TreeUpdate {
+    if !app.host_has_dialog("feedback-v2") {
+        app.open_comments();
+    }
+    frames.step(app, vec![]);
+    let tree = frames.step(app, vec![]);
+    frames.step(app, feedback_click(&tree, egui::Role::Button, "Export feedback…"));
+    let tree = frames.step(app, vec![]);
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::ReviewExport { .. })));
+    tree
+}
+fn export_tree_contains(tree: &egui::accesskit::TreeUpdate, text: &str) -> bool {
+    tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|label| label.contains(text)))
+}
+fn export_tree_label(tree: &egui::accesskit::TreeUpdate, role: egui::Role, prefix: &str, contains: &str) -> String {
+    tree.nodes
+        .iter()
+        .find_map(|(_, node)| {
+            if node.role() != role || node.is_disabled() {
+                return None;
+            }
+            node.label().filter(|label| label.starts_with(prefix) && label.contains(contains)).map(str::to_owned)
+        })
+        .unwrap_or_else(|| {
+            panic!("missing export node {prefix:?}/{contains:?}: {:?}", tree.nodes.iter().filter_map(|(_, node)| node.label()).collect::<Vec<_>>())
+        })
+}
+fn export_choose_new(app: &mut PhoTypesetApp, frames: &mut Frames) -> egui::accesskit::TreeUpdate {
+    let tree = feedback_export_open(app, frames);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Continue") && !node.is_disabled()));
+    frames.step(app, feedback_click(&tree, egui::Role::ListItem, "Create new outgoing series"));
+    let tree = frames.step(app, vec![]);
+    frames.step(app, feedback_click(&tree, egui::Role::Button, "Continue"));
+    let tree = frames.step(app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Choose export destination") && !node.is_disabled()));
+    frames.step(app, feedback_click(&tree, egui::Role::CheckBox, "Link this new outgoing series to this project"));
+    let tree = frames.step(app, vec![]);
+    frames.step(app, feedback_click(&tree, egui::Role::CheckBox, "Enroll and include this comment with all current replies"));
+    frames.step(app, vec![])
+}
+fn export_compact_frame(app: &mut PhoTypesetApp, frames: &mut Frames, events: Vec<egui::Event>) -> egui::accesskit::TreeUpdate {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+    let mut input = egui::RawInput { events, screen_rect: Some(screen), ..Default::default() };
+    input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(1.25);
+    let frame = &mut frames.frame;
+    crate::fonts::pho_input(&frames.ctx);
+    let mut output = frames.ctx.run_ui(input, |ui| app.ui(ui, frame));
+    output.textures_delta.clear();
+    output.platform_output.accesskit_update.unwrap()
+}
+fn assert_export_compact_footer(tree: &egui::accesskit::TreeUpdate, label: &str) {
+    let node = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+        .unwrap_or_else(|| {
+            panic!("no enabled compact footer {label}: {:?}", tree.nodes.iter().filter_map(|(_, node)| node.label()).collect::<Vec<_>>())
+        })
+        .1
+        .clone();
+    let bounds = node.bounds().expect("compact footer bounds");
+    assert!(bounds.x0 >= 0.0 && bounds.y0 >= 0.0 && bounds.x1 <= 900.0 && bounds.y1 <= 600.0, "compact footer clipped: {label}: {bounds:?}");
+}
+fn export_pick(
+    app: &mut PhoTypesetApp,
+    frames: &mut Frames,
+    tree: &egui::accesskit::TreeUpdate,
+    name: &std::path::Path,
+) -> egui::accesskit::TreeUpdate {
+    crate::review_export::pick_next_export(name.to_owned());
+    frames.step(app, feedback_click(tree, egui::Role::Button, "Choose export destination"));
+    frames.step(app, vec![])
+}
+
+#[test]
+fn review_versioned_export_accesskit_cancel_explicit_selected_dirty_sample_and_exact_json() {
+    use pho_typeset_engine::review_exchange as wire;
+    let note = feedback_note();
+    let mut other = note.clone();
+    other.text = "not selected private comment".into();
+    let (root, mut app, store, _) = feedback_runtime_fixture(&[note.clone(), other]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let before = std::fs::read(&store).unwrap();
+    let selected = app.load_versioned_review().unwrap().state().rows()[0].local_id.clone();
+    let source = app.session.active_document().unwrap().path.clone();
+    app.session
+        .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: source, before: "text".into(), after: "text unsaved private suffix".into() }])
+        .unwrap();
+    let revision = app.session.revision();
+    let export_dir = tempfile::tempdir().unwrap();
+    let path = export_dir.path().canonicalize().unwrap().join(format!("{}-feedback.json", "long-reference-".repeat(10)));
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    assert!(export_tree_contains(&tree, "Selected 1 of 2 eligible comments"));
+    let sample = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::CheckBox && node.label() == Some("Sample outgoing source: main.tex"))
+        .unwrap()
+        .1
+        .clone();
+    assert_eq!(sample.toggled(), Some(egui::accesskit::Toggled::False));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::CheckBox, "Sample outgoing source: main.tex"));
+    let tree = frames.step(&mut app, vec![]);
+    let tree = export_pick(&mut app, &mut frames, &tree, &path);
+    assert!(export_tree_contains(&tree, "Confirm feedback export"));
+    assert!(export_tree_contains(&tree, "Detached (no historical fingerprint)"));
+    assert!(export_tree_contains(&tree, "Unsaved source sample"));
+    assert!(export_tree_contains(&tree, "This explicit enrollment assigns portable IDs."));
+    assert!(!path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::CheckBox, "Show exact portable JSON"));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(export_tree_contains(&tree, "pho-typeset-review-exchange"));
+    crate::i18n::set_language("vi");
+    export_compact_frame(&mut app, &mut frames, vec![]);
+    let tree = export_compact_frame(&mut app, &mut frames, vec![]);
+    assert_export_compact_footer(&tree, crate::i18n::t("Publish feedback file"));
+    assert_export_compact_footer(&tree, crate::i18n::t("Cancel"));
+    export_compact_frame(&mut app, &mut frames, feedback_click(&tree, egui::Role::Button, crate::i18n::t("Cancel")));
+    crate::i18n::set_language("en");
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    assert!(!path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    let tree = export_pick(&mut app, &mut frames, &tree, &path);
+    assert!(export_tree_contains(&tree, "Not sampled; metadata only."));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    let raw = std::fs::read(&path).unwrap();
+    let wire::DecodedPacket::V2(packet) = wire::decode(&raw).unwrap() else { panic!("expected portable v2") };
+    assert_eq!(packet.threads.len(), 1);
+    assert_eq!(packet.threads[0].body, note.text);
+    assert_eq!(packet.threads[0].replies.len(), 1);
+    assert_eq!(packet.threads[0].replies[0].body, "Keep reply");
+    assert!(packet.source_versions.is_empty());
+    let text = std::str::from_utf8(&raw).unwrap();
+    for forbidden in [
+        selected.as_str(),
+        root.path().to_str().unwrap(),
+        "unsaved private suffix",
+        "not selected private comment",
+        "\"decision\"",
+        "\"local_id\"",
+        "\"root\"",
+    ] {
+        assert!(!text.contains(forbidden));
+    }
+    let view = app.load_versioned_review().unwrap();
+    assert_eq!(view.state().issued().len(), 1);
+    let receipt = &view.state().issued()[0];
+    assert_eq!(receipt.exchange_id, packet.exchange_id);
+    assert_eq!(pho_typeset_engine::review_exchange_store::plan_retry_issue(view.state(), receipt).unwrap().encoded_preview().unwrap(), raw);
+    assert_eq!(view.state().rows().len(), 2);
+    assert!(view.state().rows()[1].enrollment.is_none());
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, "text unsaved private suffix");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+}
+
+#[test]
+fn review_versioned_export_accesskit_retained_variant_protected_and_omitted_reply() {
+    use pho_typeset_engine::{
+        review_exchange as wire,
+        review_exchange_store::{CoreEdit, LocalChange, LocalDecision},
+    };
+    let mut note = feedback_note();
+    note.replies.push(crate::comments_store::Reply { text: "Omit this independent reply".into(), parent: None });
+    let (root, mut app, _, _) = feedback_runtime_fixture(&[note]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let target = tempfile::tempdir().unwrap();
+    let base = target.path().canonicalize().unwrap();
+    let initial = base.join("first.json");
+    let tree = export_choose_new(&mut app, &mut frames);
+    let tree = export_pick(&mut app, &mut frames, &tree, &initial);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    let view = app.load_versioned_review().unwrap();
+    let state = view.state().clone();
+    let row = state.rows()[0].clone();
+    let original = row.enrollment.clone().unwrap();
+    let series = state.series_links()[0].clone();
+    let first_receipt = state.issued()[0].clone();
+    view.prepare_change(&app.session, LocalChange::EditCore(&row, &CoreEdit { body: Some("new local alternative".into()), ..Default::default() }))
+        .unwrap()
+        .confirm(&app.session)
+        .unwrap();
+    let view = app.load_versioned_review().unwrap();
+    let row = view.state().rows()[0].clone();
+    view.prepare_change(&app.session, LocalChange::EditReply(&row, &row.local_reply_ids[0], "new local reply alternative"))
+        .unwrap()
+        .confirm(&app.session)
+        .unwrap();
+    let view = app.load_versioned_review().unwrap();
+    let row = view.state().rows()[0].clone();
+    app.reject_versioned_review(view, row);
+    let protected = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert_eq!(protected.decision, Some(LocalDecision::Rejected));
+    let tree = feedback_export_open(&mut app, &mut frames);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &format!("New packet in series {series}")));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Continue"));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::CheckBox, "Include this enrolled comment"));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Choose export destination") && !node.is_disabled()));
+    let prior = export_tree_label(&tree, egui::Role::ListItem, "Retained core revision", &original.core_revision);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &prior));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(export_tree_contains(&tree, "Protected local decision is not sent."));
+    // All replies excluded by default; explicitly choose one old reply
+    // revision, omit the new version and independent second reply.
+    let reply = export_tree_label(&tree, egui::Role::ListItem, &original.replies[0].reply_id, &original.replies[0].revision);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &reply));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &first_receipt.exchange_id));
+    let tree = frames.step(&mut app, vec![]);
+    let path = base.join("selected.json");
+    let tree = export_pick(&mut app, &mut frames, &tree, &path);
+    assert!(export_tree_contains(&tree, "Omitted retained alternatives:"));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    let encoded = std::fs::read(&path).unwrap();
+    let wire::DecodedPacket::V2(packet) = wire::decode(&encoded).unwrap() else { panic!("v2") };
+    assert_eq!(packet.threads[0].revision, original.core_revision);
+    assert_eq!(packet.threads[0].replies.len(), 1);
+    assert_eq!(packet.threads[0].replies[0].revision, original.replies[0].revision);
+    assert_eq!(packet.threads[0].replies[0].body, "Keep reply");
+    assert!(packet.threads[0].replies.iter().all(|reply| reply.reply_id != original.replies[1].reply_id));
+    assert_eq!(packet.previous_exchange_id, Some(first_receipt.exchange_id));
+    assert_eq!(packet.threads[0].status, wire::Status::Open);
+    let view = app.load_versioned_review().unwrap();
+    assert_eq!(view.state().rows()[0], protected);
+    assert_eq!(view.state().issued().len(), 2);
+    assert!(view.state().reply_versions().iter().any(|reply| reply.reply.revision == original.replies[0].revision));
+    assert!(!std::str::from_utf8(&encoded).unwrap().contains("\"decision\""));
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_versioned_export_accesskit_receipt_first_permission_failure_and_exact_retry() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, mut app, store, _) = feedback_runtime_fixture(&[feedback_note()]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let base = tempfile::tempdir().unwrap();
+    let folder = base.path().canonicalize().unwrap().join("selected-parent");
+    std::fs::create_dir(&folder).unwrap();
+    let original_mode = std::fs::metadata(&folder).unwrap().permissions();
+    // Synthetic inaccessible write; existing parent is still searchable and
+    // the file absent. Privileged runners can bypass this permission, so do
+    // not claim this OS fault route in that case (D2 fault tests still run).
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let probe = folder.join("permission-probe");
+    if std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).is_ok() {
+        std::fs::set_permissions(&folder, original_mode).unwrap();
+        std::fs::remove_file(probe).unwrap();
+        return;
+    }
+    let before = std::fs::read(&store).unwrap();
+    let tree = export_choose_new(&mut app, &mut frames);
+    let failed = folder.join("failed.json");
+    let tree = export_pick(&mut app, &mut frames, &tree, &failed);
+    assert!(export_tree_contains(&tree, "Confirm feedback export"));
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    let tree = frames.step(&mut app, vec![]);
+    std::fs::set_permissions(&folder, original_mode).unwrap();
+    assert!(export_tree_contains(&tree, "Feedback file not verified"));
+    assert!(export_tree_contains(&tree, "The final file was not published."));
+    assert!(!failed.exists());
+    let state = app.load_versioned_review().unwrap().state().clone();
+    assert_eq!(state.issued().len(), 1);
+    let receipt = state.issued()[0].clone();
+    assert!(export_tree_contains(&tree, &receipt.exchange_id));
+    let expected = pho_typeset_engine::review_exchange_store::plan_retry_issue(&state, &receipt).unwrap().encoded_preview().unwrap();
+    let retained = std::fs::read(&store).unwrap();
+    let retry = folder.join("retry.json");
+    crate::review_export::pick_next_export(retry.clone());
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Retry same issued packet"));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(export_tree_contains(&tree, "Exact issued receipt retry."));
+    assert!(export_tree_contains(&tree, &receipt.exchange_id));
+    assert!(!retry.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), retained);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    assert_eq!(std::fs::read(&retry).unwrap(), expected);
+    assert_eq!(std::fs::read(&store).unwrap(), retained);
+    assert_eq!(app.load_versioned_review().unwrap().state(), &state);
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+}
+
+#[test]
+fn review_versioned_export_accesskit_refuses_private_project_existing_and_stale_destination_or_state() {
+    use pho_typeset_engine::review_exchange_store::{CoreEdit, LocalChange};
+    let (root, mut app, store, _) = feedback_runtime_fixture(&[feedback_note()]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let base = tempfile::tempdir().unwrap();
+    let folder = base.path().canonicalize().unwrap().join("chosen");
+    std::fs::create_dir(&folder).unwrap();
+    let existing = folder.join("existing.json");
+    std::fs::write(&existing, b"untouched").unwrap();
+    let before = std::fs::read(&store).unwrap();
+    for path in [root.path().join("blocked.json"), store.parent().unwrap().join("blocked.json"), existing.clone()] {
+        let tree = export_choose_new(&mut app, &mut frames);
+        export_pick(&mut app, &mut frames, &tree, &path);
+        assert!(!app.review_runtime.has_slot());
+        assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+        assert_eq!(std::fs::read(&store).unwrap(), before);
+    }
+    assert_eq!(std::fs::read(&existing).unwrap(), b"untouched");
+
+    // The original Manage snapshot, not a same-byte new file, owns the
+    // picker authority. Fail before accepting a replacement store.
+    let tree = export_choose_new(&mut app, &mut frames);
+    let old_store = store.with_extension("pinned-old");
+    std::fs::rename(&store, &old_store).unwrap();
+    std::fs::write(&store, &before).unwrap();
+    let path = folder.join("substituted-store.json");
+    export_pick(&mut app, &mut frames, &tree, &path);
+    assert!(!app.review_runtime.has_slot() && !path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    assert_eq!(std::fs::read(&old_store).unwrap(), before);
+    std::fs::remove_file(&old_store).unwrap();
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    let path = folder.join("stale.json");
+    let tree = export_pick(&mut app, &mut frames, &tree, &path);
+    std::fs::rename(&folder, base.path().join("old-chosen")).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot() && !path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    let path = folder.join("stale-store.json");
+    let tree = export_pick(&mut app, &mut frames, &tree, &path);
+    let view = app.load_versioned_review().unwrap();
+    let row = view.state().rows()[0].clone();
+    view.prepare_change(
+        &app.session,
+        LocalChange::EditCore(&row, &CoreEdit { body: Some("fresh local authored record".into()), ..Default::default() }),
+    )
+    .unwrap()
+    .confirm(&app.session)
+    .unwrap();
+    let fresh = std::fs::read(&store).unwrap();
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Publish feedback file"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot() && !path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), fresh);
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    let path = folder.join("stale-project.json");
+    export_pick(&mut app, &mut frames, &tree, &path);
+    let generation = match app.dialogs.get_mut::<dialogs::AppDialog>() {
+        Some(dialogs::AppDialog::ReviewExport { page }) => page.generation(),
+        _ => panic!("expected actual export preview"),
+    };
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(other.path().join("main.tex"), "other").unwrap();
+    assert!(app.open_project(other.path().to_path_buf(), None, false));
+    assert!(!app.review_runtime.has_slot());
+    app.versioned_export_action(generation, crate::review_export::Action::Confirm);
+    assert!(!path.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), fresh);
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+    assert_eq!(std::fs::read(other.path().join("main.tex")).unwrap(), b"other");
+}
+
+#[test]
+fn review_versioned_exchange_accesskit_alternate_cancelled_previews_never_cross_generations() {
+    use pho_typeset_engine::review_exchange as wire;
+    let (root, mut app, store, _) = feedback_runtime_fixture(&[feedback_note()]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let external = tempfile::tempdir().unwrap();
+    let folder = external.path().canonicalize().unwrap();
+    let inbound = folder.join("incoming.json");
+    let outbound = folder.join("outgoing.json");
+    let packet = wire::encode_v2(&feedback_import_packet()).unwrap();
+    std::fs::write(&inbound, &packet).unwrap();
+    let before = std::fs::read(&store).unwrap();
+    let tree = export_choose_new(&mut app, &mut frames);
+    let tree = export_pick(&mut app, &mut frames, &tree, &outbound);
+    let export_generation = match app.dialogs.get_mut::<dialogs::AppDialog>() {
+        Some(dialogs::AppDialog::ReviewExport { page }) => page.generation(),
+        _ => panic!("missing export preview"),
+    };
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+
+    let tree = feedback_import_accesskit_open(&mut app, &mut frames, &inbound);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::CheckBox, "Link this series to this project"));
+    let tree = frames.step(&mut app, vec![]);
+    let tree = feedback_import_accesskit_preview(&mut app, &mut frames, &tree);
+    let import_generation = match app.dialogs.get_mut::<dialogs::AppDialog>() {
+        Some(dialogs::AppDialog::ReviewImport { page }) => page.generation(),
+        _ => panic!("missing import preview"),
+    };
+    assert_ne!(export_generation, import_generation);
+    // Late result from the cancelled opposite workflow cannot consume the
+    // currently pinned preview or publish the cancelled output.
+    app.versioned_export_action(export_generation, crate::review_export::Action::Confirm);
+    assert!(app.review_runtime.has_slot());
+    assert!(!outbound.exists());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+
+    let tree = export_choose_new(&mut app, &mut frames);
+    let tree = export_pick(&mut app, &mut frames, &tree, &outbound);
+    app.versioned_import_action(import_generation, crate::review_import::Action::Confirm);
+    assert!(app.review_runtime.has_slot());
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    assert!(!outbound.exists());
+    assert_eq!(std::fs::read(&inbound).unwrap(), packet);
+    assert_eq!(std::fs::read(&store).unwrap(), before);
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
+    assert!(!app.session.active_document().unwrap().dirty);
 }

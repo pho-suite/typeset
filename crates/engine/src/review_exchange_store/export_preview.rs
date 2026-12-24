@@ -1,5 +1,5 @@
-//! Checked explicit v2 export preview and one-shot publication. No UI or
-//! command invokes this adapter yet. The issued metadata receipt and portable
+//! Checked explicit v2 export preview and one-shot publication. The explicit
+//! UI transfers the actual pinned Manage snapshot. The issued metadata receipt and portable
 //! file are separate commits, in that order; no source or recovery mutation.
 
 use std::{
@@ -130,9 +130,18 @@ impl ExportSelection {
     pub fn open(session: &Session, path: &Path, live_ui_acceptance: bool) -> StoreResult<Self> {
         adapter::no_live_acceptance(session, live_ui_acceptance)?;
         let snapshot = StoreSnapshot::load(session)?;
+        Self::with_snapshot(session, path, snapshot, live_ui_acceptance)
+    }
+
+    /// Transfer the actual checked Manage snapshot. No independently reopened
+    /// state file can replace its authority across the explicit destination picker.
+    pub(super) fn with_snapshot(session: &Session, path: &Path, snapshot: StoreSnapshot, live_ui_acceptance: bool) -> StoreResult<Self> {
+        adapter::no_live_acceptance(session, live_ui_acceptance)?;
+        snapshot.verify_current(session)?;
         conflict_unless(matches!(snapshot.contents(), StoreContents::Versioned(_)), "upgrade the review store explicitly before exporting")?;
         let location = snapshot.pin_location()?;
         let destination = Destination::open(session, &location, path)?;
+        snapshot.verify_current(session)?;
         let main = session.project().ok_or(StoreError::Conflict("open a project before exporting feedback"))?.main().to_owned();
         Ok(Self { snapshot, location, destination, revision: session.revision(), main })
     }

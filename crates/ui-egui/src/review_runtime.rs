@@ -116,24 +116,26 @@ fn projection_fields(row: &pho_typeset_engine::review_exchange_store::Projection
     }
 }
 
+/// In-memory exchange scope shared by both portable workflows. The actual
+/// typed Manage/selection/preview is still the pinned store authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExchangeScope {
+    pub(crate) epoch: u64,
+    pub(crate) root: PathBuf,
+    pub(crate) revision: u64,
+}
+
 pub(crate) enum Slot {
+    ExportChoose { view: Box<VersionedReviewView>, scope: ExchangeScope },
+    ExportOptions { view: Box<VersionedReviewView>, scope: ExchangeScope, series: String, new_series: bool },
+    ExportPreview { preview: Box<pho_typeset_engine::review_exchange_store::ExportPreview>, scope: ExchangeScope },
+    ExportRetry { receipt: pho_typeset_engine::review_exchange_store::Receipt, scope: ExchangeScope },
     Upgrade(Box<UpgradePreview>),
-    ImportSelection {
-        selection: Box<pho_typeset_engine::review_exchange_store::ImportSelection>,
-        series: Option<String>,
-        scope: crate::review_import::ImportScope,
-    },
-    ImportPreview {
-        preview: Box<pho_typeset_engine::review_exchange_store::ImportPreview>,
-        scope: crate::review_import::ImportScope,
-    },
+    ImportSelection { selection: Box<pho_typeset_engine::review_exchange_store::ImportSelection>, series: Option<String>, scope: ExchangeScope },
+    ImportPreview { preview: Box<pho_typeset_engine::review_exchange_store::ImportPreview>, scope: ExchangeScope },
     Manage(Box<VersionedReviewView>),
     Change(Box<LocalChangePreview>),
-    Reconcile {
-        view: Box<VersionedReviewView>,
-        row: Box<LocalRow>,
-        accepted: bool,
-    },
+    Reconcile { view: Box<VersionedReviewView>, row: Box<LocalRow>, accepted: bool },
 }
 
 #[derive(Default)]
@@ -279,6 +281,7 @@ impl DraftFields {
 
 pub(crate) enum Command {
     Import,
+    Export,
     Add(LocalDraftRequest),
     Edit(Box<LocalRow>, CoreEdit),
     Reanchor(Box<LocalRow>, AnchorRequest),
@@ -300,7 +303,7 @@ impl Command {
     // copy, not a generic store/export payload or retry.
     fn target_id(&self) -> Option<String> {
         match self {
-            Self::Import | Self::Add(_) | Self::Remove(_) => None,
+            Self::Import | Self::Export | Self::Add(_) | Self::Remove(_) => None,
             Self::Edit(row, _)
             | Self::Reanchor(row, _)
             | Self::AddReply(row, _, _)
@@ -588,6 +591,10 @@ impl PhoTypesetApp {
                 self.begin_versioned_import(view);
                 return;
             }
+            Command::Export => {
+                self.begin_versioned_export(view);
+                return;
+            }
             Command::Jump(row) => {
                 self.jump_versioned_review(view, &row);
                 return;
@@ -842,7 +849,6 @@ impl ManageState {
         use crate::{components, i18n::t, widgets};
         use pho_typeset_engine::review_exchange::Status;
         ui.add(egui::Label::new(t("Versioned local feedback")).wrap());
-        ui.add(egui::Label::new(t("Export is not yet available for versioned feedback.")).wrap());
         ui.add(egui::Label::new(t("Save each change explicitly. Other unsaved fields are kept until saved or discarded.")).wrap());
         let button = |ui: &mut egui::Ui, label, enabled| {
             let output = components::button_with(ui, t(label), components::Kind::Secondary, None, components::Density::Compact, enabled);
@@ -865,7 +871,16 @@ impl ManageState {
                 }
             });
         }
-        let mut command = button(ui, "Import feedback…", !self.has_unsaved_fields()).then_some(Command::Import);
+        let mut command = None;
+        ui.horizontal_wrapped(|ui| {
+            let enabled = !self.has_unsaved_fields();
+            if button(ui, "Import feedback…", enabled) {
+                command = Some(Command::Import);
+            }
+            if button(ui, "Export feedback…", enabled) {
+                command = Some(Command::Export);
+            }
+        });
         let mut chosen = None;
         egui::ScrollArea::vertical().id_salt("feedback-v2-rows").max_height(160.0).show(ui, |ui| {
             for row in &self.rows {

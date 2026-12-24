@@ -321,6 +321,12 @@ impl VersionedReviewView {
         ImportSelection::with_snapshot(session, path, self.snapshot, live_ui_acceptance)
     }
 
+    /// Transfer this exact Manage snapshot to an explicitly picked new export
+    /// path. The actual checked store remains the authority at Confirm.
+    pub fn select_export(self, session: &Session, path: &Path, live_ui_acceptance: bool) -> StoreResult<ExportSelection> {
+        ExportSelection::with_snapshot(session, path, self.snapshot, live_ui_acceptance)
+    }
+
     /// Resolve an exact stable record from this still-current store.
     pub fn checked_row(&self, session: &Session, expected: &LocalRow) -> StoreResult<&LocalRow> {
         self.snapshot.verify_current(session)?;

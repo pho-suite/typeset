@@ -205,6 +205,9 @@ pub(crate) enum AppDialog {
     ReviewImport {
         page: Box<crate::review_import::Page>,
     },
+    ReviewExport {
+        page: Box<crate::review_export::Page>,
+    },
     ReviewUpgrade {
         generation: u64,
         summary: pho_typeset_engine::review_exchange_store::UpgradeSummary,
@@ -377,6 +380,7 @@ impl AppDialog {
             AppDialog::Comments { .. } => "comments",
             AppDialog::VersionedComments { .. }
             | AppDialog::ReviewImport { .. }
+            | AppDialog::ReviewExport { .. }
             | AppDialog::ReviewUpgrade { .. }
             | AppDialog::ReviewChange { .. }
             | AppDialog::ReviewReconcileV2 { .. } => "feedback-v2",
@@ -432,6 +436,7 @@ impl AppDialog {
             AppDialog::Comments { .. } => t("Comments").to_owned(),
             AppDialog::VersionedComments { .. } => t("Versioned local feedback").to_owned(),
             AppDialog::ReviewImport { page } => page.title().to_owned(),
+            AppDialog::ReviewExport { page } => page.title().to_owned(),
             AppDialog::ReviewUpgrade { .. } => t("Upgrade local feedback?").to_owned(),
             AppDialog::ReviewChange { .. } => t("Confirm feedback change").to_owned(),
             AppDialog::ReviewReconcileV2 { .. } => t("Update review decision?").to_owned(),
@@ -649,6 +654,7 @@ pub(crate) enum AppDialogResult {
     CommentUpgrade(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
     VersionedCommentCommand(u64, crate::review_runtime::Command, Box<crate::review_runtime::DraftFields>),
     ReviewImportAction(u64, Box<crate::review_import::Action>),
+    ReviewExportAction(u64, Box<crate::review_export::Action>),
     ReviewUpgradeConfirm(u64),
     ReviewChangeConfirm(u64),
     ReviewReconcileConfirm(u64),
@@ -744,6 +750,7 @@ impl AppDialogResult {
             | AppDialogResult::CommentUpgrade(..) => "comments",
             AppDialogResult::VersionedCommentCommand(..)
             | AppDialogResult::ReviewImportAction(..)
+            | AppDialogResult::ReviewExportAction(..)
             | AppDialogResult::ReviewUpgradeConfirm(_)
             | AppDialogResult::ReviewChangeConfirm(_)
             | AppDialogResult::ReviewReconcileConfirm(_)
@@ -846,6 +853,7 @@ impl AppDialog {
                 AppDialogResult::ReviewRuntimeCancel(managed.generation)
             }),
             AppDialog::ReviewImport { page } => DialogResult::Ok(AppDialogResult::ReviewRuntimeCancel(page.generation())),
+            AppDialog::ReviewExport { page } => DialogResult::Ok(AppDialogResult::ReviewRuntimeCancel(page.generation())),
             AppDialog::ReviewUpgrade { generation, .. }
             | AppDialog::ReviewChange { generation, .. }
             | AppDialog::ReviewReconcileV2 { generation, .. } => DialogResult::Ok(AppDialogResult::ReviewRuntimeCancel(*generation)),
@@ -3109,6 +3117,13 @@ impl AppDialog {
                 cancelled = cancel;
                 if let Some(action) = action {
                     result = Some(AppDialogResult::ReviewImportAction(page.generation(), Box::new(action)));
+                }
+            }
+            AppDialog::ReviewExport { page } => {
+                let (action, cancel) = page.body(ui);
+                cancelled = cancel;
+                if let Some(action) = action {
+                    result = Some(AppDialogResult::ReviewExportAction(page.generation(), Box::new(action)));
                 }
             }
             AppDialog::ReviewUpgrade { generation, summary } => {

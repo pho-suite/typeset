@@ -2149,7 +2149,7 @@ nothing; no startup migration. Review and the new Versioned local feedback dialo
 use stable row/reply IDs (distinct even for duplicate text), exact one-use checked
 metadata plans, and guarded explicit re-anchor for historical/detached anchors.
 The modal provides local text/proposal/status/reply/delete and retained-version
-selection without editing source; no v2 Import/Export controls yet. Local additions
+selection without editing source; B2 was local-only (C2/D3 add portable controls below). Local additions
 are checked, or explicitly detached. A single-field Save preserves other unsaved fields against the exact proposed stable row; switches, decisions and Close/Escape require explicit Save or Discard. Failed drafts are copy-only. Legacy export is a new external filename only, never overwrite or enter private app state. The existing
 unsaved Review transaction, durable Pending, exact Undo, checkpoint, explicit Save,
 metadata-only Reject/reconcile and no-autosave exclusion now support the versioned
@@ -2159,8 +2159,8 @@ upgrade/project change; versioned anchors are not automatically relocated.
 Acceptance tests include actual headless upgrade/cancel, exact backup, duplicate
 stable selection/re-anchor, Accept/Undo/explicit Save and failure paths. Native
 Windows/macOS/Linux picker, keyboard/AT, DPI and compact-layout qualification
-remain open. Portable exchange import/export preview, conflicts and issuance remain
-separate C/D work. No new dependencies, permission, automatic source save or network.
+remain open. Portable exchange import/export preview, conflicts and issuance are
+implemented in the separate C/D slices below. No new dependencies, permission, automatic source save or network.
 
 ### 10.14. Integrated window title bar (R1, implemented; native QA open)
 
@@ -2235,8 +2235,25 @@ remains separate from large content. Cancel/Escape/project change drops the
 one-shot pins; Confirm checks the same store/packet/source and deterministic
 plan, reports stale/uncertain rather than auto retry, and changes metadata only.
 No source write, automatic save, re-anchor, build, network or permission change.
-Legacy v1 workflow remains mode-gated; v2 export remains disabled pending D.
+Legacy v1 workflow remains mode-gated; D3 below adds versioned export separately.
 Headless AccessKit exercises actual import with synthetic picker selection,
 explicit choices/cancel/confirm, replay/retained variants, protected decision,
 dirty source and stale packet/store/sample/project scope. Native picker,
 Windows/macOS/Linux filesystem and compact DPI/keyboard/AT QA remain open.
+
+### 10.16. Explicit portable feedback export (R2-3D3)
+
+Clean versioned Manage → existing/new linked series or exact issued receipt
+retry → explicit eligible rows and individual retained core/reply versions,
+parent checks and optional source sample paths (none preselected) → new external
+.json picker → paged exact portable JSON, local-only omitted alternatives and
+source version/dirty/detached/historical/unavailable preview → separate Confirm.
+Actual pinned Manage snapshot transfers into D2; no unpinned mode probe.
+Receipt is verified/reloaded first, exclusive checked new file second; distinct
+failure/uncertainty and diagnostic candidate path, never blind retry/overwrite/
+delete. Explicit retry reloads same retained receipt and selects an external filename absent at confirmation (not a historical name reservation),
+then confirms identical ID/content without sampling source. No source/recovery
+mutation, build, network, dependencies or legacy fallback. Dirty author fields
+block action; cancellation/project/session switch drops pins. Native picker,
+platform rename, keyboard/AT/DPI qualification remains open. Cross-series copy
+and explicit lossy versioned-to-v1 export remain separate, not implied by D3.

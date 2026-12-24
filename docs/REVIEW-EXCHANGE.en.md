@@ -6,8 +6,9 @@ snapshot/preview adapter are implemented. R2-3B2 connects the actual local Revie
 controller: local v1 remains the default until the user explicitly previews and
 confirms an upgrade. Versioned local editing, navigation and guarded decisions
 are enabled only after that upgrade. R2-3C2 enables explicit portable packet
-import in upgraded projects, using the checked C1 preview. Portable v2 export
-and issuance UI remain disabled; legacy projects retain the v1 workflow.
+import in upgraded projects using the checked C1 preview; R2-3D3 enables explicit
+portable v2 export and receipt retry using D2. Legacy projects retain the v1 workflow.
+Native end-to-end offline/picker/platform/AT qualification remains open.
 No automatic upgrade, network, CLI/MCP exchange command, automatic source save. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
 ## 1. Purpose and constraints
@@ -438,7 +439,7 @@ bound source after checked state resolution. Jump and Apply require an exact cur
 binding, dirty-original/disk check and no pending recovery; detached or changed-version
 anchors need explicit re-anchor. The Manage dialog offers stable reply IDs and typed
 actions; unsaved modal fields block acceptance, protected records cannot be edited
-or removed, and v2 Import/Export controls are deliberately absent.
+or removed. B2 was local-only; C2/D3 below connect portable Import/Export.
 
 Acceptance publishes the durable Pending marker first, then reopens and rechecks
 that exact marker and guarded source for the existing unsaved single Review
@@ -457,9 +458,10 @@ Headless regressions exercise real upgrade/cancel, unchanged backup bytes, dupli
 stable IDs and explicit re-anchor, guarded acceptance/Undo/Save, stale cross-mode
 actions and same-byte replacement, malformed raw metadata, pending marker across
 discard/reopen, unrelated edit invalidating Undo and source Save vs failed review
-publication. Native platform/picker/AT/DPI QA remains open. C/D must connect the
-approved portable import/export preview, explicit series/variant/copy selection,
-replay conflict UI and issuance; no flattening or fallback export for v2 stores.
+publication. Native platform/picker/AT/DPI QA remains open. Subsequent C2/D3
+connect portable import/export preview, explicit series/variant selection,
+legacy association/copy, replay/conflict UI and issuance; no flattening or fallback
+export for v2 stores. Cross-series copy remains separately scoped.
 
 
 ### R2-3D2 checked outbound preview and publication adapter (not activated)
@@ -564,7 +566,7 @@ Publication changes only the private review envelope, not packet bytes, source
 files/buffers, recovery checkpoints/drafts or another project. It does not save, re-anchor, compile,
 or make a network request. Existing live acceptance exclusion and protected
 decision invariant remain in force. Replay with unchanged state is reported as
-such. V2 export stays unavailable until separately reviewed D runtime.
+such. C2 adds import only; D3 below adds the separate export flow.
 
 Headless AccessKit tests exercise the actual Manage import action (synthetic
 native-picker return only), explicit series/link/copy/associate, source opt-in,
@@ -573,6 +575,70 @@ unchanged, protected legacy decision, stale packet/store/sample/project switch.
 Unix synthetic replaced store/private parent tests verify no raw mode probe or
 replacement-byte read before picker, preview or confirmation. Native picker,
 platform filesystem/rename, keyboard/AT and DPI qualification remain open.
+
+### R2-3D3 explicit outbound export runtime
+
+A clean upgraded Versioned local feedback Manage view offers **Export feedback**.
+Unsaved authored fields block the action (the existing defensive copy path also
+preserves authored input if an action is stale). The nonclone actual versioned
+Manage snapshot stays in a generation-keyed runtime slot throughout the options
+and picker; transfer it into D2 instead of opening a second metadata authority.
+The controller's project/epoch/revision and live acceptance/lifecycle checks
+are in-memory, with no extra unpinned mode-file probe. Cancel, Escape, picker
+cancel, stale results and project/session changes discard the exact handle.
+
+Choose existing/new series (a new link is explicit) or an issued receipt to retry.
+Choose each outgoing row individually: an unprotected unenrolled local row can
+be explicitly enrolled with all its current replies, preserving its local IDs
+and asserted source tuple. For an enrolled row select one retained core revision
+explicitly and the individual reply identity/revision(s), default none; parent
+replies must be included and the whole graph is checked by D1. A protected
+unenrolled row, another series' row, or a removed row/reply is not eligible for
+new issuance. A protected enrolled row's selected shared version may be sent,
+never its local decision. No implicit cross-series copy, latest-version choice,
+reply union, flattening or dropping local omissions. Optional previous exchange
+is a selected known receipt in that series. Only requested referenced source
+paths are sampled, default none; changing selected versions removes obsolete
+opt-ins. D2/C1 guard the same source tuple/dirty original and recheck all evidence.
+Detached/historical/unavailable remains such; sampling is not source authority.
+
+A user-picked **new external .json name** is checked by D2 using the same actual
+snapshot, pinned existing local parent and absent basename; project/private
+trees and occupied/linked/unsafe names are refused. Preview exposes exact
+portable packet bytes in bounded UTF-8 pages, IDs/lineage/fingerprints,
+selected path/version/quote/body/proposal/reply and saved/unsaved/historical/
+detached/unavailable status, explicitly assigned identities and ordered local
+omitted core/reply/composition alternatives. Local-only association/tombstone
+data stays local. Series/row/core/reply/path/receipt/omission lists are bounded
+and paginated, details scroll, the confirmation footer is separate. Selected
+feedback/relative paths/quotes/hashes may be private; no full source file,
+private root, local decision, recovery, account/author/host metadata leaves
+the machine. The user independently transfers the file; no network/send action.
+
+Confirm consumes the one-use D2 preview and publishes/reloads a verified issued
+receipt before attempting the separate exclusive file publication and readback.
+Stale/uncertain metadata stops before file creation and requires reopen, never
+automatic reissue. If the receipt was verified but the final filename was not
+published or publication remains unverified, distinctly report those states,
+the chosen location and diagnostic candidate stage path (not ownership).
+Never delete or overwrite an uncertain stage/final entry. Explicit retry
+reloads a fresh checked versioned store and the exact issued receipt, chooses
+an explicitly selected currently absent external filename and shows a separate immutable-packet preview
+and Confirm: same ID/bytes even after local changes/removal, no source sampling.
+Retry requires an absent destination at confirmation; the original path is not
+historically reserved if it is now absent. The two files are not a global transaction; preserve the D2 noncooperating
+source-name race and native platform limitations. No automatic source save/edit,
+recovery mutation, compilation, new dependency or permission.
+
+Minimum regression coverage: actual Manage and picker-seam AccessKit choices,
+cancel/confirm, explicitly selected core and reply version with omissions and
+protected decisions, selected dirty source disclosure/no source mutation,
+no-clobber/private/project/stale pinned store/destination/project switch,
+receipt retained upon a synthetic external publication failure and explicit
+same-ID retry. Native picker/keyboard/AT, platform rename/readback and DPI
+qualification remain open. Explicit lossy v1 export from versioned state and
+cross-series copy remain separate choices, not part of D3 or auto fallback.
+Existing raw v1 mode remains guarded independently.
 
 ## 6. Explicit caps and threat check (implementation gate)
 
@@ -587,8 +653,10 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 
 **Release decision:** the format design was R0; R2-1, R2-2, R2-3A, R2-3B1 and R2-3B2
 provide the codec, checked local store/plans/adapter and opt-in local runtime.
-C2 enables explicit import and legacy association/copy; the remaining owner-approved
-R2 outbound export/issuance runtime requires its own review.
+C2 enables explicit import and legacy association/copy; D3 enables explicit
+selected portable v2 export and exact receipt retry. Native offline round-trip,
+platform picker/AT/DPI/rename QA remain outstanding. Optional cross-series copy
+and explicit lossy versioned-to-v1 export are separate choices.
 Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;
 any further dependency/manifest, primitive/pin, sandbox/permissions or network scope
 is R3, separate human approval. SHA-256/entropy edges were approved and merged in a

@@ -6,7 +6,8 @@ snapshot/preview đã kiểm R2-3B1 đã triển khai. R2-3B2 nối controller R
 thật: v1 local vẫn mặc định đến khi người dùng preview và xác nhận nâng cấp rõ ràng.
 Chỉ sau nâng cấp mới bật sửa local có phiên bản, điều hướng và quyết định có bảo vệ.
 R2-3C2 bật nhập gói portable rõ ràng trong dự án đã nâng cấp bằng preview C1
-đã kiểm. Chưa bật UI xuất và phát hành portable v2; dự án legacy giữ luồng v1. Không tự nâng cấp, mạng, lệnh trao đổi CLI/MCP hay tự lưu nguồn.
+đã kiểm; R2-3D3 bật xuất portable v2 rõ ràng và retry receipt qua D2.
+Dự án legacy giữ luồng v1. QA offline đầu-cuối/picker/nền tảng/AT native còn mở. Không tự nâng cấp, mạng, lệnh trao đổi CLI/MCP hay tự lưu nguồn.
 English: [REVIEW-EXCHANGE.en.md](REVIEW-EXCHANGE.en.md).
 
 ## 1. Mục tiêu và phạm vi
@@ -464,7 +465,7 @@ quyết định local và status chia sẻ riêng, chỉ đọc nguồn binding 
 kiểm state. Jump và Apply cần binding hiện tại chính xác, kiểm original dirty/
 đĩa và không recovery chờ; detached/sai phiên bản cần re-anchor rõ ràng. Dialog
 quản lý dùng ID trả lời ổn định và thao tác typed; trường modal chưa lưu chặn
-acceptance, không sửa/xóa bản ghi bảo vệ, cố ý chưa có nút Nhập/Xuất v2.
+acceptance, không sửa/xóa bản ghi bảo vệ. B2 chỉ local; C2/D3 bên dưới nối Nhập/Xuất portable.
 
 Acceptance công bố marker Pending bền vững trước, rồi mở/kiểm lại đúng marker
 và nguồn có bảo vệ cho giao dịch Review chưa lưu đơn lẻ hiện có. Receipt live mang
@@ -481,9 +482,9 @@ Test headless qua upgrade/cancel thật, byte backup nguyên vẹn, ID trùng �
 và re-anchor rõ ràng, acceptance/Undo/Save có bảo vệ, thao tác xuyên mode cũ và
 thay tệp cùng byte, raw hỏng, marker pending qua discard/reopen, edit khác làm
 Undo mất hiệu lực và Save nguồn so với lỗi công bố Review. Nghiệm thu native/
-picker/AT/DPI còn mở. C/D cần nối preview nhập/xuất portable, chọn series/biến thể/
-copy rõ ràng, UI xung đột replay và phát hành đã duyệt; không flatten hay fallback
-xuất v1 cho store v2.
+picker/AT/DPI còn mở. C2/D3 sau nối preview nhập/xuất portable, chọn chuỗi/biến thể
+rõ ràng, liên kết/sao chép legacy, UI xung đột replay và phát hành; không flatten hay
+fallback xuất v1 cho store v2. Copy khác chuỗi vẫn là phạm vi riêng.
 
 
 ### Runtime nhập portable rõ ràng R2-3C2
@@ -524,8 +525,8 @@ revision, bằng chứng và plan tất định; kết quả cũ/chưa chắc ch
 và cần chọn mới, không thử lại mù. Chỉ đổi envelope góp ý riêng, không đổi
 byte gói, tệp/buffer nguồn, checkpoint/nháp recovery hoặc dự án khác. Không lưu, neo lại,
 biên dịch hay gọi mạng. Giữ điều kiện chặn chấp nhận đang sống và quyết định
-được bảo vệ. Replay không đổi state báo rõ không đổi. Xuất v2 vẫn tắt tới
-runtime D được review riêng.
+được bảo vệ. Replay không đổi state báo rõ không đổi. C2 chỉ thêm nhập; D3 bên
+dưới thêm luồng xuất riêng.
 
 Test AccessKit headless chạy thao tác nhập Manage thật (chỉ thay kết quả hộp
 chọn native tổng hợp), chọn chuỗi/liên kết/sao chép/liên kết ứng viên rõ ràng,
@@ -534,6 +535,61 @@ dirty không đổi, quyết định legacy được bảo vệ, gói/store/mẫ
 Test Unix thay store/parent riêng tổng hợp xác minh không dò mode raw hay đọc byte
 thay thế trước hộp chọn, preview hoặc confirm. QA hộp chọn native,
 filesystem/rename nền tảng, bàn phím/AT và DPI vẫn mở.
+
+### R2-3D3 runtime xuất góp ý rõ ràng
+
+Manage góp ý local versioned đã upgrade và sạch có **Xuất góp ý**. Trường tác giả
+chưa lưu chặn thao tác (đường copy phòng thủ hiện có cũng giữ input tác giả nếu
+thao tác cũ). Snapshot Manage versioned thực tế không clone nằm trong slot runtime
+có generation suốt lựa chọn/picker; chuyển nó vào D2 thay vì mở thẩm quyền metadata
+thứ hai. Guard project/epoch/revision và acceptance/lifecycle sống chỉ trong RAM,
+không probe file mode chưa ghim thêm. Hủy, Escape, hủy picker, kết quả cũ hoặc đổi
+project/session bỏ handle chính xác.
+
+Chọn chuỗi có sẵn/mới (link mới rõ ràng) hoặc biên nhận issued để thử lại. Chọn từng
+hàng xuất: hàng local chưa đăng ký không được bảo vệ có thể đăng ký rõ ràng với mọi
+trả lời hiện tại, giữ ID local và tuple nguồn đã khẳng định. Hàng đã đăng ký chọn
+rõ một bản nội dung đã giữ và từng ID/revision trả lời, mặc định không chọn; gồm
+trả lời cha và D1 kiểm toàn đồ thị. Hàng chưa đăng ký được bảo vệ, hàng chuỗi khác,
+hàng/trả lời đã xóa không đủ điều kiện phát hành mới. Hàng đã đăng ký được bảo vệ
+có thể gửi phiên bản chia sẻ đã chọn, không gửi quyết định local. Không copy khác
+chuỗi, chọn latest, hợp nhất trả lời, flatten hay bỏ phương án local ngầm. Trao đổi
+trước tùy chọn là biên nhận đã biết được chọn trong chuỗi. Chỉ lấy mẫu path tham
+chiếu đã chọn, mặc định không; đổi phiên bản bỏ opt-in lỗi thời. D2/C1 kiểm tuple
+nguồn/dirty original đúng và kiểm lại mọi bằng chứng. Detached/lịch sử/không khả
+dụng giữ nguyên; lấy mẫu không cấp quyền nguồn.
+
+**Tên .json mới bên ngoài** do người dùng chọn được D2 kiểm bằng cùng snapshot thực
+tế, ghim cha local có thật và tên chưa có; từ chối cây project/state riêng và tên
+đã có/link/không an toàn. Preview hiện byte gói portable chính xác theo trang UTF-8
+có cap, ID/lineage/dấu vân tay, path/version/quote/body/proposal/reply đã chọn và
+trạng thái đã lưu/chưa lưu/lịch sử/detached/không khả dụng, ID được gán rõ và nhánh
+core/reply/composition local bỏ qua có thứ tự. Liên kết/tombstone chỉ local giữ
+local. Danh sách chuỗi/hàng/core/reply/path/biên nhận/phương án bỏ qua có cap và
+phân trang, chi tiết cuộn, footer xác nhận riêng. Góp ý/path tương đối/trích dẫn/hash
+đã chọn có thể riêng tư; không gửi tệp nguồn đầy đủ, root riêng, quyết định local,
+recovery hay metadata tài khoản/tác giả/host. Người dùng tự chuyển tệp, không
+mạng/send.
+
+Confirm tiêu thụ preview D2 một lần và công bố/nạp lại biên nhận issued đã kiểm
+trước thử công bố file độc quyền và đọc lại riêng. Metadata cũ/chưa chắc chắn dừng
+trước tạo file và cần mở lại, không tự phát hành lại. Nếu biên nhận đã kiểm nhưng
+tên cuối chưa công bố hoặc công bố chưa xác minh, báo rõ từng trạng thái, vị trí
+chọn và path stage ứng viên để chẩn đoán (không phải quyền sở hữu). Không xóa/ghi
+đè stage/tên cuối chưa chắc chắn. Thử lại rõ ràng nạp store versioned mới đã kiểm
+và đúng biên nhận issued, chọn rõ tên ngoài hiện chưa tồn tại, hiện preview gói bất biến
+và Confirm riêng: cùng ID/byte kể cả sửa/xóa local, không lấy mẫu nguồn. Retry cần
+đích chưa có lúc confirm; tên gốc không bị giữ theo lịch sử nếu nay chưa có. Hai file
+không phải giao dịch toàn cục; giữ giới hạn race tên nguồn D2 và platform native.
+Không tự lưu/sửa nguồn, mutation recovery, build, dependency hay quyền mới.
+
+Regression tối thiểu: lựa chọn AccessKit thật của Manage và picker seam, hủy/
+confirm, chọn phiên bản core/reply rõ với nhánh bỏ qua và quyết định được bảo vệ,
+hiện mẫu dirty chọn rõ/không đổi nguồn, no-clobber/private/project/store ghim cũ/
+đích/đổi project, giữ biên nhận khi lỗi công bố ngoài tổng hợp và thử lại cùng ID
+rõ ràng. QA native picker/bàn phím/AT, rename/đọc lại platform và DPI còn mở. Xuất
+v1 mất dữ liệu có chủ đích từ state versioned và copy khác chuỗi vẫn là lựa chọn
+riêng, không trong D3 hay fallback tự động. Mode v1 raw hiện có giữ guard riêng.
 
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
@@ -548,8 +604,9 @@ Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/co
 
 **Quyết định phát hành:** thiết kế định dạng là R0; R2-1, R2-2, R2-3A, R2-3B1
 và R2-3B2 cung cấp codec, store/plan/adapter local đã kiểm và runtime local opt-in.
-C2 bật nhập rõ ràng và liên kết/sao chép legacy; runtime xuất/phát hành R2
-còn lại đã duyệt cần review riêng. Cần review độc lập,
+C2 bật nhập rõ ràng và liên kết/sao chép legacy; D3 bật xuất portable v2 đã chọn
+và retry receipt chính xác. QA vòng offline native, picker/AT/DPI/rename còn mở.
+Copy khác chuỗi và xuất mất dữ liệu từ versioned sang v1 là lựa chọn riêng. Cần review độc lập,
 full security gate thông thường, cargo-deny và human CODEOWNERS; mọi dependency/manifest,
 primitive/pin mới, phạm vi sandbox/quyền hoặc mạng thêm là R3, cần phê duyệt người riêng.
 Cạnh SHA-256/entropy được duyệt và merge qua PR R3 riêng; các đợt R2 này không đổi dependency.
