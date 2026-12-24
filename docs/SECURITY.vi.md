@@ -84,6 +84,19 @@
   của tệp khác; Chấp nhận/Undo không đọc lại nguồn không liên quan. Hai store và kiểm tra đường
   dẫn trên Unix không phải transaction nguyên tử liên tiến trình; QA Windows thật vẫn còn.
 - **Git**: URL có `@` trong mật khẩu; đổi branch khi file bị sửa/xoá.
+- **Lịch sử**: từ chối chụp thiếu dữ liệu (đọc nguồn lỗi/UTF-8 sai, chỉ mục cũ, alias,
+  kích thước thô hoặc JSON vượt 64 MiB); kiểm tra toàn bộ đường dẫn tương đối của nguồn,
+  từ chối tên trùng và tệp đích mất. Thử thay thư mục cha/tệp bằng symlink hoặc FIFO, va chạm
+  fingerprint/thời gian, buffer dirty bị đổi trên đĩa, bản nháp chờ khôi phục, đích đổi trước khi
+  ghi. Khôi phục cần bản sao mới đúng và đọc lại được, gồm buffer chưa lưu đã kiểm tra; stage
+  toàn bộ đích hiện có trước khi ghi đè, kiểm lại byte, định danh và quyền từng tệp. Ghim định danh
+  root dự án trong phiên để từ chối thư mục thật khác thay vào cùng đường dẫn. Nếu lỗi giữa chừng,
+  báo phần đã ghi chắc chắn và đích không chắc chắn; chỉ buffer đã ghi chắc chắn mới được đánh dấu
+  sạch. Stage dựa trên handle thư mục ở Unix, giữ handle thư mục không reparse ở Windows và kiểm
+  sau exchange nơi hỗ trợ để giảm race; nơi không hỗ trợ exchange (gồm Windows) vẫn có thể có
+  thay đổi tên tệp/nội dung giữa lần kiểm cuối và rename. Kiểm sau thay báo trạng thái chưa chắc
+  chắn, không bảo đảm chống tiến trình ghi đồng thời. Không coi khôi phục cả dự án là atomic.
+  Store nhãn lỗi hoặc đã đổi không được dùng làm quyền prune hay ghi đè nhãn khác.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

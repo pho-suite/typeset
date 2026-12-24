@@ -4871,6 +4871,67 @@ fn history_view_restore_asks_for_confirmation() {
 }
 
 #[test]
+fn history_restore_abandons_live_review_acceptance_without_clearing_pending_proposal() {
+    let (_root, _recovery, mut app, comment, store) = review_fixture("text", "replacement");
+    let ctx = host_context();
+    let path = app.session.active_document().unwrap().path.clone();
+    let id = app.session.execute("history.capture", &serde_json::json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+    app.accept_review(&ctx, comment);
+    assert!(app.review_acceptance.is_some());
+    let pending = crate::comments_store::load(&store).unwrap();
+    assert_eq!(pending[0].decision, Some(crate::comments_store::Decision::Pending));
+    app.confirm(&ctx, Confirmation::RestoreHistory(id));
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Continue);
+    assert!(app.review_acceptance.is_none());
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(crate::comments_store::load(&store).unwrap(), pending);
+    // A separate later edit can happen to match the proposal. Saving it is not proof that
+    // the abandoned acceptance survived the restore, so the review must remain Pending.
+    app.session.active_document_mut().unwrap().text = "replacement".into();
+    app.session.mark_dirty(0);
+    assert!(app.write_files(false));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), pending);
+}
+
+#[test]
+fn history_restore_keeps_unsaved_new_file_and_does_not_schedule_source_autosave() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let extra = root.path().join("extra.tex");
+    std::fs::write(&main, "old main").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(state.path().join("recovery"));
+    assert!(app.open_project(root.path().into(), None, false));
+    let id = app.session.execute("history.capture", &serde_json::json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+    std::fs::write(&main, "new main").unwrap();
+    std::fs::write(&extra, "new source on disk").unwrap();
+    app.open_file(extra.clone());
+    app.session.execute("file.insert", &serde_json::json!({"text":"unsaved "})).unwrap();
+    app.autosave = true;
+    app.autosave_deadline = Instant::now().checked_sub(Duration::from_secs(1));
+    app.loaded_pdf = Some(main.with_extension("pdf"));
+    app.pdf_session_built = true;
+    app.pdf_freshness = PdfFreshness::UpToDate;
+    app.confirm(&ctx, Confirmation::RestoreHistory(id));
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Continue);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "old main");
+    assert_eq!(app.session.active_document().unwrap().text, "unsaved new source on disk");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(!app.toast.as_ref().unwrap().error);
+    assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
+    assert!(!app.pdf_session_built);
+    assert!(app.autosave_deadline.is_none());
+    assert_eq!(app.autosave_revision, app.session.revision());
+    app.autosave_tick(&ctx);
+    assert!(app.autosave_deadline.is_none());
+    assert_eq!(std::fs::read_to_string(&extra).unwrap(), "new source on disk");
+}
+
+#[test]
 fn native_close_with_unsaved_changes_focuses_cancel_and_escape_keeps_buffer() {
     let ctx = host_context();
     ctx.enable_accesskit();

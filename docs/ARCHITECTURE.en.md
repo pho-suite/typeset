@@ -125,7 +125,7 @@ through commands.
 | Project config | `pho-typeset.toml` | see §3.1 |
 | Dashboard registry | `<state>/pho-typeset/projects.json` | 0600, locked, ≤ 2 MiB |
 | Recovery drafts | `<state>/pho-typeset/recovery/<hash>/` | 0700, ≤ 64 MiB per draft |
-| History | `<state>/pho-typeset/history/<hash>/` | ≤ 50 unlabelled snapshots (labelled snapshots are never pruned), ≤ 64 MiB |
+| History | `<state>/pho-typeset/history/<hash>/` | ≤ 50 unlabelled snapshots (labelled snapshots are never pruned), ≤ 64 MiB each for raw source and encoded JSON; verified backup before per-file restore |
 | Spelling dictionary | `<state>/pho-typeset/spell-ignore.txt` | 0600 |
 | UI settings | `<state>/pho-typeset/ui.json` | theme, language, layout, autosave, fonts… |
 | AI settings/keys | memory only | keys from env |
