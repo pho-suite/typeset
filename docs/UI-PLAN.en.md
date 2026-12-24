@@ -2244,8 +2244,14 @@ and 900×600 at 100/125/150%, From/To below it, native fallback, blank drag and
 double-click, guarded dirty Close/Cancel, Back with stale editor-only flags
 but not a queued/visible host modal, and actual emitted
 theme-frame paint shapes on the eight reserved zones (absent in
-maximized/fullscreen/native windows). These checks are pending execution
-on this candidate; native compositor decoration/shadow is outside this paint.
+maximized/fullscreen/native windows). Focused Linux evidence: all **11/11 titlebar
+tests** (including the five new regressions) and **16/16 History-filtered tests**
+(including the extended modal/label Escape and long-label native-layout tests)
+passed. The two filters overlap and each identifies exactly 415 UI tests in
+the executable (matching plus filtered-out); that count is not a full-suite
+pass. Strict UI Clippy (all targets, `-D warnings`) passed. No build or
+permission changes. Native compositor decoration/shadow is outside this paint
+and remains unverified.
 **Still outstanding:** actual native
 pop-os Linux/X11/Wayland, Windows, and macOS smoke; real drag, resize, minimize,
 maximize/restore, OS snapping and monitor/DPI transitions, native keyboard/

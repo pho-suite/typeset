@@ -2204,8 +2204,13 @@ hai theme, 900×600 ở 100/125/150%, Nguồn/Đích bên dưới, fallback nati
 kéo/double-click vùng trống, Close/Cancel có dirty, Back dùng được khi cờ
 editor-only cũ còn sót nhưng bị chặn khi host modal đang mở/chờ mở, và
 shape tô màu frame thực phát ra tại tám vùng dự trữ (không tô khi phóng to,
-fullscreen/native). Các test này đang chờ chạy trên candidate; viền/bóng compositor
-OS native nằm ngoài vùng tô. **Còn thiếu:**
+fullscreen/native). Bằng chứng Linux tập trung: đạt **11/11 test titlebar**
+(gồm cả năm test hồi quy mới) và **16/16 test theo filter History** (gồm test
+Escape modal/nhãn được mở rộng và test nhãn dài của layout native). Hai filter
+có phần giao nhau, từng filter xác nhận đúng 415 test UI trong executable
+(test khớp cộng số bị filter); đây không phải kết quả pass toàn bộ suite.
+Clippy UI strict (all-targets, `-D warnings`) đạt. Không đổi build hay quyền.
+Viền/bóng compositor OS native nằm ngoài vùng tô, chưa kiểm chứng. **Còn thiếu:**
 smoke native pop-os Linux/X11/Wayland, Windows và macOS thực tế; kéo, resize,
 thu nhỏ, phóng to/khôi phục, snap OS và đổi màn hình/DPI, bàn phím/trợ năng native
 và lifecycle đóng dirty. Đợt này chưa mở app desktop native hay kiểm chứng

@@ -883,7 +883,7 @@ mod tests {
         let mut session = Session::new();
         crate::fonts::pho_input(&ctx);
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            view.show(ui, &mut session, false);
+            view.show(ui, &mut session, false, None);
         });
         output.textures_delta.clear();
         let tree = output.platform_output.accesskit_update.unwrap();
