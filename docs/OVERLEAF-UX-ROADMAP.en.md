@@ -1,6 +1,6 @@
 # PHO Typeset — Overleaf-inspired UI/UX roadmap
 
-**Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).  
+**Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).
 **Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
 **Status:** visual plan only; no style implementation or new native acceptance in this document.
 

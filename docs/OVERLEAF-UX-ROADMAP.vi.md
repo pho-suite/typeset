@@ -1,6 +1,6 @@
 # PHO Typeset — Roadmap UI/UX theo tham chiếu Overleaf
 
-**English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).  
+**English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).
 **Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
 **Trạng thái:** kế hoạch giao diện; chưa triển khai đổi style và chưa xác nhận QA native mới.
 
