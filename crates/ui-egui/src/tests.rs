@@ -265,7 +265,11 @@ fn review_applying_a_comment_suggestion_is_pending_until_explicit_save() {
     let (_root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
     let path = app.session.active_document().unwrap().path.clone();
     let ctx = host_context();
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment.clone()], 0)), None);
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment.clone()], 0, app.review_scope().ok())),
+        None,
+    );
     assert_eq!(app.session.active_document().unwrap().text, "text extra");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "text");
     let pending = crate::comments_store::load(&store).unwrap().remove(0);
@@ -912,10 +916,14 @@ fn review_legacy_jump_and_apply_refuse_untrusted_or_stale_anchors() {
         assert!(!app.jump_to_comment(&comment));
         app.apply_dialog(
             &host_context(),
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment.clone(), vec![comment.clone()])),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment.clone(), vec![comment.clone()], app.review_scope().ok())),
             None,
         );
-        app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0)), None);
+        app.apply_dialog(
+            &host_context(),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0, app.review_scope().ok())),
+            None,
+        );
         assert_eq!(app.session.documents().len(), 1);
         assert_eq!(app.session.active_document().unwrap().text, source);
         assert!(!app.session.active_document().unwrap().dirty);
@@ -953,7 +961,11 @@ fn review_legacy_apply_refuses_exact_repeated_quote_duplicate_or_changed_identit
         };
         let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
         crate::comments_store::save(&store, &fresh).unwrap();
-        app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(proposed, 0)), None);
+        app.apply_dialog(
+            &host_context(),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(proposed, 0, app.review_scope().ok())),
+            None,
+        );
         assert_eq!(app.session.active_document().unwrap().text, source);
         assert!(!app.session.active_document().unwrap().dirty);
         assert_eq!(crate::comments_store::load(&store).unwrap(), fresh);
@@ -1082,7 +1094,11 @@ fn review_legacy_conflict_copy_only_copies_and_does_not_overwrite_fresh_store() 
     let mut fresh = stale.clone();
     fresh.text = "Fresh record".into();
     crate::comments_store::save(&store, std::slice::from_ref(&fresh)).unwrap();
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![stale], 0)), None);
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![stale], 0, app.review_scope().ok())),
+        None,
+    );
     let mut frames = Frames::new(&ctx);
     frames.step(&mut app, vec![]);
     let tree = frames.step(&mut app, vec![]);
@@ -3148,6 +3164,7 @@ fn ai_agent_dialog_selects_files_and_previews_before_sending() {
 
     app.dialogs.open(dialogs::AppDialog::AiAgent {
         session: AgentSession {
+            feedback_scope: app.review_scope().ok(),
             prompt: "Fix both files".into(),
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
             stage: AgentStage::Preview {
@@ -3174,6 +3191,7 @@ fn ai_agent_result_lists_changes_for_approval() {
     app.open_project(sample_dir().unwrap(), None, false);
     app.dialogs.open(dialogs::AppDialog::AiAgent {
         session: AgentSession {
+            feedback_scope: app.review_scope().ok(),
             prompt: "Fix".into(),
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
             stage: AgentStage::Result {
@@ -3287,6 +3305,7 @@ fn suggest_edit_dialog_previews_the_diff_and_saves_an_anchored_suggestion() {
     app.apply_dialog(
         &host_context(),
         pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion {
+            scope: app.review_scope().ok(),
             file: "main.tex".into(),
             start: 6,
             end: 10,
@@ -3301,6 +3320,7 @@ fn suggest_edit_dialog_previews_the_diff_and_saves_an_anchored_suggestion() {
     app.apply_dialog(
         &host_context(),
         pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion {
+            scope: app.review_scope().ok(),
             file: "main.tex".into(),
             start: 6,
             end: 10,
@@ -3327,6 +3347,7 @@ fn ai_rewrite_can_be_added_as_a_suggestion_without_changing_the_buffer() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.rewrite = Some(RewriteSession {
+        feedback_scope: app.review_scope().ok(),
         path: root.path().join("main.tex"),
         start: 6,
         end: 10,
@@ -3354,14 +3375,17 @@ fn ai_agent_changes_can_be_added_as_suggestions_without_changing_buffers() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.apply_dialog(
         &host_context(),
-        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(dialogs::AgentAction::Suggest(vec![AgentEditRow {
-            file: "main.tex".into(),
-            old: "Alpha old.".into(),
-            new: "Alpha new.".into(),
-            reason: "clearer".into(),
-            diff: String::new(),
-            selected: true,
-        }]))),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(dialogs::AgentAction::Suggest(
+            vec![AgentEditRow {
+                file: "main.tex".into(),
+                old: "Alpha old.".into(),
+                new: "Alpha new.".into(),
+                reason: "clearer".into(),
+                diff: String::new(),
+                selected: true,
+            }],
+            app.review_scope().ok(),
+        ))),
         None,
     );
     let directory = crate::recovery_directory().unwrap();
@@ -3381,6 +3405,7 @@ fn a_rewrite_that_changes_protected_content_has_no_apply_button() {
     ctx.enable_accesskit();
     let mut app = PhoTypesetApp::empty();
     app.rewrite = Some(RewriteSession {
+        feedback_scope: app.review_scope().ok(),
         path: PathBuf::from("main.tex"),
         start: 0,
         end: 10,
@@ -6600,4 +6625,545 @@ fn workspace_pictures() {
             assert_eq!(std::fs::read(copy.path().join("main.tex")).unwrap(), original);
         }
     }
+}
+
+fn feedback_runtime_fixture(comments: &[crate::comments_store::Comment]) -> (tempfile::TempDir, PhoTypesetApp, PathBuf, Vec<u8>) {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "text").unwrap();
+    let directory = crate::recovery_directory().unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(directory.clone());
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let store = crate::comments_store::path(&directory, app.session.project().unwrap().root());
+    crate::comments_store::save(&store, comments).unwrap();
+    let bytes = std::fs::read(&store).unwrap();
+    (root, app, store, bytes)
+}
+
+fn feedback_note() -> crate::comments_store::Comment {
+    crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 0,
+        end: 4,
+        quote: "text".into(),
+        text: "Duplicate feedback".into(),
+        resolved: false,
+        replies: vec![crate::comments_store::Reply { text: "Keep reply".into(), parent: None }],
+        suggestion: Some("replacement".into()),
+        decision: None,
+    }
+}
+
+fn feedback_click(tree: &egui::accesskit::TreeUpdate, role: egui::Role, label: &str) -> Vec<egui::Event> {
+    let id = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == role && node.label() == Some(label) && !node.is_disabled())
+        .unwrap_or_else(|| {
+            panic!("missing enabled {label:?}; labels: {:?}", tree.nodes.iter().filter_map(|(_, node)| node.label()).collect::<Vec<_>>())
+        })
+        .0;
+    vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_node: id,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    })]
+}
+
+fn feedback_escape() -> Vec<egui::Event> {
+    vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]
+}
+
+fn feedback_upgrade_click(app: &mut PhoTypesetApp, frames: &mut Frames) {
+    app.open_comments();
+    frames.step(app, vec![]);
+    let tree = frames.step(app, vec![]);
+    frames.step(app, feedback_click(&tree, egui::Role::Button, "Upgrade local feedback…"));
+}
+
+fn feedback_confirm_upgrade(app: &mut PhoTypesetApp, frames: &mut Frames) {
+    let tree = frames.step(app, vec![]);
+    frames.step(app, feedback_click(&tree, egui::Role::Button, "Upgrade"));
+}
+
+#[test]
+fn review_versioned_accesskit_upgrade_cancel_exact_backup_duplicate_reanchor_accept_undo_explicit_save() {
+    use pho_typeset_engine::review_exchange_store::LocalDecision;
+    let note = feedback_note();
+    let (root, mut app, store, raw) = feedback_runtime_fixture(&[note.clone(), note.clone()]);
+    let scope = app.review_scope().unwrap();
+    let path = app.session.active_document().unwrap().path.clone();
+    app.selection = Some((path, 0, 4));
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    assert_eq!(std::fs::read(&store).unwrap(), raw);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+    assert_eq!(std::fs::read(&store).unwrap(), raw);
+    assert!(!app.review_runtime.has_slot());
+
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let backup_name = store.file_name().unwrap().to_string_lossy().to_string() + ".legacy-";
+    let backups: Vec<_> = std::fs::read_dir(store.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&backup_name))
+        .collect();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(std::fs::read(backups[0].path()).unwrap(), raw);
+    assert_eq!(app.review_scope().unwrap().mode(), crate::review_runtime::Mode::Versioned);
+    let rows = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0].local_id, rows[1].local_id);
+    assert_eq!(rows[0].projection, rows[1].projection);
+    assert!(rows.iter().all(|row| row.local_source.is_none()));
+    let selected = rows[1].local_id.clone();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(
+        tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|label| label.contains("Import and export are unavailable"))),
+        "versioned modal labels: {:?}",
+        tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>()
+    );
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Export comments…")));
+    let modal_row = format!("main.tex · Duplicate feedback · {selected}");
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &modal_row));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Accept suggestion") && !node.is_disabled()));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Re-anchor to selection"));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Confirm"));
+    let current = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(current[0], rows[0]);
+    assert_eq!(current[1].local_id, selected);
+    assert!(current[1].local_source.is_some());
+
+    // The fresh, clean Manage dialog can be closed before simulating old
+    // modal/async results. Each refused result opens its own read-only copy.
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Close"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    // Old raw modal results and async/manual suggestions cannot cross the mode boundary.
+    let bytes = std::fs::read(&store).unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Comments(vec![note.clone()], Some(scope.clone()))), None);
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::Comments { copy_only: true, .. })));
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Close")); // close the refused legacy snapshot copy
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    assert!(app.dialogs.open_dialogs().is_empty());
+
+    assert!(app.save_suggestions(vec![note], Some(&scope)).is_err());
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::FeedbackCopy { text }) if text.contains("Duplicate feedback") && text.contains("replacement"))
+    );
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Close")); // close the refused new suggestion draft copy
+    frames.step(&mut app, vec![]);
+    assert!(app.dialogs.open_dialogs().is_empty());
+    assert!(!app.review_runtime.has_slot());
+    app.open_review();
+    let tree = frames.step(&mut app, vec![]);
+    let sidebar_row = format!("main.tex · Unresolved: Duplicate feedback · {selected}");
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &sidebar_row));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Accept suggestion"));
+    assert_eq!(app.session.active_document().unwrap().text, "replacement");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    let pending = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(pending[0], rows[0]);
+    assert_eq!(pending[1].decision, Some(LocalDecision::Pending));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Undo acceptance"));
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.load_versioned_review().unwrap().state().rows(), current);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Accept suggestion"));
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.write_files(false));
+    let accepted = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(accepted[0], rows[0]);
+    assert_eq!(accepted[1].decision, Some(LocalDecision::Accepted));
+    assert_eq!(accepted[1].projection.suggestion.as_deref(), Some("replacement"));
+    assert_eq!(accepted[1].local_reply_ids, current[1].local_reply_ids);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "replacement");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_versioned_upgrade_preview_refuses_same_byte_replacement_and_malformed_raw() {
+    let note = feedback_note();
+    let (_root, mut app, store, original) = feedback_runtime_fixture(std::slice::from_ref(&note));
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    let previous = tempfile::NamedTempFile::new_in(store.parent().unwrap()).unwrap();
+    std::fs::rename(&store, previous.path()).unwrap();
+    std::fs::write(&store, &original).unwrap();
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    assert_eq!(std::fs::read(&store).unwrap(), original);
+    assert_eq!(app.review_scope().unwrap().mode(), crate::review_runtime::Mode::Legacy);
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+    let mut unsafe_note = note;
+    unsafe_note.file = "../outside.tex".into();
+    crate::comments_store::save(&store, &[unsafe_note]).unwrap();
+    let invalid = std::fs::read(&store).unwrap();
+    feedback_upgrade_click(&mut app, &mut frames);
+    assert!(!app.review_runtime.has_slot());
+    assert_eq!(std::fs::read(&store).unwrap(), invalid);
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+}
+
+#[test]
+fn review_versioned_typed_local_actions_stale_preview_and_new_suggestions_do_not_relocate_or_save_source() {
+    use crate::review_runtime::{Command, Mode};
+    use pho_typeset_engine::review_exchange_store::{CoreEdit, LocalDecision};
+    let (_root, mut app, store, _raw) = feedback_runtime_fixture(&[]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    assert_eq!(app.review_scope().unwrap().mode(), Mode::Versioned);
+    frames.step(&mut app, feedback_escape());
+    frames.step(&mut app, vec![]);
+    let scope = app.review_scope().unwrap();
+    let mut note = feedback_note();
+    note.replies.clear();
+    assert_eq!(app.save_suggestions(vec![note.clone()], Some(&scope)).unwrap(), 1);
+    let row = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert!(row.local_source.is_some());
+    let original_bytes = std::fs::read(&store).unwrap();
+    let stale = app.load_versioned_review().unwrap();
+    let view = app.load_versioned_review().unwrap();
+    app.run_versioned_command(&ctx, view, Command::AddReply(Box::new(row.clone()), None, "First".into()), false);
+    let replied = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert_eq!(replied.local_id, row.local_id);
+    assert_eq!(replied.projection.replies[0].text, "First");
+    assert_ne!(std::fs::read(&store).unwrap(), original_bytes);
+    let bytes = std::fs::read(&store).unwrap();
+    app.run_versioned_command(&ctx, stale, Command::Remove(Box::new(row)), false);
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    let view = app.load_versioned_review().unwrap();
+    app.run_versioned_command(
+        &ctx,
+        view,
+        Command::Edit(Box::new(replied.clone()), CoreEdit { body: Some("Only metadata".into()), ..Default::default() }),
+        false,
+    );
+    let edited = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert_eq!(edited.local_id, replied.local_id);
+    assert_eq!(edited.local_reply_ids, replied.local_reply_ids);
+    assert_eq!(edited.projection.text, "Only metadata");
+    let view = app.load_versioned_review().unwrap();
+    app.reject_versioned_review(view, edited.clone());
+    let rejected = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert_eq!(rejected.decision, Some(LocalDecision::Rejected));
+    assert_eq!(rejected.projection.suggestion.as_deref(), note.suggestion.as_deref());
+    let path = app.session.active_document().unwrap().path.clone();
+    app.session.active_document_mut().unwrap().text = "changed text".into();
+    app.session.mark_dirty(0);
+    let bytes = std::fs::read(&store).unwrap();
+    app.relocate_comment_anchors(std::slice::from_ref(&path));
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "text");
+    assert!(app.session.active_document().unwrap().dirty);
+}
+
+#[test]
+fn review_versioned_pending_survives_unrelated_edit_discard_reopen_and_explicit_reconcile() {
+    use pho_typeset_engine::review_exchange_store::LocalDecision;
+    let (root, mut app, store, _raw) = feedback_runtime_fixture(&[]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    frames.step(&mut app, feedback_escape());
+    frames.step(&mut app, vec![]);
+    let scope = app.review_scope().unwrap();
+    app.save_suggestions(vec![feedback_note()], Some(&scope)).unwrap();
+    let view = app.load_versioned_review().unwrap();
+    let row = view.state().rows()[0].clone();
+    app.accept_versioned_review(&ctx, view, row.clone());
+    let view = app.load_versioned_review().unwrap();
+    let pending = view.state().rows()[0].clone();
+    assert_eq!(pending.decision, Some(LocalDecision::Pending));
+    let bytes = std::fs::read(&store).unwrap();
+    app.session.active_document_mut().unwrap().text.push_str(" extra");
+    app.session.mark_dirty(0);
+    app.undo_versioned_review(&ctx, view, pending.clone());
+    assert_eq!(app.session.active_document().unwrap().text, "replacement extra");
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert!(app.open_project(root.path().to_path_buf(), None, true));
+    assert!(app.review_acceptance.is_none());
+    assert_eq!(app.load_versioned_review().unwrap().state().rows()[0], pending);
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    let mut frames = Frames::new(&ctx);
+    app.open_review();
+    let tree = frames.step(&mut app, vec![]);
+    let label = format!("main.tex · Unresolved: Duplicate feedback · {}", pending.local_id);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &label));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Undo acceptance") && !node.is_disabled()));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Reopen proposal"));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Confirm"));
+    assert_eq!(app.load_versioned_review().unwrap().state().rows()[0], row);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+}
+
+#[cfg(unix)]
+#[test]
+fn review_versioned_explicit_save_reports_marker_publication_failure_without_overwriting_replacement() {
+    use pho_typeset_engine::review_exchange_store::LocalDecision;
+    let (root, mut app, store, _raw) = feedback_runtime_fixture(&[]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    frames.step(&mut app, feedback_escape());
+    frames.step(&mut app, vec![]);
+    let scope = app.review_scope().unwrap();
+    app.save_suggestions(vec![feedback_note()], Some(&scope)).unwrap();
+    let view = app.load_versioned_review().unwrap();
+    let row = view.state().rows()[0].clone();
+    app.accept_versioned_review(&ctx, view, row);
+    let pending = app.load_versioned_review().unwrap().state().rows()[0].clone();
+    assert_eq!(pending.decision, Some(LocalDecision::Pending));
+    let bytes = std::fs::read(&store).unwrap();
+    let old = tempfile::NamedTempFile::new_in(store.parent().unwrap()).unwrap();
+    std::fs::rename(&store, old.path()).unwrap();
+    std::fs::write(&store, b"{}").unwrap();
+    assert!(app.write_files(false));
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "replacement");
+    assert_eq!(std::fs::read(old.path()).unwrap(), bytes);
+    assert_eq!(std::fs::read(&store).unwrap(), b"{}");
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error && toast.message.contains("Source saved")));
+}
+
+fn feedback_focus(tree: &egui::accesskit::TreeUpdate, label: &str) -> Vec<egui::Event> {
+    let id = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            matches!(node.role(), egui::Role::TextInput | egui::Role::MultilineTextInput) && node.label() == Some(label) && !node.is_disabled()
+        })
+        .unwrap_or_else(|| panic!("missing input {label:?}"))
+        .0;
+    vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Focus,
+        target_node: id,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    })]
+}
+
+#[test]
+fn review_versioned_accesskit_single_field_save_retains_other_drafts_and_blocks_switch_close() {
+    let note = feedback_note();
+    let (root, mut app, store, _raw) = feedback_runtime_fixture(&[note.clone(), note]);
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app, &mut frames);
+    feedback_confirm_upgrade(&mut app, &mut frames);
+    let rows = app.load_versioned_review().unwrap().state().rows().to_vec();
+    let first = rows[0].local_id.clone();
+    let second = rows[1].local_id.clone();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let first_label = format!("main.tex · Duplicate feedback · {first}");
+    let second_label = format!("main.tex · Duplicate feedback · {second}");
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &first_label));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_focus(&tree, "Comment"));
+    frames.step(&mut app, vec![egui::Event::Text(" body-draft".into())]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_focus(&tree, "Suggestion"));
+    frames.step(&mut app, vec![egui::Event::Text(" proposal-draft".into())]);
+    let tree = frames.step(&mut app, vec![]);
+    let (body, proposal) = match app.dialogs.get_mut::<dialogs::AppDialog>() {
+        Some(dialogs::AppDialog::VersionedComments { managed }) => {
+            assert!(managed.has_unsaved_fields());
+            assert!(managed.body.contains("body-draft") && managed.proposal.contains("proposal-draft"));
+            (managed.body.clone(), managed.proposal.clone())
+        }
+        _ => panic!("expected Manage"),
+    };
+    let unchanged = std::fs::read(&store).unwrap();
+    // Selecting another stable row, or a reply on this row, must not reset either field.
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &second_label));
+    let tree = frames.step(&mut app, vec![]);
+    let reply_label = format!("Keep reply · {}", rows[0].local_reply_ids[0]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ListItem, &reply_label));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed })
+        if managed.selected.as_deref() == Some(first.as_str()) && managed.selected_reply.is_none() && managed.body == body && managed.proposal == proposal));
+    assert_eq!(std::fs::read(&store).unwrap(), unchanged);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Save comment"));
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let saved = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(saved[0].projection.text, body);
+    assert_eq!(saved[0].projection.suggestion.as_deref(), Some("replacement"));
+    assert_eq!(saved[1], rows[1]);
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed })
+        if managed.selected.as_deref() == Some(first.as_str()) && managed.body == body && managed.proposal == proposal && managed.has_unsaved_fields()));
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Delete comment") && !node.is_disabled()));
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Resolve") && !node.is_disabled()));
+    let saved_bytes = std::fs::read(&store).unwrap();
+    frames.step(&mut app, feedback_escape());
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.review_runtime.has_slot());
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed })
+        if managed.proposal == proposal && managed.has_unsaved_fields()));
+    assert_eq!(std::fs::read(&store).unwrap(), saved_bytes);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Save suggestion"));
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let saved = app.load_versioned_review().unwrap().state().rows().to_vec();
+    assert_eq!(saved[0].projection.suggestion.as_deref(), Some(proposal.as_str()));
+    assert_eq!(saved[0].projection.text, body);
+    assert_eq!(saved[1], rows[1]);
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if !managed.has_unsaved_fields())
+    );
+    // A new draft is not implicitly thrown away on the title close action either.
+    frames.step(&mut app, feedback_focus(&tree, "Comment"));
+    frames.step(&mut app, vec![egui::Event::Text(" discard-me".into())]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Close"));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.review_runtime.has_slot());
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if managed.body.contains("discard-me"))
+    );
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Discard unsaved fields"));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if !managed.has_unsaved_fields())
+    );
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Close"));
+    frames.step(&mut app, vec![]);
+    assert!(!app.review_runtime.has_slot());
+    assert_eq!(app.load_versioned_review().unwrap().state().rows(), saved);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[test]
+fn review_legacy_export_refuses_actual_other_project_private_store_backup_new_names_and_clobber() {
+    let note = feedback_note();
+    let (_root_a, mut app_a, store_a, raw_a) = feedback_runtime_fixture(std::slice::from_ref(&note));
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    feedback_upgrade_click(&mut app_a, &mut frames);
+    feedback_confirm_upgrade(&mut app_a, &mut frames);
+    let v2 = std::fs::read(&store_a).unwrap();
+    let backup_prefix = store_a.file_name().unwrap().to_string_lossy().to_string() + ".legacy-";
+    let backup = std::fs::read_dir(store_a.parent().unwrap())
+        .unwrap()
+        .filter_map(Result::ok)
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(&backup_prefix))
+        .unwrap()
+        .path();
+    assert_eq!(std::fs::read(&backup).unwrap(), raw_a);
+    let (_root_b, app_b, store_b, raw_b) = feedback_runtime_fixture(std::slice::from_ref(&note));
+    assert_eq!(app_b.review_scope().unwrap().mode(), review_runtime::Mode::Legacy);
+    let private = crate::library_directory().unwrap();
+    let recovery = crate::recovery_directory().unwrap();
+    let protected = [private.as_path(), recovery.as_path()];
+    let new_private = store_a.parent().unwrap().join("comments-0123456789abcdef.json");
+    assert!(!new_private.exists());
+    for destination in [&store_a, &backup, &new_private] {
+        assert!(crate::comments_store::export(destination, std::slice::from_ref(&note), &protected).is_err());
+    }
+    assert_eq!(std::fs::read(&store_a).unwrap(), v2);
+    assert_eq!(std::fs::read(&backup).unwrap(), raw_a);
+    assert_eq!(std::fs::read(&store_b).unwrap(), raw_b);
+    assert!(!new_private.exists());
+    let external = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    {
+        let alias = external.path().join("alias");
+        std::os::unix::fs::symlink(store_a.parent().unwrap(), &alias).unwrap();
+        let aliased = alias.join("comments-0123456789abcdef.json");
+        assert!(crate::comments_store::export(&aliased, std::slice::from_ref(&note), &protected).is_err());
+        assert!(!new_private.exists());
+    }
+    let missing = external.path().join("missing").join("new.json");
+    assert!(crate::comments_store::export(&missing, std::slice::from_ref(&note), &protected).is_err());
+    assert!(!missing.parent().unwrap().exists());
+    let destination = external.path().join("feedback.json");
+    assert_eq!(crate::comments_store::export(&destination, std::slice::from_ref(&note), &protected).unwrap(), 1);
+    let bytes = std::fs::read(&destination).unwrap();
+    assert_eq!(crate::comments_store::import(&destination).unwrap(), vec![note.clone()]);
+    let mut different = note;
+    different.text = "No overwrite".into();
+    assert!(crate::comments_store::export(&destination, &[different], &protected).is_err());
+    assert_eq!(std::fs::read(&destination).unwrap(), bytes);
+}
+
+#[test]
+fn review_manual_suggestion_failed_legacy_save_preserves_exact_draft_read_only() {
+    let (_root, mut app, store, _raw) = feedback_runtime_fixture(&[]);
+    let scope = app.review_scope().unwrap();
+    let bytes = b"[invalid legacy data]";
+    std::fs::write(&store, bytes).unwrap(); // still a raw-mode file, not a valid legacy list
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddSuggestion {
+            scope: Some(scope),
+            file: "main.tex".into(),
+            start: 0,
+            end: 4,
+            original: "text".into(),
+            replacement: "authored replacement".into(),
+            note: "authored note".into(),
+        }),
+        None,
+    );
+    assert!(matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::FeedbackCopy { text })
+        if text.contains("authored replacement") && text.contains("authored note") && text.contains("main.tex")));
+    assert_eq!(std::fs::read(&store).unwrap(), bytes);
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[cfg(unix)]
+#[test]
+fn review_legacy_export_refuses_configured_recovery_alias_outside_app_root() {
+    let app_state = tempfile::tempdir().unwrap();
+    let actual_recovery = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let alias = app_state.path().join("recovery");
+    std::os::unix::fs::symlink(actual_recovery.path(), &alias).unwrap();
+    let protected = [app_state.path(), alias.as_path()];
+    let absent = actual_recovery.path().join("comments-1234567890abcdef.json");
+    let existing = actual_recovery.path().join("comments-0000000000000000.json");
+    let original = b"synthetic private versioned state";
+    std::fs::write(&existing, original).unwrap();
+    let note = feedback_note();
+    assert!(crate::comments_store::export(&absent, std::slice::from_ref(&note), &protected).is_err());
+    assert!(crate::comments_store::export(&existing, std::slice::from_ref(&note), &protected).is_err());
+    assert!(!absent.exists());
+    assert_eq!(std::fs::read(&existing).unwrap(), original);
+    let genuine = outside.path().join("local.json");
+    assert_eq!(crate::comments_store::export(&genuine, std::slice::from_ref(&note), &protected).unwrap(), 1);
+    std::fs::remove_file(&alias).unwrap();
+    let blocked = outside.path().join("must-not-write.json");
+    assert!(crate::comments_store::export(&blocked, &[note], &protected).is_err());
+    assert!(!blocked.exists(), "unavailable protected recovery root is not permission to export");
 }

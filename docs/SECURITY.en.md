@@ -255,6 +255,30 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   never implies absence. Source-name check-to-rename can still race even on Unix;
   actual-pin readback reports mismatches. No global/cross-process CAS, runtime
   caller, source/recovery write, network or dependency; History staging unchanged.
+
+
+- **Feedback local runtime (R2-3B2)**: raw v1 defaults until explicit clean-dialog
+  upgrade preview and one-shot confirmation with checked raw backup. Versioned
+  object never falls back to legacy whole-list writes or v1 exchange; all legacy
+  modal/suggestion results carry project/mode epoch. Versioned modal, sidebar
+  and typed actions retain actual pinned views or previews, stable row/reply IDs,
+  reject stale state, discard handles on clean Cancel/Escape/project change.
+  Dirty fields block switch/action/release/close unless explicitly saved or
+  discarded; a single-field Save keeps other drafts only against the exact
+  proposed stable row, otherwise copy-only. Failed or stale authored input
+  (including legacy/AI) remains read-only. Legacy export only publishes a new
+  external filename via checked existing canonical directory, private app and
+  configured recovery root/ancestor identity refusal (including aliases), no mkdir/no-clobber and
+  bounded readback; no global directory-move CAS. Selected exact checked anchor
+  only, guarded disk/original/live source proof again after Pending, explicit
+  re-anchor/adoption, no auto-relocation or new source writer. Both local marker
+  modes use the existing exact live receipt/recovery checkpoint/autosave
+  exclusion/explicit Save/Undo and named protected metadata steps; no inferred
+  saved source, both block pending References. Separate confirmed reconcile
+  exact snapshot; no unsafe export fallback or source mutation by metadata
+  action. Headless actual upgrade/backup, stale state, duplicate selection,
+  source acceptance/rollback/Save and uncertainty regressions. No v2 exchange,
+  network, dependency or permission until separately reviewed C/D.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

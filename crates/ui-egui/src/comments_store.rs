@@ -113,7 +113,7 @@ struct ExportFile {
 }
 
 /// Writes review comments as a versioned JSON file; returns the number written.
-pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
+pub(crate) fn export(path: &Path, comments: &[Comment], private_roots: &[&Path]) -> io::Result<usize> {
     let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).cloned().map(portable).collect();
     if comments.len() > MAX_COMMENTS {
         return Err(io::Error::other(format!("too many comments to export ({}; limit {MAX_COMMENTS})", comments.len())));
@@ -122,13 +122,7 @@ pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
     if staged.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("the comments file is larger than the export limit"));
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut file = tempfile::Builder::new().prefix(".comments-export-").tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
-    io::Write::write_all(&mut file, &staged)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|error| error.error)?;
+    pho_typeset_engine::publish_legacy_review_export(path, private_roots, &staged)?;
     Ok(comments.len())
 }
 
@@ -489,7 +483,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let export_path = dir.path().join("review.json");
         let original = comment();
-        assert_eq!(export(&export_path, std::slice::from_ref(&original)).unwrap(), 1);
+        let private_state = dir.path().join("private");
+        fs::create_dir(&private_state).unwrap();
+        assert_eq!(export(&export_path, std::slice::from_ref(&original), &[private_state.as_path()]).unwrap(), 1);
         let text = fs::read_to_string(&export_path).unwrap();
         assert!(text.contains("\"version\":1"), "{text}");
         let imported = import(&export_path).unwrap();
@@ -679,7 +675,9 @@ mod tests {
         assert!(save_if_unchanged(&store, std::slice::from_ref(&original), &[]).is_err());
         assert_eq!(load(&store).unwrap(), vec![pending.clone()]);
         let portable_file = temp.path().join("export.json");
-        export(&portable_file, std::slice::from_ref(&pending)).unwrap();
+        let private_state = temp.path().join("private");
+        fs::create_dir(&private_state).unwrap();
+        export(&portable_file, std::slice::from_ref(&pending), &[private_state.as_path()]).unwrap();
         assert_eq!(import(&portable_file).unwrap(), vec![original.clone()]);
         // An incoming bare-list local snapshot is also not authority to apply a pending change.
         fs::write(&portable_file, serde_json::to_vec(&[pending]).unwrap()).unwrap();

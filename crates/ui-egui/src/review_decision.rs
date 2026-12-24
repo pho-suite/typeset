@@ -2,14 +2,32 @@
 //! files: retain a Pending marker and the proposal on every uncertain outcome.
 use std::path::{Component, Path, PathBuf};
 
-use pho_typeset_engine::ReviewEditToken;
+use pho_typeset_engine::{
+    ReviewEditToken,
+    review_exchange_store::{DecisionAction, LocalDecision, LocalRow, VersionedReviewView, plan_decision},
+};
 
 use super::*;
+
+#[derive(Clone, PartialEq)]
+enum ReviewMarker {
+    Legacy(comments_store::Comment),
+    Versioned(Box<LocalRow>),
+}
+
+impl ReviewMarker {
+    fn comment(&self) -> comments_store::Comment {
+        match self {
+            Self::Legacy(comment) => comment.clone(),
+            Self::Versioned(row) => review_runtime::projection(row),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct ReviewAcceptance {
     root: PathBuf,
-    pending: comments_store::Comment,
+    pending: ReviewMarker,
     edit: ReviewEditToken,
     was_excluded: bool,
 }
@@ -32,6 +50,7 @@ impl PhoTypesetApp {
     }
 
     fn review_record(&self, expected: &comments_store::Comment) -> Result<(PathBuf, Vec<comments_store::Comment>, usize), String> {
+        self.legacy_review_mode()?;
         let _guard = self.session.review_project_guard().map_err(|err| err.to_string())?;
         let root = self.session.project().ok_or_else(|| i18n::t("Open a project to review comments.").to_owned())?.root();
         let directory = recovery_directory().ok_or_else(|| i18n::t("The user settings folder is unavailable").to_owned())?;
@@ -69,7 +88,46 @@ impl PhoTypesetApp {
 
     pub(crate) fn review_undo_identity(&self) -> Option<comments_store::CommentIdentity> {
         let live = self.review_acceptance.as_ref()?;
-        self.session.can_undo_review_edit(&live.edit).then(|| live.pending.identity())
+        let ReviewMarker::Legacy(comment) = &live.pending else { return None };
+        self.session.can_undo_review_edit(&live.edit).then(|| comment.identity())
+    }
+
+    pub(crate) fn versioned_undo_id(&self) -> Option<String> {
+        let live = self.review_acceptance.as_ref()?;
+        let ReviewMarker::Versioned(row) = &live.pending else { return None };
+        self.session.can_undo_review_edit(&live.edit).then(|| row.local_id.clone())
+    }
+
+    fn verify_marker(&self, marker: &ReviewMarker) -> Result<(), String> {
+        match marker {
+            ReviewMarker::Legacy(comment) => self.review_record(comment).map(|_| ()),
+            ReviewMarker::Versioned(row) => {
+                self.load_versioned_review()?.checked_row(&self.session, row).map(|_| ()).map_err(|error| error.to_string())
+            }
+        }
+    }
+
+    fn clear_marker_after_verified_rollback(&mut self, marker: &ReviewMarker) -> Result<(), String> {
+        match marker {
+            ReviewMarker::Legacy(comment) => self.set_review_decision(comment, None).map(|_| ()),
+            ReviewMarker::Versioned(row) => {
+                let view = self.load_versioned_review()?;
+                self.publish_versioned_decision(view, row, DecisionAction::ClearPendingAfterVerifiedRollback)
+            }
+        }
+    }
+
+    fn publish_versioned_decision(&mut self, view: VersionedReviewView, row: &LocalRow, action: DecisionAction<'_>) -> Result<(), String> {
+        let plan = plan_decision(view.state(), row, action).map_err(|error| error.to_string())?;
+        let result = view.publish_controller_verified_decision(&self.session, plan).map(|_| ()).map_err(|error| error.to_string());
+        self.review.invalidate();
+        result
+    }
+
+    fn show_marker_copy_if_legacy(&mut self, marker: &ReviewMarker) {
+        if let ReviewMarker::Legacy(comment) = marker {
+            self.open_comments_copy(vec![comment.clone()]);
+        }
     }
 
     pub(crate) fn accept_review(&mut self, ctx: &egui::Context, comment: comments_store::Comment) {
@@ -100,17 +158,47 @@ impl PhoTypesetApp {
         {
             return Err(i18n::t("The review change is unavailable, unchanged, ambiguous, or recovery is not ready.").to_owned());
         }
+        // Durable no-reapply marker before any source transaction.
+        let marker = ReviewMarker::Legacy(self.set_review_decision(comment, Some(pending))?);
+        self.verify_marker(&marker)?;
+        self.apply_pending_review(ctx, marker, path, text)
+    }
+
+    pub(crate) fn accept_versioned_review(&mut self, ctx: &egui::Context, view: VersionedReviewView, row: LocalRow) {
+        let result = (|| {
+            if self.session.has_pending_local_reference() {
+                return Err(i18n::t("Save, undo, or discard the pending reference draft before applying review changes.").into());
+            }
+            let preview = view.prepare_pending(&self.session, &row, self.review_acceptance.is_some()).map_err(|error| error.to_string())?;
+            let confirmed = preview.confirm(&self.session, self.review_acceptance.is_some()).map_err(|error| error.to_string())?;
+            self.review.invalidate();
+            let marker = confirmed.marker;
+            // The Pending publication is separate from the actual unsaved edit.
+            // Recheck exact current durable row and its guarded live+saved sample.
+            let current = self.load_versioned_review()?;
+            let (proof, text) = current.checked_anchor_text(&self.session, &marker).map_err(|error| error.to_string())?;
+            drop(current);
+            self.apply_pending_review(ctx, ReviewMarker::Versioned(Box::new(marker)), proof.path().to_owned(), text)
+        })();
+        match result {
+            Ok(()) => self.notify(i18n::t("Accepted into the editor. Save explicitly to publish, or undo this acceptance.")),
+            Err(error) => {
+                self.review.invalidate();
+                self.notify_error(error);
+            }
+        }
+    }
+
+    fn apply_pending_review(&mut self, ctx: &egui::Context, marker: ReviewMarker, path: PathBuf, text: String) -> Result<(), String> {
+        let comment = marker.comment();
+        let replacement = comment.suggestion.as_deref().ok_or_else(|| i18n::t("Comment cannot be located safely; check its anchor.").to_owned())?;
         let root = self.session.project().ok_or_else(|| i18n::t("Open a project to review comments.").to_owned())?.root().to_owned();
-        // Publish the no-reapply marker FIRST. Nothing deletes the original proposal. On crash
-        // before/after the edit, Pending can be inspected and reconciled without editing source.
-        let marker = self.set_review_decision(comment, Some(pending))?;
-        self.review_record(&marker)?;
+        let _guard = self.session.review_project_guard().map_err(|error| error.to_string())?;
         let edit = match self.session.apply_review_edit(&comment.file, &text, comment.start..comment.end, &comment.quote, replacement) {
             Ok(edit) => edit,
             Err(error) => {
-                // If clearing the marker is uncertain, leave it blocked rather than replaying.
-                return match self.set_review_decision(&marker, None) {
-                    Ok(_) => Err(error.to_string()),
+                return match self.clear_marker_after_verified_rollback(&marker) {
+                    Ok(()) => Err(error.to_string()),
                     Err(clear) => Err(i18n::tf("Review decision could not be verified: {error}", &[("error", &format!("{error}; {clear}"))])),
                 };
             }
@@ -121,9 +209,7 @@ impl PhoTypesetApp {
         self.workspace_scroll_pending = None;
         self.editor_cursor = Some((path, comment.start + replacement.chars().count()));
         if let Err(error) = self.session.checkpoint_recovery() {
-            // No source save. Undo only our receipt, then checkpoint the restored draft before
-            // clearing the marker; if storage remains unavailable it fails closed as Pending.
-            let result = self.undo_review_inner(ctx, &marker);
+            let result = self.undo_marker_with_clear(ctx, &marker, |app, marker| app.clear_marker_after_verified_rollback(marker));
             return Err(i18n::tf(
                 "Review recovery checkpoint failed: {error}",
                 &[(
@@ -157,13 +243,36 @@ impl PhoTypesetApp {
         comment: &comments_store::Comment,
         clear: impl FnOnce(&mut Self, &comments_store::Comment) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.undo_marker_with_clear(ctx, &ReviewMarker::Legacy(comment.clone()), |app, _| clear(app, comment))
+    }
+
+    pub(crate) fn undo_versioned_review(&mut self, ctx: &egui::Context, view: VersionedReviewView, row: LocalRow) {
+        let result = (|| {
+            view.checked_row(&self.session, &row).map_err(|error| error.to_string())?;
+            let plan = plan_decision(view.state(), &row, DecisionAction::ClearPendingAfterVerifiedRollback).map_err(|error| error.to_string())?;
+            self.undo_marker_with_clear(ctx, &ReviewMarker::Versioned(Box::new(row)), |app, _| {
+                view.publish_controller_verified_decision(&app.session, plan).map(|_| ()).map_err(|error| error.to_string())
+            })
+        })();
+        match result {
+            Ok(()) => self.notify(i18n::t("Undid the review acceptance.")),
+            Err(error) => self.notify_error(error),
+        }
+    }
+
+    fn undo_marker_with_clear(
+        &mut self,
+        ctx: &egui::Context,
+        marker: &ReviewMarker,
+        clear: impl FnOnce(&mut Self, &ReviewMarker) -> Result<(), String>,
+    ) -> Result<(), String> {
         let _guard = self.session.review_project_guard().map_err(|err| err.to_string())?;
         let live = self
             .review_acceptance
             .clone()
-            .filter(|live| live.pending == *comment)
+            .filter(|live| live.pending == *marker)
             .ok_or_else(|| i18n::t("The review edit can no longer be undone as one transaction.").to_owned())?;
-        self.review_record(comment)?;
+        self.verify_marker(marker)?;
         self.session.undo_review_edit(&live.edit).map_err(|err| err.to_string())?;
         self.review_acceptance = None;
         self.review.invalidate();
@@ -172,13 +281,13 @@ impl PhoTypesetApp {
         }
         self.reset_editor_after_disk_change(ctx, live.edit.path().to_owned());
         self.workspace_scroll_pending = None;
-        self.editor_cursor = Some((live.edit.path().to_owned(), comment.start));
+        self.editor_cursor = Some((live.edit.path().to_owned(), marker.comment().start));
         // The prior buffer was restored. Keep the no-autosave exclusion on uncertain cleanup.
         self.session
             .checkpoint_recovery()
             .map_err(|err| i18n::tf("Review decision could not be verified: {error}", &[("error", &err.to_string())]))?;
-        if let Err(err) = clear(self, comment) {
-            self.open_comments_copy(vec![comment.clone()]);
+        if let Err(err) = clear(self, marker) {
+            self.show_marker_copy_if_legacy(marker);
             return Err(i18n::tf("Review decision could not be verified: {error}", &[("error", &err)]));
         }
         if !live.was_excluded {
@@ -194,6 +303,13 @@ impl PhoTypesetApp {
         }
         match self.set_review_decision(&comment, Some(comments_store::Decision::Rejected)) {
             Ok(_) => self.notify(i18n::t("Rejected the suggestion without changing source.")),
+            Err(error) => self.notify_error(error),
+        }
+    }
+
+    pub(crate) fn reject_versioned_review(&mut self, view: VersionedReviewView, row: LocalRow) {
+        match self.publish_versioned_decision(view, &row, DecisionAction::RejectProposal) {
+            Ok(()) => self.notify(i18n::t("Rejected the suggestion without changing source.")),
             Err(error) => self.notify_error(error),
         }
     }
@@ -218,14 +334,20 @@ impl PhoTypesetApp {
             self.notify_error(i18n::t("Source saved; review remains pending. Inspect the saved source to reconcile it."));
             return;
         }
-        match self.set_review_decision(&live.pending, Some(comments_store::Decision::Accepted)) {
-            Ok(_) => {
+        let result = match &live.pending {
+            ReviewMarker::Legacy(comment) => self.set_review_decision(comment, Some(comments_store::Decision::Accepted)).map(|_| ()),
+            ReviewMarker::Versioned(row) => self
+                .load_versioned_review()
+                .and_then(|view| self.publish_versioned_decision(view, row, DecisionAction::FinalizePendingAfterVerifiedSave)),
+        };
+        match result {
+            Ok(()) => {
                 self.review_acceptance = None;
                 self.notify(i18n::t("Source saved and review acceptance recorded."));
             }
             Err(error) => {
                 self.notify_error(i18n::tf("Source saved; review decision could not be verified: {error}", &[("error", &error)]));
-                self.open_comments_copy(vec![live.pending]);
+                self.show_marker_copy_if_legacy(&live.pending);
             }
         }
     }
@@ -263,7 +385,34 @@ impl PhoTypesetApp {
         // claim that an edit was recovered. "Reopen proposal" never undoes source.
         match self.set_review_decision(&comment, accepted.then_some(Decision::Accepted)) {
             Ok(_) => {
-                if self.review_acceptance.as_ref().is_some_and(|live| live.pending == comment) {
+                if self.review_acceptance.as_ref().is_some_and(|live| live.pending == ReviewMarker::Legacy(comment.clone())) {
+                    self.review_acceptance = None;
+                }
+                self.notify(i18n::t("Review status updated without changing source."));
+            }
+            Err(error) => self.notify_error(error),
+        }
+    }
+
+    pub(crate) fn reconcile_versioned_review(&mut self, view: VersionedReviewView, row: LocalRow, accepted: bool) {
+        if row.decision != Some(LocalDecision::Pending) && (accepted || row.decision.is_none()) {
+            return;
+        }
+        let comment = review_runtime::projection(&row);
+        let Some(project) = self.session.project() else { return };
+        let relative = Path::new(&comment.file);
+        let dirty = self.session.documents().iter().any(|doc| doc.relative == comment.file && doc.dirty);
+        let pending_draft = !relative.as_os_str().is_empty()
+            && relative.components().all(|part| matches!(part, Component::Normal(_)))
+            && self.session.has_pending_draft(&project.root().join(relative));
+        if dirty || pending_draft || (accepted && self.session.review_saved_source(&comment.file).is_err()) {
+            self.notify_error(i18n::t("Save or discard the source draft before reconciling this review."));
+            return;
+        }
+        let action = if accepted { DecisionAction::ReconcilePendingAccepted } else { DecisionAction::ReopenRecordedProposal };
+        match self.publish_versioned_decision(view, &row, action) {
+            Ok(()) => {
+                if self.review_acceptance.as_ref().is_some_and(|live| live.pending == ReviewMarker::Versioned(Box::new(row.clone()))) {
                     self.review_acceptance = None;
                 }
                 self.notify(i18n::t("Review status updated without changing source."));

@@ -1,23 +1,19 @@
 # Local review exchange format (P2) — design proposal
 
-**Status:** format design and separate R2-1 bounded wire codec are complete. R2-2 adds a
-strict, guarded private local envelope, explicit migration/backup primitives and pure
-metadata merge plans in `crates/engine/src/review_exchange_store.rs`. R2-3A adds pure
-stable-ID local edit and decision plans. R2-3B1 adds an inert snapshot-owning
-presentation and preview adapter. These typed engine primitives are exercised only by
-synthetic tests; no application action invokes them yet. The product still uses the
-legacy v1 local store and import/export; no migration or v2 action is enabled.
-Legacy readers/writers and decision semantics remain v1, with the separate full pending
-References eligibility guard for Accept. No runtime v2 source access/edit, automatic
-upgrade, import/export workflow, CLI/MCP command or network. The remaining R2-3 slices must integrate
-all callers, guarded current source sampling, explicit preview/confirmation and outbound
-issuance/publication before enabling exchange. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
+**Status:** R2-1 bounded wire codec, R2-2 checked private local envelope and
+merge/backup primitives, R2-3A pure stable local actions, and R2-3B1 checked
+snapshot/preview adapter are implemented. R2-3B2 connects the actual local Review
+controller: local v1 remains the default until the user explicitly previews and
+confirms an upgrade. Versioned local editing, navigation and guarded decisions
+are enabled only after that upgrade. Portable v2 import/export and issuance are
+not enabled; legacy projects retain the existing v1 import/export workflow.
+No automatic upgrade, network, CLI/MCP exchange command, automatic source save. Vietnamese: [REVIEW-EXCHANGE.vi.md](REVIEW-EXCHANGE.vi.md).
 
 ## 1. Purpose and constraints
 
 Exchange feedback files manually between copies of a local project. The useful unit is a thread, its replies, its proposed replacement and the version of the source that was reviewed. Importing an identical packet twice must not duplicate feedback; receiving a later or divergent version must not lose a reply or status. No account, identity provider, server, cloud synchronization, network request, automatic source save, compilation, or transfer is part of this feature.
 
-Today `comments_store.rs` stores a bare list locally and exports `{"version":1,"comments":[...]}`; it also reads a bare list. A reply uses an optional parent **array index**, including the older string-only reply representation. The existing merge detects duplicates by file/range/body/proposal, not stable IDs or reply/status versions. Local Review has separate, durable Pending/Accepted/Rejected decisions and an in-memory exact Undo receipt. A Pending marker is not proof of saved source. That boundary must survive the format upgrade.
+In legacy mode `comments_store.rs` stores a bare list locally and exports `{"version":1,"comments":[...]}`; it also reads a bare list. A reply uses an optional parent **array index**, including the older string-only reply representation. The existing merge detects duplicates by file/range/body/proposal, not stable IDs or reply/status versions. Local Review has separate, durable Pending/Accepted/Rejected decisions and an in-memory exact Undo receipt. A Pending marker is not proof of saved source. That boundary must survive the format upgrade.
 
 ## 2. Proposed portable JSON v2
 
@@ -137,7 +133,7 @@ Read both v1 objects and bare comment arrays with the documented legacy fields a
 
 Export v2 only by explicit selection of threads/series and user-picked new destination. Preview exact relative paths, quotes, replies, proposals, versions/digests, any unsaved sampled source and local metadata/IDs to be assigned. V2 permits one revision per entity ID in a packet; if unresolved local variants exist, require explicit variant selection (or separate packets) with a list of not-included alternatives, never flatten or delete them locally. No full source file or absolute root, state/recovery/draft paths, account, author or host data. Quote/feedback/path/hash may itself disclose private information; user decides what leaves their machine. A checked version unavailable at export stays marked detached/historical, not fabricated; offer safe re-anchor first. Stage ID/issued receipt metadata locally before publishing the chosen packet (single envelope), then bounded atomic no-clobber publication to selected parent, never overwrite existing destination/symlink/FIFO or copy arbitrary source files. If file publication fails, report it and keep metadata/proposals; retry identical issued content only with same ID, otherwise issue a new ID after confirmation. Local metadata and exported file are separate files, not a global transaction. No network/send action; the user transfers the file themselves.
 
-### R2-2 implemented private state (not yet enabled)
+### R2-2 implemented private state (foundation)
 
 The envelope uses `local_format: "pho-typeset-local-review"`, `version: 2`, the exact
 canonical private `root` discriminator, `rows`, `removed`, `series_links`, `cores`,
@@ -181,7 +177,7 @@ use synthetic roots for byte/identity substitution, link/FIFO, actual held lock 
 backup collision/failure, capacity, and post-publication uncertainty. Native platform
 qualification and UI-side live receipt/fresh-source validation are still required.
 
-### R2-3A implemented pure local actions (not yet enabled)
+### R2-3A implemented pure local actions (foundation)
 
 Local actions address a stable local row/reply ID and require the full exact expected
 current row, including enrollment revisions, parent order and local decision. Publication
@@ -216,7 +212,7 @@ existing guarded source transaction, recovery/checkpoint and exact live receipt
 semantics. No legacy writer has been switched; activate migration only when every local
 reader/writer and decision caller uses the same checked versioned store.
 
-### R2-3B1 implemented checked local adapter (not yet enabled)
+### R2-3B1 implemented checked local adapter (foundation)
 
 `review_exchange_store/adapter.rs` gives a future controller checked missing/raw/versioned
 views without converting or writing them. A migration preview contains actual pinned
@@ -262,7 +258,7 @@ preview/issuance implementation; there is no partial migration activation in B1.
 Synthetic tests cover cancel/duplicate/decisions/backup, old file same-byte
 replacement and stale full state, guarded dirty original and changed versions, pending
 recovery, indexed link/FIFO, ambiguity, sample budget and marker-only publication.
-Actual v2 UI/keyboard/AT/native qualification remains untested in this slice.
+B1 itself did not activate the v2 UI/keyboard/AT path.
 Separately, the existing v1 Review Accept controller uses the same full pending
 References guard before its marker (including unrestored flagged drafts and uncertain
 recovery cleanup). Headless AccessKit tests activate the real legacy Accept button
@@ -393,6 +389,76 @@ packet and same-byte packet/store/source identity substitution, dirty/recovery
 and live acceptance, explicit legacy choices/protected variants and exact replay.
 No native Windows/macOS or UI import usability claim.
 
+### R2-3B2 local runtime cutover
+
+Opening Review never upgrades the store. A legacy list stays in the existing modal;
+only a clean dialog permits **Upgrade local feedback…**, and the strict raw-local
+migration preview must match the current legacy list and the actual checked recovery
+store path. It displays counts, decisions, the exact backup requirement and the older
+app compatibility warning. Cancel/Escape drops the pinned preview with no write.
+Confirm consumes the real one-shot snapshot, rechecks identity/bytes and live receipt,
+and publishes only after the exact raw backup is verified. The UI reports its backup
+path. A different valid file with identical bytes is still stale. A malformed or
+oversize legacy store cannot be migrated; keep the original. The portable codec is
+not used for migration, so even identical local duplicates and local decisions survive.
+
+Local mode is determined from the existing private comments file: an object must
+pass the strict v2 reader or fail closed, never fall back to a v1 list. Project change,
+dashboard entry and a completed/uncertain upgrade clear the UI generation; the v2
+modal holds a pinned adapter view in a single-use app slot, not a cloned store handle.
+Clean Close, Escape and Cancel discard that slot. Unsaved author fields block
+row/reply switches, source navigation, status/destructive/decision actions, release
+and close; the user can explicitly copy or discard them. A field-specific Save
+preserves every other unsubmitted field, tied to the exact proposed stable row
+and reply ID; a stale reload keeps the remaining text read-only rather than
+rebinding it. Legacy modal results and manual/AI
+suggestions carry project/mode generation; stale legacy edits can be copied read-only
+but never saved over v2 or used to open an import/export picker. Existing legacy
+whole-list writes are gated and reject versioned objects. Legacy export writes
+only a new external file: the chosen existing canonical parent and its checked
+ancestor identities must be outside both the private app-state root and configured recovery root
+(including aliases to different actual locations); no directory creation, clobber or fallback. Staging and readback use
+the guarded directory, not a metadata path; a hostile concurrent directory move
+is not a global CAS. Stale, unverified or failed authored manual/AI suggestions
+retain their input as copy-only draft text, including failures in legacy mode.
+V2 suggestions and local
+comment/reply/proposal/status/remove actions use typed exact snapshot plans instead.
+New checked additions must match the exact source; a detached local comment is an
+explicit separate choice. Failed authored changes can be copied as read-only draft
+text, not re-published automatically. No auto-relocation of versioned anchors;
+explicit selected-source re-anchor/adoption previews require separate confirmation
+and a fresh guarded sample. Retain all IDs, parents, prior versions and protected
+decisions. Local shared status edits are intentional, not Accept/Reject/Reopen.
+
+The nonmodal Review sidebar selects stable row IDs, including identical duplicate
+rows, shows the local decision and distinct shared status, and reads only the selected
+bound source after checked state resolution. Jump and Apply require an exact current
+binding, dirty-original/disk check and no pending recovery; detached or changed-version
+anchors need explicit re-anchor. The Manage dialog offers stable reply IDs and typed
+actions; unsaved modal fields block acceptance, protected records cannot be edited
+or removed, and v2 Import/Export controls are deliberately absent.
+
+Acceptance publishes the durable Pending marker first, then reopens and rechecks
+that exact marker and guarded source for the existing unsaved single Review
+transaction. Live receipt is mode-tagged with the exact Legacy or V2 marker; preserve
+autosave exclusion, synchronous recovery checkpoint, exact transaction-specific
+Undo and explicit Save verification. Failure after marker publication leaves the
+proposal and Pending for explicit reconciliation unless a verified rollback and
+checkpoint permit clearing it; metadata failure after a verified source Save is not
+reported as failed source publication. Reconcile requires a separate confirmation
+and exact current snapshot, no dirty/pending source, and for marking accepted a
+checked saved source. Reopen never undoes source. Full pending References state
+blocks both modes. No new source write, network, endpoint, dependency or permission;
+the existing explicit source Save remains the user's action.
+
+Headless regressions exercise real upgrade/cancel, unchanged backup bytes, duplicate
+stable IDs and explicit re-anchor, guarded acceptance/Undo/Save, stale cross-mode
+actions and same-byte replacement, malformed raw metadata, pending marker across
+discard/reopen, unrelated edit invalidating Undo and source Save vs failed review
+publication. Native platform/picker/AT/DPI QA remains open. C/D must connect the
+approved portable import/export preview, explicit series/variant/copy selection,
+replay conflict UI and issuance; no flattening or fallback export for v2 stores.
+
 
 ### R2-3D2 checked outbound preview and publication adapter (not activated)
 
@@ -467,10 +533,10 @@ Initial limits are conservative, enforced before allocation/parse/commit and on 
 | Can data be lost or a secret leaked? | Preserve exact legacy backup/local decisions, conflict variants, parent links/replies/status, no silently pruned receipt or tombstone; re-import identical packet no new thread/reply; divergent status/reply, unknown/out-of-order base, changed source/disk conflict, missing version and repeated quote never overwrite or apply. Export preview reveals selected quote/proposal/path/fingerprint/unsaved status only, no source bundle, root, local IDs other than opaque exchange identities, recovery or credentials; no automatic file/source save/compile/network. |
 | Which tests prove it? | Golden digest vectors (including JSON reorder), v1/object/bare string/index replies and repeated imports, migration backup/read-after-write/limit failures and malformed local decision, duplicate IDs and same-ID/different payload refusal, direct-base update vs divergent/unknown ancestor, distinct reply union/nesting, deleted-local tombstone replay, protected Pending/Accepted/Rejected with incoming status/replies, changed source/newline/BOM/Unicode range/overlapping quote/dirty conflict/pending recovery, stale preview store/root swapped, staged-write or sync/readback failure before/after commit, no source/dirty/recovery or other project mutation; headless preview/Cancel/Confirm and keyboard/AT, native Windows/macOS/Linux offline smoke. |
 
-**Release decision:** the original format-design PR was R0; R2-1, R2-2, R2-3A and R2-3B1 provide
-the codec, guarded local-state I/O, pure plans and inert checked preview adapter only. The remaining
-owner-approved R2 slices must integrate every legacy reader/writer/decision path, explicitly confirmed
-migration/import/export and conflict UI, guarded fresh source proof and outbound issuance.
+**Release decision:** the format design was R0; R2-1, R2-2, R2-3A, R2-3B1 and R2-3B2
+provide the codec, checked local store/plans/adapter and opt-in local runtime.
+The remaining owner-approved R2 slices must enable explicit portable import/export,
+conflict selection/copy and guarded outbound issuance only after their own review.
 Independent review, normal full security gate, cargo-deny and human CODEOWNERS required;
 any further dependency/manifest, primitive/pin, sandbox/permissions or network scope
 is R3, separate human approval. SHA-256/entropy edges were approved and merged in a

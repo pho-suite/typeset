@@ -2139,3 +2139,25 @@ choice, explicit Add/Undo/Save; no new dependency/manifest/permission. Existing 
 lock/quarantine and ordinary checkpoint writer are not redesigned; B's flagged read/checkpoint
 uses the checked directory boundary. Native picker, keyboard/AT and platform recovery/rename QA
 remain open.
+
+### 10.13. Stable local feedback and explicit store upgrade (R2-3B2)
+
+The existing v1 Comments flow remains the default. Only an explicit upgrade on a
+clean legacy dialog previews counts/decisions and verifies an exact raw backup
+before activating the versioned local store. Cancel/Escape or stale state writes
+nothing; no startup migration. Review and the new Versioned local feedback dialog
+use stable row/reply IDs (distinct even for duplicate text), exact one-use checked
+metadata plans, and guarded explicit re-anchor for historical/detached anchors.
+The modal provides local text/proposal/status/reply/delete and retained-version
+selection without editing source; no v2 Import/Export controls yet. Local additions
+are checked, or explicitly detached. A single-field Save preserves other unsaved fields against the exact proposed stable row; switches, decisions and Close/Escape require explicit Save or Discard. Failed drafts are copy-only. Legacy export is a new external filename only, never overwrite or enter private app state. The existing
+unsaved Review transaction, durable Pending, exact Undo, checkpoint, explicit Save,
+metadata-only Reject/reconcile and no-autosave exclusion now support the versioned
+marker without changing shared status implicitly. Legacy actions cannot cross an
+upgrade/project change; versioned anchors are not automatically relocated.
+
+Acceptance tests include actual headless upgrade/cancel, exact backup, duplicate
+stable selection/re-anchor, Accept/Undo/explicit Save and failure paths. Native
+Windows/macOS/Linux picker, keyboard/AT, DPI and compact-layout qualification
+remain open. Portable exchange import/export preview, conflicts and issuance remain
+separate C/D work. No new dependencies, permission, automatic source save or network.

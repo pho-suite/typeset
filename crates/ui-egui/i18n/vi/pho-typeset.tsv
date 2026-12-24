@@ -1156,3 +1156,54 @@
 	Reference source verified on disk: {file}. Another requested file was not fully saved: {error}	Nguồn tham khảo đã được xác minh trên đĩa: {file}. Một tệp khác được yêu cầu chưa được lưu đầy đủ: {error}
 	Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.	Nguồn tham khảo đã được xác minh trên đĩa nhưng chưa xác minh dọn recovery. Khởi động lại ứng dụng trước khi biên dịch.
 	Reference source is already saved, but recovery cleanup is unverified. Save all remaining changes and then quit again, or explicitly discard the unsaved changes. The uncertain recovery snapshot will be retained for restart.	Nguồn tham khảo đã lưu nhưng chưa xác minh dọn recovery. Save tất cả thay đổi còn lại rồi thoát lại, hoặc bỏ rõ ràng thay đổi chưa lưu. Snapshot recovery chưa xác minh sẽ được giữ để khởi động lại.
+	After	Sau
+	Close the feedback dialog to return to Review.	Đóng hộp thoại góp ý để trở về Review.
+	Comment	Bình luận
+	Confirm	Xác nhận
+	Confirm feedback change	Xác nhận thay đổi góp ý
+	Copy	Sao chép
+	Decisions: {pending} pending, {accepted} accepted, {rejected} rejected	Quyết định: {pending} đang chờ, {accepted} đã chấp nhận, {rejected} đã từ chối
+	Edit reply	Sửa trả lời
+	Feedback draft (read only)	Bản nháp góp ý (chỉ đọc)
+	Feedback upgraded.	Đã nâng cấp góp ý.
+	Feedback upgraded. Original backup: {path}	Đã nâng cấp góp ý. Bản sao gốc: {path}
+	Import and export are unavailable for versioned feedback until exchange is enabled.	Chưa thể nhập/xuất góp ý có phiên bản cho đến khi bật trao đổi.
+	Retained feedback versions	Các phiên bản góp ý được giữ lại
+	Review preview is stale; reopen Review.	Preview góp ý đã cũ; mở lại Review.
+	Review storage changed; reopen the project.	Kho góp ý đã đổi; mở lại dự án.
+	Shared status: {status}	Trạng thái chia sẻ: {status}
+	Source fingerprint: {hash}	Dấu vân tay nguồn: {hash}
+	Stored comments are invalid; reopen Review.	Bình luận đã lưu không hợp lệ; mở lại Review.
+	This attempted feedback change could not be verified. Copy the draft if needed, then reopen Review; do not retry blindly.	Không thể xác minh thay đổi góp ý này. Sao chép bản nháp nếu cần, rồi mở lại Review; không thử lại mù quáng.
+	This changes feedback metadata only; source is not saved or edited.	Chỉ thay đổi metadata góp ý; không lưu hay sửa nguồn.
+	Unsaved source sample	Mẫu nguồn chưa lưu
+	Update review decision?	Cập nhật quyết định góp ý?
+	Upgrade	Nâng cấp
+	Upgrade local feedback?	Nâng cấp góp ý cục bộ?
+	Upgrade local feedback…	Nâng cấp góp ý cục bộ…
+	Upgrade only this project's local comments to stable identities. Existing decisions and duplicate comments are preserved; old anchors will need explicit re-anchor.	Chỉ nâng cấp bình luận cục bộ của dự án này sang định danh ổn định. Giữ nguyên quyết định và bình luận trùng; anchor cũ cần gắn lại rõ ràng.
+	Versioned local feedback	Góp ý cục bộ có phiên bản
+	{count} comments	{count} bình luận
+	Versioned anchor needs explicit re-anchor	Anchor có phiên bản cần gắn lại rõ ràng
+	Save comment	Lưu bình luận
+	Clear suggestion	Xóa đề xuất
+	Re-anchor to selection	Gắn lại anchor vào vùng chọn
+	Save reply	Lưu trả lời
+	Delete reply	Xóa trả lời
+	Add reply	Thêm trả lời
+	Adopt comment version	Chọn phiên bản bình luận
+	Adopt reply version	Chọn phiên bản trả lời
+	Add detached comment	Thêm bình luận chưa gắn nguồn
+	A verified exact backup of the original store will be kept. Older app versions cannot edit the upgraded store.	Sẽ giữ bản sao chính xác đã xác minh của kho gốc. Phiên bản app cũ không thể sửa kho đã nâng cấp.
+	No previous store exists to back up. Older app versions cannot edit the upgraded store.	Không có kho cũ để sao lưu. Phiên bản app cũ không thể sửa kho đã nâng cấp.
+	After inspecting the saved source, mark this proposal accepted? This does not edit source.	Sau khi kiểm tra nguồn đã lưu, đánh dấu đã chấp nhận đề xuất này? Thao tác không sửa nguồn.
+	Reopen this proposal? This does not undo source changes.	Mở lại đề xuất này? Thao tác không hoàn tác thay đổi nguồn.
+	Feedback text is too long; limit 12,000 characters.	Văn bản góp ý quá dài; giới hạn 12.000 ký tự.
+	Reopen shared feedback	Mở lại góp ý chia sẻ
+	Resolve shared feedback	Đánh dấu góp ý chia sẻ đã xử lý
+	Parent reply: {id}	Trả lời cha: {id}
+	Save each change explicitly. Other unsaved fields are kept until saved or discarded.	Lưu rõ ràng từng thay đổi. Các trường chưa lưu khác được giữ tới khi lưu hoặc loại bỏ.
+	Save or discard unsaved feedback fields before switching or closing.	Lưu hoặc loại bỏ các trường góp ý chưa lưu trước khi chuyển hay đóng.
+	Copy unsaved fields	Sao chép các trường chưa lưu
+	Discard unsaved fields	Loại bỏ các trường chưa lưu
+	Comments saved; remaining draft could not be restored. Copy it before reopening Review.	Đã lưu bình luận; không thể khôi phục bản nháp còn lại. Sao chép trước khi mở lại Review.
