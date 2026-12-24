@@ -568,8 +568,9 @@ chỉ người có thẩm quyền duyệt. Rà R0 này không cấp quyền nào
 
 ## 9. M1a-1 — đích Tệp tương đương (candidate local R1 có phạm vi)
 
-Main base `2e5142754e5f6fe836318938612001140864e9f0` (#63); §§1–8 là các
-audit lịch sử. Owner đã duyệt **chỉ alias M1a**; lát này không nhóm/bỏ
+Base đầu `2e5142754e5f6fe836318938612001140864e9f0` (#63); main base
+chạy focused test thật `a1a5123b74ab28926dc8b5f636ac3bec0a587e65` (#64),
+giữ bằng chứng VUX-0b1. §§1–8 là các audit lịch sử. Owner đã duyệt **chỉ alias M1a**; lát này không nhóm/bỏ
 hàng cũ (M1b), không mở rộng catalog hay triển khai M1a-2. Đây là mô tả
 candidate, không khẳng định đã merge hoặc nghiệm thu native.
 
@@ -603,5 +604,14 @@ hàng enable đầu tới Quit, focus/click đuôi Tệp mới / Nhập tệp c�
 context active và chuột phải (không mở picker native).
 Kiểm bytes dự án/config/registry tổng hợp và bản nháp pending qua
 navigation/cancel và các action chỉ sửa buffer rõ ràng hiện có.
-Sẽ ghi kết quả targeted/full gate sau khi chạy test; không khẳng định
-AT/window-manager native, IME, toàn bộ matrix route hay nghiệm thu M2.
+Focused test local serial/offline thực tế: **4/4 UI M1a pass**, gồm
+scale hiệu dụng 125% và toàn bộ khoảng y target trong interaction rect
+egui bị clip thật (Quit ban đầu bị clip, cuộn chuột/bàn phím đưa vào
+vùng thấy được). Không giảm test hoặc thay bằng chỉ so ảnh. Filter exact
+liên quan pass **30/30** (11 engine, 1 MCP, 18 UI gồm một test M1a chạy
+lại; 29 test cũ riêng, tổng 33 test riêng ở hai lần). Clippy nghiêm ngặt
+workspace all-target `--locked --offline -j1 -- -D warnings` pass.
+Inventory phát hiện engine 372, project 37, UI 449 (bốn test mới), không
+phải số full-gate pass. Không dùng GPU/update snapshot hay dữ liệu user.
+Chờ full gate/CI; không khẳng định AT/window-manager native, IME,
+toàn bộ matrix route hay nghiệm thu M2.

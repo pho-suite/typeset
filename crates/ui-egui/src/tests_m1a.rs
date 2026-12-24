@@ -455,7 +455,7 @@ fn m1a_compact_file_and_row_menu_tails_remain_pointer_and_keyboard_reachable() {
         // actual last row has moved up, then use a real pointer activation.
         event(&mut h, egui::Event::PointerMoved(first.rect.center()));
         for _ in 0..8 {
-            event(&mut h, egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, -200.0), modifiers: egui::Modifiers::NONE });
+            event(&mut h, wheel(vec2(0.0, -200.0)));
         }
         let quit = named(&h, egui::Role::MenuItem, i18n::t("Quit"));
         assert!(quit.rect.top() < before.top() && h.ctx.content_rect().contains_rect(quit.rect));

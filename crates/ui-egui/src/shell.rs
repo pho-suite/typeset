@@ -1,6 +1,7 @@
 //! The window frame around the panes: top bar, rail, side panel, status bar, palette and toasts.
 
 use super::*;
+use crate::tree::TreeAction;
 
 /// Whether the user resized a panel this frame by pointer or by the AccessKit handle.
 pub(crate) fn splitter_moved(ui: &Ui, salt: &str) -> bool {

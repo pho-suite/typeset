@@ -581,8 +581,9 @@ dependency/CI/release/security-policy R3 stays human-only. This R0 refresh grant
 
 ## 9. M1a-1 — equivalent File destinations (R1 scoped local candidate)
 
-Base main `2e5142754e5f6fe836318938612001140864e9f0` (#63); §§1–8 remain
-the historical audits. Owner approved **M1a aliases only**; this slice
+Initial base `2e5142754e5f6fe836318938612001140864e9f0` (#63); actual
+focused-test base main `a1a5123b74ab28926dc8b5f636ac3bec0a587e65` (#64),
+with VUX-0b1 evidence preserved. §§1–8 remain the historical audits. Owner approved **M1a aliases only**; this slice
 does not group/remove old rows (M1b), expand the catalog, or implement
 M1a-2. Evidence here describes the candidate, not a merged or native
 acceptance claim.
@@ -618,6 +619,14 @@ the old Quit tail and cancel its actual dirty-release prompt, keyboard-wrap
 from the first enabled command to Quit, and focus/click the previous New
 file / Import tail in active and right-click contexts (no native picker). Synthetic project/config/registry
 and pending-draft bytes are checked across navigation/cancel and the
-existing explicit buffer-only actions. Targeted and full-gate results
-will be recorded after running the tests; no native AT/window-manager,
-IME, full route matrix or M2 acceptance claimed.
+existing explicit buffer-only actions. Actual local serial/offline focused tests: **4/4 M1a UI pass**, including
+effective 125% scale and complete target y-range in the real clipped
+egui interaction rectangle (Quit starts clipped, wheel and keyboard
+bring it into view). No weakenings or image-only substitutes. The related
+exact filter passed **30/30** (11 engine, 1 MCP, 18 UI, including one
+repeated M1a test; 29 distinct existing tests, 33 distinct across both
+runs). Strict workspace all-target Clippy with `--locked --offline -j1
+-- -D warnings` passed. Discovered inventory engine 372, project 37,
+UI 449 (four new tests), not a full-gate count. No GPU/snapshot regeneration
+or user data. Full gate/CI pending; no native AT/window-manager, IME,
+full route matrix or M2 acceptance claimed.
