@@ -7555,6 +7555,32 @@ mod tests {
     }
 
     #[test]
+    fn history_restore_invalidates_review_receipt_and_backs_up_unsaved_acceptance() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        fs::write(&path, "original quote").unwrap();
+        let mut session = Session::with_recovery(storage.path().join("recovery"));
+        session.open_project(root.path()).unwrap();
+        let id = session.execute("history.capture", &json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+        let token = session.apply_review_edit("main.tex", "original quote", 9..14, "quote", "proposal").unwrap();
+        session.checkpoint_recovery().unwrap();
+        assert!(session.can_undo_review_edit(&token));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "original quote");
+        let result = session.execute("history.restore", &json!({"id":id})).unwrap();
+        assert_eq!(result["restored"], 1);
+        assert_eq!(result["affected"], true);
+        assert!(session.last_review_receipt.is_none());
+        assert!(!session.can_undo_review_edit(&token));
+        assert!(session.undo_review_edit(&token).is_err());
+        assert_eq!(session.active_document().unwrap().text, "original quote");
+        assert!(!session.active_document().unwrap().dirty);
+        let backup = result["backup_id"].as_str().unwrap();
+        let files = session.execute("history.files", &json!({"id":backup})).unwrap();
+        assert_eq!(files["files"][0]["text"], "original proposal");
+    }
+
+    #[test]
     fn history_restore_refuses_external_dirty_conflict_and_pending_recovery() {
         let root = tempfile::tempdir().unwrap();
         let storage = tempfile::tempdir().unwrap();
