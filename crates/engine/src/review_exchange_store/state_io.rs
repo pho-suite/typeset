@@ -55,6 +55,26 @@ pub struct StoreSnapshot {
     pub(super) fail_after_publish: bool,
 }
 
+/// Pinned location, independent of the file identity intentionally replaced by
+/// an issued-receipt transaction. A fresh reload must use these same directories.
+pub(super) struct StoreLocation {
+    pub(super) root: PathBuf,
+    pub(super) state_dir: PathBuf,
+    root_pin: RootIdentity,
+    state_pin: RootIdentity,
+}
+impl StoreLocation {
+    pub(super) fn verify(&self, snapshot: &StoreSnapshot) -> StoreResult<()> {
+        conflict_unless(
+            self.root == snapshot.root
+                && self.state_dir == snapshot.state_dir
+                && self.root_pin.same(&snapshot.root_pin)?
+                && self.state_pin.same(&snapshot.state_pin)?,
+            "checked project/private review location changed; reopen the store",
+        )
+    }
+}
+
 struct Context {
     _project_guard: ReviewProjectGuard,
     root: PathBuf,
@@ -166,6 +186,15 @@ impl StoreSnapshot {
             fail_backup_readback: false,
             #[cfg(test)]
             fail_after_publish: false,
+        })
+    }
+
+    pub(super) fn pin_location(&self) -> StoreResult<StoreLocation> {
+        Ok(StoreLocation {
+            root: self.root.clone(),
+            state_dir: self.state_dir.clone(),
+            root_pin: self.root_pin.try_clone()?,
+            state_pin: self.state_pin.try_clone()?,
         })
     }
 

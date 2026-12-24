@@ -394,6 +394,68 @@ and live acceptance, explicit legacy choices/protected variants and exact replay
 No native Windows/macOS or UI import usability claim.
 
 
+### R2-3D2 checked outbound preview and publication adapter (not activated)
+
+An inert engine export selection owns the actual versioned StoreSnapshot and the
+explicit user-picked local absolute **new .json** path. It requires an existing
+canonical checked regular directory (never follows a parent link or creates a
+directory), pins its actual identity, and checks absence of the basename without
+opening any existing entry, including symlink/FIFO/directory/alias. Choose an
+external export directory, outside the open project and the private application
+state parent (including the configured host alias); exporting cannot create or
+replace a project source, settings, history or recovery file. Reject unsupported
+device/UNC/ADS/traversal names; never overwrite any existing name.
+
+For new issuance, validate the exact D1 row/series/reply/core selection, IDs,
+retained alternatives and canonical bounded packet before optional source
+sampling. Only a separately explicit subset of referenced paths is sampled
+through the C1 pinned source and charged literal/proof budget, at most 8 MiB/path
+and 64 MiB aggregate work, with dirty original and pending recovery protection.
+Only an exact selected version and unique range produce the supplied sample;
+historical/unavailable/detached remains indicated in local preview. Preview
+exposes exact portable content, omitted alternatives and local source status
+including unsaved samples, without adding local-only metadata to packet bytes.
+Sampling must not change a source tuple, packet or issued receipt. Explicit retry
+instead selects an existing issued receipt, reconstructs its canonical original
+packet even after row/reply edit/removal, and does **not** sample any original
+source or assign a new ID. Cancel leaves the store and destination untouched.
+
+Confirm consumes the exact preview; recheck actual pinned store/root, destination
+parent and absent name, editor revision/main and live acceptance guard, re-sample
+only the chosen paths with the same available source pins, and recompute the
+deterministic plan with the same choices/IDs. Require equality of before/after
+state, receipt, preview and encoded packet. Publish the checked issued receipt
+first. Any metadata error/uncertainty must stop before the external file stage.
+Reload the same pinned project/private location and exact proposed state; verify
+its issued receipt reconstructs the identical bytes. Only then stage the bounded
+packet in the chosen checked parent, recheck store and parent/absence, publish
+exclusively using the existing no-replace rename primitive (directory-relative
+on Linux/Android/Apple, exclusive on Windows), with no link/unlink fallback even
+on unsupported filesystems/platforms, and read back the exact bytes through
+the actual staged-file pin (not an arbitrary replacement). If the
+verified receipt exists but the file step fails, keep it, distinguish no attempted
+final publication from possible unverified publication, and report the selected
+receipt/path for an explicit fresh retry. Report the known candidate stage
+name (if created) as diagnostic only; it may still contain the packet or belong
+to another process. External stage cleanup is disabled from creation; never
+unlink an uncertain stage or final name. No blind overwrite, removal, retry or
+reissue; an existing name needs a different selected path. Two files are not a
+global transaction. The stage name can still be substituted by a noncooperating
+process after identity check and before exclusive rename, including on Unix;
+the actual file pin and bounded readback detect a mismatched final result.
+A store or parent could also change after its final check. No stronger
+cross-process CAS guarantee. Existing History/backup staging is unchanged.
+No source/recovery writes, network, UI/CLI/MCP caller, auto-save/build or new
+dependencies; C2/D3 still need explicit UI choice, privacy preview and
+confirmation plus failure/retry presentation. Explicit lossy v1 and cross-series
+copy remain separate choices, not implicit v2 behavior. Fifteen new synthetic
+D2 tests pass within 92 focused exchange tests on Linux, including cancellation,
+exact output/privacy with dirty source, unsafe destinations and stale identity,
+receipt-first uncertainty, retry after removal without source reads, retained
+variants, deterministic post-check substitution and post-rename old-name reuse,
+atomic no-replace and retained candidate reporting. No native Windows/macOS or
+GUI export claim.
+
 ## 6. Explicit caps and threat check (implementation gate)
 
 Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.

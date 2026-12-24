@@ -370,6 +370,60 @@ gói/store/nguồn cùng byte, dirty/recovery và acceptance đang sống, lựa
 legacy rõ ràng/nhánh được bảo vệ và replay đúng hệt.
 Không tuyên bố QA native Windows/macOS hay khả dụng UI import.
 
+### R2-3D2 adapter preview và công bố xuất có bảo vệ (chưa bật)
+
+Selection xuất engine chưa nối giữ StoreSnapshot versioned thực tế cùng đường
+dẫn local tuyệt đối **.json mới** do người dùng chọn rõ. Cần thư mục có thật đã
+kiểm canonical (không theo link cha hay tạo thư mục), ghim identity thực tế và
+kiểm tên chưa tồn tại không mở bất kỳ entry có sẵn, kể cả symlink/FIFO/thư mục/
+alias. Chọn thư mục xuất bên ngoài project mở và thư mục cha state riêng của ứng
+dụng (gồm alias host đã cấu hình); không tạo/thay file nguồn, settings, history
+hay recovery của project. Từ chối tên device/UNC/ADS/traversal không hỗ trợ; không
+ghi đè tên có sẵn.
+
+Phát hành mới kiểm lựa chọn hàng/series/reply/core chính xác D1, ID, nhánh giữ
+lại và gói chuẩn có cap trước lấy mẫu nguồn tùy chọn. Chỉ tập con đường dẫn tham
+chiếu chọn rõ riêng mới được lấy mẫu qua C1 (ghim nguồn, tính chi phí literal/proof
+có cap), tối đa 8 MiB/path và 64 MiB tổng, kiểm dirty original và pending recovery.
+Chỉ phiên bản chọn chính xác và range duy nhất tạo mẫu cung cấp; lịch sử/không
+khả dụng/detached vẫn hiện trong preview local. Preview hiện đúng nội dung portable,
+nhánh không gửi và trạng thái nguồn local gồm mẫu chưa lưu, không thêm metadata
+chỉ local vào byte gói. Lấy mẫu không đổi tuple nguồn, gói hay receipt issued.
+Retry chọn rõ receipt issued có sẵn, dựng gói chuẩn ban đầu kể cả hàng/reply đã sửa/
+xóa, **không** lấy mẫu nguồn gốc hay gán ID mới. Hủy giữ nguyên store và đích.
+
+Confirm tiêu thụ preview chính xác; kiểm lại store/root ghim, thư mục cha đích và
+tên chưa có, revision/main editor và guard acceptance sống, lấy mẫu lại chỉ path
+được chọn với cùng ghim nguồn trước đó khả dụng, tính lại plan tất định cùng lựa
+chọn/ID. Yêu cầu before/after state, receipt, preview và gói mã hóa bằng nhau. Công
+bố receipt issued có kiểm trước. Mọi lỗi/chưa chắc chắn metadata dừng trước khi
+stage file ngoài. Nạp lại cùng vị trí project/state riêng ghim và state dự kiến
+đúng; kiểm receipt issued dựng đúng byte. Chỉ sau đó stage gói có cap trong cha
+đích đã kiểm, kiểm lại store và cha/tên chưa có, công bố bằng rename độc quyền
+không ghi đè hiện có (tương đối thư mục trên Linux/Android/Apple, exclusive trên
+Windows), không fallback link/unlink kể cả filesystem/nền tảng không hỗ trợ,
+đọc lại đúng byte qua ghim file stage thực tế (không phải file thay thế). Nếu
+receipt đã kiểm nhưng bước file lỗi, giữ receipt,
+phân biệt chưa thử công bố tên cuối với công bố có thể có nhưng chưa kiểm được,
+báo receipt/path đã chọn để retry mới rõ ràng. Báo tên stage ứng viên đã tạo
+chỉ để chẩn đoán; có thể còn chứa gói hoặc thuộc tiến trình khác. Tắt cleanup
+stage ngoài ngay từ khi tạo; không unlink tên stage hay tên cuối chưa chắc chắn.
+Không ghi đè, xóa, thử lại mù quáng hay phát hành lại; tên có sẵn cần chọn đường
+dẫn khác. Hai file không phải giao dịch toàn cục. Tên stage vẫn có thể bị thay
+bởi tiến trình local không hợp tác sau kiểm identity và trước rename độc quyền,
+kể cả Unix; ghim file thực tế và đọc lại có cap phát hiện kết quả cuối không
+khớp. Store hoặc cha cũng có thể đổi sau kiểm cuối. Không tuyên bố CAS xuyên
+tiến trình mạnh hơn. Không đổi stage History/backup hiện có.
+Không ghi nguồn/recovery, mạng, caller UI/CLI/MCP, tự lưu/build hay dependency
+mới; C2/D3 còn cần lựa chọn UI rõ, preview riêng tư và confirm cùng trình bày lỗi/
+retry. Xuất v1 mất dữ liệu có chủ đích và copy khác series vẫn là lựa chọn riêng,
+không ngầm v2. Mười lăm test tổng hợp D2 mới đạt trong 92 test exchange tập trung
+trên Linux, gồm hủy, output/riêng tư chính xác với nguồn dirty, đích không an toàn
+và identity cũ, receipt trước/chưa chắc chắn, retry sau xóa không đọc nguồn,
+nhánh giữ lại, thay tên sau kiểm và tái dùng tên cũ sau rename tất định,
+no-replace nguyên tử và báo tên stage ứng viên giữ lại. Không tuyên bố QA native
+Windows/macOS hay GUI export.
+
 ## 6. Giới hạn rõ ràng và threat check (gate triển khai)
 
 Giới hạn ban đầu thận trọng, thực thi trước cấp phát/parse/commit và trên output mã hóa. Store/export hiện tối đa 512 KiB; giữ cap này cho JSON v2 di động và envelope local gồm receipt, dòng phiên bản và xung đột. Store legacy không vừa sau khi gán ID giữ nguyên. Tối đa 500 luồng riêng, 500 bộ ba phiên bản nguồn, 128 trả lời/luồng và 2.000 trả lời/gói; độ sâu cha hợp lệ ≤8. Đường dẫn ≤4 KiB UTF-8, ≤64 thành phần; mỗi body/quote/proposal/reply ≤12.000 Unicode scalar, body không trắng/quote không rỗng; offset số trong cap nguồn 8 MiB. Kiểm chuỗi/đồ thị trước đọc nguồn, giới hạn mỗi nguồn đã kiểm ≤8 MiB và tổng đọc so sánh ≤64 MiB, mỗi đường dẫn hiện tại được tham chiếu chỉ đọc một lần/mẫu. Không payload archive/đính kèm nguồn, cấu trúc lạ đệ quy hay diff vô hạn; preview có cap và báo không khả dụng/quá lớn rõ ràng (không diff/đếm rỗng giả). Tối đa 4.000 bản ghi revision (gồm xung đột), 1.024 receipt gửi/nhận gộp, 2.000 alias legacy/tombstone gộp, tất cả trong cap byte local. Hết chỗ từ chối cả kế hoạch, không prune xung đột chưa xem, receipt nhập lại hay góp ý người dùng; có thể xuất/chọn gói nhỏ hơn hoặc quyết định lưu trữ/dọn dẹp được duyệt rõ ràng sau. Không merge một phần “đến giới hạn”.

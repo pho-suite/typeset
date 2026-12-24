@@ -15,7 +15,7 @@ use super::{adapter, *};
 /// Validate the user-picked literal local path before any open/canonical lookup:
 /// an absolute nonlinked drive/root path, no traversal, UNC/device/ADS aliases.
 /// Extension is not authority; the strict portable codec verifies the content.
-fn checked_picker_path(path: &Path) -> StoreResult<PathBuf> {
+pub(super) fn checked_picker_path(path: &Path) -> StoreResult<PathBuf> {
     require(path.is_absolute(), "choose an absolute local review packet path")?;
     require(
         path.to_str().is_some_and(|text| text.len() <= wire::MAX_PATH_BYTES && !text.ends_with(['/', '\\']) && !text.chars().any(char::is_control)),
@@ -201,21 +201,23 @@ fn sample_source(session: &Session, relative: &str, limit: u64, expected: Option
     Ok((pins, text))
 }
 
-struct SampleBatch {
+pub(super) struct SampleBatch {
     paths: Vec<PathEvidence>,
-    anchors: Vec<ImportAnchorPreview>,
+    pub(super) anchors: Vec<ImportAnchorPreview>,
     proofs: Vec<ExactAnchorSample>,
+    pub(super) outbound_proofs: BTreeMap<String, (LocalAnchorSample, bool)>,
 }
 impl SampleBatch {
-    fn same_observations(&self, current: &Self) -> bool {
+    pub(super) fn same_observations(&self, current: &Self) -> bool {
         self.paths.len() == current.paths.len()
             && self.paths.iter().zip(&current.paths).all(|(a, b)| a.relative == b.relative && a.observation == b.observation)
             && self.anchors == current.anchors
             && self.proofs == current.proofs
+            && self.outbound_proofs == current.outbound_proofs
     }
 }
 
-fn selected_paths(packet: &wire::DecodedPacket, requested: &[String]) -> StoreResult<Vec<String>> {
+pub(super) fn selected_paths(packet: &wire::DecodedPacket, requested: &[String]) -> StoreResult<Vec<String>> {
     require(requested.len() <= wire::MAX_THREADS, "too many selected review source paths")?;
     let referenced: HashSet<&str> = match packet {
         wire::DecodedPacket::V2(packet) => packet.threads.iter().map(|thread| thread.anchor.path.as_str()).collect(),
@@ -242,12 +244,35 @@ fn samples_for(session: &Session, packet: &wire::DecodedPacket, requested: &[Str
     samples_with_budget(session, packet, requested, expected, adapter::MAX_SAMPLE_BYTES)
 }
 
+/// Share the same guarded reads, lifetime pins, availability and charged
+/// literal checks. Outbound uses the equivalent local exact-anchor proof rather
+/// than the import-specific immutable revision proof; never create both passes.
+pub(super) fn outbound_samples(
+    session: &Session,
+    packet: &wire::DecodedPacket,
+    requested: &[String],
+    expected: Option<&SampleBatch>,
+) -> StoreResult<SampleBatch> {
+    sample_batch(session, packet, requested, expected, adapter::MAX_SAMPLE_BYTES, true)
+}
+
 fn samples_with_budget(
     session: &Session,
     packet: &wire::DecodedPacket,
     requested: &[String],
     expected: Option<&SampleBatch>,
+    remaining: u64,
+) -> StoreResult<SampleBatch> {
+    sample_batch(session, packet, requested, expected, remaining, false)
+}
+
+fn sample_batch(
+    session: &Session,
+    packet: &wire::DecodedPacket,
+    requested: &[String],
+    expected: Option<&SampleBatch>,
     mut remaining: u64,
+    outbound: bool,
 ) -> StoreResult<SampleBatch> {
     let mut cache = BTreeMap::new();
     // Every chosen path is inspected once, no paths discovered or opened from
@@ -291,6 +316,7 @@ fn samples_with_budget(
     }
     let mut anchors = Vec::new();
     let mut proofs = Vec::new();
+    let mut outbound_proofs = BTreeMap::new();
     let mut inspect = |remaining: &mut u64,
                        record: ImportRecordId,
                        path: &str,
@@ -346,7 +372,17 @@ fn samples_with_budget(
                     // doing the work, not merely after accumulating all proofs.
                     charge(&mut remaining, cached.charge)?;
                     let text = cached.text.as_deref().ok_or(StoreError::Invalid("exact v2 sample missing text"))?;
-                    proofs.push(ExactAnchorSample::from_sample(&packet.series_id, thread, source, text)?);
+                    if outbound {
+                        let sample = LocalAnchorSample::from_sample(&anchor.path, anchor.start_char, anchor.end_char, &anchor.quote, text)?;
+                        conflict_unless(
+                            sample.version() == source && sample.anchor() == anchor,
+                            "outbound exact sample differs from selected tuple",
+                        )?;
+                        let ImportSampleStatus::Sampled { dirty, .. } = status else { unreachable!("exact sample") };
+                        outbound_proofs.insert(thread.thread_id.clone(), (sample, dirty));
+                    } else {
+                        proofs.push(ExactAnchorSample::from_sample(&packet.series_id, thread, source, text)?);
+                    }
                 }
             }
         }
@@ -364,7 +400,7 @@ fn samples_with_budget(
             }
         }
     }
-    Ok(SampleBatch { paths: cache.into_values().map(|sample| sample.evidence).collect(), anchors, proofs })
+    Ok(SampleBatch { paths: cache.into_values().map(|sample| sample.evidence).collect(), anchors, proofs, outbound_proofs })
 }
 
 /// Explicit packet selection plus the actual pinned versioned local store. A read
