@@ -74,3 +74,140 @@ none of W01–W08 is signed off end to end on a native desktop.
 Separate release blockers still require the clean-machine install smoke and real
 crash/reopen/autosave/recovery acceptance in UI Plan §1.2. This record neither closes them
 nor authorizes installations, compilation, system setting changes, or access to real user data.
+
+## Supplemental multi-page headless QA (W05)
+
+The initial two explicitly ignored `workspace_multipage_pdf_*` tests in
+`crates/ui-egui/src/pdf/multipage_qa.rs` require a working offscreen wgpu renderer, the
+matching existing synthetic sample PDF and a four-page repeat of that PDF. This is
+an additional test/report, **not native W05 acceptance**. No compiler, download,
+real desktop window, new dependency or user project is involved. The four pages
+are actual parsed/rasterized pages, but all have the same content and dimensions;
+this is not a large or varied PDF corpus. The tests use a temporary project copy,
+autosave off, untrusted adopted PDF (must remain Unverified), and unchanged bytes
+for all copied source/config files. PNGs are no-clobber local ignored artifacts,
+not new baselines.
+
+To reproduce, first provide the existing matching synthetic `sample/hello/main.pdf`
+(one page, not an arbitrary user's PDF). With `pdfunite` already available, run:
+
+```sh
+mkdir -p "$PWD/target"
+out=$(mktemp -d "$PWD/target/dot-multipage-qa.XXXXXX") || exit 1
+sample="$PWD/sample/hello/main.pdf"
+pdfunite "$sample" "$sample" "$sample" "$sample" "$out/repeated-sample.pdf" || exit 1
+WORKSPACE_MULTIPAGE_PDF="$out/repeated-sample.pdf" \
+WORKSPACE_MULTIPAGE_PICTURES="$out" REQUIRE_SNAPSHOTS=1 \
+  cargo test --offline --locked -j1 --workspace --lib -- workspace_multipage_pdf_ --ignored --nocapture --test-threads=1
+```
+
+The opt-in tests assert a real current page raster, 87.5% and 125% scales, valid
+page navigation including toolbar clicks, warm 100% wheel traversal through at
+least three pages, and replacement by the one-page PDF without reusing a delayed
+old-generation worker reply. They also request fit-width/height/page at page 3,
+resize the synthetic viewport from 1920×1080 through 900×600 and back, and send an
+actual pointer drag to the right splitter, checking raster reuse during the drag
+and recording reading-page changes. A failed reading-position assertion is a QA
+finding, not a reason to waive the requirement. No production code changes were
+part of the initial R0 test slice.
+
+The local timing report gives the median, p95 and maximum of UI harness steps and
+separately of offscreen render/readback. Neither includes native compositor
+presentation, and a development-profile report is not the release-frame budget
+from UI Plan §5. Capture the machine/profile and concrete outcomes with any report;
+never treat a passing ignored test or a static image as proof of native scroll
+latency, preservation of an arbitrary reading position, OS scaling, IME or AT.
+
+### Recorded initial result (2026-12-24)
+
+On pop-os Linux x86_64 (AMD Ryzen 5 5600H, Rust 1.99.1, optimized development
+profile with debug info/incremental disabled), base `e861728` plus the test-only
+harness: **1 pass, 1 fail** in 5.67 s (workspace-library filter, no other tests
+run). The source/config copy matched the repository's synthetic sample; `pdfunite`
+24.02.0 combined the 110,064-byte one-page fixture into a 464,079-byte four-page
+PDF, each page 612×792 pt. Neither compiler nor native window ran. Inputs were at
+synthetic 60 Hz and 1 pixel/point, Light/EN; kittest disables scroll animations.
+
+- **PASS `workspace_multipage_pdf_navigation_raster_and_stale_generation`:**
+  all four pages rendered; 87.5/125% real textures, previous/next toolbar clicks,
+  wheel traversal across pages 1–4 at warm 100%; one-page replacement cleared
+  prior page/texture state and ignored the intentionally delayed old-generation
+  raster before the current-generation worker barrier. The first fitted-page
+  texture became ready in 223.72 ms, including harness creation and settling,
+  not native presentation. Source/config bytes unchanged; no build trust/dirty
+  source and the adopted PDF remained unverified throughout.
+- **FAIL `workspace_multipage_pdf_fit_resize_and_drag`:** after choosing page 3,
+  fit-width, fit-height and fit-page all moved to page 4 when shrinking from
+  1920×1080 to 900×600, then to page 2 on restoring 1920×1080. Dragging the
+  right divider (PDF width 794→650 logical points) did reuse the old raster scale
+  while held, but the reading page moved 3→4 and stayed on 4 after release. This
+  is a reproducible W05 reading-position regression, not a renderer/test setup
+  failure. The final assertion intentionally remains strict. The resize changes
+  the fitted scale while keeping an absolute vertical scroll offset; that is a
+  candidate cause for a separate product fix, not patched in this R0 slice.
+
+| Local headless observation | Samples | Median (ms) | p95 (ms) | Max (ms) |
+|---|---:|---:|---:|---:|
+| Warm 100% wheel, UI step | 30 | 3.22 | 3.90 | 3.95 |
+| Warm 100% wheel, render/readback | 30 | 53.04 | 59.35 | 59.79 |
+| Actual splitter drag, UI step | 12 | 3.71 | 4.30 | 4.30 |
+| Actual splitter drag, render/readback | 12 | 52.37 | 62.87 | 62.87 |
+
+All 12 PNGs were visually inspected. The sample text is genuinely rasterized;
+wide views visibly show page 2/4 after the resize and 4/4 after the drag, while
+narrow views show page label 4 and the compact toolbar. The separate editor/PDF
+cards and on-disk/unverified warning remain visible. Fit-height at the narrow
+width is horizontally clipped inside its own scrollable card (not painted over
+the editor). The repeated sample's internal printed page number is always 1;
+use the viewer's page box/labels and the test's `current_page`, not that printed
+number, for evidence. The one-page replacement displays 1/1. No general
+performance budget, native W05, clean-install, IME, or accessibility sign-off is
+claimed. The initial `run.log` and `multipage-*.png` (including the failed case)
+remain in ignored `target/dot-multipage-qa.*` for inspection. No current package
+artifact was smoke-tested: the cached release binary predates this base.
+
+### R1 reading-anchor fix and repeat (same machine/fixture)
+
+The narrow PDF fix retains the last measured page rectangles, drawn scroll offset,
+viewport and fitted scale; when fitted geometry changes, it maps the reading point
+on the actual paper into the new scale, preserving fixed gaps and the preceding
+pages' individual heights. End-of-frame deliberate scrolling is included rather
+than undone. The one-frame scroll adjustment is clamped to the valid extent;
+explicit page jumps, pending workspace/load offsets and manual zoom keep their
+own paths. Steady geometry does not force scroll, and load/clear discard the old
+geometry without changing raster-generation checks. For mixed page heights a page
+containing the viewport centre wins (in a gap, use the nearest edge).
+
+After the fix, the unchanged first two opt-in tests and a third relative-anchor
+regression all **passed (3/3, 6.10 s)** on the same synthetic four-page PDF. For all
+three fit modes, the original page 3→4→2 failure is now **3→3→3**, and the actual
+794→650-point divider drag is **3→3→3** with raster scale reuse. The third test
+checks a non-centred page-local reading point across repeated resizes (within four
+PDF points for pixel rounding), real wheel scrolling afterwards without snapping
+back, and same-frame explicit jumps plus resize at the first/last page boundaries.
+The original stale-generation/nav/zoom test still passes. The additional focused
+`cargo test --offline --locked -j1 --workspace --lib -- pdf --test-threads=1`
+run passed 39 tests (37 UI including the new mixed-height/scroll-offset/clamp unit
+case, and two pre-existing build tests matched by `pdf`; those use installed
+pdfLaTeX/bibliography tools only on their own temporary fixtures). The three new
+opt-in tests remained ignored in that run. The multi-page test harness itself
+still runs no compiler, changes no copied source/config bytes and does not grant
+build trust. No network/download or native GUI is involved in either test run.
+
+| Local headless repeat | Samples | Median (ms) | p95 (ms) | Max (ms) |
+|---|---:|---:|---:|---:|
+| Warm 100% wheel, UI step | 30 | 2.78 | 3.18 | 3.52 |
+| Warm 100% wheel, render/readback | 30 | 49.22 | 50.97 | 51.25 |
+| Actual splitter drag, UI step | 12 | 3.57 | 4.32 | 4.32 |
+| Actual splitter drag, render/readback | 12 | 49.24 | 54.49 | 54.49 |
+
+Fitted texture readiness was 218.52 ms with harness creation/settling. All 13
+new PNGs were opened: the wide-fit page box now shows 3/4, narrow captures show
+page label 3, and the drag-release image shows 3/4 with the two cards separated;
+the one-page replacement still shows 1/1 and first-page boundary 1/4. The
+unverified warning remains visible. The original failure artifacts/log are retained
+separately; the rerun is in ignored `target/dot-multipage-qa-r1.*`, including
+`pdf-regressions.log`, `multipage.log` and PNGs. These are development-profile,
+headless measurements, not evidence of universal performance improvement or the
+native release-frame budget. End-to-end W05 and the native acceptance matrix
+above remain open.
