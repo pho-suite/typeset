@@ -66,6 +66,13 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
 
 ## 4. Chưa có (có thể làm sau)
 
+- **Acceptance native thanh tiêu đề tích hợp (roadmap R1):** đã triển khai và test
+  headless tập trung, gồm nút Linux/Windows bên phải Layout (và hàng trên Dashboard),
+  kéo/double-click vùng trống, command resize và Quit có bảo vệ. Traffic light
+  macOS native giữ bên trái; desktop không hỗ trợ hoặc tùy chọn Dùng thanh tiêu đề
+  hệ thống giữ decoration native. Còn cần QA native window manager kéo/resize/snap,
+  bàn phím/trợ năng và màn hình/DPI ([UI-PLAN.vi.md, §10.13](UI-PLAN.vi.md)).
+
 - Template gallery lớn hơn.
 - Chính tả bằng `craft-proof` thay `aspell`; AI qua lớp AI dùng chung (`craft-ai-core`).
 - In ấn nâng cao.

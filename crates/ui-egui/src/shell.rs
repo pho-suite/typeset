@@ -337,59 +337,129 @@ impl PhoTypesetApp {
                         ui.close();
                     }
                 });
-                if let Some((title, root)) = self.session.project().map(|project| {
+                let project_info = self.session.project().map(|project| {
                     let folder = project.root().file_name().and_then(|name| name.to_str()).unwrap_or("Project").to_string();
                     (self.project_title().unwrap_or(folder), project.root().display().to_string())
-                }) {
-                    // Centred on the window, whatever the menus on either side take. A horizontal
-                    // layout does not centre its content, so the button is placed in a box of the
-                    // width it took last frame (and the frame repaints once when that changes).
-                    let bar = ui.max_rect();
-                    let width_id = ui.scope_id().with("project-title-width");
-                    // Leave the menus on both sides their room even after the window narrows.
-                    let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(bar.width() * 0.2).min((bar.width() - 420.0).max(120.0));
-                    let centre = egui::Rect::from_center_size(bar.center(), vec2(width, bar.height()));
-                    let layout = Layout::left_to_right(Align::Center);
-                    let project = ui
-                        .scope_builder(egui::UiBuilder::new().max_rect(centre).layout(layout), |ui| components::menu_button(ui, &title, None))
-                        .inner;
-                    if (project.rect.width() - width).abs() > 0.5 {
-                        ui.data_mut(|data| data.insert_temp(width_id, project.rect.width()));
-                        ui.ctx().request_repaint();
-                    }
-                    components::menu_for(&project).show(|ui| {
-                        ui.label(RichText::new(root).small().weak());
-                        components::menu_separator(ui);
-                        self.command_menu_item(ui, palette::Command::ExportPdf);
-                        self.command_menu_item(ui, palette::Command::DownloadSource);
-                        if components::menu_item(ui, i18n::t("Check for submission…"), true).clicked() {
-                            self.open_preflight();
-                            ui.close();
-                        }
-                        components::menu_separator(ui);
-                        if components::menu_item(ui, i18n::t("Main document…"), true).clicked() {
-                            self.open_main_selector();
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Project history…"), true).clicked() {
-                            self.open_history();
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Rename project…"), self.store.is_some()).clicked() {
-                            self.open_rename_project(title.clone());
-                            ui.close();
-                        }
-                    });
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let layout = crate::components::button_icon(ui, i18n::t("Layout"), crate::components::Kind::Ghost, icons::LAYOUT);
-                    crate::components::menu_for(&layout).show(|ui| self.layout_menu(ui));
-                    if crate::components::button_icon(ui, i18n::t("History"), crate::components::Kind::Ghost, icons::HISTORY).clicked() {
-                        self.open_history();
-                    }
                 });
+                if crate::window_chrome::active(ui.ctx()) {
+                    let bar = ui.max_rect();
+                    let left = ui.cursor().left();
+                    let right = self.show_top_end(ui, true);
+                    let gap = egui::Rect::from_min_max(egui::pos2(left, bar.top()), egui::pos2(right, bar.bottom()));
+                    // Reserve a real drag target; constrain the title to the
+                    // actual gap after the two interactive groups have drawn.
+                    // At compact width use the project's full-name icon tooltip.
+                    if let Some((title, root)) = project_info {
+                        let room = gap.width() - theme::spacing::XL;
+                        if room >= theme::size::SLIM {
+                            let label = crate::window_chrome::fit_title(ui, &title, room);
+                            let width = label.as_ref().map_or(theme::size::SLIM, |(_, width)| *width).min(room);
+                            let centre = bar.center().x.clamp(gap.left() + width / 2.0, gap.right() - width / 2.0);
+                            let slot = egui::Rect::from_center_size(egui::pos2(centre, bar.center().y), vec2(width, bar.height()));
+                            let project = ui
+                                .scope_builder(egui::UiBuilder::new().max_rect(slot).layout(Layout::left_to_right(Align::Center)), |ui| {
+                                    ui.set_clip_rect(ui.clip_rect().intersect(slot));
+                                    if let Some((label, _)) = &label {
+                                        components::menu_button(ui, label, None)
+                                    } else {
+                                        icons::icon_button(ui, icons::FOLDER, &title)
+                                    }
+                                })
+                                .inner;
+                            self.project_title_menu(&project, title, root);
+                            crate::window_chrome::drag_blank(
+                                ui,
+                                "editor-drag-leading",
+                                egui::Rect::from_min_max(gap.min, egui::pos2(slot.left(), gap.bottom())),
+                            );
+                            crate::window_chrome::drag_blank(
+                                ui,
+                                "editor-drag-trailing",
+                                egui::Rect::from_min_max(egui::pos2(slot.right(), gap.top()), gap.max),
+                            );
+                        } else {
+                            crate::window_chrome::drag_blank(ui, "editor-drag-compact", gap);
+                        }
+                    } else {
+                        crate::window_chrome::drag_blank(ui, "editor-drag-empty", gap);
+                    }
+                } else {
+                    if let Some((title, root)) = project_info {
+                        // Preserve the native-decoration layout and its centred project menu.
+                        let bar = ui.max_rect();
+                        let width_id = ui.scope_id().with("project-title-width");
+                        let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(bar.width() * 0.2).min((bar.width() - 420.0).max(120.0));
+                        let centre = egui::Rect::from_center_size(bar.center(), vec2(width, bar.height()));
+                        let project = ui
+                            .scope_builder(egui::UiBuilder::new().max_rect(centre).layout(Layout::left_to_right(Align::Center)), |ui| {
+                                components::menu_button(ui, &title, None)
+                            })
+                            .inner;
+                        if (project.rect.width() - width).abs() > 0.5 {
+                            ui.data_mut(|data| data.insert_temp(width_id, project.rect.width()));
+                            ui.ctx().request_repaint();
+                        }
+                        self.project_title_menu(&project, title, root);
+                    }
+                    self.show_top_end(ui, false);
+                }
             });
         });
+    }
+
+    fn project_title_menu(&mut self, project: &pho_ui::buttons::ButtonOutput, title: String, root: String) {
+        components::menu_for(project).show(|ui| {
+            ui.label(RichText::new(root).small().weak());
+            components::menu_separator(ui);
+            self.command_menu_item(ui, palette::Command::ExportPdf);
+            self.command_menu_item(ui, palette::Command::DownloadSource);
+            if components::menu_item(ui, i18n::t("Check for submission…"), true).clicked() {
+                self.open_preflight();
+                ui.close();
+            }
+            components::menu_separator(ui);
+            if components::menu_item(ui, i18n::t("Main document…"), true).clicked() {
+                self.open_main_selector();
+                ui.close();
+            }
+            if components::menu_item(ui, i18n::t("Project history…"), true).clicked() {
+                self.open_history();
+                ui.close();
+            }
+            if components::menu_item(ui, i18n::t("Rename project…"), self.store.is_some()).clicked() {
+                self.open_rename_project(title.clone());
+                ui.close();
+            }
+        });
+    }
+
+    /// Right-aligned real controls. Return the leftmost free boundary for the
+    /// title/drag region; the accessible icon-only compact layout preserves
+    /// both menus when caption buttons consume the end of the row.
+    fn show_top_end(&mut self, ui: &mut Ui, integrated: bool) -> f32 {
+        let compact = integrated && (ui.max_rect().width() < 1050.0 || ui.available_width() < 380.0);
+        let mut left = ui.max_rect().right();
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if integrated && crate::window_chrome::controls(ui) {
+                self.request_release(ui.ctx(), Release::Quit);
+            }
+            let layout = if compact {
+                icons::icon_button(ui, icons::LAYOUT, i18n::t("Layout"))
+            } else {
+                components::button_icon(ui, i18n::t("Layout"), components::Kind::Ghost, icons::LAYOUT)
+            };
+            components::menu_for(&layout).show(|ui| self.layout_menu(ui));
+            let history = if compact {
+                icons::icon_button(ui, icons::HISTORY, i18n::t("History"))
+            } else {
+                components::button_icon(ui, i18n::t("History"), components::Kind::Ghost, icons::HISTORY)
+            };
+            if history.clicked() {
+                self.open_history();
+            }
+            left = ui.cursor().right();
+        });
+        left
     }
 
     pub(crate) fn show_rail(&mut self, ui: &mut Ui) {
@@ -862,6 +932,7 @@ impl PhoTypesetApp {
         }
         components::menu_check(ui, &mut self.show_breadcrumbs, i18n::t("Show breadcrumbs"));
         components::menu_check(ui, &mut self.equation_preview, i18n::t("Show equation preview"));
+        crate::window_chrome::menu_preference(ui);
     }
 
     pub(crate) fn show_toast(&mut self, ctx: &egui::Context) {
@@ -1099,7 +1170,11 @@ impl PhoTypesetApp {
             self.autosave_tick(ui.ctx());
         }
         if self.screen == Screen::Gallery {
+            if crate::window_chrome::standalone(ui, !self.lifecycle_blocked()) {
+                self.request_release(ui.ctx(), Release::Quit);
+            }
             self.gallery.show(ui);
+            self.show_confirmation(ui.ctx());
             return;
         }
         if self.screen == Screen::Dashboard {
@@ -1108,6 +1183,9 @@ impl PhoTypesetApp {
             return;
         }
         if self.history_view.is_some() {
+            if crate::window_chrome::standalone(ui, !self.lifecycle_blocked() && !self.dialog_open()) {
+                self.request_release(ui.ctx(), Release::Quit);
+            }
             self.show_history_screen(ui);
             return;
         }

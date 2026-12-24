@@ -2161,3 +2161,62 @@ stable selection/re-anchor, Accept/Undo/explicit Save and failure paths. Native
 Windows/macOS/Linux picker, keyboard/AT, DPI and compact-layout qualification
 remain open. Portable exchange import/export preview, conflicts and issuance remain
 separate C/D work. No new dependencies, permission, automatic source save or network.
+
+### 10.14. Integrated window title bar (R1, implemented; native QA open)
+
+**Goal:** more editing space without losing safe, familiar window behavior. Linux and
+Windows should use integrated app chrome instead of a separate native title bar.
+The main Editor row places Minimize, Maximize/Restore and Close **to the right of
+Layout**; Dashboard uses the same window controls at the right of its own top row.
+Keep the existing menus/project context, pane controls and presenter window behavior.
+On macOS retain the native left traffic lights and platform title bar/window
+management; no custom duplicated close/minimize/maximize buttons there.
+
+Use the existing egui viewport/eframe window APIs, theme tokens and named accessible
+buttons; no dependency or OS permission changes. A non-interactive blank strip is
+a safe drag target, with double-click toggling maximize/restore, never intercepting
+menu, tab, editor, splitter, button, or text input. Preserve the ordinary native
+resize edges/corners and snap/tiling where the platform/window manager supports it.
+If those capabilities cannot be provided safely by the available platform APIs or
+cannot be identified reliably, retain native decorations rather than shipping a
+window that cannot be resized/moved/closed. Custom close must enter the same
+existing dirty project/build/recovery Quit lifecycle as the operating system;
+Save/Discard/Cancel and build cancellation must never be bypassed.
+
+**Acceptance:** headless control commands, AccessKit names, keyboard activation,
+safe drag/double-click/hit regions, compact 900/1024 px and DPI-scaled geometry,
+no clipping of Layout or menus, both themes and dashboard/editor transitions;
+native QA separately on supported Linux/X11/Wayland, Windows and native macOS
+traffic lights, including 125/150% scaling, maximize/restore, monitor movement,
+edge/corner resize, OS snap/tiling and dirty close/Cancel. Headless command or
+layout tests cannot certify native window-manager integration.
+
+**Implemented and headless evidence:** the root opens with native decoration and
+switches only after the existing desktop policy and actual egui viewport facts
+support it. Tiling/unsupported or explicitly system-selected chrome stays native;
+macOS is not changed. Layout (Editor) / Edit (Dashboard) → Use system title bar
+keeps a normal per-user preference through existing UI settings; no new
+preferences file, dependency or OS permission. The existing `PHO_TYPESET_TITLEBAR=system`
+desktop-policy override is also respected. Caption actions use existing
+keyboard/AccessKit-capable theme buttons, and Close invokes the same guarded Quit
+lifecycle directly. Compact widths keep Layout/History as named icon buttons;
+an oversized project title is elided or becomes its named project icon. Focus
+mode keeps the editor top bar; full-window History/Gallery have a compact
+caption strip; the separate Presenter is unchanged. In normal windows an
+eight-point logical gutter reserves all eight resize zones outside content;
+maximized and fullscreen windows do not expose resize grips. Primary drag and
+double-click only in free top-bar regions send viewport commands; native window
+placement/snap behavior is delegated to the OS, not reimplemented (no promise
+of Windows 11 maximize-hover snap flyouts).
+
+Six focused headless tests pass on Linux: actual caption AccessKit and keyboard
+Enter/Space (including printable Space without source insertion), dirty close /
+Cancel and separately approved Discard (source unchanged), 900/1024 logical px
+in both themes at 125/150% (including Vietnamese 900/150%), native fallback and
+old preference compatibility, actual edge/corner commands, disjoint gutter
+geometry, Dashboard blank drag/double-click and menu exclusion, and controls
+remaining available in alternate screens. **Still outstanding:** actual native
+pop-os Linux/X11/Wayland, Windows, and macOS smoke; real drag, resize, minimize,
+maximize/restore, OS snapping and monitor/DPI transitions, native keyboard/
+assistive technology and dirty close lifecycle. No native desktop launch or
+window-manager verification was performed in this slice.

@@ -15,6 +15,8 @@ fn main() -> eframe::Result {
         viewport: viewport
             .with_app_id("ai.storyteller.pho-typeset")
             .with_title("PHO Typeset")
+            // Keep a usable native frame until the root reports supported viewport facts.
+            .with_decorations(true)
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([900.0, 600.0]),
         ..Default::default()

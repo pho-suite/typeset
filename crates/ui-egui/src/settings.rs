@@ -49,6 +49,8 @@ pub(crate) struct StoredAi {
 #[serde(default)]
 pub(crate) struct UiSettings {
     pub theme: ThemeChoice,
+    /// Native title bar fallback on supported Linux/Windows.
+    pub system_title_bar: bool,
     pub language: Option<String>,
     pub show_left: bool,
     pub build_on_save: bool,
@@ -74,6 +76,7 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             theme: ThemeChoice::System,
+            system_title_bar: false,
             language: None,
             show_left: true,
             build_on_save: false,

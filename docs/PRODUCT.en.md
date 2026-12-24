@@ -68,6 +68,14 @@ declaration and figure/table internals still require Code. Older saved Visual/WY
 
 ## 4. Not there yet (possible later)
 
+- **Native acceptance of integrated title bar (R1 roadmap):** implemented and covered by
+  focused headless tests, including Linux/Windows caption buttons to the right of Layout
+  (Dashboard top row too), blank-region drag/double-click, resize commands and guarded Quit.
+  Native macOS traffic lights stay left; unsupported desktop capability or the user's
+  Use system title bar preference retains native decorations. Actual native window-manager
+  drag/resize/snap, keyboard/accessibility and monitor/DPI QA still required
+  ([UI-PLAN.en.md, §10.13](UI-PLAN.en.md)).
+
 - A larger template gallery.
 - Spelling with `craft-proof` instead of `aspell`; AI through the shared AI layer (`craft-ai-core`).
 - Advanced printing.
