@@ -2228,9 +2228,14 @@ fn editor_snapshot(theme: egui::Theme, name: &str) {
 }
 
 /// The P2b spike editor must draw the same picture as `TextEdit`.
+/// Check each theme independently so one mismatch cannot hide the other.
 #[test]
-fn snapshot_line_editor_matches_text_edit() {
+fn snapshot_line_editor_matches_text_edit_dark() {
     editor_snapshot_with(egui::Theme::Dark, "editor-dark", true);
+}
+
+#[test]
+fn snapshot_line_editor_matches_text_edit_light() {
     editor_snapshot_with(egui::Theme::Light, "editor-light", true);
 }
 
@@ -6599,31 +6604,39 @@ fn install_progress_is_announced() {
 }
 
 /// Install compilers on the empty editor screen: the list in dark, the confirmation in light.
+/// Test each independently, retaining the exact fixture and golden names.
 #[test]
-fn snapshot_install_compilers() {
-    for (theme, name, review) in [(egui::Theme::Dark, "setup-list-dark", false), (egui::Theme::Light, "setup-confirm-light", true)] {
-        let _gpu = crate::snapshots::gpu_lock();
-        let mut app = PhoTypesetApp::empty();
-        app.autosave = false;
-        app.open_project(sample_dir().unwrap(), None, false);
-        app.screen = Screen::Editor;
-        app.pane_layout = PaneLayout::EditorOnly;
-        app.toast = None;
-        app.setup = Some(crate::setup_view::SetupState { rows: setup_rows(), selected: review.then_some(0), focus: true, ..Default::default() });
-        let mut frame = eframe::Frame::_new_kittest();
-        let mut harness = egui_kittest::Harness::builder()
-            .with_context(crate::snapshots::context())
-            .with_size(egui::vec2(1280.0, 720.0))
-            .with_theme(theme)
-            .wgpu()
-            .build_ui(|ui| app.ui(ui, &mut frame));
-        for _ in 0..6 {
-            crate::fonts::pho_input(&harness.ctx);
-            harness.step();
-        }
-        if let Some(image) = crate::snapshots::render(&mut harness) {
-            crate::snapshots::compare(name, &image);
-        }
+fn snapshot_install_compilers_dark() {
+    snapshot_install_compilers_with(egui::Theme::Dark, "setup-list-dark", false);
+}
+
+#[test]
+fn snapshot_install_compilers_light() {
+    snapshot_install_compilers_with(egui::Theme::Light, "setup-confirm-light", true);
+}
+
+fn snapshot_install_compilers_with(theme: egui::Theme, name: &str, review: bool) {
+    let _gpu = crate::snapshots::gpu_lock();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    app.open_project(sample_dir().unwrap(), None, false);
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.toast = None;
+    app.setup = Some(crate::setup_view::SetupState { rows: setup_rows(), selected: review.then_some(0), focus: true, ..Default::default() });
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut harness = egui_kittest::Harness::builder()
+        .with_context(crate::snapshots::context())
+        .with_size(egui::vec2(1280.0, 720.0))
+        .with_theme(theme)
+        .wgpu()
+        .build_ui(|ui| app.ui(ui, &mut frame));
+    for _ in 0..6 {
+        crate::fonts::pho_input(&harness.ctx);
+        harness.step();
+    }
+    if let Some(image) = crate::snapshots::render(&mut harness) {
+        crate::snapshots::compare(name, &image);
     }
 }
 
