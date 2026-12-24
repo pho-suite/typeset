@@ -1552,8 +1552,7 @@ mod tests {
         }
         std::fs::write(library.path().join("projects.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         let mut store = Some(ProjectStore::open(library.path()).unwrap());
-        let mut state = DashboardState::default();
-        state.sort = SortBy::Title;
+        let mut state = DashboardState { sort: SortBy::Title, ..Default::default() };
         dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![]);
         let (_, tree) = dashboard_frame(&ctx, &mut state, &mut store, 1000.0, vec![]);
         let recent = named_node(&tree, "Recent projects");
