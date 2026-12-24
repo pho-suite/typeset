@@ -13,6 +13,7 @@ not translated.
 | Roadmap status index | [ROADMAP-STATUS.vi.md](ROADMAP-STATUS.vi.md) | [ROADMAP-STATUS.en.md](ROADMAP-STATUS.en.md) | Current audited main, runtime versus evidence/plan, pending PRs, native QA and next slices |
 | VUX-0a evidence | [VUX0A-BASELINE.vi.md](VUX0A-BASELINE.vi.md) | [VUX0A-BASELINE.en.md](VUX0A-BASELINE.en.md) | 32 synthetic workspace raster cases, 24 compact geometry cases, provenance and remaining QA |
 | VUX-0b1 editor evidence | [VUX0B-EDITOR.vi.md](VUX0B-EDITOR.vi.md) | [VUX0B-EDITOR.en.md](VUX0B-EDITOR.en.md) | Five editor states, 48 real synthetic raster cases, 120 compact input/geometry cases; remaining menus/PDF/native QA |
+| VUX-0b3b PDF Find observation | [VUX0B3B-PDF-FIND.vi.md](VUX0B3B-PDF-FIND.vi.md) | [VUX0B3B-PDF-FIND.en.md](VUX0B3B-PDF-FIND.en.md) | 12 real compact cases with clipped field/Close, source/PDF invariants, no geometry/native acceptance |
 | Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
 | Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
 | Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
