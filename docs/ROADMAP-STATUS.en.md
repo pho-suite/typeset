@@ -34,7 +34,7 @@ release evidence.
 |---|---|
 | W01–W08 acceptance | [#30](https://github.com/pho-suite/typeset/pull/30) added synthetic scale/locale test and headless evidence matrix. W05 later real multi-page headless evidence in #38/#52. **No native end-to-end sign-off for W01–W08.** |
 | F03 benchmark | [#53](https://github.com/pho-suite/typeset/pull/53): measurement-only complete; 20 samples/FS, 3,901 included files NTFS3 p95 open/refresh 37.345/6.566 ms, tmpfs 31.930/4.033 ms; actual 4,000 accepted/4,001 ScanLimit. [Full report](F03-SCAN-BENCHMARK.en.md). No cap/scan change, slow/cold-I/O or UI-thread latency claim. |
-| Visual direction | [#48](https://github.com/pho-suite/typeset/pull/48) is a **plan**, not a new green palette/theme. VUX-0 partial (eight synthetic workspace renders at an older UI baseline); VUX-1 through VUX-6 proposed. |
+| Visual direction | [#48](https://github.com/pho-suite/typeset/pull/48) is a **plan**, not a merged palette/theme. Owner clarified 24 Dec 19:54: Overleaf-like style, existing Typeset-logo violet/lavender colours (not green). [VUX-0a #62](https://github.com/pho-suite/typeset/pull/62) merged at `de12f7d` (24/24 compact cases and 32/32 synthetic production-default LineEditor/split rasters); [evidence and limits](VUX0A-BASELINE.en.md). VUX-0b remaining states pending; VUX-1 local candidate only, VUX-2–6 proposed. |
 | Feature/menu direction | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap and [#54](https://github.com/pho-suite/typeset/pull/54) **M0 inventory** delivered (22 existing stable palette IDs, six top-level menus), no command rerouted or removed. FP0 inventory partial; re-audit exact current handlers/gates before M1a/M1b/M2, all unimplemented. |
 
 ## 3. Not complete / separate decisions
@@ -68,9 +68,9 @@ release evidence.
    actual contrast roles, keyboard/AT and stable fixture/raster provenance; no private reference
    screenshots, project/account content or copied assets in Git. Native capture only with
    separately authorized access; it does not close native acceptance automatically.
-2. **VUX-1 (R1 style only):** Typeset-local semantic palette and buttons, primary green/neutral,
+2. **VUX-1 (R1 style only):** Typeset-local semantic palette and buttons, logo violet/lavender/neutral,
    split Compile/Stop, outline/ghost/selected/hover/focus/disabled. Use existing kit/tokens and
-   the palette candidates from the visual roadmap, preserve semantic warning/error/diff colors,
+   the logo-derived palette in the visual roadmap, preserve semantic warning/error/diff colors,
    dark/PDF paper preferences. Verify effective composited enabled text ≥4.5:1, focus/control
    ≥3:1, existing separator ≥1.15, positive AccessKit targets, both themes and all
    fixture states. Owner reviews comparable before/after style evidence before VUX-2; no new

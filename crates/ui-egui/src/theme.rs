@@ -1,9 +1,9 @@
-//! Semantic colours resolved from craft-theme.
+//! Typeset-local semantic colours resolved with the existing craft-theme kit.
 //!
 //! Syntax, PDF and editor-only colours stay here; every UI surface reads the same craft-theme
 //! tokens as the craft-ui components.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use egui::{Color32, Ui};
 use pho_theme::{Appearance, Contrast, Mode, Rgba, SUITE_DEFAULT, Size, Srgba, TextSize, Tokens as ThemeTokens, builtins, resolve};
@@ -135,7 +135,11 @@ pub(crate) fn pdf_sync_stroke(ui: &Ui) -> Color32 {
 }
 
 pub(crate) fn editor_active_line(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode { Color32::from_rgba_unmultiplied(255, 255, 255, 10) } else { Color32::from_rgba_unmultiplied(0, 0, 0, 8) }
+    active_line_color(ui.visuals().dark_mode)
+}
+
+fn active_line_color(dark: bool) -> Color32 {
+    if dark { Color32::from_rgba_unmultiplied(255, 255, 255, 10) } else { Color32::from_rgba_unmultiplied(0, 0, 0, 8) }
 }
 
 pub(crate) fn editor_gutter_line(ui: &Ui) -> Color32 {
@@ -317,17 +321,19 @@ pub(crate) struct Tokens {
     pub raised: Color32,
     /// Hairlines between regions and around cards; seen on every layer but never loud.
     pub separator: Color32,
-    /// Hairlines inside a raised layer (dialogs, popups): `separator` is the raised fill itself in
-    /// dark mode, so a rule there needs the suite's divider.
+    /// Hairlines inside raised layers (dialogs, popups).
     pub divider: Color32,
     /// The edge of a control that must be seen to be used (fields, checkboxes, outlined
     /// segments): 3:1 or more on every layer.
     pub control_border: Color32,
     /// Item states shared by rail items, tabs and rows: under the pointer, held down, chosen.
-    /// Translucent, so they work on every layer.
+    /// May be composited over each layer during the hover animation.
     pub hover: Color32,
     pub pressed: Color32,
     pub selected: Color32,
+    /// The quiet disabled presentation is never a dimmed primary action.
+    pub disabled_fill: Color32,
+    pub disabled_text: Color32,
     pub text_primary: Color32,
     pub text_secondary: Color32,
     pub text_muted: Color32,
@@ -342,7 +348,8 @@ pub(crate) struct Tokens {
     pub warning: Color32,
     pub error: Color32,
     pub focus_ring: Color32,
-    /// The fill craft-ui's `DialogHost` gives a dialog (the suite's panel surface): what sits
+    pub danger: ActionColors,
+    /// The fill craft-ui's `DialogHost` gives a dialog (the panel surface): what sits
     /// behind content drawn inside one.
     pub dialog: Color32,
 }
@@ -360,15 +367,16 @@ impl Tokens {
             canvas: rgba(theme.color.surface.canvas),
             // Light menus are white like the surface; the window stroke and shadow lift them.
             raised: rgba(if dark { theme.color.surface.raised } else { theme.color.surface.sunken }),
-            separator: rgba(if dark { theme.color.surface.panel } else { theme.color.line.border }),
+            separator: rgba(theme.color.line.border),
             divider: rgba(theme.color.line.divider),
-            // Faint text is under 3:1 on dark raised menus; muted holds it there.
-            control_border: rgba(if dark { theme.color.text.muted } else { theme.color.text.faint }),
-            // The same item states craft-ui's own controls use, so a selected row and a selected
-            // segment look alike; the accent appears only as the selection bar.
+            control_border: rgba(theme.color.line.control_edge),
+            // The same item states craft-ui's own controls use; pale selection has an
+            // independent contrasting accent/edge/marker, not colour alone.
             hover: rgba(theme.color.state.hover),
             pressed: rgba(theme.color.state.pressed),
             selected: rgba(theme.color.state.selected),
+            disabled_fill: rgba(theme.color.state.disabled_fill),
+            disabled_text: rgba(theme.color.text.disabled),
             text_primary: rgba(theme.color.text.normal),
             text_secondary: rgba(theme.color.text.muted),
             text_muted: rgba(theme.color.text.faint),
@@ -381,12 +389,57 @@ impl Tokens {
             warning: rgba(theme.color.status.warn.fg),
             error: rgba(theme.color.status.bad.fg),
             focus_ring: rgba(theme.color.line.focus),
+            danger: ActionColors {
+                rest: rgba(theme.color.status.bad.solid),
+                hover: rgba(theme.color.status.bad.solid_hover),
+                pressed: rgba(theme.color.status.bad.solid_pressed),
+                ink: rgba(theme.color.text.on_status),
+                edge: Some(rgba(theme.color.status.bad.fg)),
+            },
             dialog: rgba(theme.color.surface.panel),
         }
     }
 }
 
-/// A tone's soft fill and the ink that reads on it (badges), from the suite theme.
+/// A solid action has a single ink that holds contrast on all of its states.
+#[derive(Clone, Copy)]
+pub(crate) struct ActionColors {
+    pub rest: Color32,
+    pub hover: Color32,
+    pub pressed: Color32,
+    pub ink: Color32,
+    /// The preserved status red needs an independent edge on dark surfaces.
+    pub edge: Option<Color32>,
+}
+
+impl Tokens {
+    pub(crate) fn primary_action(&self) -> ActionColors {
+        ActionColors { rest: self.accent, hover: self.accent_hover, pressed: self.accent_pressed, ink: self.on_accent, edge: None }
+    }
+}
+
+/// Craft's neutral focus ring is drawn inside the face. Solid violet/red
+/// actions need their own on-fill focus ink (especially in dark mode).
+/// This adds paint only, preserving the kit's actual focus/activation.
+pub(crate) fn solid_action_outline(ui: &Ui, response: &egui::Response, action: ActionColors) {
+    if !response.enabled() || !ui.is_rect_visible(response.rect) {
+        return;
+    }
+    let stroke = if response.has_focus() { Some(egui::Stroke::new(2.0, action.ink)) } else { action.edge.map(|color| egui::Stroke::new(1.0, color)) };
+    if let Some(stroke) = stroke {
+        ui.painter().rect_stroke(response.rect, response.rect.height() / 2.0, stroke, egui::StrokeKind::Inside);
+    }
+}
+
+/// Log counts are filled by the *status* colour, not the accent. Choose the
+/// highest-contrast opaque ink without changing the status fill itself.
+pub(crate) fn on_status_count(fill: Color32) -> Color32 {
+    let fill = Rgba::rgb(fill.r(), fill.g(), fill.b());
+    let ink = if pho_theme::contrast_ratio(Rgba::BLACK, fill) >= pho_theme::contrast_ratio(Rgba::WHITE, fill) { Rgba::BLACK } else { Rgba::WHITE };
+    rgba(ink)
+}
+
+/// A tone's soft fill and the ink that reads on it (badges), from the Typeset theme.
 pub(crate) fn tone_colors(dark: bool, tone: pho_theme::variant::Tone) -> (Color32, Color32) {
     let theme = resolved(dark);
     (rgba(tone.soft_fill(theme)), rgba(tone.on_soft(theme)))
@@ -396,29 +449,132 @@ fn rgba(value: Rgba) -> Color32 {
     Color32::from(Srgba::from(value))
 }
 
-/// The suite theme, resolved once per appearance.
-/// The craft-ui root for `mode`: the suite theme with 4 px controls, and the edge of
-/// fields, selects and check boxes
-/// pinned to the same text tokens as `control_border` (faint in light, muted in dark). The
-/// theme's own control edge measured 1.9:1 (light) and 2.7:1 (dark) against field fills, under
-/// the 3:1 a control's boundary needs; these hold 3:1 (see the contrast test below).
-pub(crate) fn root_env(mode: Mode) -> pho_ui::runtime::env::RootEnv {
-    use pho_theme::ColorToken;
-    static DEF: LazyLock<std::sync::Arc<pho_theme::ThemeDef>> = LazyLock::new(|| {
-        let mut def = builtins().iter().find(|theme| theme.id.as_str() == SUITE_DEFAULT).unwrap_or(&builtins()[0]).clone();
-        def.pins.light.refs.insert(ColorToken::LineControlEdge, ColorToken::TextFaint);
-        def.pins.dark.refs.insert(ColorToken::LineControlEdge, ColorToken::TextMuted);
-        // A destructive button is a strong red with white text, as Primary is a strong blue: the
-        // suite's step-9 red is a pastel that takes dark text and reads as a warning tag.
-        for pins in [&mut def.pins.light, &mut def.pins.dark] {
-            pins.colors.insert(ColorToken::StatusBadSolid, Rgba::rgb(0xC5, 0x36, 0x2C));
-            pins.colors.insert(ColorToken::StatusBadSolidHover, Rgba::rgb(0xAE, 0x2E, 0x25));
-            pins.colors.insert(ColorToken::StatusBadSolidPressed, Rgba::rgb(0x96, 0x27, 0x1F));
-            pins.colors.insert(ColorToken::TextOnStatus, Rgba::rgb(0xFF, 0xFF, 0xFF));
+/// The existing suite base is copied locally; no shared theme, preference or
+/// persisted selection changes. One definition feeds both craft-ui and the
+/// hand-painted shell, so components cannot drift into different palettes.
+/// Brand colours from the unchanged assets/brand/pho-typeset.svg: the violet
+/// bowl/pen (#6D28D9) in Light and lavender highlights (#C4B5FD) in Dark.
+fn definition() -> &'static Arc<pho_theme::ThemeDef> {
+    use pho_theme::ColorToken as C;
+    static DEF: LazyLock<Arc<pho_theme::ThemeDef>> = LazyLock::new(|| {
+        let mut def = suite_definition().clone();
+        for mode in [Mode::Light, Mode::Dark] {
+            // Preserve the existing semantic status palette rather than
+            // re-deriving warning/error/diff-related colours from the brand accent.
+            let baseline = resolve(&def, appearance(mode), None).tokens.color;
+            let (pins, colors) = match mode {
+                Mode::Light => (
+                    &mut def.pins.light,
+                    &[
+                        (C::SurfaceBackground, 0xF2F1F6),
+                        (C::SurfacePanel, 0xF2F1F6),
+                        (C::SurfaceChrome, 0xF2F1F6),
+                        (C::SurfaceCanvas, 0xF4F3F8),
+                        (C::SurfaceRaised, 0xFFFFFF),
+                        (C::SurfaceSunken, 0xFFFFFF),
+                        (C::SurfaceControl, 0xEEEAF5),
+                        (C::SurfaceKnob, 0xFFFFFF),
+                        (C::TextNormal, 0x252038),
+                        (C::TextMuted, 0x59536C),
+                        (C::TextFaint, 0x655C76),
+                        (C::TextDisabled, 0x736C83),
+                        (C::TextOnAccent, 0xFFFFFF),
+                        (C::TextOnStrong, 0xFFFFFF),
+                        (C::TextOnSelected, 0x252038),
+                        (C::LineBorder, 0xDCD8E7),
+                        (C::LineDivider, 0xE6E3ED),
+                        (C::LineControlEdge, 0x7A718A),
+                        (C::LineOutline, 0x7A718A),
+                        (C::LineKnobEdge, 0x615473),
+                        (C::LineFocus, 0x49316F),
+                        (C::AccentSolid, 0x6D28D9),
+                        (C::AccentHover, 0x5B21B6),
+                        (C::AccentPressed, 0x4C1D95),
+                        (C::AccentStrong, 0x6D28D9),
+                        (C::AccentStrongHover, 0x5B21B6),
+                        (C::AccentStrongPressed, 0x4C1D95),
+                        (C::AccentSoft, 0xE9E0FB),
+                        (C::AccentBorder, 0x5B21B6),
+                        (C::AccentText, 0x5B21B6),
+                        (C::AccentOnSoft, 0x5B21B6),
+                        (C::StateHover, 0xEEEAF5),
+                        (C::StatePressed, 0xE3D9F5),
+                        (C::StateSelected, 0xE9E0FB),
+                        (C::StateSelectedHover, 0xE5DAF9),
+                        (C::StateDisabledFill, 0xEDEAF2),
+                    ][..],
+                ),
+                Mode::Dark => (
+                    &mut def.pins.dark,
+                    &[
+                        (C::SurfaceBackground, 0x201A2C),
+                        (C::SurfacePanel, 0x342C44),
+                        (C::SurfaceChrome, 0x201A2C),
+                        (C::SurfaceCanvas, 0x2A2438),
+                        (C::SurfaceRaised, 0x342C44),
+                        (C::SurfaceSunken, 0x201A2C),
+                        (C::SurfaceControl, 0x3A2F4C),
+                        (C::SurfaceKnob, 0xFFFFFF),
+                        (C::TextNormal, 0xF0ECF8),
+                        (C::TextMuted, 0xD2CADF),
+                        (C::TextFaint, 0xBBAFCF),
+                        (C::TextDisabled, 0x9B8EAE),
+                        (C::TextOnAccent, 0x251548),
+                        (C::TextOnStrong, 0x251548),
+                        (C::TextOnSelected, 0xF0ECF8),
+                        (C::LineBorder, 0x51445F),
+                        (C::LineDivider, 0x51445F),
+                        (C::LineControlEdge, 0xBAAACF),
+                        (C::LineOutline, 0xBAAACF),
+                        (C::LineKnobEdge, 0x251548),
+                        (C::LineFocus, 0xD6C6FF),
+                        (C::AccentSolid, 0xC4B5FD),
+                        (C::AccentHover, 0xD3C6FE),
+                        (C::AccentPressed, 0xAD99F0),
+                        (C::AccentStrong, 0xC4B5FD),
+                        (C::AccentStrongHover, 0xD3C6FE),
+                        (C::AccentStrongPressed, 0xAD99F0),
+                        (C::AccentSoft, 0x4A3A63),
+                        (C::AccentBorder, 0xD5C5FF),
+                        (C::AccentText, 0xD5C5FF),
+                        (C::AccentOnSoft, 0xD5C5FF),
+                        (C::StateHover, 0x3A2F4C),
+                        (C::StatePressed, 0x514069),
+                        (C::StateSelected, 0x4A3A63),
+                        (C::StateSelectedHover, 0x514069),
+                        (C::StateDisabledFill, 0x342C44),
+                    ][..],
+                ),
+            };
+            for &token in C::ALL.iter().filter(|token| token.path().starts_with("status.")) {
+                pins.refs.remove(&token);
+                pins.colors.insert(token, baseline.get(token));
+            }
+            for &(token, rgb) in colors {
+                pins.refs.remove(&token);
+                pins.colors.insert(token, Rgba::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8));
+            }
+            // A different, subtle editor/text selection plate. The source
+            // editor preserves its syntax glyph colours, so a strong primary
+            // tint would destroy their contrast. Opaque also prevents stacked
+            // selection spans/active lines from accumulating the tint. A
+            // separate range outline supplies the visible marker.
+            let selection = if mode == Mode::Light { Rgba::rgb(0xF6, 0xF0, 0xFF) } else { Rgba::rgb(0x3B, 0x23, 0x56) };
+            pins.refs.remove(&C::StateTextSelection);
+            pins.colors.insert(C::StateTextSelection, selection);
+            // Keep the existing Typeset destructive solid colours and white
+            // text. They are intentionally independent of the logo-violet accent.
+            for (token, color) in [
+                (C::StatusBadSolid, Rgba::rgb(0xC5, 0x36, 0x2C)),
+                (C::StatusBadSolidHover, Rgba::rgb(0xAE, 0x2E, 0x25)),
+                (C::StatusBadSolidPressed, Rgba::rgb(0x96, 0x27, 0x1F)),
+                (C::TextOnStatus, Rgba::WHITE),
+            ] {
+                pins.refs.remove(&token);
+                pins.colors.insert(token, color);
+            }
         }
-        // Shapes as Overleaf draws them: buttons with a label stay pills (the suite's own), and
-        // every other control (fields, selects, icon buttons, tabs, rows) takes 4 px: the suite's
-        // 3 px control radius plus one.
+        // Keep the existing 4 pt control corners and the primary pill.
         let mut shape = def.shape.unwrap_or(pho_theme::ShapeSeed {
             radius: None,
             radius_offset: None,
@@ -431,9 +587,21 @@ pub(crate) fn root_env(mode: Mode) -> pho_ui::runtime::env::RootEnv {
         });
         shape.radius_offset = Some(pho_theme::RadiusOffset { control: radius::MD - 3.0, surface: 0.0, window: 0.0 });
         def.shape = Some(shape);
-        std::sync::Arc::new(def)
+        Arc::new(def)
     });
-    pho_ui::runtime::env::RootEnv::default().library_theme(DEF.clone()).mode(mode)
+    &DEF
+}
+
+fn suite_definition() -> &'static pho_theme::ThemeDef {
+    builtins().iter().find(|theme| theme.id.as_str() == SUITE_DEFAULT).unwrap_or(&builtins()[0])
+}
+
+fn appearance(mode: Mode) -> Appearance {
+    Appearance { mode, contrast: Contrast::Standard, size: Size::Compact, text_size: TextSize::Small, reduced_motion: true }
+}
+
+pub(crate) fn root_env(mode: Mode) -> pho_ui::runtime::env::RootEnv {
+    pho_ui::runtime::env::RootEnv::default().library_theme(definition().clone()).mode(mode)
 }
 
 fn resolved(dark: bool) -> &'static ThemeTokens {
@@ -443,9 +611,7 @@ fn resolved(dark: bool) -> &'static ThemeTokens {
 }
 
 fn resolve_theme(mode: Mode) -> ThemeTokens {
-    let theme = builtins().iter().find(|theme| theme.id.as_str() == SUITE_DEFAULT).unwrap_or(&builtins()[0]);
-    let appearance = Appearance { mode, contrast: Contrast::Standard, size: Size::Compact, text_size: TextSize::Small, reduced_motion: true };
-    resolve(theme, appearance, None).tokens
+    resolve(definition(), appearance(mode), None).tokens
 }
 
 /// Apply the app-level spacing and focus treatment once after the theme is chosen.
@@ -491,8 +657,9 @@ pub(crate) fn install(ctx: &egui::Context) {
         style.visuals.window_fill = tokens.raised;
         style.visuals.window_stroke = egui::Stroke::new(1.0, tokens.separator);
         style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, tokens.separator);
-        style.visuals.selection.bg_fill = tokens.accent.gamma_multiply(0.35);
+        style.visuals.selection.bg_fill = rgba(resolved(dark).color.state.text_selection);
         style.visuals.selection.stroke = egui::Stroke::new(1.0, tokens.focus_ring);
+        style.visuals.text_cursor.stroke.color = tokens.focus_ring;
         style.visuals.widgets.active.bg_stroke = egui::Stroke::new(2.0, tokens.focus_ring);
         style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, tokens.control_border);
         ctx.set_style_of(theme, style);
@@ -505,6 +672,33 @@ pub(crate) fn tokens(ui: &Ui) -> Tokens {
 
 pub(crate) fn tokens_ctx(ctx: &egui::Context) -> Tokens {
     Tokens::from_visuals(&ctx.global_style().visuals)
+}
+
+/// Inspect actual painted faces in headless component regressions, including
+/// the craft kit's grouped shape lists. No GPU or snapshot regeneration.
+#[cfg(test)]
+pub(crate) fn painted_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<&egui::epaint::RectShape> {
+    fn visit<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::epaint::RectShape>) {
+        match shape {
+            egui::Shape::Rect(rect) => out.push(rect),
+            egui::Shape::Vec(items) => {
+                for item in items {
+                    visit(item, out);
+                }
+            }
+            _ => (),
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in shapes {
+        visit(&clipped.shape, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+pub(crate) fn matching_face(a: egui::Rect, b: egui::Rect) -> bool {
+    a.min.distance(b.min) <= 2.0 && a.max.distance(b.max) <= 2.0
 }
 
 #[cfg(test)]
@@ -571,6 +765,148 @@ mod tests {
     }
 
     #[test]
+    fn vux1_root_kit_palette_matches_painted_palette_and_keeps_status_colors() {
+        use pho_theme::ColorToken as C;
+        for (mode, egui_theme) in [(Mode::Light, egui::Theme::Light), (Mode::Dark, egui::Theme::Dark)] {
+            let ctx = crate::fonts::test_context();
+            ctx.set_theme(egui_theme);
+            super::install(&ctx);
+            crate::fonts::pho_input(&ctx);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let root = pho_ui::runtime::env::Env::of(ui);
+                let local = resolved(mode == Mode::Dark);
+                let tokens = super::tokens(ui);
+                // Actual craft-ui frame and local painter read one definition,
+                // including controls, selected states, and status badges.
+                assert_eq!(root.tokens.color, local.color);
+                assert_eq!(rgba(root.tokens.color.accent.strong), tokens.accent);
+                assert_eq!(rgba(root.tokens.color.line.control_edge), tokens.control_border);
+                assert_eq!(rgba(root.tokens.color.state.selected), tokens.selected);
+                let baseline = resolve(suite_definition(), appearance(mode), None).tokens.color;
+                for &token in C::ALL.iter().filter(|token| token.path().starts_with("status.")) {
+                    if !matches!(token, C::StatusBadSolid | C::StatusBadSolidHover | C::StatusBadSolidPressed) {
+                        assert_eq!(local.color.get(token), baseline.get(token), "unchanged status {}", token.path());
+                    }
+                }
+                assert_eq!(local.color.status.bad.solid, Rgba::rgb(0xC5, 0x36, 0x2C));
+                assert_eq!(local.color.text.on_status, Rgba::WHITE);
+            });
+            output.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn vux1_effective_action_selection_and_focus_contrast() {
+        use pho_theme::variant::{Emphasis, Tone, VariantLook};
+        for dark in [false, true] {
+            let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            let t = Tokens::from_visuals(&visuals);
+            let local = resolved(dark);
+            let c = &local.color;
+            let check = |name: &str, ink, fill, min| {
+                let ratio = contrast(ink, fill);
+                assert!(ratio >= min, "{name} dark={dark}: {ratio:.2} (<{min})");
+            };
+            let layers = [t.frame, t.rail, t.surface, t.canvas, t.raised, t.dialog];
+            for background in layers {
+                check("neutral focus", t.focus_ring, background, 3.0);
+                check("disabled ink", t.disabled_text, background, 3.0);
+                check("outline edge", rgba(c.line.outline), background, 3.0);
+                for state in [t.hover, t.pressed, t.selected, rgba(c.state.selected_hover)] {
+                    let fill = over(state, background);
+                    check("state primary text", t.text_primary, fill, 4.5);
+                    check("state secondary text", t.text_secondary, fill, 4.5);
+                    check("neutral focused state", t.focus_ring, fill, 3.0);
+                }
+                let selected = over(t.selected, background);
+                check("independent selected marker", t.accent_text, selected, 3.0);
+                check("selected outline", t.control_border, selected, 3.0);
+                let soft = over(rgba(c.accent.soft), background);
+                check("kit selected icon/text", rgba(c.accent.on_soft), soft, 4.5);
+                check("kit selected edge", rgba(c.accent.border), soft, 3.0);
+                check("kit selected edge against layer", rgba(c.accent.border), background, 3.0);
+                for action in [t.primary_action(), t.danger] {
+                    for fill in [action.rest, action.hover, action.pressed] {
+                        check("solid action label, separate divider/focus", action.ink, fill, 4.5);
+                        // The original red gets a separate contrasting outer edge.
+                        check("solid action boundary", action.edge.unwrap_or(fill), background, 3.0);
+                    }
+                }
+                for fill in [c.accent.solid, c.accent.pressed] {
+                    check("on choice boundary", rgba(fill), background, 3.0);
+                    check("choice check/radio mark", rgba(c.text.on_accent), rgba(fill), 4.5);
+                    let knob = contrast(rgba(c.surface.knob), rgba(fill)).max(contrast(rgba(c.line.knob_edge), rgba(fill)));
+                    assert!(knob >= 3.0, "switch thumb/edge on chosen track dark={dark}: {knob:.2}");
+                }
+                check("off choice outline", rgba(c.text.faint), rgba(c.surface.sunken), 3.0);
+                check("off knob outline or fill", rgba(c.line.knob_edge), rgba(c.surface.knob), 3.0);
+                for variant in [VariantLook::of(Emphasis::Outline, Tone::Neutral, local), VariantLook::of(Emphasis::Ghost, Tone::Neutral, local)] {
+                    for (fill, ink) in [
+                        (variant.fill.rest, variant.text.rest),
+                        (variant.fill.hover, variant.text.hover),
+                        (variant.fill.pressed, variant.text.pressed),
+                    ] {
+                        let fill = over(rgba(fill), background);
+                        check("actual kit neutral variant text", rgba(ink), fill, 4.5);
+                    }
+                }
+            }
+            for fill in [t.accent, t.accent_hover, t.accent_pressed] {
+                check("selected mode pill against track", fill, t.selected, 3.0);
+            }
+            check("disabled split label", t.disabled_text, t.disabled_fill, 3.0);
+            for fill in [t.warning, t.error] {
+                check("status count ink", on_status_count(fill), fill, 4.5);
+            }
+        }
+    }
+
+    #[test]
+    fn vux1_source_selection_and_active_line_preserve_every_syntax_ink() {
+        for (dark, mode) in [(false, egui::Theme::Light), (true, egui::Theme::Dark)] {
+            let ctx = crate::fonts::test_context();
+            ctx.set_theme(mode);
+            install(&ctx);
+            let style = ctx.style_of(mode);
+            let visuals = &style.visuals;
+            let p = Palette::from_visuals(visuals);
+            let selection = visuals.selection.bg_fill;
+            let marker = visuals.selection.stroke.color;
+            let active = active_line_color(dark);
+            let active_bg = over(active, p.background);
+            let selected = over(selection, p.background);
+            let selected_active = over(selection, active_bg);
+            assert_ne!(selection, rgba(resolved(dark).color.accent.strong));
+            assert_eq!(selected, selected_active, "opaque subtle selection prevents accumulated active-line tint");
+            for (name, ink) in [
+                ("text", p.text),
+                ("command", p.command),
+                ("environment", p.environment),
+                ("comment", p.comment),
+                ("math", p.math),
+                ("punctuation", p.punctuation),
+                ("gutter", p.gutter),
+            ] {
+                for (state, bg) in [("normal", p.background), ("active", active_bg), ("selection", selected), ("selected active", selected_active)] {
+                    let ratio = contrast(ink, bg);
+                    assert!(ratio >= 4.5, "{name} {state} dark={dark}: {ratio:.2}");
+                }
+                // The classic TextEdit paints the active-line wash after its
+                // galley. Its existing selected-text convention uses
+                // selection.stroke.color, while unselected syntax stays the same.
+                let ratio = contrast(over(active, ink), active_bg);
+                assert!(ratio >= 4.5, "{name} fallback active dark={dark}: {ratio:.2}");
+            }
+            for background in [p.background, active_bg, selected, selected_active] {
+                assert!(contrast(marker, background) >= 3.0, "selection range marker dark={dark}");
+                assert!(contrast(visuals.text_cursor.stroke.color, background) >= 3.0, "caret dark={dark}");
+            }
+            assert!(contrast(marker, selected) >= 4.5, "classic selection text");
+            assert!(contrast(over(active, marker), over(active, selected)) >= 4.5, "classic selected active text");
+        }
+    }
+
+    #[test]
     fn tokens_meet_contrast_on_every_layer() {
         for dark in [true, false] {
             let visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -611,9 +947,8 @@ mod tests {
                 assert!(text >= 4.5, "text on selected {name} ({mode}): {text:.2}");
                 let accent = contrast(tokens.accent_text, selected);
                 assert!(accent >= 3.0, "accent icon and bar on selected {name} ({mode}): {accent:.2}");
-                // Under the pointer, item text brightens to primary (`widgets::text_color`). Hover can
-                // last, so it keeps 4.5:1; pressed lasts only while the button is held and keeps 3:1.
-                for (state, fill, minimum) in [("hover", tokens.hover, 4.5), ("pressed", tokens.pressed, 3.0)] {
+                // Text remains readable during hover and press.
+                for (state, fill, minimum) in [("hover", tokens.hover, 4.5), ("pressed", tokens.pressed, 4.5)] {
                     let text = contrast(tokens.text_primary, over(fill, background));
                     assert!(text >= minimum, "text on {state} {name} ({mode}): {text:.2}");
                 }

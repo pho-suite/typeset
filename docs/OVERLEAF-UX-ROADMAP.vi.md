@@ -2,21 +2,25 @@
 
 **English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).
 **Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Trạng thái:** kế hoạch giao diện; chưa triển khai đổi style và chưa xác nhận QA native mới.
+**Trạng thái:** kế hoạch giao diện và hướng candidate VUX-1 local; không khẳng định merge hay QA native mới.
 
 **Tài liệu đi kèm:** [Roadmap thao tác và menu](OVERLEAF-FEATURE-ROADMAP.vi.md) đối chiếu sáu menu trong ảnh với lệnh local và các PR tính năng đề xuất. VUX-4 phụ trách trình bày; FP1 phụ trách đường vào lệnh.
 
 [Chỉ mục trạng thái roadmap hiện tại](ROADMAP-STATUS.vi.md): giữ nguyên baseline ảnh/bằng chứng gốc bên dưới; trạng thái merge theo dõi riêng.
 
-**Bằng chứng VUX-0a sau đó:** xem [baseline workspace tổng hợp](VUX0A-BASELINE.vi.md) cho SHA test đúng, 32 PNG, 24 ca hình học compact và giới hạn. Tham chiếu/đo cũ bên dưới là lịch sử; ma trận trạng thái còn lại VUX-0b và nghiệm thu native vẫn mở. Đề xuất xanh lá/neutral cũ được thay bằng hướng tím/lavender theo logo mới nhất của owner; PR VUX-1 riêng phụ trách palette/style chi tiết, không phải VUX-0a.
+**Bằng chứng VUX-0a đã merge (PR62, main `de12f7d`):** xem [baseline workspace tổng hợp](VUX0A-BASELINE.vi.md) cho SHA test đúng, 32 PNG, 24 ca hình học compact và giới hạn. Tham chiếu/đo cũ bên dưới là lịch sử; ma trận trạng thái còn lại VUX-0b và nghiệm thu native vẫn mở. Đề xuất xanh lá/neutral cũ được thay bằng hướng tím/lavender theo logo mới nhất của owner; PR VUX-1 riêng phụ trách palette/style chi tiết, không phải VUX-0a.
 
 ## 1. Mục tiêu và bằng chứng
 
 Mục tiêu của người dùng: làm workspace viết tài liệu gần trải nghiệm Overleaf nhất trong khả
-năng thực tế, gồm hệ phân cấp button, palette xanh lá, tỷ lệ, độ dày menu, hover/focus/selection
+năng thực tế, gồm hệ phân cấp button, tỷ lệ, độ dày menu, hover/focus/selection
 và tương tác. Giữ tên, logo, icon được cấp phép của PHO, workflow local-first, lifecycle cửa sổ
 desktop và accessibility EN/VI. Mục tiêu visual này mở rộng mục tiêu học bố cục cũ, không cho phép
 copy mã/asset/branding hay nới bảo mật.
+**Owner chốt lại (24/12, 19:54):** style tương đương Overleaf, màu phù hợp logo Typeset hiện
+tại. Màu xanh Overleaf quan sát bên dưới chỉ là bằng chứng tham chiếu lịch sử, không phải
+palette sản phẩm. Thay hướng xanh lá dự kiến cũ bằng màu tím/lavender từ logo PHO Typeset
+hiện có, không sửa logo để giống tham chiếu.
 
 Đã xem 33 ảnh tham chiếu local trong `ChatGPTReview/overleaf-ui-2026-12-22/` (22/12/2026,
 1920×1080, chủ yếu theme sáng), PLAN/CLASSIFICATION đi kèm, bộ ảnh Typeset
@@ -41,39 +45,54 @@ trang khi resize và title bar tích hợp. Không viết lại các luồng nà
 
 | Vai trò | Overleaf light | PHO light (workspace 1366 mới) | Đích |
 |---|---|---|---|
-| Compile / New project / mode chọn | `#098842` | `#1B77D7` | pill xanh lá, chữ trắng |
+| Compile / New project / mode chọn | `#098842` | `#1B77D7` | pill tím thương hiệu, chữ trắng theme sáng |
 | Page/editor/menu | `#FFFFFF` | `#FFFFFF` | nền trắng sạch |
 | Canvas PDF/workspace | `#F4F5F6` | PDF `#D6D6D6`, frame `#F0F0F0` | neutral sáng hơn, trang nổi rõ |
-| Hàng tree/nav chọn | `#EAF6EF`, chữ gần `#195936` | `#CCCCCC`, icon xanh dương | mảng xanh nhạt và trạng thái rõ |
+| Hàng tree/nav chọn | `#EAF6EF`, chữ gần `#195936` | `#CCCCCC`, icon xanh dương | mảng màu thương hiệu nhạt và marker chọn độc lập |
 | Track mode/đường phân cách | `#E7E9EE` | xám | viền/toggle neutral lạnh |
 | Chữ chính | gần `#1B222C` | editor `#2A2C30` | neutral dễ đọc, không làm mờ chữ active |
 
-Các giá trị trên là số đo tham chiếu, không phải specification sao chép. Đề xuất palette PHO
-riêng nhưng cùng cảm giác: primary light `#0B8545` chữ trắng (~4,71:1), hover `#08733C`,
-pressed `#075E32`, chữ chính `#1D2730`, phụ `#5E6B78`, surface trắng, canvas/frame
-`#F1F3F2`, separator đề xuất `#DCE4E1` (~1,16:1 trên frame), divider nền nổi
-`#E4EAE8`, selected `#D9EAE0` với chữ `#195B37`, control edge
-`#70827C`. Nền chọn rõ trên frame, không hạ chuẩn contrast để khớp tuyệt đối. Không có bộ
-Overleaf dark đối chiếu tương đương trong ảnh đã xem: palette đề xuất dark charcoal-green
-(`#182422`, `#23312D`, `#2B3B35`), green sáng (ví dụ `#65D49B` chữ tối `#143527`)
-và chữ neutral sáng. Đo màu đã composite thực tế; điều chỉnh đầy đủ token theo test contrast
-hiện có; separator phải giữ ≥1,15 trên frame/surface (divider sáng trên nền trắng không mặc
-nhiên đạt chuẩn separator). Giữ giấy PDF trắng trừ tùy chọn dark preview của người dùng. Không tô xanh cả syntax,
-cảnh báo/lỗi/diff.
+Các giá trị trên là số đo tham chiếu, không phải specification sao chép. Asset logo thật
+`assets/brand/pho-typeset.svg` mà `icons.rs::APP_ICON_SVG` sử dụng, thay lần cuối tại #21
+(`fb75596`), là nguồn màu thương hiệu: bát, bút, đũa `#6D28D9`; hơi và highlight
+`#C4B5FD`. VUX-1 dùng tím và lavender đúng logo cho hai theme, shade tương tác riêng đủ
+contrast và neutral tint nhẹ. Không có ảnh Overleaf dark đối chiếu tương đương. Candidate:
+
+| Vai trò | Sáng | Tối |
+|---|---|---|
+| Primary / hover / pressed; chữ | `#6D28D9` / `#5B21B6` / `#4C1D95`; trắng | `#C4B5FD` / `#D3C6FE` / `#AD99F0`; `#251548` |
+| Frame / surface / PDF canvas / raised | `#F2F1F6` / trắng / `#F4F3F8` / trắng | `#201A2C` / `#2A2438` / `#2A2438` / `#342C44` |
+| Chữ chính / phụ | `#252038` / `#59536C` | `#F0ECF8` / `#D2CADF` |
+| Selected / marker độc lập | `#E9E0FB` / `#5B21B6` | `#4A3A63` / `#D5C5FF` |
+| Outline / separator / focus neutral | `#7A718A` / `#DCD8E7` / `#49316F` | `#BAAACF` / `#51445F` / `#D6C6FF` |
+| Hover / pressed neutral | `#EEEAF5` / `#E3D9F5` | `#3A2F4C` / `#514069` |
+| Nền chọn text source (riêng, không phải accent đặc) | `#F6F0FF` | `#3B2356` |
+
+Contrast sRGB tính tĩnh cho chữ primary/hover/pressed lần lượt 7,10/8,98/10,95:1 sáng,
+8,89/10,38/6,71:1 tối; marker selected 7,07:1 sáng và 6,39:1 tối. Đây là phép tính
+cặp màu candidate, không phải pass trạng thái render hay QA native. Kiểm màu resolve/
+composite thật, gồm focus trên fill primary, chữ bật ≥4,5:1, control/focus/active ≥3:1,
+separator ≥1,15 trên frame/surface và test tách layer hiện có. Nền chọn source riêng nhạt
+và opaque tránh tint cộng dồn trên active line, giữ màu glyph syntax Code hiện có cùng marker
+vùng chọn 1 pt/caret có contrast. Block Visual gập được chọn chỉ vẽ viền thay vì che chữ/ảnh;
+TextEdit cổ điển giữ quy tắc màu chữ được chọn hiện có. Nền hover nhạt của menu không là
+marker focus bàn phím: mục bật có focus vẽ ring 2 pt rõ. Giữ màu giấy PDF, vùng chọn PDF,
+syntax, success/warning/error và diff ngữ nghĩa; không đổi màu ý nghĩa để theo thương hiệu.
+Không đổi shared theme hay schema preference.
 
 ## 2. Ma trận gap và hướng thiết kế
 
 | Nhóm ảnh | Hiện trạng (main/ảnh baseline) | Đích visual/tương tác, không viết lại chức năng |
 |---|---|---|
-| 01–06 Dashboard | All/Workspace/Favorites/Templates/Archive/Trash, tag/search local, style suite | Nav gần trắng, canvas xám sáng, hàng gọn, tag chọn xanh nhạt, count, search icon, pill New project; metadata local, không Owner cloud/Account/Upgrade/Shared |
-| 07 Editor | rail/tree/outline/editor/PDF resize, Code/Visual, title bar mới; compile xanh dương, vùng chọn xám | Panel phẳng sát nhau, đường kẻ mảnh, header/tab/toolbar/PDF căn hàng, giảm viền đôi, mặc định giữ gap 4pt hiện có, nút mode xanh lá, icon nhẹ và nguồn dày vừa đủ; toolbar rộng 1920 vẫn còn nhiều thao tác trong More |
+| 01–06 Dashboard | All/Workspace/Favorites/Templates/Archive/Trash, tag/search local, style suite | Nav gần trắng, canvas xám sáng, hàng gọn, tag chọn tint thương hiệu, count, search icon, pill New project; metadata local, không Owner cloud/Account/Upgrade/Shared |
+| 07 Editor | rail/tree/outline/editor/PDF resize, Code/Visual, title bar mới; compile xanh dương, vùng chọn xám | Panel phẳng sát nhau, đường kẻ mảnh, header/tab/toolbar/PDF căn hàng, giảm viền đôi, mặc định giữ gap 4pt hiện có, nút mode tím thương hiệu, icon nhẹ và nguồn dày vừa đủ; toolbar rộng 1920 vẫn còn nhiều thao tác trong More |
 | 08 Search | case/word/keyboard và nhóm kết quả đã có | Input + Search gọn, marker toggle, kết quả/empty state có padding, kết quả active rõ |
 | 09–13 Sidebar | Git/References/Review/AI/help local; Review và quyết định có guard | rail icon và selected đồng bộ, tiêu đề/close rõ, tab Current file/Overview ở nơi có luồng thật; không làm chat collaborator hay integration giả |
-| 14–19 Settings | Editor/Compiler/Appearance/References... local | layout tab trái, field phải, mô tả secondary, toggle xanh, control border rõ, footer scroll; không subscription/account/notification cloud |
+| 14–19 Settings | Editor/Compiler/Appearance/References... local | layout tab trái, field phải, mô tả secondary, toggle màu thương hiệu, control border rõ, footer scroll; không subscription/account/notification cloud |
 | 20–26 Menu | command catalog, editor/insert/format | Icon/text không fill lúc idle, hover/check/disabled, nhóm separator, shortcut phải, popup cuộn và menu con tốt; không thêm hành vi phá huỷ |
 | 27 History | timeline/labels/compare/restore an toàn local đã merge (#27–28); Back trên hàng caption và gutter #51 đã merge | view lịch sử riêng, list file trái, diff read-only giữa, timeline/label phải, restore wording an toàn; không premium gate |
 | 28 Layout | split/editor-only/PDF-only/focus, title bar tích hợp | popover check + icon/label/shortcut, caption sau Layout ở nền tảng hỗ trợ; giữ native fallback |
-| 29–32 Compile/Logs/PDF | compile/Stop có trust, PDF last-good, logs, zoom/download, worker F07 có guard (#52) và F01 bằng chứng nguồn fail-closed (#59) đã merge | split button xanh và dropdown riêng, toolbar gọn, tab/count/diagnostic/back PDF, page/zoom bên phải, menu cuộn khi hẹp; không che stale/trust/error |
+| 29–32 Compile/Logs/PDF | compile/Stop có trust, PDF last-good, logs, zoom/download, worker F07 có guard (#52) và F01 bằng chứng nguồn fail-closed (#59) đã merge | split button màu thương hiệu và dropdown riêng, toolbar gọn, tab/count/diagnostic/back PDF, page/zoom bên phải, menu cuộn khi hẹp; không che stale/trust/error |
 | 33 AI | opt-in hiện có | chỉ chỉnh style của control thật, không TeXGPT brand, model/service mới hay auto-send |
 
 ## 3. Chuẩn component và geometry
@@ -87,7 +106,7 @@ cảnh báo/lỗi/diff.
   bo khoảng nửa chiều cao, chữ rõ, divider và vùng focus riêng cho nút chính/chevron. Màu
   Stop/error/destructive vẫn semantic. Secondary outline/neutral bo 4–6pt, viền nhẹ; icon
   toolbar phẳng lúc idle, hover nhạt và focus/active rõ. Code/Visual chung một segmented track,
-  pill xanh cho mode chọn; không có mode thứ ba. Input/dialog button độ cao nhất quán,
+  pill màu thương hiệu cho mode chọn; không có mode thứ ba. Input/dialog button độ cao nhất quán,
   popup separator phẳng và shadow vừa phải, không thêm viền đôi.
 - Căn pane header/tab/PDF toolbar; mặc định giữ gap 4pt đã chốt trong §10.3, chỉ thử geometry
 phẳng hơn mà không bỏ gap nếu owner chưa duyệt riêng. Ảnh 1920 mới vẫn chủ yếu Undo/Redo/Heading/B/I/More,
@@ -111,8 +130,8 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 
 | Phase | Ưu tiên/rủi ro | Phạm vi và điều kiện xong |
 |---|---|---|
-| VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) có 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. VUX-0b các trạng thái tương đương và inventory còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
-| VUX-1 palette + button | P1 R1 | Pins green/neutral riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Test component/AccessKit thật, review snapshot; owner xem style trước phase sau. |
+| VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) đã merge PR62 với 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. VUX-0b các trạng thái tương đương và inventory còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
+| VUX-1 palette + button | P1 R1 | Pins tím/lavender/neutral theo logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Test component/AccessKit thật, review snapshot; owner xem style trước phase sau. |
 | VUX-2 editor chrome, density | P1 R1 | Rail/tree/outline/tab/editor/PDF toolbar, panel trắng phẳng/viền mảnh, button family, tỷ lệ/overflow compact. Giữ Code/Visual semantic, split/focus/titlebar thật, test dirty Close, bàn phím, source không đổi. |
 | VUX-3 dashboard | P1 R1 | Style nav/search/table/tag/empty/count/footer, responsive; giữ metadata semantics và Favorites/Templates/Archive/Trash. Test active project/metadata guard, hidden filter/bàn phím; mutation metadata mới phải R2 riêng. |
 | VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | Panel hierarchy, line/tab/timeline/diff, menu separator/check/shortcut và cuộn/overflow. Test generation stale, Accept/Reject/Undo/Restore guard, không đổi format portable. |

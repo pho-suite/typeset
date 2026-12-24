@@ -2161,6 +2161,67 @@ fn corrupt_recovery_is_reported_when_desktop_opens_disk_sources() {
     assert_eq!(std::fs::read_to_string(main).unwrap(), "\\documentclass{article}\n\\begin{document}Disk source\\end{document}\n");
 }
 
+/// Exercise the existing classic fallback by the actual app entry point;
+/// egui's selected-glyph ink convention differs from the production line editor.
+#[test]
+fn vux1_classic_fallback_selection_preserves_its_actual_selected_ink() {
+    fn selected_mesh_has(shape: &egui::Shape, source: &str, fill: egui::Color32, ink: egui::Color32) -> bool {
+        match shape {
+            egui::Shape::Text(text) if text.galley.text() == source => {
+                let has = |color| text.galley.rows.iter().any(|row| row.visuals.mesh.vertices.iter().any(|vertex| vertex.color == color));
+                has(fill) && has(ink)
+            }
+            egui::Shape::Vec(items) => items.iter().any(|item| selected_mesh_has(item, source, fill, ink)),
+            _ => false,
+        }
+    }
+    for egui_theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let root = tempfile::tempdir().unwrap();
+        let source = r"\section{Result} $x^2$ % comment";
+        std::fs::write(root.path().join("main.tex"), source).unwrap();
+        let ctx = crate::snapshots::context();
+        ctx.set_theme(egui_theme);
+        let mut app = PhoTypesetApp::empty();
+        app.line_editor = None;
+        app.autosave = false;
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.screen = Screen::Editor;
+        app.pane_layout = PaneLayout::EditorOnly;
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut step = |app: &mut PhoTypesetApp| {
+            crate::fonts::pho_input(&ctx);
+            let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200.0, 800.0)));
+            let mut output = ctx.run_ui(egui::RawInput { screen_rect, ..Default::default() }, |ui| app.ui(ui, &mut frame));
+            output.textures_delta.clear();
+            output
+        };
+        step(&mut app);
+        step(&mut app);
+        let (_, id) = app.editor_id.clone().unwrap();
+        ctx.memory_mut(|memory| memory.request_focus(id));
+        let mut state = egui::text_edit::TextEditState::load(&ctx, id).unwrap();
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(source.chars().count()), egui::text::CCursor::new(0))));
+        state.store(&ctx, id);
+        let output = step(&mut app);
+        assert_eq!(app.selection.as_ref().map(|(_, a, b)| (*a, *b)), Some((0, source.chars().count())));
+        let document = app.session.active_document().unwrap();
+        assert_eq!(document.text, source);
+        assert!(!document.dirty);
+        let style = ctx.style_of(egui_theme);
+        assert!(
+            output.shapes.iter().any(|clipped| selected_mesh_has(
+                &clipped.shape,
+                source,
+                style.visuals.selection.bg_fill,
+                style.visuals.selection.stroke.color
+            )),
+            "actual classic selected galley includes the distinct plate and existing selected-text ink"
+        );
+    }
+}
+
 /// The editor shell, editor-only so the PDF's background render cannot make it flaky.
 fn editor_snapshot(theme: egui::Theme, name: &str) {
     editor_snapshot_with(theme, name, false);

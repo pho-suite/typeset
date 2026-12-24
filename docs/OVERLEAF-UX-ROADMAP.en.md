@@ -2,21 +2,25 @@
 
 **Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).
 **Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Status:** visual plan only; no style implementation or new native acceptance in this document.
+**Status:** visual plan and local VUX-1 candidate direction; no new merge or native acceptance claimed here.
 
 **Companion:** [Workflow and menu roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) maps the six observed menus to real local commands and proposed feature PRs. VUX-4 owns visual treatment; FP1 owns command routing.
 
 [Current roadmap status index](ROADMAP-STATUS.en.md): the original capture/evidence baseline below is unchanged; merge status is kept separate.
 
-**Later VUX-0a evidence:** see [synthetic workspace baseline](VUX0A-BASELINE.en.md) for the exact tested SHA, 32 PNGs, 24 compact geometry cases and limitations. The older reference/measurement below is historical; the remaining state matrix VUX-0b and native acceptance are still open. The earlier green/neutral proposals are superseded by the owner's latest logo-aligned violet/lavender direction; the separate VUX-1 PR owns the detailed palette/style, not VUX-0a.
+**Merged VUX-0a evidence (PR62, main `de12f7d`):** see [synthetic workspace baseline](VUX0A-BASELINE.en.md) for the exact tested SHA, 32 PNGs, 24 compact geometry cases and limitations. The older reference/measurement below is historical; the remaining state matrix VUX-0b and native acceptance are still open. The earlier green/neutral proposals are superseded by the owner's latest logo-aligned violet/lavender direction; the separate VUX-1 PR owns the detailed palette/style, not VUX-0a.
 
 ## 1. Goal and evidence
 
 Owner goal: make the writing workspace as familiar to Overleaf users as practical, including the
-button hierarchy, green-accented palette, proportions, menu density, focus/hover/selection and
+button hierarchy, proportions, menu density, focus/hover/selection and
 interactions. Preserve the PHO name, logo, licensed icons, local-first workflow, native desktop
 lifecycle and EN/VI accessibility. This supersedes the earlier layout-only *design goal*, not the
 prohibition on copying source/assets/branding or on weakening a security boundary.
+**Owner clarification (24 Dec, 19:54):** style equivalent to Overleaf, colours that suit the
+existing Typeset logo. The observed Overleaf greens below remain historical reference evidence,
+not the product palette. The earlier tentative green direction is superseded by the existing
+PHO Typeset violet/lavender mark; never change the logo to suit a reference.
 
 Inputs inspected locally: the 33 reference captures in `ChatGPTReview/overleaf-ui-2026-12-22/`
 (2026-12-22, 1920×1080, predominantly light) and that folder's prior PLAN/CLASSIFICATION.
@@ -43,41 +47,56 @@ flows or treat cloud-only controls as gaps. This is a separate visual/interactio
 
 | Role | Overleaf light sample | PHO light sample (fresh 1366 workspace) | Target direction |
 |---|---|---|---|
-| Compile / New project / selected mode | `#098842` | `#1B77D7` | green primary pill, white label |
+| Compile / New project / selected mode | `#098842` | `#1B77D7` | brand-violet primary pill, white label in Light |
 | White page/editor/menu | `#FFFFFF` | `#FFFFFF` | restrained white surfaces |
 | PDF/workspace canvas | `#F4F5F6` | `#D6D6D6` PDF, `#F0F0F0` frame | lighter neutral, visible page |
-| Selected tree/nav row | `#EAF6EF`, ink near `#195936` | `#CCCCCC`, blue icon | soft green fill and distinct selected state |
+| Selected tree/nav row | `#EAF6EF`, ink near `#195936` | `#CCCCCC`, blue icon | soft brand-tinted fill and independent selected marker |
 | Mode track / dividers | `#E7E9EE` | neutral gray | cool subtle divider and track |
 | Main ink | near `#1B222C` | `#2A2C30` editor | readable neutral, never faint active text |
 
-These numbers are sample observations, not a copied colour specification. Use an original PHO
-palette near the observed feel. Initial candidate values for design review: light green primary
-`#0B8545` with white (approx. 4.71:1), hover `#08733C`, pressed `#075E32`, primary ink
-`#1D2730`, secondary `#5E6B78`, surface white, canvas/frame `#F1F3F2`, separator candidate `#DCE4E1` (approx. 1.16:1 on frame),
-raised-surface divider `#E4EAE8`,
-selected `#D9EAE0` with ink `#195B37`, control edge candidate `#70827C`.
-The softer tree selection retains separation even over the pale frame; do not sacrifice the
-current contrast ratchet for exact screenshot tones. Dark mode has no matched Overleaf dark
-reference in the inspected set: propose original charcoal-green layers (`#182422`, `#23312D`,
-`#2B3B35`), bright semantic green (e.g. `#65D49B` with dark ink `#143527`) and readable pale
-text. Validate effective composited colors, not just raw pairs; tune all tokens to satisfy the
-existing contrast test; a separator must retain ≥1.15 on frame/surface (a lighter divider
-used on white is not automatically a separator). PDF paper remains white unless the existing explicit dark-preview option
-is selected. No blanket green recolouring of syntax, warning/error or diff meaning.
+These numbers are sample observations, not a copied colour specification. The production
+logo asset `assets/brand/pho-typeset.svg`, used by `icons.rs::APP_ICON_SVG` and last replaced by
+#21 (`fb75596`), is the source of brand colour: bowl, pen and chopsticks `#6D28D9`; steam and
+highlights `#C4B5FD`. VUX-1 uses the exact supplied violet and lavender in the two appearances,
+with original accessible state shades and restrained tinted neutrals. No matching Overleaf dark
+reference was observed. Candidate semantic roles:
+
+| Role | Light | Dark |
+|---|---|---|
+| Primary / hover / pressed; ink | `#6D28D9` / `#5B21B6` / `#4C1D95`; white | `#C4B5FD` / `#D3C6FE` / `#AD99F0`; `#251548` |
+| Frame / surface / PDF canvas / raised | `#F2F1F6` / white / `#F4F3F8` / white | `#201A2C` / `#2A2438` / `#2A2438` / `#342C44` |
+| Main / secondary ink | `#252038` / `#59536C` | `#F0ECF8` / `#D2CADF` |
+| Selected / independent marker | `#E9E0FB` / `#5B21B6` | `#4A3A63` / `#D5C5FF` |
+| Outline / separator / focus on neutral | `#7A718A` / `#DCD8E7` / `#49316F` | `#BAAACF` / `#51445F` / `#D6C6FF` |
+| Hover / pressed neutral | `#EEEAF5` / `#E3D9F5` | `#3A2F4C` / `#514069` |
+| Source text selection plate (separate from solid accent) | `#F6F0FF` | `#3B2356` |
+
+Static sRGB candidate contrast: primary/hover/pressed text 7.10/8.98/10.95:1 Light,
+8.89/10.38/6.71:1 Dark; selected marker 7.07:1 Light, 6.39:1 Dark. These are nominal
+role-pair calculations, not a rendered-state or native QA pass. Check actual resolved and
+composited colours, including primary on-fill focus, minimum 4.5:1 enabled text, 3:1
+control/focus/active indicator, separator at least 1.15 against frame/surface and existing
+layer-separation test. The separate opaque, subtle source-selection plate prevents cumulative
+tint over the active line, preserves existing Code syntax glyph colours and uses a contrasting
+1 pt range marker and caret. Selected folded Visual blocks use an outline rather than a veil
+over text/images; the classic TextEdit keeps its existing selected-text ink convention. The
+faint menu hover plate is not a keyboard focus marker: enabled focused rows have an explicit
+2 pt ring. Keep PDF paper, PDF selection, syntax, semantic success/warning/error and diff
+colours; branding is not a reason to recolour meaning. No shared theme or preference schema change.
 
 ## 2. Gap matrix and design intent
 
 | Reference capture group | Current behavior (main or baseline captures) | Visual/interaction target, not a feature rewrite |
 |---|---|---|
-| 01–06 dashboard | Local All/Workspace/Favorites/Templates/Archive/Trash, tags and search; suite styling | near-white navigation + pale canvas; compact rows and soft selected tag, count, search with inline icon, green New project pill; local metadata, no account/owner/upgrade/Shared |
-| 07 editor | rail, resizable file/outline/editor/PDF, Code/Visual, merged native-caption behavior; visible blue compile/mode and gray selection | flat edge-to-edge panels, thin cool rules, visually aligned top/tab/toolbar/PDF rows, less double border, retain the current 4-point pane gap unless separately accepted, green active mode, low-noise icons and high-density source; restore appropriate full toolbar on wide panes (fresh 1920 capture still has many actions in More) |
+| 01–06 dashboard | Local All/Workspace/Favorites/Templates/Archive/Trash, tags and search; suite styling | near-white navigation + pale canvas; compact rows and soft selected tag, count, search with inline icon, brand-accent New project pill; local metadata, no account/owner/upgrade/Shared |
+| 07 editor | rail, resizable file/outline/editor/PDF, Code/Visual, merged native-caption behavior; visible blue compile/mode and gray selection | flat edge-to-edge panels, thin cool rules, visually aligned top/tab/toolbar/PDF rows, less double border, retain the current 4-point pane gap unless separately accepted, brand-accent active mode, low-noise icons and high-density source; restore appropriate full toolbar on wide panes (fresh 1920 capture still has many actions in More) |
 | 08 search | case/word/keyboard search and result grouping implemented | compact input + Search button, toggle markers, centered/padded result/empty states, clearly active result |
 | 09–13 side panels | local integration/review/AI/help circuits; review/sidebar and guarded decisions implemented | consistent rail icons and selection surface, clear panel title/close, bottom tab affordance for review Current file/Overview where supported; local-only actions, no collaborator chat or fake integration |
-| 14–19 settings | editor/compiler/appearance/references etc. local settings | roomy but compact two-column tabs/fields, muted descriptions, green on/off states and clear control border; no subscriptions/accounts/notifications beyond existing local truth |
+| 14–19 settings | editor/compiler/appearance/references etc. local settings | roomy but compact two-column tabs/fields, muted descriptions, brand-accent on/off states and clear control border; no subscriptions/accounts/notifications beyond existing local truth |
 | 20–26 menus | command catalog, editors, insertion and format actions | unfilled icon/text buttons by default, hover/checked/disabled states, grouped separators, right-aligned shortcuts, bounded popup and predictable menu nesting; no new destructive behavior |
 | 27 history | local timeline, labels and safe compare already shipped (#27–28); caption-row Back and gutter #51 merged | clearly distinct historical view, compact left file list, center read-only diff, right timeline/label filters, safe restore language; no premium gate |
 | 28 layout | split/editor-only/PDF-only/focus, integrated caption | concise checked Layout popover, icon + label + shortcut, keep integrated caption buttons right of Layout on supported desktops; retain native fallback |
-| 29–32 compile/log/PDF | guarded compile/Stop, last-good PDF, logs/zoom/download, F07 checked worker (#52) and F01 fail-closed source evidence (#59) merged | green split compile primary and separate dropdown, compact toolbar, counts/filter/diagnostic hierarchy, clear Back to PDF, page/zoom controls at right, scrollable narrow preset popover; freshness/trust/error not obscured |
+| 29–32 compile/log/PDF | guarded compile/Stop, last-good PDF, logs/zoom/download, F07 checked worker (#52) and F01 fail-closed source evidence (#59) merged | brand-accent split Compile primary and separate dropdown, compact toolbar, counts/filter/diagnostic hierarchy, clear Back to PDF, page/zoom controls at right, scrollable narrow preset popover; freshness/trust/error not obscured |
 | 33 AI | opt-in existing AI | style existing controls only, no TeXGPT identity, new model/service or automatic send |
 
 ## 3. Component and geometry targets
@@ -94,7 +113,7 @@ is selected. No blanket green recolouring of syntax, warning/error or diff meani
   and independently focusable action/chevron. Keep Stop/error/destructive colors semantic.
   Secondary outline/neutral buttons have 4–6 pt radius, restrained border; icon-only toolbar
   controls flat when idle, muted hover, clear focus and active state. Code/Visual is one
-  segmented track with green active pill, no third mode. Dialog buttons/inputs keep predictable
+  segmented track with brand-accent active pill, no third mode. Dialog buttons/inputs keep predictable
   sizes; menu uses flat lines/selection and modest shadow, no double panel decoration.
 - Pane headers and tabs are aligned horizontally; preserve the established 4 pt inter-pane gap
 (§10.3) by default; test any flatter geometry without closing that gap unless the owner separately
@@ -123,8 +142,8 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 
 | Phase | Priority / risk | Scope and exit criterion |
 |---|---|---|
-| VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) has 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. VUX-0b matched remaining states and inventory still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
-| VUX-1 palette + buttons | P1 R1 | Typeset-only green/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Actual component and AccessKit checks, all baseline snapshots reviewed. User taste review before proceeding. |
+| VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) merged in PR62 with 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. VUX-0b matched remaining states and inventory still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
+| VUX-1 palette + buttons | P1 R1 | Typeset-only logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Actual component and AccessKit checks, all baseline snapshots reviewed. User taste review before proceeding. |
 | VUX-2 editor chrome and density | P1 R1 | Rail/tree/outline/tab/editor toolbar/PDF toolbar; white flat panels, separators, button family, proportions and compact overflow. Preserve Code/Visual semantic editor, actual split/focus/titlebar; test dirty close, keyboard and no source edit. |
 | VUX-3 dashboard | P1 R1 | Navigation/search/table/tag/empty/count/footer styling and responsive layout (existing local metadata semantics). Favorites/Templates/Archive/Trash remain; no Share/Upgrade/account. Tests include active project/metadata guards, hidden filter and keyboard selection; any new metadata mutation R2 separate. |
 | VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | Panel hierarchy, thin rules, tabs, timeline/diff, separators, menu density/selection shortcuts, scroll/overflow. Test stale generations, guarded Accept/Reject/Undo/Restore and non-destructive paths, no portable format changes. |

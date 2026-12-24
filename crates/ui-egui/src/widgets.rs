@@ -120,8 +120,22 @@ fn text_color(tokens: &Tokens, active: bool) -> Color32 {
 }
 
 fn focus_ring(ui: &Ui, tokens: &Tokens, response: &Response, rect: Rect, corner: f32) {
+    focus_ring_ink(ui, response, rect, corner, tokens.focus_ring);
+}
+
+fn focus_ring_ink(ui: &Ui, response: &Response, rect: Rect, corner: f32, ink: Color32) {
     if response.has_focus() {
-        ui.painter().rect_stroke(rect, corner, Stroke::new(2.0, tokens.focus_ring), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, corner, Stroke::new(2.0, ink), StrokeKind::Inside);
+    }
+}
+
+fn action_fill(action: theme::ActionColors, response: &Response) -> Color32 {
+    if response.is_pointer_button_down_on() {
+        action.pressed
+    } else if response.hovered() {
+        action.hover
+    } else {
+        action.rest
     }
 }
 
@@ -198,11 +212,11 @@ pub(crate) fn toolbar_switch(ui: &mut Ui, id_salt: &str, labels: &[&str], select
         }
         if ui.is_rect_visible(part) {
             let round = part.height() / 2.0;
-            let fill = if on { tokens.accent } else { state_fill(&tokens, &response, false) };
+            let fill = if on { action_fill(tokens.primary_action(), &response) } else { state_fill(&tokens, &response, false) };
             ui.painter().rect_filled(part, round, fill);
             let color = if on { tokens.on_accent } else { tokens.text_primary };
             ui.painter().galley(part.center() - galley.size() / 2.0, galley, color);
-            focus_ring(ui, &tokens, &response, part, round);
+            focus_ring_ink(ui, &response, part, round, if on { tokens.on_accent } else { tokens.focus_ring });
         }
     }
     clicked
@@ -228,11 +242,12 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
     menu_label: &str,
     entries: &[pho_ui::contract::Entry<T>],
     enabled: bool,
+    action: theme::ActionColors,
 ) -> SplitAction<T> {
     use pho_ui::contract::Trigger;
     let tokens = theme::tokens(ui);
     let font = ui.style().text_styles.get(&crate::fonts::label()).cloned().unwrap_or_default();
-    let text = ui.painter().layout_no_wrap(label.to_owned(), font, tokens.on_accent);
+    let text = ui.painter().layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
     // Overleaf's Recompile: a pill 24 high, 16 points either side of the content, a 26-point
     // arrow part after a full-height hairline.
     let (pad, icon_side, gap) = (spacing::LG, ROW_ICON - 2.0, spacing::XS + 2.0);
@@ -249,35 +264,32 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
     arrow.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, menu_label));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let base = if enabled { tokens.accent } else { tokens.accent.gamma_multiply(0.5) };
+        let base = if enabled { action.rest } else { tokens.disabled_fill };
+        let ink = if enabled { action.ink } else { tokens.disabled_text };
         let round = rect.height() / 2.0;
         painter.rect_filled(rect, round, base);
-        let part_fill = |response: &Response| {
-            if response.is_pointer_button_down_on() {
-                Some(tokens.accent_pressed)
-            } else if response.hovered() && enabled {
-                Some(tokens.accent_hover)
-            } else {
-                None
-            }
-        };
         let r = round as u8;
-        if let Some(fill) = part_fill(&main) {
-            painter.rect_filled(main_rect, egui::CornerRadius { nw: r, sw: r, ne: 0, se: 0 }, fill);
+        if enabled {
+            let main_fill = action_fill(action, &main);
+            let arrow_fill = action_fill(action, &arrow);
+            painter.rect_filled(main_rect, egui::CornerRadius { nw: r, sw: r, ne: 0, se: 0 }, main_fill);
+            painter.rect_filled(arrow_rect, egui::CornerRadius { nw: 0, sw: 0, ne: r, se: r }, arrow_fill);
         }
-        if let Some(fill) = part_fill(&arrow) {
-            painter.rect_filled(arrow_rect, egui::CornerRadius { nw: 0, sw: 0, ne: r, se: r }, fill);
+        let edge = if enabled { action.edge } else { Some(tokens.control_border) };
+        if let Some(edge) = edge {
+            painter.rect_stroke(rect, round, Stroke::new(1.0, edge), StrokeKind::Inside);
         }
-        let ink = if enabled { tokens.on_accent } else { tokens.on_accent.gamma_multiply(0.7) };
         let icon_rect = Rect::from_center_size(egui::pos2(main_rect.left() + pad + icon_side / 2.0, rect.center().y), vec2(icon_side, icon_side));
         paint_symbol(ui, icon, icon_rect, ink);
         let text_pos = egui::pos2(icon_rect.right() + gap, rect.center().y - text.size().y / 2.0);
         painter.galley(text_pos, text, ink);
-        // The hairline between the parts, the full height, a shade darker than the fill.
-        painter.vline(arrow_rect.left(), rect.y_range(), egui::Stroke::new(1.0, tokens.accent_pressed));
+        // A legible divider even when either half is held down.
+        painter.vline(arrow_rect.left(), rect.y_range(), Stroke::new(1.0, ink));
         paint_symbol(ui, crate::icons::CHEVRON_DOWN, Rect::from_center_size(arrow_rect.center(), vec2(icon_side, icon_side)), ink);
-        focus_ring(ui, &tokens, &main, main_rect, round);
-        focus_ring(ui, &tokens, &arrow, arrow_rect, round);
+        if enabled {
+            focus_ring_ink(ui, &main, main_rect, round, ink);
+            focus_ring_ink(ui, &arrow, arrow_rect, round, ink);
+        }
     }
     let chosen = pho_ui::menu::Menu::new(menu_label.to_owned()).opened_by(&arrow, Trigger::Press).pick(ui, entries).picked;
     SplitAction { activated: enabled && main.clicked(), chosen }
@@ -286,15 +298,15 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
 /// A count drawn over the top-right corner of an icon button (the log's errors), as Overleaf
 /// marks its logs button: a pill, like the status badges.
 pub(crate) fn count_over(ui: &Ui, rect: Rect, count: usize, color: Color32) {
-    let tokens = theme::tokens(ui);
+    let ink = theme::on_status_count(color);
     let text = if count > 99 { "99+".to_owned() } else { count.to_string() };
     let font = egui::FontId::proportional(theme::text::MICRO);
-    let galley = ui.painter().layout_no_wrap(text, font, tokens.on_accent);
+    let galley = ui.painter().layout_no_wrap(text, font, ink);
     let height = galley.size().y + 2.0;
     let width = (galley.size().x + spacing::XS * 2.0).max(height);
     let pill = Rect::from_center_size(egui::pos2(rect.right() - width / 2.0 + 2.0, rect.top() + height / 2.0 - 2.0), vec2(width, height));
     ui.painter().rect_filled(pill, height / 2.0, color);
-    ui.painter().galley(pill.center() - galley.size() / 2.0, galley, tokens.on_accent);
+    ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
 }
 
 /// A toolbar toggle (an on/off view option): an icon button that keeps the selected fill while
@@ -307,6 +319,10 @@ pub(crate) fn toggle_icon(ui: &mut Ui, icon: &'static str, label: &str, on: bool
     if ui.is_rect_visible(rect) {
         ui.painter().rect_filled(rect, radius::MD, state_fill(&tokens, &response, on));
         let color = if on { tokens.accent_text } else { tokens.text_primary };
+        if on {
+            // The toggle's independent edge remains visible on a pale plate.
+            ui.painter().rect_stroke(rect, radius::MD, Stroke::new(1.0, tokens.accent_text), StrokeKind::Inside);
+        }
         paint_symbol(ui, icon, Rect::from_center_size(rect.center(), vec2(ROW_ICON + 2.0, ROW_ICON + 2.0)), color);
         focus_ring(ui, &tokens, &response, rect, radius::MD);
     }
@@ -600,6 +616,133 @@ mod tests {
             target_tree: egui::accesskit::TreeId::ROOT,
             data: None,
         })
+    }
+
+    #[test]
+    fn vux1_actual_split_segment_and_toggle_selection_paint_and_accesskit() {
+        use egui::accesskit::{Action, ActionRequest, Toggled, TreeId};
+        for egui_theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = crate::snapshots::context();
+            ctx.set_theme(egui_theme);
+            ctx.enable_accesskit();
+            let mut selected = 0;
+            let mut inverted = true;
+            let mut activated = 0;
+            let mut disabled_activated = false;
+            let chosen = std::cell::Cell::new(None);
+            let entries = [pho_ui::contract::Entry::new(0_u8, "Engine A"), pho_ui::contract::Entry::new(1, "Engine B")];
+            let frame = |events, selected: &mut usize, inverted: &mut bool, activated: &mut usize, disabled_activated: &mut bool| {
+                crate::fonts::pho_input(&ctx);
+                let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0));
+                let mut output = ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| {
+                    let tokens = theme::tokens(ui);
+                    if let Some(pick) = toolbar_switch(ui, "vux-editor-mode", &["Code", "Visual"], *selected) {
+                        *selected = pick;
+                    }
+                    if toggle_icon(ui, crate::icons::CONTRAST, "Invert preview", *inverted).clicked() {
+                        *inverted = !*inverted;
+                    }
+                    let split =
+                        split_action(ui, "vux-compile", crate::icons::BUILD, "Compile", "Compile options", &entries, true, tokens.primary_action());
+                    if split.activated {
+                        *activated += 1;
+                    }
+                    if split.chosen.is_some() {
+                        chosen.set(split.chosen);
+                    }
+                    split_action(ui, "vux-stop", crate::icons::CLOSE, "Stop compiling", "Stop options", &entries, true, tokens.danger);
+                    let disabled = split_action(
+                        ui,
+                        "vux-disabled",
+                        crate::icons::BUILD,
+                        "Disabled compile",
+                        "Disabled options",
+                        &entries,
+                        false,
+                        tokens.primary_action(),
+                    );
+                    *disabled_activated |= disabled.activated || disabled.chosen.is_some();
+                });
+                output.textures_delta.clear();
+                output
+            };
+            let action = |target_node, action| {
+                egui::Event::AccessKitActionRequest(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data: None })
+            };
+            let output = frame(vec![], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+            let (_, code_node) = node(tree, "Code");
+            let (visual, visual_node) = node(tree, "Visual");
+            let (toggle, toggle_node) = node(tree, "Invert preview");
+            let (main, main_node) = node(tree, "Compile");
+            let (arrow, arrow_node) = node(tree, "Compile options");
+            let (_, stop_node) = node(tree, "Stop compiling");
+            let (disabled, disabled_node) = node(tree, "Disabled compile");
+            let (disabled_arrow, disabled_arrow_node) = node(tree, "Disabled options");
+            assert_eq!(code_node.role(), egui::Role::RadioButton);
+            assert_eq!(code_node.toggled(), Some(Toggled::True));
+            assert_eq!(visual_node.toggled(), Some(Toggled::False));
+            assert_eq!(toggle_node.role(), egui::Role::Button);
+            assert_eq!(toggle_node.toggled(), Some(Toggled::True));
+            assert_eq!(main_node.role(), egui::Role::Button);
+            assert_eq!(arrow_node.role(), egui::Role::Button);
+            assert_ne!(main, arrow);
+            assert!(disabled_node.is_disabled() && disabled_arrow_node.is_disabled());
+            let rect = |node: &egui::accesskit::Node| {
+                let b = node.bounds().unwrap();
+                Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32))
+            };
+            let has_fill = |out: &egui::FullOutput, rect, fill| {
+                theme::painted_rects(&out.shapes).iter().any(|paint| theme::matching_face(paint.rect, rect) && paint.fill == fill)
+            };
+            let tokens = theme::tokens_ctx(&ctx);
+            assert!(has_fill(&output, rect(code_node), tokens.accent), "active Code cell is the solid accent pill");
+            assert!(has_fill(&output, rect(main_node), tokens.accent));
+            assert!(has_fill(&output, rect(arrow_node), tokens.accent));
+            assert!(has_fill(&output, rect(stop_node), tokens.danger.rest), "Stop stays semantic red, not primary accent");
+            assert!(
+                theme::painted_rects(&output.shapes)
+                    .iter()
+                    .any(|paint| { theme::matching_face(paint.rect, rect(toggle_node)) && paint.stroke.color == tokens.accent_text }),
+                "pale toggle has a separate marker"
+            );
+            let disabled_bounds = rect(disabled_node).union(rect(disabled_arrow_node));
+            assert!(has_fill(&output, disabled_bounds, tokens.disabled_fill));
+            assert!(rect(main_node).right() <= rect(arrow_node).left() + 0.5, "split controls are separate targets");
+
+            frame(vec![action(visual, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            let output = frame(vec![], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            assert_eq!(selected, 1);
+            let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+            let (_, visual_node) = node(tree, "Visual");
+            assert_eq!(visual_node.toggled(), Some(Toggled::True));
+            assert!(has_fill(&output, rect(visual_node), tokens.accent));
+            frame(vec![action(toggle, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            assert!(!inverted);
+            frame(
+                vec![action(disabled, Action::Click), action(disabled_arrow, Action::Click)],
+                &mut selected,
+                &mut inverted,
+                &mut activated,
+                &mut disabled_activated,
+            );
+            assert!(!disabled_activated);
+            // The enabled chevron is an independent actionable target, not
+            // just a second labelled rectangle. Open and choose without
+            // firing the main Compile action.
+            frame(vec![action(arrow, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            let menu = frame(vec![], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            let tree = menu.platform_output.accesskit_update.as_ref().unwrap();
+            let (option, option_node) = node(tree, "Engine B");
+            assert!(!option_node.is_disabled());
+            assert_eq!(activated, 0);
+            frame(vec![action(option, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            frame(vec![], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            assert_eq!(chosen.get(), Some(1));
+            assert_eq!(activated, 0);
+            frame(vec![action(main, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
+            assert_eq!(activated, 1, "only the main Compile part activates");
+        }
     }
 
     #[test]
