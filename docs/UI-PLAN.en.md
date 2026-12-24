@@ -2015,3 +2015,51 @@ the remaining tags; all tags stay available in the scrollable row menu. Tests co
 keyboard/AccessKit selection and opening, filtered multiselection, metadata-only archive, and the
 existing missing/locate behavior, long tag menus, and failed tag-removal saves. No project-store schema, source-file action, dependency or
 permission changes. Native keyboard, screen reader, DPI and bilingual desktop QA remain pending.
+
+### 10.11. Local reference library (R2-A, read-only acquisition)
+
+Settings → Local reference library, Edit menu and the Bibliography panel open a separate
+machine-local library browser. Choose a .bib file to sample that exact file, or choose a folder
+to list direct regular .bib filenames (no recursion, no contents read until a file is selected).
+The remembered choice is just path and file/folder kind in a bounded guarded
+`local-reference-library.json` under the existing machine state directory, never project TOML.
+Opening the app or Settings does not open that source; the user explicitly opens the displayed
+remembered location or picks a new one. A state-directory or preference-write failure allows a
+session-only choice with a warning, without overwriting malformed or externally changed state.
+The existing `ui.json` reader/writer is untouched. Returning from the library to Settings retains
+the unapplied general preferences.
+
+**Boundary:** use the existing checked directory identity and regular-file read helpers, pinned
+for the selected folder and explicitly picked file. Listing a folder pins its directory and names, not every unselected file; clicking a listed name samples the current checked regular file inside that directory. Reject symlink/reparse/FIFO, ancestor or
+same-path directory replacement, unsafe/ambiguous names (including Windows ADS/device aliases,
+UNC/device paths) and invalid UTF-8. No follow of a selected link into another source. Directory
+enumeration is direct under the checked handle (Windows retains ancestor guards), with a 4096
+visited-entry/256 bibliography-name limit. Each selected UTF-8 file is at most 2 MiB, 500
+entries, 32 KiB per raw entry, 128 fields/entry. The strict local parser accepts standalone
+literal braced/quoted/numeric fields, Unicode, nested braces, unknown literal fields and percent
+comments, retaining the exact byte span of an entry. It refuses malformed delimiters, duplicate
+case-insensitive ASCII keys or fields, macro declarations/bare macros/concatenation, preambles,
+unsupported dependent entries and non-record text rather than reconstruct or expand them. This
+does not replace the tolerant project bibliography reader. The local preference is capped at
+16 KiB (explicit nullable selection; missing field is invalid) and checked byte-for-byte before staged metadata replacement and readback. No automatic
+repair of corrupted state or writes to the library.
+
+Select an individual entry to see its raw input text and sample duplicate status against the
+current **indexed** project .bib files: exact/ASCII case-insensitive key match, or no match in
+those checked files, or unavailable/unverified. The duplicate sample checks project-root identity,
+fresh bounded disk and compatible unsaved buffers (128 files, 16 MiB aggregate, 2 MiB/file;
+malformed/unsupported source, pending recovery or dirty disk conflict means unknown). It does
+not establish absence in an unindexed file or authorize a future import. Entering the dialog
+again clears the previous selected duplicate sample.
+
+R2-A has **no Add/Save source action**: it is not the existing RIS/CSL-JSON/DOI/Zotero mutation
+path. No library or source write, recovery-state change, compilation, API/network request, new
+dependency or permission. R2-B must separately recheck exact source/file/project identity,
+selected file sample identity and raw bytes (not just its path), refreshed index and duplicate status, destination (never the library itself or its alias) and recovery/dirty
+conflicts; add only to an existing checked .bib buffer with a durable checkpoint and exclusion
+from autosave until explicit Save, preserving the external original and never rewriting macros.
+Treat raw BibTeX text (including TeX commands) as untrusted literal input; Add must not compile or grant build trust. R2-B is not implemented here. Minimum acceptance includes unsafe selected parent/final file,
+FIFO, path/root substitution, ADS/device aliases, oversized/invalid/malformed/duplicate entries,
+exact UTF-8 raw preview, stale project disk/open buffers, corrupt/concurrently changed preferences,
+and actual headless AccessKit preview/Settings return without source/revision/dirty changes.
+Native Windows/macOS/Linux picker, screen reader and DPI QA remains open.

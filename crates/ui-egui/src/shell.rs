@@ -192,6 +192,10 @@ impl PhoTypesetApp {
                     components::menu_separator(ui);
                     components::menu_check(ui, &mut self.autosave, i18n::t("Autosave"));
                     self.command_menu_item(ui, palette::Command::Settings);
+                    if components::menu_item(ui, i18n::t("Local reference library…"), true).clicked() {
+                        self.open_local_references();
+                        ui.close();
+                    }
                     if components::menu_item(ui, i18n::t("AI multi-file edit…"), self.session.project().is_some()).clicked() {
                         self.open_ai_agent();
                         ui.close();

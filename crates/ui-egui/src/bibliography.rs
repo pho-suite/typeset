@@ -129,6 +129,11 @@ impl PhoTypesetApp {
         ui.label(i18n::t("Sort bibliography"));
         components::select(ui, i18n::t("Sort bibliography"), &mut sort, &entries);
         self.bib_sort = sort.min(3) as u8;
+        if components::button_with(ui, i18n::t("Local reference library…"), components::Kind::Secondary, None, components::Density::Compact, true)
+            .clicked()
+        {
+            self.open_local_references();
+        }
         if components::button_with(ui, i18n::t("Find references…"), components::Kind::Secondary, None, components::Density::Compact, true).clicked()
         {
             self.open_discover();

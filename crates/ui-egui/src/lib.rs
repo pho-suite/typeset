@@ -24,6 +24,7 @@ mod history_view;
 mod i18n;
 mod icons;
 mod lifecycle;
+mod local_references;
 pub use icons::window_icon;
 mod line_editor;
 mod math_preview;
@@ -758,6 +759,7 @@ pub struct PhoTypesetApp {
     halt_on_error: bool,
     draft_mode: bool,
     settings_dialog: Option<dialogs::Preferences>,
+    local_references: local_references::LocalReferences,
     settings_focus: bool,
     engine_choice: Option<Engine>,
     editor_goto: Option<(PathBuf, u32)>,
@@ -921,6 +923,7 @@ impl PhoTypesetApp {
         theme::install(&cc.egui_ctx);
         fonts::install(&cc.egui_ctx);
         let mut app = Self::empty();
+        app.local_references.state_dir = directory.clone();
         // Code mode starts on the line editor: it meets the 5k typing gate (TextEdit does not)
         // and its snapshots are pixel-identical to TextEdit. `--text-edit` keeps the old one.
         app.line_editor = Some(line_editor::LineEditor::default());
@@ -1025,6 +1028,7 @@ impl PhoTypesetApp {
             halt_on_error: false,
             draft_mode: false,
             settings_dialog: None,
+            local_references: local_references::LocalReferences::default(),
             settings_focus: false,
             engine_choice: None,
             editor_goto: None,

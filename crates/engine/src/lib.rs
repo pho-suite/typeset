@@ -34,6 +34,7 @@ mod git;
 mod headings;
 mod history;
 mod history_io;
+pub mod local_bib;
 mod nav;
 mod outline;
 mod preflight;

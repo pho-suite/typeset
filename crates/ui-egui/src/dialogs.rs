@@ -37,6 +37,7 @@ pub(crate) const SHORTCUTS_ID: &str = "shortcuts";
 pub(crate) const CONFIRMATION: &str = "confirmation";
 pub(crate) const CITE: &str = "cite";
 pub(crate) const BIB_IMPORT: &str = "bib-import";
+pub(crate) const LOCAL_REFERENCES: &str = "local-references";
 pub(crate) const ZOTERO: &str = "zotero";
 pub(crate) const DOI: &str = "doi";
 pub(crate) const DISCOVER: &str = "discover";
@@ -216,6 +217,9 @@ pub(crate) enum AppDialog {
         rows: Vec<(String, String, String)>,
         focus: bool,
     },
+    LocalReferences {
+        view: crate::local_references::LocalReferenceView,
+    },
     BibImport {
         items: Vec<DoiPreview>,
         error: Option<String>,
@@ -354,6 +358,7 @@ impl AppDialog {
             AppDialog::Confirmation { .. } => CONFIRMATION,
             AppDialog::Cite { .. } => CITE,
             AppDialog::BibImport { .. } => BIB_IMPORT,
+            AppDialog::LocalReferences { .. } => LOCAL_REFERENCES,
             AppDialog::Zotero { .. } => ZOTERO,
             AppDialog::Doi { .. } => DOI,
             AppDialog::Discover { .. } => DISCOVER,
@@ -402,6 +407,7 @@ impl AppDialog {
             AppDialog::Confirmation { title, .. } => title.clone(),
             AppDialog::Cite { .. } => t("Insert citation").to_owned(),
             AppDialog::BibImport { .. } => t("Import bibliography").to_owned(),
+            AppDialog::LocalReferences { .. } => t("Local reference library").to_owned(),
             AppDialog::Zotero { .. } => t("Import from Zotero").to_owned(),
             AppDialog::Doi { .. } => t("Import DOI").to_owned(),
             AppDialog::Discover { .. } => t("Search references").to_owned(),
@@ -502,6 +508,8 @@ pub(crate) enum AppDialogResult {
     Confirmation(ConfirmChoice),
     Cite(String),
     BibImport(usize),
+    LocalReference(crate::local_references::LocalReferenceAction),
+    OpenReferenceSettings(Box<Preferences>),
     ZoteroFetch,
     Zotero(usize),
     DoiFetch(String),
@@ -650,6 +658,8 @@ impl AppDialogResult {
             AppDialogResult::PreviewTemplate(_) => "template-preview",
             AppDialogResult::Cite(_) => CITE,
             AppDialogResult::BibImport(_) => BIB_IMPORT,
+            AppDialogResult::LocalReference(_) => LOCAL_REFERENCES,
+            AppDialogResult::OpenReferenceSettings(_) => SETTINGS,
             AppDialogResult::ZoteroFetch | AppDialogResult::Zotero(_) => ZOTERO,
             AppDialogResult::DoiFetch(_) | AppDialogResult::DoiAdd => DOI,
             AppDialogResult::DiscoverFetch(..) | AppDialogResult::DiscoverAdd(_) => DISCOVER,
@@ -993,6 +1003,11 @@ impl AppDialog {
                     ui.label(egui::RichText::new(t("No matching bibliography entries.")).weak());
                 }
                 ui.label(egui::RichText::new(t("The citation is inserted at the editor cursor.")).small().weak());
+            }
+            AppDialog::LocalReferences { view } => {
+                let (action, close) = crate::local_references::show(ui, view);
+                result = action.map(AppDialogResult::LocalReference);
+                cancelled = close;
             }
             AppDialog::BibImport { items, error, focus } => {
                 ui.label(
@@ -3267,10 +3282,11 @@ pub(crate) enum SettingsTab {
     Compiler,
     Appearance,
     Ai,
+    ReferenceLibrary,
 }
 
 impl SettingsTab {
-    const ALL: [Self; 5] = [Self::Editor, Self::Spelling, Self::Compiler, Self::Appearance, Self::Ai];
+    const ALL: [Self; 6] = [Self::Editor, Self::Spelling, Self::Compiler, Self::Appearance, Self::Ai, Self::ReferenceLibrary];
 
     fn label(self) -> &'static str {
         match self {
@@ -3279,6 +3295,7 @@ impl SettingsTab {
             Self::Compiler => "Compiler",
             Self::Appearance => "Appearance",
             Self::Ai => "AI",
+            Self::ReferenceLibrary => "Local reference library",
         }
     }
 
@@ -3289,6 +3306,7 @@ impl SettingsTab {
             Self::Compiler => crate::icons::BUILD,
             Self::Appearance => crate::icons::CONTRAST,
             Self::Ai => crate::icons::INFO,
+            Self::ReferenceLibrary => crate::icons::BOOK,
         }
     }
 }
@@ -3440,6 +3458,13 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) -> Option<AppDialogResult
                 let languages: Vec<Entry<String>> = prefs.languages.iter().map(|(code, name)| Entry::new(code.clone(), name.clone())).collect();
                 crate::components::select_with(ui, t("Interface language"), &mut prefs.language, &languages, true);
             });
+        }
+        SettingsTab::ReferenceLibrary => {
+            ui.label(t("Choose a machine-local .bib library separately from project bibliography settings."));
+            ui.label(egui::RichText::new(t("Remembered locations are not opened automatically.")).weak());
+            if crate::components::button(ui, t("Open local reference library…"), crate::components::Kind::Secondary).clicked() {
+                return Some(AppDialogResult::OpenReferenceSettings(Box::new(prefs.clone())));
+            }
         }
         SettingsTab::Ai => match &mut prefs.ai {
             Some(settings) => return ai_fields(ui, settings),

@@ -463,6 +463,98 @@ pub fn parse(text: &str) -> ParsedBib {
     parsed
 }
 
+/// Strict, bounded subset for a separately selected local reference library. Unlike the
+/// editor's tolerant parser, do not recover past malformed syntax, expand macros, or invent
+/// a standalone record from a cross-file dependency. Byte spans remain exact for preview.
+pub const LOCAL_BIB_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const LOCAL_BIB_MAX_ENTRIES: usize = 500;
+pub const LOCAL_BIB_MAX_ENTRY_BYTES: usize = 32 * 1024;
+
+pub fn parse_local_entries(text: &str) -> Result<Vec<BibEntry>, ParseIssue> {
+    let mut parser = Parser { text, pos: usize::from(text.starts_with('\u{feff}')) * '\u{feff}'.len_utf8(), line: 1 };
+    let error = |line, message: &str| ParseIssue { line, message: message.into() };
+    if text.len() > LOCAL_BIB_MAX_BYTES {
+        return Err(error(1, "local bibliography exceeds the size limit"));
+    }
+    if text.chars().any(|ch| ch.is_control() && !matches!(ch, '\t' | '\r' | '\n')) {
+        return Err(error(1, "local bibliography contains unsupported control characters"));
+    }
+    let mut entries = Vec::new();
+    let mut keys = std::collections::HashSet::new();
+    loop {
+        parser.skip_space();
+        let Some(ch) = parser.peek() else { break };
+        let start = parser.pos;
+        let start_line = parser.line;
+        let bad = |message: &str| error(start_line, message);
+        if ch != '@' || entries.len() >= LOCAL_BIB_MAX_ENTRIES {
+            return Err(bad("expected an entry or exceeded the local bibliography entry limit"));
+        }
+        parser.bump();
+        parser.skip_space();
+        let entry_type = parser.read_identifier().ok_or_else(|| bad("missing entry type"))?.to_ascii_lowercase();
+        if !entry_type.bytes().all(|ch| ch.is_ascii_alphanumeric())
+            || matches!(entry_type.as_str(), "string" | "preamble" | "comment" | "xdata" | "set")
+        {
+            return Err(bad("unsupported local bibliography entry type or macro"));
+        }
+        parser.skip_space();
+        let close = match parser.bump() {
+            Some('{') => '}',
+            Some('(') => ')',
+            _ => return Err(bad("expected an opening entry delimiter")),
+        };
+        parser.skip_space();
+        let key = parser.read_until(&[',', close]).trim().to_owned();
+        if key.is_empty()
+            || key.len() > 256
+            || key.chars().any(|ch| ch.is_whitespace() || matches!(ch, '@' | '%' | '{' | '}' | '(' | ')' | '#' | '=' | '"' | '\\'))
+        {
+            return Err(bad("invalid local bibliography citation key"));
+        }
+        if !keys.insert(key.to_ascii_lowercase()) {
+            return Err(bad("ambiguous duplicate local bibliography citation key"));
+        }
+        if parser.bump() != Some(',') {
+            return Err(bad("expected a comma after the citation key"));
+        }
+        let mut fields = Vec::new();
+        let mut names = std::collections::HashSet::new();
+        loop {
+            parser.skip_space();
+            if parser.peek() == Some(close) {
+                parser.bump();
+                break;
+            }
+            if fields.len() >= 128 {
+                return Err(bad("too many fields in a local bibliography entry"));
+            }
+            let name = parser.read_identifier().ok_or_else(|| bad("expected a field name"))?.to_ascii_lowercase();
+            if !names.insert(name.clone()) || matches!(name.as_str(), "crossref" | "xref" | "xdata" | "entryset" | "related" | "ids") {
+                return Err(bad("duplicate field or unsupported dependent bibliography entry"));
+            }
+            parser.skip_space();
+            if parser.bump() != Some('=') {
+                return Err(bad("expected an equals sign after a field name"));
+            }
+            parser.skip_space();
+            let value = parser.read_local_literal().ok_or_else(|| bad("expected a braced, quoted or numeric value; macros are unsupported"))?;
+            fields.push(BibField { name, value });
+            parser.skip_space();
+            match parser.bump() {
+                Some(',') => {}
+                Some(ch) if ch == close => break,
+                _ => return Err(bad("expected a comma or closing delimiter; concatenated values are unsupported")),
+            }
+        }
+        if parser.pos - start > LOCAL_BIB_MAX_ENTRY_BYTES {
+            return Err(bad("local bibliography entry exceeds the preview size limit"));
+        }
+        entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos });
+    }
+    Ok(entries)
+}
+
 /// Add a formatted entry to the end of a `.bib` file.
 pub fn append_entry(path: &Path, entry_type: &str, key: &str, fields: &[(String, String)]) -> std::io::Result<()> {
     let mut text = fs::read_to_string(path).unwrap_or_default();
@@ -662,6 +754,41 @@ impl Parser<'_> {
         Ok((name.to_ascii_lowercase(), value))
     }
 
+    /// Literal-only value with balanced braces even inside quoted strings. Do not perform
+    /// TeX expansion or join BibTeX concatenations. The exact original entry span is retained.
+    fn read_local_literal(&mut self) -> Option<String> {
+        if self.peek()?.is_ascii_digit() {
+            let start = self.pos;
+            while self.peek().is_some_and(|ch| ch.is_ascii_digit()) {
+                self.bump();
+            }
+            return Some(self.text[start..self.pos].to_owned());
+        }
+        let open = self.bump()?;
+        if !matches!(open, '{' | '"') {
+            return None;
+        }
+        let start = self.pos;
+        let mut depth = usize::from(open == '{');
+        while let Some(ch) = self.bump() {
+            match ch {
+                '\\' => {
+                    self.bump()?;
+                }
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.checked_sub(1)?;
+                    if open == '{' && depth == 0 {
+                        return Some(self.text[start..self.pos - 1].to_owned());
+                    }
+                }
+                '"' if open == '"' && depth == 0 => return Some(self.text[start..self.pos - 1].to_owned()),
+                _ => {}
+            }
+        }
+        None
+    }
+
     fn parse_value(&mut self) -> Option<String> {
         let mut parts = Vec::new();
         loop {
@@ -753,6 +880,40 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_bib_parser_preserves_exact_entry_bytes_and_rejects_unsafe_subsets() {
+        let raw = "@Article{Do2025,\r\n  title = {Nghiên cứu {PHO}},\r\n  strange = \"literal # text\",\r\n  year = 2025,\r\n}";
+        let text = format!("\u{feff}% comment with @ ignored\r\n{raw}\r\n{}", r"@misc(other, note = {A \{ literal},)");
+        let entries = parse_local_entries(&text).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(&text[entries[0].start..entries[0].end], raw);
+        assert_eq!(entries[0].title(), Some("Nghiên cứu {PHO}"));
+        assert_eq!(entries[0].field("strange"), Some("literal # text"));
+        assert_eq!(entries[0].year(), Some("2025"));
+        for invalid in [
+            "@misc{a, title = {unclosed}",
+            "@misc{a, title = \"bad } quote\"}",
+            "@misc{a, title = journal}",
+            "@misc{a, title = {x} # {y}}",
+            "@string{name = {x}} @misc{a, title = name}",
+            "@preamble{{x}}",
+            "@misc{a, title = {x}, TITLE = {y}}",
+            "@misc{a, title = {x}} @misc{A, title = {y}}",
+            "@misc{a, crossref = {other}}",
+            "@misc{a, ids = {alias}}",
+            "@misc{with space, title = {x}}",
+            "@misc{a, title = {x}} arbitrary trailing text",
+            "@misc{a, title = {x}} @comment{unterminated",
+            "\0",
+        ] {
+            assert!(parse_local_entries(invalid).is_err(), "accepted {invalid:?}");
+        }
+        let too_many = (0..=LOCAL_BIB_MAX_ENTRIES).map(|i| format!("@misc{{k{i},}}")).collect::<String>();
+        assert!(parse_local_entries(&too_many).is_err());
+        let large = format!("@misc{{a, title = {{{}}}}}", "x".repeat(LOCAL_BIB_MAX_ENTRY_BYTES));
+        assert!(parse_local_entries(&large).is_err());
+    }
 
     #[test]
     fn key_range_points_at_the_entry_key_only() {
