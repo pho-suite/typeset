@@ -351,12 +351,15 @@ before polish:
    to cached when scan errors/ScanLimit. Has regression. Cost: one scan per fingerprint calculation
    (debounce 1 s after edit, check 5 s, build/export), ~0.8 ms/100 files and ~30 ms/3,900 files measured
    at F03 — UI thread; not moved to worker and p95 not measured.
-9. **P2 — F03 scan performance.** Measure 100/1,000/4,000 files and slow I/O; optimize only after numbers exist.
+9. **P2 — F03 scan performance.** Measure scan timings on real local storage and tmpfs, then assess whether slow I/O needs a separate investigation; optimize only after numbers exist. See [F03 measurement protocol](F03-SCAN-BENCHMARK.en.md).
    **Local measurement (2026-12-10, release, 1 run, local tempdir):** `Project::open` 100 files
    ~0.82 ms, 1,000 files ~7.9 ms, 3,900 files ~30.5 ms; `refresh_files` respectively ~0.13 / 1.2 /
-   5.2 ms. **4,000 files is rejected** (`ScanLimit`, hard cap at `files.len() >= 4000`) rather than slow
-   — projects above the cap cannot be opened, a product decision to settle before optimizing
-   speed. p95/slow I/O/non-tmpfs FS not measured; scan code path unchanged.
+   5.2 ms. The old timing labels are filler files plus one main: actual totals 101/1,001/3,901. **4,000 included files are allowed; the 4,001st is rejected** (guard before appending when `files.len() >= 4000`). p95/slow I/O/non-tmpfs FS not measured in the old run; scan code path unchanged.
+   **F03 follow-up measured (2026-12-24):** release, 20 samples on NTFS3 and tmpfs each.
+   At 3,901 total files, NTFS3 open/refresh p95 37.345/6.566 ms, tmpfs 31.930/4.033 ms.
+   Actual 4,000-file open/refresh succeeded; 4,001 returned ScanLimit without changing the
+   exact previous list. See [full p50/p95/min/max, protocol and limitations](F03-SCAN-BENCHMARK.en.md).
+   Keep cap/scanner; slow I/O and actual UI-thread timing remain separately unmeasured.
 10. **P2 — F05 bulk actions.** Archive/Unarchive/Trash/Restore/Remove per section and record state;
     mixed selection has a policy; changing filter does not affect hidden items.
     **Local increment (2026-12-10):** section bulk buttons — Archive/Unarchive/Trash in

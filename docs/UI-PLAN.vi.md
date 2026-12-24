@@ -349,12 +349,15 @@ trước polish:
    cached khi scan lỗi/ScanLimit. Có regression. Chi phí: một scan mỗi lần tính fingerprint
    (debounce 1 s sau edit, check 5 s, build/export), ~0,8 ms/100 file và ~30 ms/3.900 file đo
    ở F03 — UI thread; chưa chuyển worker và chưa đo p95.
-9. **P2 — F03 scan performance.** Đo 100/1.000/4.000 file và I/O chậm; chỉ tối ưu sau khi có số.
+9. **P2 — F03 scan performance.** Đo scan trên ổ local thực và tmpfs, rồi đánh giá có cần khảo sát I/O chậm riêng không; chỉ tối ưu sau khi có số. Xem [quy trình đo F03](F03-SCAN-BENCHMARK.vi.md).
    **Đo local (2026-12-10, release, 1 lần, tempdir local):** `Project::open` 100 file
    ~0,82 ms, 1.000 file ~7,9 ms, 3.900 file ~30,5 ms; `refresh_files` tương ứng ~0,13 / 1,2 /
-   5,2 ms. **4.000 file bị từ chối** (`ScanLimit`, hard cap tại `files.len() >= 4000`) chứ không
-   chậm — project lớn hơn cap không mở được, đây là quyết định sản phẩm cần chốt trước khi tối
-   ưu tốc độ. Chưa đo p95/IO chậm/FS ngoài tmpfs; chưa thay đổi code path scan.
+   5,2 ms. Nhãn timing cũ là filler cộng một main: tổng thực 101/1.001/3.901 file. **Cho phép 4.000 file đưa vào danh sách; file thứ 4.001 bị chặn** (guard trước khi thêm khi `files.len() >= 4000`). Chưa đo p95/I/O chậm/FS ngoài tmpfs trong lần cũ; code path scan không đổi.
+   **Đã đo tiếp F03 (24/12/2026):** release, mỗi filesystem NTFS3 và tmpfs 20 mẫu.
+   Với tổng 3.901 file, p95 open/refresh NTFS3 37,345/6,566 ms; tmpfs 31,930/4,033 ms.
+   Thực tế 4.000 file open/refresh được; 4.001 trả ScanLimit, giữ đúng danh sách cũ.
+   Xem [p50/p95/min/max đầy đủ, quy trình và giới hạn](F03-SCAN-BENCHMARK.vi.md).
+   Giữ cap/scanner; chưa đo I/O chậm và thời gian thực trên luồng UI.
 10. **P2 — F05 bulk actions.** Archive/Unarchive/Trash/Restore/Remove theo section và trạng thái
     record; mixed selection có chính sách; đổi filter không tác động item ẩn.
     **Increment local (2026-12-10):** nút bulk theo section — Archive/Unarchive/Trash ở
