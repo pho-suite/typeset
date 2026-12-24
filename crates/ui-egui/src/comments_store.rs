@@ -65,6 +65,16 @@ impl<'de> Deserialize<'de> for Reply {
     }
 }
 
+/// Local review disposition. The original quote and proposal are retained even after a decision.
+/// Pending is a durable no-reapply marker, not proof that the source edit has been saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Decision {
+    Pending,
+    Accepted,
+    Rejected,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Comment {
     pub file: String,
@@ -81,6 +91,17 @@ pub(crate) struct Comment {
     /// A proposed replacement for the quoted text; applied only when the user chooses.
     #[serde(default)]
     pub suggestion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<Decision>,
+}
+
+fn portable(mut comment: Comment) -> Comment {
+    // Never carry a local Pending acceptance into a different project/import. Accepted and
+    // rejected proposals remain resolved and retain their original text for review.
+    if comment.decision.take().is_some_and(|decision| decision != Decision::Pending) {
+        comment.resolved = true;
+    }
+    comment
 }
 
 const EXPORT_VERSION: u32 = 1;
@@ -93,7 +114,7 @@ struct ExportFile {
 
 /// Writes review comments as a versioned JSON file; returns the number written.
 pub(crate) fn export(path: &Path, comments: &[Comment]) -> io::Result<usize> {
-    let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).cloned().collect();
+    let comments: Vec<Comment> = comments.iter().filter(|comment| !comment.text.trim().is_empty()).cloned().map(portable).collect();
     if comments.len() > MAX_COMMENTS {
         return Err(io::Error::other(format!("too many comments to export ({}; limit {MAX_COMMENTS})", comments.len())));
     }
@@ -129,7 +150,7 @@ pub(crate) fn import(path: &Path) -> io::Result<Vec<Comment>> {
         }
         _ => return Err(io::Error::other("the file is not a comments export")),
     };
-    let comments: Vec<Comment> = comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).collect();
+    let comments: Vec<Comment> = comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).map(portable).collect();
     if comments.len() > MAX_COMMENTS {
         return Err(io::Error::other(format!("too many comments to import ({}; limit {MAX_COMMENTS})", comments.len())));
     }
@@ -184,6 +205,13 @@ pub(crate) fn path(dir: &Path, root: &Path) -> PathBuf {
     dir.join(format!("comments-{hash:016x}.json"))
 }
 
+// A local decision is durable state, even if the rest of its record was corrupted.
+fn malformed_decision(comment: &Comment) -> bool {
+    comment
+        .decision
+        .is_some_and(|decision| comment.text.trim().is_empty() || comment.suggestion.is_none() || comment.resolved != (decision != Decision::Pending))
+}
+
 pub(crate) fn load(path: &Path) -> Result<Vec<Comment>, LoadError> {
     let bytes = match pho_typeset_engine::read_review_state_file(path, MAX_BYTES) {
         Ok(bytes) => bytes,
@@ -194,6 +222,9 @@ pub(crate) fn load(path: &Path) -> Result<Vec<Comment>, LoadError> {
         return Err(LoadError::TooLarge(bytes.len() as u64));
     }
     let comments = serde_json::from_slice::<Vec<Comment>>(&bytes).map_err(|error| LoadError::Invalid(error.to_string()))?;
+    if comments.iter().any(malformed_decision) {
+        return Err(LoadError::Invalid("malformed local review decision; refusing to erase it".into()));
+    }
     let comments: Vec<Comment> = comments.into_iter().filter(|comment| !comment.text.trim().is_empty()).collect();
     if comments.len() > MAX_COMMENTS {
         return Err(LoadError::TooMany(comments.len()));
@@ -230,6 +261,19 @@ fn ensure_replaceable(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn save(path: &Path, comments: &[Comment]) -> io::Result<()> {
+    save_inner(path, comments, None)
+}
+
+/// The project's recovery lock serializes cooperating writers. Check the exact snapshot
+/// immediately before publishing a staged decision; this is not a cross-process atomic CAS.
+pub(crate) fn save_if_unchanged(path: &Path, expected: &[Comment], comments: &[Comment]) -> io::Result<()> {
+    save_inner(path, comments, Some(expected))
+}
+
+fn save_inner(path: &Path, comments: &[Comment], expected: Option<&[Comment]>) -> io::Result<()> {
+    if comments.iter().any(malformed_decision) {
+        return Err(io::Error::other("malformed local review decision; refusing to erase it"));
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -245,7 +289,25 @@ pub(crate) fn save(path: &Path, comments: &[Comment]) -> io::Result<()> {
     let mut file = tempfile::Builder::new().prefix(".comments-").tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
     io::Write::write_all(&mut file, &staged)?;
     file.as_file().sync_all()?;
+    let current = load(path).map_err(|err| io::Error::other(err.to_string()))?;
+    if let Some(expected) = expected {
+        if current != expected {
+            return Err(io::Error::other("stored comments changed; reopen the review"));
+        }
+    } else {
+        // Legacy modal, import and automatic relocation must never overwrite an active or
+        // terminal decision. Only the checked decision controller changes those records.
+        let old: Vec<_> = current.iter().filter(|comment| comment.decision.is_some()).collect();
+        let new: Vec<_> = comments.iter().copied().filter(|comment| comment.decision.is_some()).collect();
+        if old != new {
+            return Err(io::Error::other("review decisions changed; reopen the review"));
+        }
+    }
     file.persist(path).map_err(|error| error.error)?;
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        fs::File::open(parent)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -321,7 +383,10 @@ pub(crate) fn anchor_status(comment: &Comment, text: &str) -> AnchorStatus {
 /// Editing demands stronger evidence than a read-only jump: the exact quote at the
 /// original range must also be its only occurrence in the current buffer.
 pub(crate) fn safe_to_apply(comment: &Comment, text: &str) -> bool {
-    anchored(comment, text) && unique_quote(comment, text) == AnchorStatus::Moved(comment.start, comment.end)
+    comment.decision.is_none()
+        && !comment.resolved
+        && anchored(comment, text)
+        && unique_quote(comment, text) == AnchorStatus::Moved(comment.start, comment.end)
 }
 
 /// Keep a moved comment on a unique quote; do not turn an ambiguous match into an exact anchor.
@@ -368,7 +433,7 @@ impl EditMap {
 /// A verified transaction delta can explain old coordinates extending past the new text. It
 /// still does not authorize choosing among duplicate quotes.
 pub(crate) fn relocate_with_delta(comment: &Comment, text: &str, delta: Option<&EditMap>) -> Comment {
-    if anchored(comment, text) {
+    if comment.decision.is_some() || anchored(comment, text) {
         return comment.clone();
     }
     if let Some(mapped) = delta.and_then(|map| map.shift(comment))
@@ -404,6 +469,7 @@ mod tests {
             resolved: false,
             replies: Vec::new(),
             suggestion: None,
+            decision: None,
         }
     }
 
@@ -597,6 +663,44 @@ mod tests {
         assert!(!safe_to_apply(&c, "aaa")); // but overlapping anchors cannot edit
         assert!(!safe_to_apply(&c, "aa aa"));
         assert!(safe_to_apply(&c, "aa bb"));
+    }
+
+    #[test]
+    fn review_pending_decisions_are_local_and_legacy_save_cannot_erase_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("comments.json");
+        let mut original = comment();
+        original.suggestion = Some("Replacement".into());
+        save(&store, std::slice::from_ref(&original)).unwrap();
+        let mut pending = original.clone();
+        pending.decision = Some(Decision::Pending);
+        save_if_unchanged(&store, std::slice::from_ref(&original), std::slice::from_ref(&pending)).unwrap();
+        assert!(save(&store, std::slice::from_ref(&original)).is_err());
+        assert!(save_if_unchanged(&store, std::slice::from_ref(&original), &[]).is_err());
+        assert_eq!(load(&store).unwrap(), vec![pending.clone()]);
+        let portable_file = temp.path().join("export.json");
+        export(&portable_file, std::slice::from_ref(&pending)).unwrap();
+        assert_eq!(import(&portable_file).unwrap(), vec![original.clone()]);
+        // An incoming bare-list local snapshot is also not authority to apply a pending change.
+        fs::write(&portable_file, serde_json::to_vec(&[pending]).unwrap()).unwrap();
+        assert_eq!(import(&portable_file).unwrap(), vec![original]);
+    }
+
+    #[test]
+    fn review_malformed_blank_pending_marker_is_not_silently_filtered_or_overwritten() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("comments.json");
+        let mut pending = comment();
+        pending.decision = Some(Decision::Pending);
+        pending.suggestion = Some("Replacement".into());
+        pending.text = " ".into();
+        let bytes = serde_json::to_vec(&[pending.clone()]).unwrap();
+        fs::write(&store, &bytes).unwrap();
+        assert!(load(&store).is_err());
+        assert!(save(&store, &[comment()]).is_err());
+        assert!(save_if_unchanged(&store, &[], &[comment()]).is_err());
+        assert_eq!(fs::read(&store).unwrap(), bytes);
+        assert!(save(&temp.path().join("new.json"), &[pending]).is_err());
     }
 
     #[test]

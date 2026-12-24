@@ -183,6 +183,7 @@ impl PhoTypesetApp {
                         // A discarded buffer must not stay excluded if it is opened again.
                         if let Some(path) = path {
                             self.recovery_autosave.remove(&path);
+                            self.review_closed(&path);
                         }
                         if was_active {
                             self.activate_document();

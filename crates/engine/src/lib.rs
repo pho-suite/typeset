@@ -51,7 +51,7 @@ mod tex_lexer;
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
-pub use review_source::read_review_state_file;
+pub use review_source::{ReviewEditToken, ReviewProjectGuard, read_review_state_file};
 pub use search::{SearchHit, SearchReport};
 
 #[derive(Debug, thiserror::Error)]
@@ -214,6 +214,8 @@ pub struct Session {
     recovery: Option<Recovery>,
     recovery_dirty: bool,
     last_transaction: Option<Transaction>,
+    last_review_receipt: Option<u64>,
+    review_root_pin: Option<fs::File>,
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
@@ -274,6 +276,8 @@ impl Default for Session {
             recovery: None,
             recovery_dirty: false,
             last_transaction: None,
+            last_review_receipt: None,
+            review_root_pin: None,
             last_delta: None,
             search_job: None,
             ai_job: None,
@@ -1679,6 +1683,12 @@ impl Session {
         if document.dirty && !discard {
             return false;
         }
+        if self.last_review_receipt.is_some()
+            && self.last_transaction.as_ref().is_some_and(|transaction| transaction.edits.iter().any(|edit| edit.path == document.path))
+        {
+            self.last_review_receipt = None;
+            self.last_transaction = None;
+        }
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -1707,6 +1717,9 @@ impl Session {
             return Err(EngineError::UnsavedChanges);
         }
         let project = Project::open_with_main(root, main)?;
+        // Review is unavailable if we cannot pin the opened project directory. Ordinary
+        // project opening remains available on platforms without checked review traversal.
+        let review_root_pin = review_source::pin_project_root(project.root()).ok();
         let path = project.main().to_path_buf();
         let text = project.read_text(&path)?;
         let relative = project.relative(&path);
@@ -1737,6 +1750,7 @@ impl Session {
         self.history = self.history_base.as_deref().and_then(|base| history::History::open(base, project.root()).ok());
         // A new project's first autosave takes a snapshot, whatever the last project did.
         self.last_history_capture = None;
+        self.review_root_pin = review_root_pin;
         self.project = Some(project);
         self.documents = vec![Document { path, relative, original: text.clone(), text, dirty: false }];
         self.active = Some(0);
@@ -1757,6 +1771,8 @@ impl Session {
         self.bibliography = Bibliography::default();
         self.last_error = None;
         self.last_delta = None;
+        self.last_transaction = None;
+        self.last_review_receipt = None;
         self.refresh_bibliography();
         self.refresh_labels();
         // Do not adopt an existing PDF on open: it may be stale or from a failed build. The
@@ -1785,7 +1801,13 @@ impl Session {
 
     /// Apply whole-buffer replacements atomically: every `before` must still match. The set is
     /// kept as the last transaction so [`Session::undo_last_transaction`] can revert it.
-    pub fn apply_transaction(&mut self, mut edits: Vec<BufferEdit>) -> Result<usize> {
+    pub fn apply_transaction(&mut self, edits: Vec<BufferEdit>) -> Result<usize> {
+        self.apply_transaction_inner(edits, true)
+    }
+
+    // Review uses the same atomic buffer transaction without refreshing unrelated disk
+    // paths. Completion already sees open buffers; saved indexes refresh on explicit Save.
+    fn apply_transaction_inner(&mut self, mut edits: Vec<BufferEdit>, refresh_indexes: bool) -> Result<usize> {
         if edits.is_empty() {
             return Err(EngineError::Io("the transaction is empty".into()));
         }
@@ -1823,13 +1845,23 @@ impl Session {
         let count = edits.len();
         self.last_delta = Some(Transaction { edits: edits.clone(), revision: self.revision });
         self.last_transaction = Some(Transaction { edits, revision: self.revision });
-        self.refresh_labels();
-        self.refresh_bibliography();
+        self.last_review_receipt = None;
+        if refresh_indexes {
+            self.refresh_labels();
+            self.refresh_bibliography();
+        }
         Ok(count)
     }
 
     /// Revert the last transaction when no later edit has happened; buffers stay dirty.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
+        self.undo_last_transaction_inner(true)
+    }
+
+    fn undo_last_transaction_inner(&mut self, refresh_indexes: bool) -> Result<usize> {
+        if self.last_review_receipt.is_some() {
+            return Err(EngineError::Io("use Undo acceptance for the active review transaction".into()));
+        }
         {
             let Some(transaction) = &self.last_transaction else { return Err(EngineError::Io("no transaction to undo".into())) };
             if transaction.revision != self.revision {
@@ -1845,6 +1877,7 @@ impl Session {
             }
         }
         let Some(transaction) = self.last_transaction.take() else { return Err(EngineError::Io("no transaction to undo".into())) };
+        self.last_review_receipt = None;
         for edit in &transaction.edits {
             if let Some(document) = self.documents.iter_mut().find(|document| document.path == edit.path) {
                 document.text.clone_from(&edit.before);
@@ -1860,8 +1893,10 @@ impl Session {
             .map(|edit| BufferEdit { path: edit.path.clone(), before: edit.after.clone(), after: edit.before.clone() })
             .collect();
         self.last_delta = Some(Transaction { edits: inverse, revision: self.revision });
-        self.refresh_labels();
-        self.refresh_bibliography();
+        if refresh_indexes {
+            self.refresh_labels();
+            self.refresh_bibliography();
+        }
         Ok(count)
     }
 

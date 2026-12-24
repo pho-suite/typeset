@@ -261,31 +261,340 @@ fn table_cell_edit_from_the_dialog_changes_only_that_cell() {
 }
 
 #[test]
-fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
+fn review_applying_a_comment_suggestion_is_pending_until_explicit_save() {
+    let (_root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let path = app.session.active_document().unwrap().path.clone();
+    let ctx = host_context();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment.clone()], 0)), None);
+    assert_eq!(app.session.active_document().unwrap().text, "text extra");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "text");
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(pending.decision, Some(crate::comments_store::Decision::Pending));
+    assert_eq!(pending.quote, comment.quote);
+    assert_eq!(pending.suggestion, comment.suggestion);
+    assert!(!pending.resolved);
+    // Ordinary autosave must not publish accepted review text.
+    app.autosave = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now() - Duration::from_secs(2));
+    app.autosave_tick(&ctx);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "text");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.write_files(false));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "text extra");
+    let accepted = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(accepted.decision, Some(crate::comments_store::Decision::Accepted));
+    assert!(accepted.resolved);
+    assert_eq!(accepted.quote, "text");
+    assert_eq!(accepted.suggestion.as_deref(), Some("text extra"));
+}
+
+fn review_fixture(source: &str, replacement: &str) -> (tempfile::TempDir, tempfile::TempDir, PhoTypesetApp, crate::comments_store::Comment, PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(root.path().join("main.tex"), "Check this line\n").unwrap();
+    let recovery = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
     let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(recovery.path().join("recovery"));
+    app.autosave = false;
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     let comment = crate::comments_store::Comment {
         file: "main.tex".into(),
-        start: 6,
-        end: 10,
-        quote: "this".into(),
-        text: "Fix it".into(),
+        start: 0,
+        end: source.chars().count(),
+        quote: source.into(),
+        text: "Review note".into(),
         resolved: false,
-        replies: Vec::new(),
-        suggestion: Some("that".into()),
+        replies: vec![crate::comments_store::Reply { text: "Keep this reply".into(), parent: None }],
+        suggestion: Some(replacement.into()),
+        decision: None,
     };
-    let directory = crate::recovery_directory().unwrap();
-    let file = crate::comments_store::path(&directory, root.path());
-    crate::comments_store::save(&file, std::slice::from_ref(&comment)).unwrap();
-    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0)), None);
-    assert_eq!(app.session.active_document().unwrap().text, "Check that line\n");
-    let saved = crate::comments_store::load(&file).unwrap();
-    assert_eq!(saved[0].quote, "that");
-    assert_eq!((saved[0].start, saved[0].end), (6, 10));
-    assert!(saved[0].resolved);
-    assert!(saved[0].suggestion.is_none());
+    let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+    crate::comments_store::save(&store, std::slice::from_ref(&comment)).unwrap();
+    (root, recovery, app, comment, store)
+}
+
+#[test]
+fn review_sidebar_accessible_accept_undo_and_reject_buttons_change_only_intended_state() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "replacement");
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let node = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.role() == role && node.label() == Some(label) && !node.is_disabled())
+            .unwrap_or_else(|| panic!("missing enabled {label:?}"))
+            .0
+    };
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::Tab, "Review comments")));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::ListItem, "main.tex · Unresolved: Review note")));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Accept suggestion")));
+    assert_eq!(app.session.active_document().unwrap().text, "replacement");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(crate::comments_store::load(&store).unwrap()[0].decision, Some(crate::comments_store::Decision::Pending));
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    let tree = frames.step(&mut app, vec![]);
+    // A missing original quote must NOT hide live Undo.
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Undo acceptance")));
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Reject suggestion")));
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(crate::comments_store::load(&store).unwrap()[0].decision, Some(crate::comments_store::Decision::Rejected));
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert!(app.dialogs.open_dialogs().is_empty());
+}
+
+#[test]
+fn review_refuses_same_path_replaced_project_before_accept_or_live_save_and_undo() {
+    for accepted in [false, true] {
+        let (root, _recovery, mut app, comment, store) = review_fixture("text", "replacement");
+        let ctx = host_context();
+        if accepted {
+            app.accept_review(&ctx, comment.clone());
+            assert_eq!(app.session.active_document().unwrap().text, "replacement");
+        }
+        let before = crate::comments_store::load(&store).unwrap();
+        let moved_parent = tempfile::tempdir().unwrap();
+        let moved = moved_parent.path().join("original-project");
+        std::fs::rename(root.path(), &moved).unwrap();
+        std::fs::create_dir(root.path()).unwrap();
+        // Even identical bytes do not authorize modifying a different directory.
+        std::fs::write(root.path().join("main.tex"), "text").unwrap();
+        if accepted {
+            assert!(!app.write_files(false));
+            app.undo_review(&ctx, before[0].clone());
+            assert_eq!(app.session.active_document().unwrap().text, "replacement");
+            assert!(app.session.active_document().unwrap().dirty);
+        } else {
+            app.accept_review(&ctx, comment.clone());
+            app.reject_review(comment);
+            assert_eq!(app.session.active_document().unwrap().text, "text");
+            assert!(!app.session.active_document().unwrap().dirty);
+        }
+        assert!(app.toast.as_ref().unwrap().error);
+        assert_eq!(crate::comments_store::load(&store).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+        assert_eq!(std::fs::read_to_string(moved.join("main.tex")).unwrap(), "text");
+    }
+}
+
+#[test]
+fn review_undo_restores_prior_dirty_buffer_and_pending_proposal() {
+    let (_root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    let path = app.session.active_document().unwrap().path.clone();
+    app.session.active_document_mut().unwrap().text.push_str(" before");
+    app.session.mark_dirty(0);
+    app.accept_review(&ctx, comment.clone());
+    assert_eq!(app.session.active_document().unwrap().text, "text extra before");
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(app.review_undo_identity(), Some(pending.identity()));
+    app.undo_review(&ctx, pending);
+    assert_eq!(app.session.active_document().unwrap().text, "text before");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "text");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
+    assert!(app.review_undo_identity().is_none());
+    assert!(!app.recovery_autosave.contains(&path));
+}
+
+#[test]
+fn review_generic_undo_is_refused_and_metadata_failure_after_undo_preserves_proposal() {
+    let (root, recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.accept_review(&ctx, comment.clone());
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    assert!(app.session.execute("edit.undo_transaction", &serde_json::json!({})).is_err());
+    assert_eq!(app.session.active_document().unwrap().text, "text extra");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending.clone()]);
+    let recovery_folder = std::fs::read_dir(recovery.path().join("recovery")).unwrap().next().unwrap().unwrap().path();
+    assert!(recovery_folder.join("drafts.json").is_file());
+    let error = app
+        .undo_review_with_clear(&ctx, &pending, |_, _| {
+            assert!(!recovery_folder.join("drafts.json").exists(), "clean rollback must already be checkpointed");
+            Err("synthetic metadata write failure".into())
+        })
+        .unwrap_err();
+    assert!(error.contains("synthetic metadata write failure"));
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending]);
+    assert!(app.review_undo_identity().is_none());
+}
+
+#[test]
+fn review_undo_metadata_failure_keeps_prior_dirty_buffer_excluded_from_autosave() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.session.active_document_mut().unwrap().text.push_str(" before");
+    app.session.mark_dirty(0);
+    app.accept_review(&ctx, comment);
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    let path = app.session.active_document().unwrap().path.clone();
+    assert!(app.undo_review_with_clear(&ctx, &pending, |_, _| Err("synthetic failure".into())).is_err());
+    assert_eq!(app.session.active_document().unwrap().text, "text before");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.recovery_autosave.contains(&path));
+    app.autosave = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now() - Duration::from_secs(2));
+    app.autosave_tick(&ctx);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending]);
+}
+
+#[test]
+fn review_other_autosave_never_publishes_pending_source_or_prompts_to_compile() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.accept_review(&ctx, comment);
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    let other = root.path().join("other.tex");
+    std::fs::write(&other, "other").unwrap();
+    app.session.refresh_project().unwrap();
+    let index = app.session.open_file(&other).unwrap();
+    app.session.document_mut(index).unwrap().text = "other edit".into();
+    app.session.mark_dirty(index);
+    app.autosave = true;
+    app.build_trusted = true;
+    app.build_on_save = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now() - Duration::from_secs(2));
+    app.autosave_tick(&ctx);
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "other edit");
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    assert!(app.pending.is_none());
+    assert!(!app.session.status().is_running());
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending]);
+}
+
+#[test]
+fn review_undo_never_undoes_a_newer_transaction() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.accept_review(&ctx, comment);
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    let other = root.path().join("other.tex");
+    std::fs::write(&other, "other").unwrap();
+    let index = app.session.open_file(&other).unwrap();
+    let path = app.session.document(index).unwrap().path.clone();
+    app.session.apply_transaction(vec![pho_typeset_engine::BufferEdit { path, before: "other".into(), after: "unrelated edit".into() }]).unwrap();
+    assert!(app.review_undo_identity().is_none());
+    app.undo_review(&ctx, pending.clone());
+    assert_eq!(app.session.documents()[0].text, "text extra");
+    assert_eq!(app.session.document(index).unwrap().text, "unrelated edit");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending]);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+}
+
+#[test]
+fn review_pending_survives_reopen_and_blocks_second_apply_even_when_quote_matches() {
+    for restore in [false, true] {
+        let (root, recovery, mut app, comment, store) = review_fixture("text", "text extra");
+        let ctx = host_context();
+        app.accept_review(&ctx, comment.clone());
+        let pending = crate::comments_store::load(&store).unwrap().remove(0);
+        assert_eq!(pending.decision, Some(crate::comments_store::Decision::Pending));
+        assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+        drop(app);
+        let mut reopened = PhoTypesetApp::empty();
+        reopened.autosave = false;
+        reopened.session = Session::with_recovery(recovery.path().join("recovery"));
+        assert!(reopened.open_project(root.path().to_path_buf(), None, false));
+        assert_eq!(reopened.session.pending_recovery_count(), 1);
+        let command = if restore { "recovery.restore" } else { "recovery.discard" };
+        reopened.session.execute(command, &serde_json::json!({})).unwrap();
+        let expected = if restore { "text extra" } else { "text" };
+        assert_eq!(reopened.session.active_document().unwrap().text, expected);
+        reopened.accept_review(&ctx, pending.clone());
+        assert_eq!(reopened.session.active_document().unwrap().text, expected);
+        assert!(reopened.review_undo_identity().is_none());
+        assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending.clone()]);
+        if !restore {
+            reopened.request_review_reconcile(&ctx, pending.clone(), false);
+            assert!(matches!(reopened.pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::ReviewReconcile { .. })));
+            reopened.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
+            assert_eq!(crate::comments_store::load(&store).unwrap(), vec![pending.clone()]);
+            reopened.request_review_reconcile(&ctx, pending, false);
+            reopened.apply_confirmation(&ctx, dialogs::ConfirmChoice::Continue);
+            assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
+        }
+    }
+}
+
+#[test]
+fn review_source_save_does_not_hide_failed_decision_persistence() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.accept_review(&ctx, comment);
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    // Simulate a concurrently changed store that must not be overwritten after explicit Save.
+    let mut external = pending.clone();
+    external.replies.push(crate::comments_store::Reply { text: "Newer reply".into(), parent: None });
+    crate::comments_store::save_if_unchanged(&store, std::slice::from_ref(&pending), std::slice::from_ref(&external)).unwrap();
+    assert!(app.write_files(false));
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text extra");
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![external.clone()]);
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+    assert!(app.review_undo_identity().is_none());
+    // The proposal did not disappear. An explicit metadata-only reconciliation can finish.
+    app.reconcile_review(external, true);
+    let accepted = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(accepted.decision, Some(crate::comments_store::Decision::Accepted));
+    assert_eq!(accepted.suggestion.as_deref(), Some("text extra"));
+    assert_eq!(accepted.replies.len(), 2);
+}
+
+#[test]
+fn review_recovery_failure_does_not_publish_source_or_lose_proposal() {
+    let (root, recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let ctx = host_context();
+    app.session.active_document_mut().unwrap().text.push_str(" before");
+    app.session.mark_dirty(0);
+    let folder = std::fs::read_dir(recovery.path().join("recovery")).unwrap().next().unwrap().unwrap().path();
+    std::fs::create_dir(folder.join("drafts.json")).unwrap();
+    app.accept_review(&ctx, comment.clone());
+    assert_eq!(app.session.active_document().unwrap().text, "text before");
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    let pending = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(pending.decision, Some(crate::comments_store::Decision::Pending));
+    assert_eq!(pending.suggestion, comment.suggestion);
+    assert_eq!(pending.replies, comment.replies);
+    assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+    assert!(app.review_undo_identity().is_none());
+}
+
+#[test]
+fn review_reject_only_changes_metadata_and_preserves_proposal() {
+    let (root, _recovery, mut app, comment, store) = review_fixture("text", "text extra");
+    let revision = app.session.revision();
+    app.reject_review(comment.clone());
+    let rejected = crate::comments_store::load(&store).unwrap().remove(0);
+    assert_eq!(rejected.decision, Some(crate::comments_store::Decision::Rejected));
+    assert!(rejected.resolved);
+    assert_eq!(rejected.suggestion, comment.suggestion);
+    assert_eq!(rejected.replies, comment.replies);
+    assert_eq!(app.session.revision(), revision);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+    app.reconcile_review(rejected, false);
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
 }
 
 #[test]
@@ -308,6 +617,7 @@ fn review_sidebar_opens_nonmodal_and_jumps_to_the_checked_unicode_quote() {
         resolved: false,
         replies: Vec::new(),
         suggestion: Some("chủ đề".into()),
+        decision: None,
     };
     let mut unsafe_comment = comment.clone();
     unsafe_comment.file = second.path().join("main.tex").display().to_string();
@@ -495,6 +805,7 @@ fn review_legacy_jump_and_apply_refuse_untrusted_or_stale_anchors() {
         resolved: false,
         replies: Vec::new(),
         suggestion: Some("changed".into()),
+        decision: None,
     };
     let mut absolute = base.clone();
     absolute.file = outside.path().join("outside.tex").display().to_string();
@@ -534,6 +845,7 @@ fn review_legacy_apply_refuses_exact_repeated_quote_duplicate_or_changed_identit
             resolved: false,
             replies: Vec::new(),
             suggestion: Some("replacement".into()),
+            decision: None,
         };
         let (fresh, proposed) = match case {
             0 => (vec![comment.clone()], vec![comment]),
@@ -559,7 +871,9 @@ fn review_legacy_pending_suggestion_and_reply_disable_apply_until_saved_and_reop
     let ctx = host_context();
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "text").unwrap();
+    let recovery = tempfile::tempdir().unwrap();
     let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(recovery.path().join("recovery"));
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.autosave = false;
     let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
@@ -572,6 +886,7 @@ fn review_legacy_pending_suggestion_and_reply_disable_apply_until_saved_and_reop
         resolved: false,
         replies: Vec::new(),
         suggestion: Some("updated".into()),
+        decision: None,
     };
     crate::comments_store::save(&store, std::slice::from_ref(&comment)).unwrap();
     let node = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
@@ -667,6 +982,7 @@ fn review_legacy_conflict_copy_only_copies_and_does_not_overwrite_fresh_store() 
         resolved: false,
         replies: Vec::new(),
         suggestion: Some("replacement".into()),
+        decision: None,
     };
     let mut fresh = stale.clone();
     fresh.text = "Fresh record".into();
@@ -719,6 +1035,7 @@ fn review_legacy_delete_last_comment_does_not_index_removed_row() {
         resolved: false,
         replies: Vec::new(),
         suggestion: None,
+        decision: None,
     };
     crate::comments_store::save(&store, &[comment]).unwrap();
     app.open_comments();
@@ -766,6 +1083,7 @@ fn comment_anchors_follow_transaction_deltas_and_undo() {
         resolved: false,
         replies: Vec::new(),
         suggestion: None,
+        decision: None,
     };
     let directory = crate::recovery_directory().unwrap();
     let file = crate::comments_store::path(&directory, root.path());

@@ -731,7 +731,6 @@
 	suggestion	đề xuất
 	Save suggestion	Lưu đề xuất
 	Reject suggestion	Bỏ đề xuất
-	Applied suggestion	Đã áp dụng đề xuất
 	Added .gitignore rules: {rules}	Đã thêm quy tắc .gitignore: {rules}
 	Build artifacts are already ignored.	Tệp build đã được bỏ qua.
 	Merge…	Hợp nhất…
@@ -771,6 +770,32 @@
 	Comments…	Bình luận…
 	Comments	Bình luận
 	Review comments	Xem góp ý
+	Reconcile review decision?	Xử lý trạng thái góp ý?
+	Confirm that you checked the saved source. This records acceptance without changing source.	Xác nhận đã kiểm tra nguồn lưu. Thao tác này ghi nhận chấp nhận mà không sửa nguồn.
+	Reopen this proposal without undoing source changes? Check whether the proposal has already been applied.	Mở lại đề xuất mà không hoàn tác nguồn? Hãy kiểm tra đề xuất đã được áp dụng hay chưa.
+	Save was not fully verified; source may already be saved and review remains pending: {error}	Chưa xác minh đầy đủ việc lưu; nguồn có thể đã lưu và góp ý vẫn đang chờ: {error}
+	Accepted into the editor. Save explicitly to publish, or undo this acceptance.	Đã chấp nhận vào trình soạn thảo. Lưu rõ ràng để ghi tệp, hoặc hoàn tác chấp nhận.
+	Manage pending or recorded decisions in the Review sidebar.	Quản lý quyết định đang chờ hoặc đã ghi ở panel Góp ý.
+	Rejected the suggestion without changing source.	Đã từ chối đề xuất mà không sửa mã nguồn.
+	Resolve the pending review decision first.	Hãy xử lý quyết định góp ý đang chờ trước.
+	Review recovery checkpoint failed: {error}	Không thể sao lưu bản nháp góp ý: {error}
+	Review decision could not be verified: {error}	Không thể xác minh quyết định góp ý: {error}
+	Review status updated without changing source.	Đã cập nhật trạng thái góp ý mà không sửa mã nguồn.
+	Save or discard the source draft before reconciling this review.	Lưu hoặc bỏ bản nháp nguồn trước khi xử lý trạng thái góp ý này.
+	Source saved and review acceptance recorded.	Đã lưu mã nguồn và ghi nhận chấp nhận góp ý.
+	Source saved; review remains pending. Inspect the saved source to reconcile it.	Đã lưu mã nguồn; góp ý vẫn đang chờ. Kiểm tra mã nguồn đã lưu để xử lý trạng thái.
+	Source saved; review decision could not be verified: {error}	Đã lưu mã nguồn; không thể xác minh quyết định góp ý: {error}
+	The review change is unavailable, unchanged, ambiguous, or recovery is not ready.	Thay đổi góp ý không khả dụng, không đổi, không rõ ràng hoặc chưa sẵn sàng khôi phục.
+	The review edit can no longer be undone as one transaction.	Không còn có thể hoàn tác thay đổi góp ý trong một giao dịch.
+	These decisions only update review metadata; they do not edit source.	Các quyết định này chỉ cập nhật dữ liệu góp ý, không sửa mã nguồn.
+	Undid the review acceptance.	Đã hoàn tác chấp nhận góp ý.
+	Review pending: save explicitly or reconcile the proposal.	Góp ý đang chờ: lưu rõ ràng hoặc xử lý trạng thái đề xuất.
+	Accepted review	Góp ý đã chấp nhận
+	Rejected review	Góp ý đã từ chối
+	Accept suggestion	Chấp nhận đề xuất
+	Undo acceptance	Hoàn tác chấp nhận
+	Reopen proposal	Mở lại đề xuất
+	Mark accepted	Đánh dấu chấp nhận
 	Review	Góp ý
 	Open a project to review comments.	Mở một dự án để xem góp ý.
 	Manage comments…	Quản lý bình luận…

@@ -515,10 +515,17 @@ impl PhoTypesetApp {
                         return;
                     }
                     SideTab::Review => {
-                        match self.review.show(ui, &self.session, crate::recovery_directory().as_deref()) {
+                        let undo_identity = self.review_undo_identity();
+                        match self.review.show(ui, &self.session, crate::recovery_directory().as_deref(), undo_identity.as_ref()) {
                             Some(review_panel::ReviewAction::Manage) => self.open_comments(),
                             Some(review_panel::ReviewAction::Jump(comment)) => {
                                 self.jump_to_comment(&comment);
+                            }
+                            Some(review_panel::ReviewAction::Accept(comment)) => self.accept_review(ui.ctx(), comment),
+                            Some(review_panel::ReviewAction::Reject(comment)) => self.reject_review(comment),
+                            Some(review_panel::ReviewAction::Undo(comment)) => self.undo_review(ui.ctx(), comment),
+                            Some(review_panel::ReviewAction::Reconcile(comment, accepted)) => {
+                                self.request_review_reconcile(ui.ctx(), comment, accepted)
                             }
                             None => {}
                         }

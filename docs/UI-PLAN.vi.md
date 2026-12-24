@@ -1885,3 +1885,33 @@ xem và đi tới, thao tác không hợp lệ giữ nguyên tệp/buffer đang 
 dự án không lẫn lựa chọn, bàn phím và AccessKit, xoá góp ý cuối ở hộp thoại cũ. Thử desktop thật
 en/vi, sáng/tối, DPI, IME và trình đọc màn hình vẫn còn. Đợt R2 thứ hai đã duyệt riêng sẽ xử lý
 Chấp nhận/Từ chối an toàn và transaction/Undo.
+
+
+### 10.7. Quyết định góp ý cục bộ (R2, đợt hai)
+
+Chấp nhận ghi trạng thái Đang chờ cục bộ trước khi thay đúng một đoạn trích duy nhất
+đã kiểm tra trong bộ đệm chưa lưu. Đoạn trích, đề xuất và các phản hồi ban đầu vẫn
+được giữ; chỉ có một lần chấp nhận đang chờ. Tệp được loại khỏi tự lưu và sao lưu
+ngay vào bản nháp khôi phục; chỉ thao tác Lưu rõ ràng mới ghi mã nguồn. Hoàn tác chỉ
+áp dụng đúng giao dịch chấp nhận còn nguyên; sửa tiếp, mở lại dự án, lưu hoặc giao
+dịch mới làm mất quyền hoàn tác này. Apply/Reject trong hộp thoại cũ dùng chung
+bộ điều khiển; quyết định đã ghi không bị hộp thoại cũ ghi đè. Từ chối chỉ cập nhật
+dữ liệu góp ý và giữ lại đề xuất. Chấp nhận và Hoàn tác chỉ cập nhật bộ đệm đã kiểm tra,
+không đọc lại tệp khác trong chỉ mục; gợi ý dùng nội dung đang mở, chỉ mục đã lưu
+được cập nhật khi Lưu rõ ràng. Nếu không xác minh được việc xoá trạng thái sau
+Hoàn tác, bộ đệm khôi phục chưa lưu vẫn được loại khỏi tự lưu. Review giữ định danh
+thư mục dự án đã mở suốt phiên: thư mục thật khác chiếm cùng đường dẫn sẽ chặn đi tới,
+quyết định và Lưu lần chấp nhận còn hiệu lực. Windows giữ handle thư mục tổ tiên
+không chia sẻ quyền xoá trong thao tác; Unix kiểm tra định danh ở ranh giới thao tác,
+không phải khóa nguyên tử chống đổi tên đồng thời. Bản ghi quyết định cục bộ hỏng bị
+từ chối thay vì âm thầm lọc bỏ.
+
+Chỉ ghi nhận Chấp nhận sau khi người dùng Lưu đúng bộ đệm dự kiến và đọc kiểm tra
+mã nguồn đã lưu. Khi lỗi sao lưu, ghi dữ liệu hoặc xác minh lưu, đề xuất vẫn còn;
+trạng thái Đang chờ ngăn áp dụng lại. Khi mở lại, bỏ nháp hoặc sửa tiếp, cần xử lý
+trạng thái rõ ràng sau khi kiểm tra mã nguồn hoặc bản nháp khôi phục; Mở lại đề
+xuất không hoàn tác mã nguồn. Không cam kết Undo qua lần khởi động hoặc suy đoán
+từ đoạn trích khớp. Import/export giữ đề xuất nhưng không chuyển quyền áp dụng
+đang chờ cục bộ. Khóa khôi phục và kiểm tra danh sách mới bảo vệ các bên ghi hợp
+tác; tệp nháp và tệp góp ý không phải giao dịch nguyên tử chung với trình sửa
+ngoài. Không thêm mạng, trình biên dịch, dependency hay tự ghi mã nguồn.

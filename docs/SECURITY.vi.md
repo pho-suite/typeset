@@ -75,6 +75,13 @@
   chỉ từ vị trí cài đặt cục bộ hoặc tệp người dùng chọn, resolve thư mục cha được phép một lần rồi
   duyệt đường canonical không theo link, kiểm tra lại cha/handle trước và sau đọc có giới hạn.
   Test symlink/FIFO của tệp trạng thái, UTF-8/kích thước không hợp lệ và xoá góp ý cuối.
+  Chấp nhận cục bộ giữ định danh thư mục dự án suốt phiên, ghi trạng thái Đang chờ đã kiểm
+  tra trước một transaction chưa lưu, giữ đề xuất gốc và loại buffer khỏi tự lưu đến khi Lưu
+  rõ ràng. Undo cần đúng receipt còn hiệu lực; lỗi khôi phục/metadata giữ Đang chờ, không tự
+  suy đoán quyết định. Từ chối và đối soát có xác nhận chỉ cập nhật metadata. Test quyết định
+  hỏng, thư mục thật bị thay thế tại cùng đường dẫn, receipt cũ, lỗi lưu/checkpoint và symlink/FIFO
+  của tệp khác; Chấp nhận/Undo không đọc lại nguồn không liên quan. Hai store và kiểm tra đường
+  dẫn trên Unix không phải transaction nguyên tử liên tiến trình; QA Windows thật vẫn còn.
 - **Git**: URL có `@` trong mật khẩu; đổi branch khi file bị sửa/xoá.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
@@ -87,8 +94,8 @@ Các điểm dưới đây chưa đạt bất biến ở mục 3 và cần regre
 - Metadata góp ý nhập vào có thể giữ đường dẫn không còn khả dụng dưới dạng dữ liệu không tin cậy.
   Panel góp ý và luồng đọc/đi tới/Apply cũ kiểm tra đúng chỉ mục và containment trước khi truy cập
   nguồn (`crates/engine/src/review_source.rs`); so lexical của `Project::contains` và chính sách
-  `open_file` chung vẫn là vấn đề riêng. Nhập nhiều vòng và giải quyết đề xuất bằng transaction/Undo
-  chưa thuộc đợt này.
+  `open_file` chung vẫn là vấn đề riêng. Quyết định cục bộ bằng transaction được bảo vệ như trên;
+  nhập nhiều vòng, tính nguyên tử liên tiến trình và nghiệm thu desktop thật vẫn còn.
 - A2 protected-token thiếu môi trường math có `*` và lệnh tham chiếu khác (`rewrite.rs`).
 - Confirmation dialog giữ focus ở Cancel mỗi frame (`crates/ui-egui/src/dialogs.rs`).
 - `tables::delete_row` xoá tới `\n` kế tiếp có thể nuốt `\end{tabular}`.

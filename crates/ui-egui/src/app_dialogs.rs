@@ -72,6 +72,16 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Restore"),
             ),
+            Confirmation::ReviewReconcile { accepted, .. } => (
+                i18n::t("Reconcile review decision?"),
+                if *accepted {
+                    i18n::t("Confirm that you checked the saved source. This records acceptance without changing source.").to_owned()
+                } else {
+                    i18n::t("Reopen this proposal without undoing source changes? Check whether the proposal has already been applied.").to_owned()
+                },
+                None,
+                if *accepted { i18n::t("Mark accepted") } else { i18n::t("Reopen proposal") },
+            ),
             Confirmation::RecoverDrafts => (
                 i18n::t("Restore unsaved changes?"),
                 i18n::tf(
@@ -419,6 +429,11 @@ impl PhoTypesetApp {
                         }
                         Err(error) => self.notify_error(error.to_string()),
                     }
+                }
+            }
+            Confirmation::ReviewReconcile { root, comment, accepted } => {
+                if choice == dialogs::ConfirmChoice::Continue && self.session.project().is_some_and(|project| project.root() == root) {
+                    self.reconcile_review(*comment, accepted);
                 }
             }
             Confirmation::RestoreHistory(id) => {
@@ -970,6 +985,8 @@ impl PhoTypesetApp {
                     && let Err(error) = crate::comments_store::save(&crate::comments_store::path(&directory, &root), &list)
                 {
                     self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
+                    self.open_comments_copy(list);
+                    return;
                 }
                 self.review.invalidate();
                 if list.iter().filter(|candidate| candidate.identity() == comment.identity()).count() == 1 {
@@ -987,78 +1004,18 @@ impl PhoTypesetApp {
                             self.review.invalidate();
                             self.notify(i18n::t("Comments saved"));
                         }
-                        Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
+                        Err(error) => {
+                            self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]));
+                            self.open_comments_copy(list);
+                        }
                     }
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(mut list, index)) => {
-                let Some(comment) = list.get(index).cloned() else { return };
-                let Some(suggestion) = comment.suggestion.clone() else { return };
-                let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root().to_path_buf()), crate::recovery_directory())
-                else {
-                    self.notify_error(i18n::t("The user settings folder is unavailable"));
-                    self.open_comments_copy(list);
-                    return;
-                };
-                let store = crate::comments_store::path(&directory, &root);
-                // A stale modal must not overwrite another or ambiguous thread. The first slice
-                // leaves in-memory/unsaved thread edits to the existing Comments save workflow.
-                let Ok(fresh) = crate::comments_store::load(&store) else {
-                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
-                    self.open_comments_copy(list);
-                    return;
-                };
-                if fresh != list || fresh.iter().filter(|candidate| candidate.identity() == comment.identity()).count() != 1 {
-                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
-                    self.open_comments_copy(list);
-                    return;
-                }
-                let Ok((path, text)) = self.session.review_source(&comment.file) else {
-                    self.notify_error(i18n::t("Comment source unavailable or unsafe"));
-                    return;
-                };
-                // This first R2 slice does not change the existing apply operation. Refuse
-                // stale or ambiguous anchors rather than silently relocating a source edit.
-                if !crate::comments_store::safe_to_apply(&comment, &text) {
-                    self.notify_error(i18n::t("Comment cannot be located safely; check its anchor."));
-                    return;
-                }
-                // The target read may take time. A newer thread state is not permission to apply
-                // the old suggestion, and opening the reviewed buffer rechecks the source again.
-                if !crate::comments_store::load(&store).is_ok_and(|current| current == fresh) {
-                    self.notify_error(i18n::t("Save and reopen comments before applying a suggestion."));
-                    self.open_comments_copy(list);
-                    return;
-                }
-                if let Err(error) = self.session.open_review_source(&comment.file, &text) {
-                    self.notify_error(error.to_string());
-                    return;
-                }
-                let result = self.session.execute(
-                    "editor.replace_range",
-                    &serde_json::json!({
-                        "path": path.to_string_lossy(),
-                        "start": comment.start,
-                        "end": comment.end,
-                        "original": comment.quote,
-                        "replacement": suggestion,
-                    }),
-                );
-                match result {
-                    Ok(_) => {
-                        list[index].quote = suggestion.clone();
-                        list[index].end = comment.start + suggestion.chars().count();
-                        list[index].suggestion = None;
-                        list[index].resolved = true;
-                        match crate::comments_store::save(&store, &list) {
-                            Ok(()) => self.notify(i18n::t("Applied suggestion")),
-                            Err(error) => self.notify_error(i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())])),
-                        }
-                        self.review.invalidate();
-                        self.relocate_comment_anchors(&[path]);
-                    }
-                    Err(error) => self.notify_error(error.to_string()),
-                }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(list, index)) => {
+                self.legacy_review_decision(ctx, list, index, false);
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentRejectSuggestion(list, index)) => {
+                self.legacy_review_decision(ctx, list, index, true);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Snippets(list, insert)) => {
                 if let Some(path) = crate::recovery_directory().map(|directory| directory.join("snippets.json"))
@@ -1256,6 +1213,7 @@ impl PhoTypesetApp {
                         resolved: false,
                         replies: Vec::new(),
                         suggestion: Some(text.clone()),
+                        decision: None,
                     };
                     match self.save_suggestions(vec![comment]) {
                         Ok(0) => {
@@ -1375,6 +1333,7 @@ impl PhoTypesetApp {
                             resolved: false,
                             replies: Vec::new(),
                             suggestion: Some(edit.new),
+                            decision: None,
                         });
                     }
                     if comments.is_empty() {
@@ -1427,6 +1386,7 @@ impl PhoTypesetApp {
                     resolved: false,
                     replies: Vec::new(),
                     suggestion: Some(replacement),
+                    decision: None,
                 };
                 match self.save_suggestions(vec![comment]) {
                     Ok(0) => {

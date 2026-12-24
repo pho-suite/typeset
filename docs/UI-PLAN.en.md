@@ -1893,3 +1893,34 @@ valid UTF-8 jump, reloading/switching projects without cross-project selection, 
 AccessKit controls, and deleting the final legacy comment. Real desktop en/vi, light/dark, DPI,
 IME and screen-reader checks are still pending. The second separately approved R2 slice will
 address safe Accept/Reject and transaction/Undo behavior.
+
+
+### 10.7. Local review decisions (R2, second slice)
+
+Accept writes a local Pending decision before applying one guarded, exact and unique
+replacement to the unsaved editor buffer. The original quote, proposal and replies
+remain in the comments store; one Pending acceptance at a time is allowed. The file
+is excluded from autosave and immediately checkpointed to recovery; only an explicit
+Save can publish source. A live acceptance can undo only its own unchanged transaction;
+edits, closing/reopening the project, saving or a newer transaction invalidate that
+receipt. Legacy Apply/Reject use the same controller and recorded decisions are protected
+from stale modal writes. Reject is metadata-only and retains the proposal. Accept and
+Undo update only the checked editor buffer and do not re-read unrelated indexed files;
+live completion sees open edits and persistent indexes refresh on explicit Save.
+An uncertain metadata clear after Undo leaves a dirty rollback excluded from autosave.
+Review pins the opened project directory identity across the session: a different real
+directory at the same path blocks navigation, decisions and a live acceptance's explicit
+Save. Windows retains no-delete-sharing per-operation ancestor handles; Unix checks identity
+at operation boundaries, not an atomic lock against concurrent renames. Malformed local
+decision records fail closed rather than being silently filtered out.
+
+After successful explicit Save of the exact expected buffer and a checked read of saved
+source, mark Accepted. If checkpoint, metadata publication or save verification fails,
+the proposal remains available; an uncertain Pending decision blocks replay. On restart,
+discard or later edits, Pending requires explicit metadata-only reconciliation after
+inspecting source or its recovery draft. Reopen proposal does not revert source. No
+undo across restart or automatic inference from a matching quote is promised.
+Portable import/export preserves the proposal but not an actionable local Pending marker.
+The existing recovery lock and fresh-list checks protect cooperating writers; separate
+draft and comment files are not a globally atomic transaction against external writers.
+No network, compiler, new dependency or automatic source publication is added.

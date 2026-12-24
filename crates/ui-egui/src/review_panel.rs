@@ -1,4 +1,4 @@
-//! Nonmodal, read-only review beside the source. Mutations still use the existing Comments dialog.
+//! Nonmodal review beside source, with explicit guarded decisions.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use pho_typeset_engine::Session;
 use pho_ui::contract::Entry;
 
 use crate::{
-    comments_store::{self, AnchorStatus, Comment, CommentIdentity},
+    comments_store::{self, AnchorStatus, Comment, CommentIdentity, Decision},
     components,
     i18n::t,
     theme, widgets,
@@ -33,6 +33,10 @@ enum Filter {
 pub(crate) enum ReviewAction {
     Manage,
     Jump(Comment),
+    Accept(Comment),
+    Reject(Comment),
+    Undo(Comment),
+    Reconcile(Comment, bool),
 }
 
 struct Detail {
@@ -40,6 +44,7 @@ struct Detail {
     revision: u64,
     status: AnchorStatus,
     diff: Option<String>,
+    can_apply: bool,
 }
 
 /// Only call for a focused button that actually activated. Raw text generated alongside a
@@ -87,7 +92,13 @@ impl ReviewPanel {
         }
     }
 
-    pub(crate) fn show(&mut self, ui: &mut Ui, session: &Session, directory: Option<&Path>) -> Option<ReviewAction> {
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        session: &Session,
+        directory: Option<&Path>,
+        undo_identity: Option<&CommentIdentity>,
+    ) -> Option<ReviewAction> {
         let Some(root) = session.project().map(|project| project.root()) else {
             *self = Self::default();
             ui.label(t("Open a project to review comments."));
@@ -180,16 +191,22 @@ impl ReviewPanel {
         if self.detail.as_ref().is_none_or(|detail| detail.identity != *identity || detail.revision != session.revision()) {
             // Never read targets during list construction. Validate only the selected comment,
             // cache its read-only status, and re-check at actual navigation.
-            let status = if duplicate {
-                AnchorStatus::Ambiguous
+            let (status, can_apply) = if duplicate {
+                (AnchorStatus::Ambiguous, false)
             } else {
-                session.review_source(&comment.file).map_or(AnchorStatus::Unavailable, |(_, text)| comments_store::anchor_status(comment, &text))
+                session.review_source(&comment.file).map_or((AnchorStatus::Unavailable, false), |(path, text)| {
+                    (
+                        comments_store::anchor_status(comment, &text),
+                        comments_store::safe_to_apply(comment, &text) && !session.has_pending_draft(&path) && session.review_recovery_available(),
+                    )
+                })
             };
             self.detail = Some(Detail {
                 identity: identity.clone(),
                 revision: session.revision(),
                 status,
                 diff: comment.suggestion.as_ref().map(|replacement| crate::dialogs::suggestion_diff(&comment.quote, replacement)),
+                can_apply,
             });
         }
         let detail = self.detail.as_ref()?;
@@ -222,6 +239,56 @@ impl ReviewPanel {
             return action;
         }
         ScrollArea::vertical().id_salt("review-detail").show(ui, |ui| {
+            if let Some(decision) = comment.decision {
+                ui.add(
+                    egui::Label::new(t(match decision {
+                        Decision::Pending => "Review pending: save explicitly or reconcile the proposal.",
+                        Decision::Accepted => "Accepted review",
+                        Decision::Rejected => "Rejected review",
+                    }))
+                    .wrap(),
+                );
+            }
+            if comment.suggestion.is_some() && !duplicate {
+                let button = |ui: &mut Ui, label, enabled| {
+                    let output = components::button_with(ui, t(label), components::Kind::Secondary, None, components::Density::Compact, enabled);
+                    if output.clicked() && output.response.has_focus() {
+                        consume_activation_text(ui);
+                    }
+                    output.clicked()
+                };
+                match comment.decision {
+                    None if !comment.resolved => {
+                        let pending = self.list.iter().any(|item| item.decision == Some(Decision::Pending));
+                        ui.horizontal_wrapped(|ui| {
+                            if button(ui, "Accept suggestion", detail.can_apply && !pending) {
+                                action = Some(ReviewAction::Accept(comment.clone()));
+                            }
+                            if button(ui, "Reject suggestion", true) {
+                                action = Some(ReviewAction::Reject(comment.clone()));
+                            }
+                        });
+                    }
+                    Some(Decision::Pending) => {
+                        if button(ui, "Undo acceptance", undo_identity == Some(identity)) {
+                            action = Some(ReviewAction::Undo(comment.clone()));
+                        }
+                        ui.add(egui::Label::new(t("These decisions only update review metadata; they do not edit source.")).wrap());
+                        if button(ui, "Reopen proposal", true) {
+                            action = Some(ReviewAction::Reconcile(comment.clone(), false));
+                        }
+                        if button(ui, "Mark accepted", true) {
+                            action = Some(ReviewAction::Reconcile(comment.clone(), true));
+                        }
+                    }
+                    Some(Decision::Accepted | Decision::Rejected) => {
+                        if button(ui, "Reopen proposal", true) {
+                            action = Some(ReviewAction::Reconcile(comment.clone(), false));
+                        }
+                    }
+                    _ => {}
+                }
+            }
             ui.label(RichText::new(t("Quoted text")).strong());
             ui.add(egui::Label::new(comment.quote.as_str()).selectable(true).wrap());
             if let Some(diff) = &detail.diff {
