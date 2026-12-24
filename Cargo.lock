@@ -4655,6 +4655,7 @@ version = "0.1.0"
 dependencies = [
  "diffy",
  "flate2",
+ "getrandom 0.4.3",
  "keyring",
  "pho-typeset-bib",
  "pho-typeset-build",
@@ -4671,6 +4672,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "win-text-sys",
