@@ -2,7 +2,7 @@
 
 **English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).
 **Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Trạng thái:** kế hoạch giao diện và hướng candidate VUX-1 local; không khẳng định merge hay QA native mới.
+**Trạng thái:** kế hoạch giao diện; [bằng chứng tổng hợp VUX-1 local](VUX1-STYLE-EVIDENCE.vi.md), owner đã xem palette; còn chờ merge/full gate và nghiệm thu native.
 
 **Tài liệu đi kèm:** [Roadmap thao tác và menu](OVERLEAF-FEATURE-ROADMAP.vi.md) đối chiếu sáu menu trong ảnh với lệnh local và các PR tính năng đề xuất. VUX-4 phụ trách trình bày; FP1 phụ trách đường vào lệnh.
 
@@ -131,7 +131,7 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 | Phase | Ưu tiên/rủi ro | Phạm vi và điều kiện xong |
 |---|---|---|
 | VUX-0 baseline và inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.vi.md) đã merge PR62 với 32 ca raster Code (LineEditor mặc định production)/split thật và 24 ca AccessKit compact (EN/VI, hai theme, compact 100/125/150%) ở candidate test đúng đã ghi. VUX-0b các trạng thái tương đương và inventory còn lại vẫn cần làm. Chỉ chụp native khi owner cho phép; không chụp cả desktop. Chỉ test/bằng chứng; không đổi runtime/style. |
-| VUX-1 palette + button | P1 R1 | Pins tím/lavender/neutral theo logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Test component/AccessKit thật, review snapshot; owner xem style trước phase sau. |
+| VUX-1 palette + button | P1 R1 | Pins tím/lavender/neutral theo logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Local [9 test focused, 24+32 ca đối chiếu và tám phép so golden](VUX1-STYLE-EVIDENCE.vi.md) đã kiểm; owner đã xem palette. Chờ full gate/merge; VUX-0b/phase sau tách riêng. |
 | VUX-2 editor chrome, density | P1 R1 | Rail/tree/outline/tab/editor/PDF toolbar, panel trắng phẳng/viền mảnh, button family, tỷ lệ/overflow compact. Giữ Code/Visual semantic, split/focus/titlebar thật, test dirty Close, bàn phím, source không đổi. |
 | VUX-3 dashboard | P1 R1 | Style nav/search/table/tag/empty/count/footer, responsive; giữ metadata semantics và Favorites/Templates/Archive/Trash. Test active project/metadata guard, hidden filter/bàn phím; mutation metadata mới phải R2 riêng. |
 | VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | Panel hierarchy, line/tab/timeline/diff, menu separator/check/shortcut và cuộn/overflow. Test generation stale, Accept/Reject/Undo/Restore guard, không đổi format portable. |

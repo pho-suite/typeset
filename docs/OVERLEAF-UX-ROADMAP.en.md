@@ -2,7 +2,7 @@
 
 **Vietnamese:** [OVERLEAF-UX-ROADMAP.vi.md](OVERLEAF-UX-ROADMAP.vi.md).
 **Date:** 2026-12-24 · **Baseline:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
-**Status:** visual plan and local VUX-1 candidate direction; no new merge or native acceptance claimed here.
+**Status:** visual plan; [VUX-1 local synthetic evidence](VUX1-STYLE-EVIDENCE.en.md) and owner-reviewed palette, pending merge/full gate and native acceptance.
 
 **Companion:** [Workflow and menu roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) maps the six observed menus to real local commands and proposed feature PRs. VUX-4 owns visual treatment; FP1 owns command routing.
 
@@ -143,7 +143,7 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 | Phase | Priority / risk | Scope and exit criterion |
 |---|---|---|
 | VUX-0 baseline and component inventory | P0 R0 | [VUX-0a](VUX0A-BASELINE.en.md) merged in PR62 with 32 real production-default Code (LineEditor)/split raster cases and 24 compact AccessKit cases (EN/VI, both themes, 100/125/150% compact) on the recorded exact test candidate. VUX-0b matched remaining states and inventory still needed. Native capture only with owner permission; no desktop-wide capture. Test/evidence only; no runtime/style change. |
-| VUX-1 palette + buttons | P1 R1 | Typeset-only logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Actual component and AccessKit checks, all baseline snapshots reviewed. User taste review before proceeding. |
+| VUX-1 palette + buttons | P1 R1 | Typeset-only logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states, contrast/focus disabled/pressed badges. Local [9 focused tests, 24+32 matched checks and eight golden comparisons](VUX1-STYLE-EVIDENCE.en.md) verified; palette reviewed by owner. Full gate/merge pending; VUX-0b and later phases separate. |
 | VUX-2 editor chrome and density | P1 R1 | Rail/tree/outline/tab/editor toolbar/PDF toolbar; white flat panels, separators, button family, proportions and compact overflow. Preserve Code/Visual semantic editor, actual split/focus/titlebar; test dirty close, keyboard and no source edit. |
 | VUX-3 dashboard | P1 R1 | Navigation/search/table/tag/empty/count/footer styling and responsive layout (existing local metadata semantics). Favorites/Templates/Archive/Trash remain; no Share/Upgrade/account. Tests include active project/metadata guards, hidden filter and keyboard selection; any new metadata mutation R2 separate. |
 | VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | Panel hierarchy, thin rules, tabs, timeline/diff, separators, menu density/selection shortcuts, scroll/overflow. Test stale generations, guarded Accept/Reject/Undo/Restore and non-destructive paths, no portable format changes. |
