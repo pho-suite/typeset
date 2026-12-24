@@ -5,7 +5,7 @@ use super::*;
 /// Whether the user resized a panel this frame by pointer or by the AccessKit handle.
 pub(crate) fn splitter_moved(ui: &Ui, salt: &str) -> bool {
     let handle = ui.scope_id().with_salt(egui::IdSalt::new(salt)).with("__resize");
-    ui.ctx().read_response(handle).is_some_and(|response| response.dragged() || response.drag_stopped() || response.double_clicked())
+    ui.ctx().read_response(handle).is_some_and(|response| response.drag_stopped())
         || ui.input(|input| {
             [egui::accesskit::Action::Increment, egui::accesskit::Action::Decrement, egui::accesskit::Action::SetValue]
                 .iter()
@@ -181,7 +181,7 @@ impl PhoTypesetApp {
                     }
                     self.command_menu_item(ui, palette::Command::FindInProject);
                     if components::menu_item(ui, i18n::t("Find in PDF…"), self.loaded_pdf.is_some()).clicked() {
-                        self.right_tab = RightTab::Preview;
+                        self.run_command(ui.ctx(), palette::Command::ShowPdf);
                         self.pdf.open_search();
                         ui.close();
                     }
@@ -201,8 +201,6 @@ impl PhoTypesetApp {
                         ui.close();
                     }
                 });
-
-                ui.menu_button(i18n::t("View"), |ui| self.view_menu(ui));
 
                 ui.menu_button(i18n::t("Insert"), |ui| {
                     if !self.is_typst() {
@@ -307,6 +305,7 @@ impl PhoTypesetApp {
                 });
 
                 let typst = self.is_typst();
+                ui.menu_button(i18n::t("View"), |ui| self.view_menu(ui));
                 ui.menu_button(i18n::t("Format"), |ui| {
                     let enabled = self.session.active_document().is_some();
                     ui.add_enabled_ui(enabled, |ui| {
@@ -356,6 +355,13 @@ impl PhoTypesetApp {
                     }
                     components::menu_for(&project).show(|ui| {
                         ui.label(RichText::new(root).small().weak());
+                        components::menu_separator(ui);
+                        self.command_menu_item(ui, palette::Command::ExportPdf);
+                        self.command_menu_item(ui, palette::Command::DownloadSource);
+                        if components::menu_item(ui, i18n::t("Check for submission…"), true).clicked() {
+                            self.open_preflight();
+                            ui.close();
+                        }
                         components::menu_separator(ui);
                         if components::menu_item(ui, i18n::t("Main document…"), true).clicked() {
                             self.open_main_selector();
@@ -430,12 +436,17 @@ impl PhoTypesetApp {
             });
     }
 
-    pub(crate) fn show_left_panel(&mut self, ui: &mut Ui) -> egui::Rect {
+    pub(crate) fn show_left_panel(&mut self, ui: &mut Ui) {
         let mut file_request = None;
         let mut tree_action = None;
         let tokens = theme::tokens(ui);
+        let mut close = false;
+        let was_expanded = self.show_left;
+        let mut expanded = was_expanded;
+        let reserve = theme::size::MIN_EDITOR + if self.pane_layout == PaneLayout::Split { theme::size::MIN_PDF } else { 0.0 };
+        let max = (ui.available_width() - reserve).clamp(192.0, 480.0);
         let panel_id = ui.scope_id().with("pho-typeset-left");
-        if std::mem::take(&mut self.workspace_panels_pending[0]) {
+        if expanded && std::mem::take(&mut self.workspace_panels_pending[0]) {
             ui.ctx().data_mut(|data| data.remove::<egui::containers::panel::PanelState>(panel_id));
         }
         let panel = egui::Panel::left("pho-typeset-left")
@@ -443,6 +454,7 @@ impl PhoTypesetApp {
             .show_separator_line(false)
             .resizable(true)
             .default_size(self.workspace_panels[0])
+            .size_range(192.0..=max)
             .frame(
                 Frame::new()
                     .fill(tokens.surface)
@@ -452,7 +464,7 @@ impl PhoTypesetApp {
                     .outer_margin(pane_margin(false, false))
                     .inner_margin(Margin::symmetric(theme::size::PAD as i8, 2)),
             )
-            .show(ui, |ui| {
+            .show_collapsible(ui, &mut expanded, |ui| {
                 let title = match self.side_tab {
                     SideTab::Files => i18n::t("File tree"),
                     SideTab::Search => i18n::t("Search"),
@@ -468,7 +480,7 @@ impl PhoTypesetApp {
                     ui.label(crate::fonts::semibold(title).strong().color(tokens.text_secondary));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if icons::icon_button(ui, icons::CLOSE, i18n::t("Hide panel")).clicked() {
-                            self.show_left = false;
+                            close = true;
                         }
                         if self.side_tab == SideTab::Files && self.session.project().is_some() {
                             if icons::icon_button(ui, icons::UPLOAD, i18n::t("Import file")).clicked() {
@@ -503,22 +515,36 @@ impl PhoTypesetApp {
                 for warning in &warnings {
                     ui.colored_label(theme::warning(ui), warning);
                 }
-                // The tree takes what its files need, up to a little over half the panel; the
-                // outline gets the rest instead of a fixed split that left a gap and cut it off.
-                let tree_max = (ui.available_height() * 0.55).max(120.0);
+                let outline_id = ui.make_persistent_id("file-outline-open");
+                let open = ui.data_mut(|data| *data.get_persisted_mut_or(outline_id, true));
+                let height = ui.available_height();
+                let tree_max = (height - if open { 96.0 } else { theme::size::ROW + theme::spacing::SM }).max(60.0);
                 let root = self.session.project().map(|project| project.root().to_path_buf()).unwrap_or_default();
-                ScrollArea::vertical().id_salt("project-tree").max_height(tree_max).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    if let Some(tree) = &self.tree {
-                        let places = TreePlaces { root: &root, active: active_path.as_deref(), main: Some(main.as_path()) };
-                        let mut nav = widgets::KeyNav::default();
-                        show_tree(ui, tree, "", None, &places, &mut nav, &mut tree_action);
-                        nav.finish(ui);
-                    }
+                // The project owns the ratio, not egui's last pixel height on another screen.
+                let tree_id = ui.scope_id().with("tree-height");
+                ui.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(tree_id));
+                let tree_panel = egui::Panel::top("tree-height").frame(Frame::NONE).resizable(open).show_separator_line(false);
+                let tree_panel = if open {
+                    tree_panel.default_size(height * self.tree_fraction.unwrap_or(0.55)).size_range(60.0..=tree_max)
+                } else {
+                    tree_panel.exact_size(tree_max)
+                };
+                let tree = tree_panel.show(ui, |ui| {
+                    ScrollArea::vertical().id_salt("project-tree").auto_shrink([false, false]).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        if let Some(tree) = &self.tree {
+                            let places = TreePlaces { root: &root, active: active_path.as_deref(), main: Some(main.as_path()) };
+                            let mut nav = widgets::KeyNav::default();
+                            show_tree(ui, tree, "", None, &places, &mut nav, &mut tree_action);
+                            nav.finish(ui);
+                        }
+                    });
                 });
+                if open && height > 0.0 && splitter_moved(ui, "tree-height") {
+                    self.tree_fraction = Some((tree.response.rect.height() / height).clamp(0.0, 1.0));
+                }
                 theme::rule(ui);
                 let mut goto = None;
-                let outline_id = ui.make_persistent_id("file-outline-open");
                 let (outline_header, outline_open) = widgets::persisted_disclosure(ui, outline_id, None, i18n::t("File outline"), 0);
                 let mut outline_nav = widgets::KeyNav::default();
                 outline_nav.add(&outline_header, None, Some((outline_id, outline_open)));
@@ -567,10 +593,16 @@ impl PhoTypesetApp {
             self.apply_tree_action(ui.ctx(), action);
         }
         // Only a user resize is the preferred width; a narrow window clamps the drawn panel.
-        if splitter_moved(ui, "pho-typeset-left") {
-            self.workspace_panels[0] = panel.response.rect.width().clamp(80.0, 4096.0);
+        if expanded
+            && let Some(panel) = panel
+            && splitter_moved(ui, "pho-typeset-left")
+        {
+            self.workspace_panels[0] = panel.response.rect.width().clamp(192.0, max);
         }
-        panel.response.rect
+        // An edge handle can reopen the panel inside show_collapsible, before its old
+        // PanelState has been cleared. Apply the project's preferred size on the next frame.
+        self.workspace_panels_pending[0] = !was_expanded || !expanded || self.workspace_panels[0] > max;
+        self.show_left = expanded && !close;
     }
 
     /// Re-reads the outline from the open buffers, at most every 300 ms while editing; the file
@@ -758,12 +790,30 @@ impl PhoTypesetApp {
         theme::outline_controls(ui);
         for layout in PaneLayout::ALL {
             if components::menu_radio(ui, i18n::t(layout.label()), self.pane_layout == layout).clicked() {
+                self.focus_mode = false;
                 self.pane_layout = layout;
                 ui.close();
             }
         }
         components::menu_separator(ui);
-        components::menu_check(ui, &mut self.show_left, i18n::t("Project and outline"));
+        let label = if self.focus_mode { i18n::t("Exit focus mode") } else { i18n::t("Focus mode") };
+        if components::menu_item_key(ui, label, &components::chord("Shift+M"), true).clicked() {
+            self.focus_mode = !self.focus_mode;
+            ui.close();
+        }
+        if components::menu_item(ui, i18n::t("Reset layout"), true).clicked() {
+            self.focus_mode = false;
+            self.show_left = true;
+            self.pane_layout = PaneLayout::Split;
+            self.workspace_panels = workspace::default_panels();
+            self.balance_split = true;
+            self.tree_fraction = None;
+            self.workspace_panels_pending = [true; 2];
+            ui.close();
+        }
+        if components::menu_check(ui, &mut self.show_left, i18n::t("Project and outline")) {
+            self.focus_mode = false;
+        }
         components::menu_check(ui, &mut self.show_breadcrumbs, i18n::t("Show breadcrumbs"));
         components::menu_check(ui, &mut self.equation_preview, i18n::t("Show equation preview"));
     }
@@ -845,8 +895,13 @@ impl PhoTypesetApp {
             C::Find => self.search.open(false),
             C::FindReplace => self.search.open(true),
             C::FindInProject => self.open_project_search(),
-            C::ShowPdf => self.right_tab = RightTab::Preview,
-            C::ShowLog => self.right_tab = RightTab::Log,
+            C::ShowPdf | C::ShowLog => {
+                self.focus_mode = false;
+                if self.pane_layout == PaneLayout::EditorOnly {
+                    self.pane_layout = PaneLayout::Split;
+                }
+                self.right_tab = if command == C::ShowPdf { RightTab::Preview } else { RightTab::Log };
+            }
             C::OpenProject => self.show_project_dialog(ctx),
             C::NewFromTemplate => {
                 self.template_open = true;
@@ -1014,7 +1069,13 @@ impl PhoTypesetApp {
             self.presenter_keys(ui.ctx());
         } else if !self.lifecycle_blocked() && self.dialogs.open_dialogs().is_empty() {
             let command = ui.ctx().input(|input| input.modifiers.command);
-            if command && ui.ctx().input(|input| input.modifiers.shift && input.key_pressed(egui::Key::G)) {
+            if !self.dialog_open()
+                && !self.palette.is_open()
+                && !egui::Popup::is_any_open(ui.ctx())
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::M))
+            {
+                self.focus_mode = !self.focus_mode;
+            } else if command && ui.ctx().input(|input| input.modifiers.shift && input.key_pressed(egui::Key::G)) {
                 if self.command_enabled(palette::Command::FindInProject) {
                     self.run_command(ui.ctx(), palette::Command::FindInProject);
                 }
@@ -1090,18 +1151,17 @@ impl PhoTypesetApp {
             }
             ui.painter().rect_filled(ui.max_rect(), 0.0, theme::tokens(ui).frame);
             self.show_top_bar(ui);
-            self.show_project_tabs(ui);
-            self.show_status_bar(ui);
             self.refresh_outline(ui.ctx());
-            // The rail stays visible so its Files button can bring the hidden file panel back.
-            self.show_rail(ui);
-            if self.show_left {
+            if !self.focus_mode {
+                self.show_project_tabs(ui);
+                self.show_status_bar(ui);
+                self.show_rail(ui);
                 self.show_left_panel(ui);
             }
-            let pdf_rect = if self.pane_layout == PaneLayout::Split { Some(self.show_right_panel(ui)) } else { None };
+            let pdf_only = !self.focus_mode && self.pane_layout == PaneLayout::PdfOnly;
+            let pdf_rect = if !self.focus_mode && !pdf_only { self.show_right_panel(ui) } else { None };
             let editor_fill = theme::tokens(ui).surface;
-            let center_fill =
-                if self.pane_layout == PaneLayout::PdfOnly && self.right_tab == RightTab::Preview { theme::tokens(ui).canvas } else { editor_fill };
+            let center_fill = if pdf_only && self.right_tab == RightTab::Preview { theme::tokens(ui).canvas } else { editor_fill };
             // The editor's card keeps the gap on both sides: after the file panel (or the rail), and
             // before the PDF's card or the window's edge.
             let center = Frame::new().fill(center_fill).corner_radius(theme::radius::PANE).outer_margin(pane_margin(true, true));
@@ -1109,7 +1169,7 @@ impl PhoTypesetApp {
                 if let Some(error) = &self.recovery_error {
                     ui.colored_label(theme::error(ui), error);
                 }
-                if self.pane_layout == PaneLayout::PdfOnly {
+                if pdf_only {
                     self.show_pdf_pane(ui);
                 } else {
                     self.show_editor(ui);
@@ -1119,6 +1179,17 @@ impl PhoTypesetApp {
                 self.show_sync_buttons(ui.ctx(), rect);
             }
         });
+        if self.focus_mode
+            && !self.dialog_open()
+            && !self.palette.is_open()
+            && !egui::Popup::is_any_open(ui.ctx())
+            && !self.suggestions.visible()
+            && !self.vim
+            && widgets::escape_pressed(ui)
+        {
+            self.focus_mode = false;
+            ui.ctx().request_repaint();
+        }
         self.import_dropped_files(ui.ctx());
         self.show_toast(ui.ctx());
         if self.pending.is_none() && !self.quit_approved {

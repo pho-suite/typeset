@@ -2,7 +2,7 @@
 
 **English:** [PRODUCT.en.md](PRODUCT.en.md)
 
-**Cập nhật:** 2026-12-17. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
+**Cập nhật:** 2026-12-24. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
 PHO Typeset *là gì*, *làm được gì hôm nay* và *cố ý không làm gì*. Kế hoạch giao diện ở
 [UI-PLAN.vi.md](UI-PLAN.vi.md); kiến trúc ở [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
 
@@ -41,6 +41,10 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
    archive/trash/xoá khỏi danh sách không bao giờ xoá file.
 2. **Editor** — rail trái, side panel (cây file + outline, tìm trong project, bibliography), tab
    file, toolbar định dạng, editor Code, Visual hoặc WYSIWYG, pane PDF, status bar.
+   Kéo đường chia để chỉnh độ rộng; kéo sát mép hoặc nhấp đúp để thu gọn thanh bên hay PDF.
+   Kéo từ mép hoặc nhấp đúp lần nữa để mở lại. Kéo đường ngang để chia vùng tệp và dàn ý.
+   `Ctrl/⌘+Shift+M` bật/tắt chế độ tập trung mà không đổi bố cục đã lưu. Dùng **Bố cục → Đặt lại bố cục**
+   để chia đều vùng soạn thảo và PDF. Menu thu phóng nhận 25–400%, vừa chiều rộng, chiều cao hoặc cả trang.
 
 ## 3. Tính năng đã có
 

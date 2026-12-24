@@ -2,7 +2,7 @@
 
 # PHO Typeset UI Plan
 
-**Updated:** 2026-12-17. **Scope:** interface, interface performance and project workflow
+**Updated:** 2026-12-24. **Scope:** interface, interface performance and project workflow
 (Preview 3, §1.1; Preview 4 backlog, §1.2). The lifecycle part may need small changes in engine/registry plus regression tests;
 no compiler architecture change, no bundling TeX/Typst, no unrequested expansion into cloud/AI.
 
@@ -1790,3 +1790,36 @@ now caret moves to first line after preamble when file opens or Visual is enable
 Vietnamese with real fcitx5, real Ctrl+K (machine has no key simulation tool; per craft-ui code, key goes
 through `raw_input_hook` enabling focus ring, while `palette_picture` test bypasses that layer), Orca (desktop
 accessibility off so AccessKit not on AT-SPI). Project directory is not a git repo yet.
+
+### 10.3. Collapsible writing workspace (2026-12-24, R1)
+
+**Decision:** keep egui, craft-ui and the PHO accent. Keep a 4-point gap between the three
+surfaces (rail with sidebar, editor, PDF). Do not replace the gap with a hairline. Dividers have
+wider pointer targets than the visible gap; the two SyncTeX arrows are separate and require a
+current, linked PDF. No new services, dependencies or compiler privileges.
+
+**Implemented on the UI branch:**
+
+- New split workspaces divide the remaining width equally between editor and PDF. Drag a divider
+  to resize, pull toward the edge or double-click to collapse, then pull out or double-click the
+  edge to reopen. Only a released drag or AccessKit resize changes the preferred width. Narrowing
+  the window must not overwrite it.
+- Drag the horizontal divider between the tree and outline. Closing the outline gives its space to
+  the tree. The project remembers the ratio and PDF fit-height flag; old snapshots remain readable.
+- **Layout → Focus mode** (`Ctrl/⌘+Shift+M`) temporarily hides the rail, sidebar, PDF, status bar
+  and project tabs. File tabs and menus stay accessible. Toggle again or press Escape outside Vim
+  when no overlay owns the key. **Reset layout** restores split view, sidebar and default tree ratio.
+- The project menu offers PDF, ZIP and submission checks. Narrow panes move formatting into `…`
+  and show a compact log filter. PDF zoom adds 25–400% entry, fit height, fit page and a 125% preset.
+  Dragging reuses textures rather than queuing every intermediate scale. Build semantics are unchanged.
+
+**Independent-review fixes:** compact editor heading choices are inline in More, the PDF zoom
+menu scrolls within the viewport, and reopening a collapsed edge retains the current project's
+preferred width rather than an earlier project's cached egui panel width. A completed history restore
+reports recovery-checkpoint failure as a warning while refreshing the editor/indexes; retry remains
+pending until the recovery store is refreshed. Regression tests cover each path.
+
+**Acceptance follow-up:** review renders at 900×600, 1366×768 and 1920×1080 in both themes; check
+mouse, keyboard and AccessKit, project switching, resizing and reading position. Verify Vietnamese IME,
+125/150% scaling, long menus and multi-page PDF latency on desktop. Follow with project search, review
+alongside source, then history. Hosted sharing is not a release prerequisite.

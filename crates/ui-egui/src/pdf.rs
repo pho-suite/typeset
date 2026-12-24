@@ -56,6 +56,9 @@ pub struct PdfPane {
     pending: HashSet<(usize, u32)>,
     zoom: f32,
     fit_width: bool,
+    // Fit both axes for an entire page, neither for manual zoom.
+    pub(crate) fit_height: bool,
+    zoom_input: String,
     /// A zoom change is waiting to centre the pages horizontally, so zooming keeps the middle of
     /// the page in view rather than jumping to its left edge.
     center_after_zoom: bool,
@@ -153,6 +156,8 @@ impl PdfPane {
             pending: HashSet::new(),
             zoom: 1.0,
             fit_width: true,
+            fit_height: false,
+            zoom_input: String::new(),
             center_after_zoom: false,
             scale_milli: 0,
             loading: false,
@@ -240,6 +245,7 @@ impl PdfPane {
     pub(crate) fn restore_workspace_view(&mut self, view: (usize, f32, bool)) {
         self.zoom = view.1.clamp(0.25, 4.0);
         self.fit_width = view.2;
+        self.fit_height = false;
         if !self.pages.is_empty() {
             self.go_to_page(view.0);
         }
@@ -259,6 +265,7 @@ impl PdfPane {
 
     pub fn fit_width(&mut self) {
         self.fit_width = true;
+        self.fit_height = false;
     }
 
     pub fn set_highlight(&mut self, page: u32, x: f32, y: f32) {
@@ -315,10 +322,11 @@ impl PdfPane {
     }
 
     fn set_zoom(&mut self, zoom: f32) {
+        self.fit_width = false;
+        self.fit_height = false;
         let zoom = zoom.clamp(0.25, 4.0);
         if (zoom - self.zoom).abs() > 0.001 {
             self.zoom = zoom;
-            self.fit_width = false;
             self.center_after_zoom = true;
             self.textures.clear();
             self.texture_order.clear();
@@ -637,10 +645,17 @@ impl PdfPane {
         self.scroll_to = Some(self.current_page);
     }
 
+    fn parse_zoom(text: &str) -> Option<f32> {
+        let value = text.trim();
+        let percent: f32 = value.strip_suffix('%').unwrap_or(value).trim().replace(',', ".").parse().ok()?;
+        (25.0..=400.0).contains(&percent).then_some(percent / 100.0)
+    }
+
     pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) {
         self.drain(ui.ctx());
         ui.horizontal(|ui| {
-            if let Some(text) = self.selected_text() {
+            let compact = ui.available_width() < 384.0;
+            if !compact && let Some(text) = self.selected_text() {
                 let (kind, density) = (crate::components::Kind::Secondary, crate::components::Density::Compact);
                 let copy = crate::components::button_with(ui, crate::i18n::t("Copy text"), kind, None, density, true);
                 copy.response.clone().on_hover_text(crate::i18n::t("Copy selected PDF text"));
@@ -650,8 +665,9 @@ impl PdfPane {
             }
             let annotate_label = if self.annotate { crate::i18n::t("Annotating PDF") } else { crate::i18n::t("Annotate PDF") };
             let annotate_kind = if self.annotate { crate::components::Kind::Primary } else { crate::components::Kind::Secondary };
-            if crate::components::button_with(ui, annotate_label, annotate_kind, None, crate::components::Density::Compact, self.page_count() > 0)
-                .clicked()
+            if !compact
+                && crate::components::button_with(ui, annotate_label, annotate_kind, None, crate::components::Density::Compact, self.page_count() > 0)
+                    .clicked()
             {
                 self.toggle_annotate();
             }
@@ -663,60 +679,107 @@ impl PdfPane {
                 let zoom = crate::components::menu_button(ui, &zoom_text, Some("400%"));
                 zoom.response.clone().on_hover_text(crate::i18n::t("Zoom"));
                 let loaded = self.page_count() > 0;
-                crate::components::menu_for(&zoom).align(egui::RectAlign::BOTTOM_END).show(|ui| {
-                    ui.set_min_width(150.0);
-                    if crate::components::menu_item_key(ui, crate::i18n::t("Zoom in"), &crate::components::chord("="), loaded).clicked() {
-                        self.zoom_in();
-                        ui.close();
-                    }
-                    if crate::components::menu_item_key(ui, crate::i18n::t("Zoom out"), &crate::components::chord("-"), loaded).clicked() {
-                        self.zoom_out();
-                        ui.close();
-                    }
-                    if crate::components::menu_item_key(ui, crate::i18n::t("Fit width"), &crate::components::chord("0"), loaded).clicked() {
-                        self.fit_width();
-                        ui.close();
-                    }
-                    crate::components::menu_separator(ui);
-                    // The view options, here too: the bar shows them only when the pane is wide enough.
-                    let count = self.page_count();
-                    if count > 1 {
-                        let mut thumbnails = self.show_thumbnails;
-                        if crate::components::menu_check(ui, &mut thumbnails, crate::i18n::t("Page thumbnails")) {
-                            self.show_thumbnails = thumbnails;
-                            ui.close();
-                        }
-                    }
-                    let mut invert = self.invert;
-                    if crate::components::menu_check(ui, &mut invert, crate::i18n::t("Invert PDF preview colors")) {
-                        self.toggle_invert();
-                        ui.close();
-                    }
-                    if count > 1 {
-                        crate::components::menu_separator(ui);
-                        if crate::components::menu_item(ui, crate::i18n::t("Previous page"), true).clicked() {
-                            self.previous_page();
-                            ui.close();
-                        }
-                        if crate::components::menu_item(ui, crate::i18n::t("Next page"), true).clicked() {
-                            self.next_page();
-                            ui.close();
-                        }
-                    }
-                    crate::components::menu_separator(ui);
-                    if loaded {
-                        for percent in [50, 75, 100, 150, 200, 400] {
-                            let selected = (self.zoom * 100.0 - percent as f32).abs() < 0.5;
-                            if crate::components::menu_radio(ui, &format!("{percent}%"), selected).clicked() {
-                                self.set_zoom(percent as f32 / 100.0);
+                if zoom.clicked() {
+                    self.zoom_input = zoom_text.clone();
+                }
+                crate::components::menu_for(&zoom)
+                    .align(egui::RectAlign::BOTTOM_END)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        // Keep the final presets reachable even on the shortest supported windows.
+                        let menu_height = (ui.ctx().content_rect().height() - 3.0 * crate::theme::size::TOOLBAR).max(96.0);
+                        ScrollArea::vertical().id_salt("pdf-zoom-menu-scroll").max_height(menu_height).auto_shrink([true, true]).show(ui, |ui| {
+                            ui.set_min_width(192.0);
+                            if loaded {
+                                let field = crate::components::field(
+                                    ui,
+                                    crate::i18n::t("Zoom percentage"),
+                                    &mut self.zoom_input,
+                                    crate::components::FieldOptions { width: Some(180.0), ..Default::default() },
+                                );
+                                if let Some(scale) = Self::parse_zoom(&self.zoom_input) {
+                                    if field.submitted {
+                                        self.set_zoom(scale);
+                                        ui.close();
+                                    }
+                                } else {
+                                    ui.colored_label(crate::theme::error(ui), crate::i18n::t("Enter 25–400%."));
+                                }
+                            }
+                            if crate::components::menu_item_key(ui, crate::i18n::t("Zoom in"), &crate::components::chord("="), loaded).clicked() {
+                                self.zoom_in();
                                 ui.close();
                             }
-                        }
-                    }
-                });
+                            if crate::components::menu_item_key(ui, crate::i18n::t("Zoom out"), &crate::components::chord("-"), loaded).clicked() {
+                                self.zoom_out();
+                                ui.close();
+                            }
+                            if crate::components::menu_item_key(ui, crate::i18n::t("Fit width"), &crate::components::chord("0"), loaded).clicked() {
+                                self.fit_width();
+                                ui.close();
+                            }
+                            for (label, width) in [(crate::i18n::t("Fit height"), false), (crate::i18n::t("Fit page"), true)] {
+                                if crate::components::menu_item(ui, label, loaded).clicked() {
+                                    self.fit_width = width;
+                                    self.fit_height = true;
+                                    self.center_after_zoom = true;
+                                    self.scroll_to = Some(self.current_page);
+                                    ui.close();
+                                }
+                            }
+                            if compact && loaded {
+                                if crate::components::menu_item(ui, annotate_label, true).clicked() {
+                                    self.toggle_annotate();
+                                    ui.close();
+                                }
+                                if let Some(text) = self.selected_text()
+                                    && crate::components::menu_item(ui, crate::i18n::t("Copy text"), true).clicked()
+                                {
+                                    ui.ctx().copy_text(text);
+                                    ui.close();
+                                }
+                            }
+                            crate::components::menu_separator(ui);
+                            // The view options, here too: the bar shows them only when the pane is wide enough.
+                            let count = self.page_count();
+                            if count > 1 {
+                                let mut thumbnails = self.show_thumbnails;
+                                if crate::components::menu_check(ui, &mut thumbnails, crate::i18n::t("Page thumbnails")) {
+                                    self.show_thumbnails = thumbnails;
+                                    ui.close();
+                                }
+                            }
+                            let mut invert = self.invert;
+                            if crate::components::menu_check(ui, &mut invert, crate::i18n::t("Invert PDF preview colors")) {
+                                self.toggle_invert();
+                                ui.close();
+                            }
+                            if count > 1 {
+                                crate::components::menu_separator(ui);
+                                if crate::components::menu_item(ui, crate::i18n::t("Previous page"), true).clicked() {
+                                    self.previous_page();
+                                    ui.close();
+                                }
+                                if crate::components::menu_item(ui, crate::i18n::t("Next page"), true).clicked() {
+                                    self.next_page();
+                                    ui.close();
+                                }
+                            }
+                            crate::components::menu_separator(ui);
+                            if loaded {
+                                for percent in [50, 75, 100, 125, 150, 200, 400] {
+                                    let selected = !self.fit_height && !self.fit_width && (self.zoom * 100.0 - percent as f32).abs() < 0.5;
+                                    if crate::components::menu_radio(ui, &format!("{percent}%"), selected).clicked() {
+                                        self.set_zoom(percent as f32 / 100.0);
+                                        ui.close();
+                                    }
+                                }
+                            }
+                        });
+                    });
                 // As Overleaf's PDF bar, right to left from the zoom menu: [Invert] [Previous Next]
                 // [page / N] [Zoom out, Zoom in] [zoom ▾]; 4 points inside a group, 8 between
-                // groups. The page box always shows; the other groups show in this order while
+                // groups. Prioritize the page box; the other groups show in this order while
                 // they fit (zoom buttons, then page buttons, then invert), and the zoom menu holds
                 // them all for a narrow pane.
                 let count = self.page_count();
@@ -734,7 +797,7 @@ impl PdfPane {
                         self.zoom_out();
                     }
                 }
-                if count > 0 {
+                if count > 0 && ui.available_width() >= PAGE_GROUP {
                     ui.add_space(crate::theme::spacing::SM);
                     ui.label(format!("/ {count}"));
                     // The page box, drawn here so it is exactly as tall as the buttons (24), with the
@@ -933,10 +996,18 @@ impl PdfPane {
         }
     }
     fn show_pages(&mut self, ui: &mut Ui, sync_enabled: bool) {
-        if self.fit_width {
-            let max_width = self.pages.iter().map(|page| page.x).fold(1.0_f32, f32::max);
-            let available = (ui.available_width() - 2.0 * PAGE_SIDE_MARGIN).max(80.0);
-            self.zoom = (available / max_width).clamp(0.25, 3.0);
+        if self.fit_width || self.fit_height {
+            let largest = self.pages.iter().copied().fold(Vec2::splat(1.0), Vec2::max);
+            let width = (ui.available_width() - 2.0 * PAGE_SIDE_MARGIN) / largest.x;
+            let height = (ui.available_height() - 2.0 * PAGE_SIDE_MARGIN) / largest.y;
+            let scale = if !self.fit_height {
+                width
+            } else if self.fit_width {
+                width.min(height)
+            } else {
+                height
+            };
+            self.zoom = scale.clamp(0.25, 4.0);
         }
         let ppp = ui.ctx().pixels_per_point();
         // A page's texture may not exceed the GPU's largest side (egui panics on a bigger one); past
@@ -944,7 +1015,9 @@ impl PdfPane {
         let largest_page_side = self.pages.iter().map(|page| page.x.max(page.y)).fold(1.0_f32, f32::max);
         let texture_cap = ui.ctx().input(|input| input.max_texture_side) as f32 / largest_page_side;
         let scale_milli = ((self.zoom * ppp).clamp(0.25, 3.0).min(texture_cap) * 1000.0) as u32;
-        if scale_milli != self.scale_milli {
+        // Stretch the current texture while dragging instead of queuing a raster per pixel.
+        let resizing = self.scale_milli != 0 && self.fit_width && ui.input(|input| input.pointer.primary_down());
+        if !resizing && scale_milli != self.scale_milli {
             self.scale_milli = scale_milli;
             self.textures.clear();
             self.texture_order.clear();
@@ -1190,7 +1263,7 @@ impl PdfPane {
                 self.selection_drag = false;
             }
         }
-        let center = ui.clip_rect().center().y;
+        let center = output.inner_rect.center().y;
         if let Some((index, rect)) = page_rects.iter().enumerate().min_by_key(|(_, rect)| (rect.center().y - center).abs() as i32) {
             self.current_page = index + 1;
             let point = egui::pos2(rect.center().x, center.clamp(rect.top(), rect.bottom()));
@@ -1305,6 +1378,81 @@ fn deferred_workspace_page_keeps_zoom_and_fit_changed_before_load() {
     assert_eq!(view.0, 3);
     assert!((view.1 - 1.8).abs() < 0.001);
     assert!(!view.2);
+}
+
+#[cfg(test)]
+#[test]
+fn manual_zoom_validates_percent_and_disables_fitting_even_at_current_scale() {
+    assert_eq!(PdfPane::parse_zoom("125%"), Some(1.25));
+    assert_eq!(PdfPane::parse_zoom(" 87,5 %"), Some(0.875));
+    for invalid in ["", "NaN", "inf", "24", "401%", "75%%"] {
+        assert_eq!(PdfPane::parse_zoom(invalid), None);
+    }
+    let mut pane = PdfPane::new();
+    pane.fit_height = true;
+    pane.set_zoom(pane.zoom);
+    assert!(!pane.fit_width && !pane.fit_height);
+}
+
+#[cfg(test)]
+#[test]
+fn narrow_pdf_zoom_menu_scrolls_to_the_last_preset() {
+    let ctx = crate::fonts::test_context();
+    ctx.enable_accesskit();
+    let mut pane = PdfPane::new();
+    pane.pages = vec![vec2(612.0, 792.0); 2];
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0));
+    let step = |pane: &mut PdfPane, events| {
+        crate::fonts::pho_input(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+            ui.style_mut().animation_time = 0.0;
+            ui.add_space(crate::theme::size::TOOLBAR * 3.0);
+            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui, true));
+        });
+        output.textures_delta.clear();
+        output.platform_output.accesskit_update.unwrap()
+    };
+    let bounds = |tree: &egui::accesskit::TreeUpdate, role, label| {
+        tree.nodes.iter().find_map(|(_, node)| (node.role() == role && node.label() == Some(label)).then(|| node.bounds()).flatten())
+    };
+    let center = |r: egui::accesskit::Rect| pos2(((r.x0 + r.x1) / 2.0) as f32, ((r.y0 + r.y1) / 2.0) as f32);
+    let pointer = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    let first = step(&mut pane, vec![]);
+    let zoom = center(bounds(&first, egui::Role::Button, "100%").unwrap());
+    step(&mut pane, vec![egui::Event::PointerMoved(zoom), pointer(zoom, true)]);
+    let mut tree = step(&mut pane, vec![pointer(zoom, false)]);
+    if bounds(&tree, egui::Role::MenuItem, "Fit page").is_none() {
+        tree = step(&mut pane, vec![]);
+    }
+    let hover = center(bounds(&tree, egui::Role::MenuItem, "Fit page").unwrap());
+    let mut last = None;
+    for _ in 0..12 {
+        let tree = step(
+            &mut pane,
+            vec![
+                egui::Event::PointerMoved(hover),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0.0, -600.0),
+                    modifiers: egui::Modifiers::NONE,
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+        );
+        if let Some(r) = bounds(&tree, egui::Role::MenuItemRadio, "400%") {
+            let point = center(r);
+            if screen.contains(point) {
+                last = Some(point);
+            }
+        }
+    }
+    let last = last.expect("the last zoom preset scrolls into the window");
+    step(&mut pane, vec![egui::Event::PointerMoved(last), pointer(last, true)]);
+    step(&mut pane, vec![pointer(last, false)]);
+    assert_eq!(pane.zoom, 4.0);
+    assert!(!pane.fit_height && !pane.fit_width);
+    assert!(!egui::Popup::is_any_open(&ctx));
 }
 
 #[cfg(test)]

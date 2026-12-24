@@ -310,6 +310,7 @@
 	Project path is not valid UTF-8	Đường dẫn dự án không phải UTF-8 hợp lệ
 	Recovery drafts discarded	Đã bỏ các bản nháp khôi phục
 	Restored snapshot ({count} files)	Đã khôi phục bản chụp ({count} tệp)
+	Restored snapshot ({count} files), but recovery refresh failed: {error}	Đã khôi phục bản chụp ({count} tệp), nhưng không thể cập nhật bản nháp khôi phục: {error}
 	Sample project not found	Không tìm thấy dự án mẫu
 	Saved	Đã lưu
 	Saved all files	Đã lưu tất cả tệp
@@ -988,3 +989,14 @@
 	Write a note…	Viết ghi chú…
 	Save annotation	Lưu chú thích
 	PDF annotation added	Đã thêm chú thích PDF
+	Focus mode	Chế độ tập trung
+	Exit focus mode	Thoát chế độ tập trung
+	Reset layout	Đặt lại bố cục
+	Recompile	Biên dịch lại
+	Zoom percentage	Tỷ lệ thu phóng (%)
+	Enter 25–400%.	Nhập từ 25 đến 400%.
+	Fit height	Vừa chiều cao
+	Fit page	Vừa trang
+	PDF preview	Xem trước PDF
+	Open the log to find the first error.	Mở nhật ký để tìm lỗi đầu tiên.
+	The preview will appear when compilation finishes.	Bản xem trước sẽ hiện khi biên dịch xong.

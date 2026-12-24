@@ -3462,7 +3462,7 @@ pub(crate) const TEMPLATES: [TemplateKind; 8] = [
     TemplateKind::TypstLetter,
 ];
 
-const SHORTCUT_ROWS: [(&str, &str); 20] = [
+const SHORTCUT_ROWS: [(&str, &str); 21] = [
     ("Ctrl/⌘ S", "Save"),
     ("Ctrl/⌘ Shift S", "Save all"),
     ("Ctrl/⌘ Enter", "Compile"),
@@ -3472,6 +3472,7 @@ const SHORTCUT_ROWS: [(&str, &str); 20] = [
     ("Ctrl/⌘ F", "Find in file"),
     ("Ctrl/⌘ Shift F", "Find and replace"),
     ("Ctrl/⌘ Shift G", "Find in project"),
+    ("Ctrl/⌘ Shift M", "Focus mode"),
     ("F12", "Go to definition"),
     ("Ctrl/⌘ W", "Close tab"),
     ("Ctrl/⌘ Tab", "Next tab"),

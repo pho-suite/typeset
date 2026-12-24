@@ -910,24 +910,43 @@ impl PhoTypesetApp {
                 if icons::icon_button(ui, icons::REDO, i18n::t("Redo")).clicked() {
                     self.undo_redo(ui.ctx(), true);
                 }
-                theme::vrule(ui);
-                // As in Overleaf: heading level ▾, bold, italic, then the rest behind "…".
-                let heading = components::menu_button(ui, "H", None);
-                heading.response.clone().on_hover_text(i18n::t("Section heading level"));
-                components::menu_for(&heading).show(|ui| {
-                    if let Some(action) = heading_menu(ui) {
-                        toolbar_format = Some(action);
+                let compact = ui.available_width() < 438.0;
+                if !compact {
+                    theme::vrule(ui);
+                    // As in Overleaf: heading level ▾, bold, italic, then the rest behind "…".
+                    let heading = components::menu_button(ui, "H", None);
+                    heading.response.clone().on_hover_text(i18n::t("Section heading level"));
+                    components::menu_for(&heading).show(|ui| {
+                        if let Some(action) = heading_menu(ui) {
+                            toolbar_format = Some(action);
+                        }
+                    });
+                    theme::vrule(ui);
+                    if icons::icon_button(ui, icons::BOLD, i18n::t("Bold")).clicked() {
+                        toolbar_format = Some(format::FormatAction::Bold);
                     }
-                });
-                theme::vrule(ui);
-                if icons::icon_button(ui, icons::BOLD, i18n::t("Bold")).clicked() {
-                    toolbar_format = Some(format::FormatAction::Bold);
-                }
-                if icons::icon_button(ui, icons::ITALIC, i18n::t("Italic")).clicked() {
-                    toolbar_format = Some(format::FormatAction::Italic);
+                    if icons::icon_button(ui, icons::ITALIC, i18n::t("Italic")).clicked() {
+                        toolbar_format = Some(format::FormatAction::Italic);
+                    }
                 }
                 let more = icons::icon_button(ui, icons::MORE, i18n::t("More editor toolbar items"));
                 components::menu_for(&more).show(|ui| {
+                    if compact {
+                        // A separate heading popup would close this popup as soon as it opened.
+                        // Keep the heading choices and the other hidden formatting actions in More itself.
+                        components::menu_heading(ui, i18n::t("Section heading level"));
+                        if let Some(action) = heading_menu(ui) {
+                            toolbar_format = Some(action);
+                        }
+                        components::menu_separator(ui);
+                        for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italic", format::FormatAction::Italic, "I")] {
+                            if components::menu_item_key(ui, i18n::t(label), &components::chord(key), true).clicked() {
+                                toolbar_format = Some(action);
+                                ui.close();
+                            }
+                        }
+                        components::menu_separator(ui);
+                    }
                     let typst = self.is_typst();
                     ui.horizontal(|ui| {
                         if icons::icon_button(ui, icons::MATH, i18n::t("Math")).clicked() {
@@ -975,14 +994,16 @@ impl PhoTypesetApp {
                     }
                     // Editor options live in Settings; the old "Editing" menu duplicated them and read
                     // like Overleaf's track-changes mode.
-                    if self.command_enabled(palette::Command::Settings)
+                    if !compact
+                        && self.command_enabled(palette::Command::Settings)
                         && icons::icon_button(ui, icons::SETTINGS, i18n::t("Editor settings")).clicked()
                     {
                         self.run_command(ui.ctx(), palette::Command::Settings);
                     }
-                    theme::vrule(ui);
-                    // Code edits; Reading is the read-only formatted view. Laid out right to left, so
-                    // the entries are listed in reading order and the control keeps it.
+                    if !compact {
+                        theme::vrule(ui);
+                    }
+                    // Keep all three modes available on narrow panes.
                     let selected = match self.editor_mode {
                         EditorMode::Source => 0,
                         EditorMode::Visual => 1,
@@ -998,7 +1019,7 @@ impl PhoTypesetApp {
                         };
                     }
                     // The file and section path fills the space between the two groups.
-                    if self.show_breadcrumbs {
+                    if self.show_breadcrumbs && ui.available_width() >= 96.0 {
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.show_breadcrumbs(ui));
                     }
                 });

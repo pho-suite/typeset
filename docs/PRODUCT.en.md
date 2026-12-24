@@ -2,7 +2,7 @@
 
 **Tiếng Việt:** [PRODUCT.vi.md](PRODUCT.vi.md)
 
-**Updated:** 2026-12-17. **Status:** personal prototype, works, tested. This file says what PHO
+**Updated:** 2026-12-24. **Status:** personal prototype, works, tested. This file says what PHO
 Typeset *is*, *what it can do today* and *what it deliberately does not do*. The UI plan is in
 [UI-PLAN.vi.md](UI-PLAN.vi.md); architecture is in [ARCHITECTURE.en.md](ARCHITECTURE.en.md).
 
@@ -43,6 +43,10 @@ declaration and figure/table internals still require Code/Visual.
    only: archive/trash/removing from the list never deletes files.
 2. **Editor** — left rail, side panel (file tree + outline, project search, bibliography), file tabs,
    formatting toolbar, Code, Visual or WYSIWYG editor, PDF pane, status bar.
+   Drag a divider to resize; drag toward the edge or double-click to collapse the sidebar or PDF.
+   Pull from the edge or double-click again to reopen. Drag the horizontal divider to resize the tree and outline.
+   `Ctrl/⌘+Shift+M` toggles focus mode without replacing the saved layout. Use **Layout → Reset layout**
+   to balance the editor and PDF. The zoom menu accepts 25–400%, fit width, fit height and fit page.
 
 ## 3. Features that exist
 

@@ -2,7 +2,7 @@
 
 # Kế hoạch UI PHO Typeset
 
-**Cập nhật:** 2026-12-17. **Phạm vi:** giao diện, hiệu năng giao diện và workflow project
+**Cập nhật:** 2026-12-24. **Phạm vi:** giao diện, hiệu năng giao diện và workflow project
 (Preview 3, §1.1; Preview 4 backlog, §1.2). Phần lifecycle có thể cần thay đổi nhỏ ở engine/registry cùng regression test;
 không đổi kiến trúc compiler, không bundle TeX/Typst, không tự mở rộng sang cloud/AI.
 
@@ -1789,3 +1789,35 @@ giờ con trỏ xuống dòng đầu sau preamble khi file mở hoặc khi bật
 Việt bằng fcitx5 thật, Ctrl+K thật (máy không có công cụ giả lập phím; theo mã craft-ui, phím đi
 qua `raw_input_hook` bật vòng focus, còn test `palette_picture` bỏ qua lớp đó), Orca (trợ năng của
 desktop đang tắt nên AccessKit chưa lên AT-SPI). Thư mục dự án chưa là kho git.
+
+### 10.3. Không gian soạn thảo có thể thu gọn (2026-12-24, R1)
+
+**Quyết định:** giữ egui, craft-ui và màu chủ đạo PHO. Giữ khe 4 điểm giữa ba vùng
+(danh sách tệp kèm rail, editor, PDF). Không dùng đường kẻ thay cho khe. Đường chia có vùng bắt
+chuột rộng hơn khe; SyncTeX vẫn dùng hai mũi tên riêng và chỉ xuất hiện với bản PDF phù hợp.
+Không thêm dịch vụ, dependency hay quyền chạy compiler.
+
+**Đã triển khai trên nhánh UI:**
+
+- Mở mới chia đều editor và PDF trong phần diện tích còn lại. Kéo để đổi độ rộng, kéo vào sát
+  mép hoặc nhấp đúp để thu; kéo ra hoặc nhấp đúp ở mép để mở. Chỉ ghi độ rộng ưu tiên khi thả
+  chuột hoặc chỉnh bằng AccessKit. Thu cửa sổ không được ghi đè độ rộng này.
+- Cây tệp và mục lục có đường kéo ngang; khi đóng mục lục, cây tệp nhận phần diện tích trống.
+  Lưu tỉ lệ và chế độ vừa chiều cao PDF theo dự án; snapshot cũ vẫn đọc được.
+- **Bố cục → Chế độ tập trung** (`Ctrl/⌘+Shift+M`) tạm ẩn rail, sidebar, PDF, thanh trạng thái
+  và tab dự án. Giữ tab tệp và menu. Dùng cùng phím để trở lại hoặc Esc khi không có lớp khác
+  giữ phím và không bật Vim. **Đặt lại bố cục** khôi phục chia đôi, sidebar và tỉ lệ cây mặc định.
+- Menu tên dự án cho xuất PDF, ZIP và kiểm tra nộp bài. Khi hẹp, nhóm định dạng nằm trong `…`,
+  bộ lọc log chuyển sang danh sách. Menu zoom có ô nhập 25–400%, vừa chiều cao, vừa trang và 125%.
+  Dùng lại texture khi kéo thay vì xếp hàng render theo từng pixel. Không thay thuật toán biên dịch.
+
+**Sửa theo review độc lập:** ở editor hẹp, các mức tiêu đề hiện trực tiếp trong menu More;
+menu zoom PDF cuộn trong khung nhìn. Khi mở lại đường chia đã thu, giữ độ rộng ưu tiên của
+đúng dự án thay vì kích thước nằm trong bộ nhớ egui của dự án trước. Nếu đã khôi phục lịch sử
+nhưng checkpoint bản nháp lỗi, báo cảnh báo và vẫn cập nhật editor/chỉ mục; giữ yêu cầu thử
+lại đến khi bản nháp khôi phục được cập nhật. Mỗi nhánh xử lý có test hồi quy.
+
+**Nghiệm thu tiếp:** xem ảnh ở 900×600, 1366×768 và 1920×1080, cả hai giao diện; thử thu/mở
+với chuột, bàn phím, AccessKit; đổi dự án, thu hẹp rồi phóng to, kiểm tra lại vị trí đọc. Kiểm tra
+riêng IME tiếng Việt, DPI 125/150%, menu dài và độ trễ PDF nhiều trang trên máy thật. Các đợt sau
+ưu tiên tìm kiếm, góp ý bên cạnh nguồn, rồi lịch sử. Không coi tính năng chia sẻ trực tuyến là điều kiện phát hành.

@@ -1798,6 +1798,60 @@ fn painted_toolbar_controls_answer_accesskit_clicks() {
     assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::BuildTrust { .. })));
 }
 
+/// In a narrow split, heading levels must be directly reachable in More (not a second,
+/// independent popup). An AccessKit action on the heading changes only the unsaved source.
+#[test]
+fn compact_toolbar_heading_is_accessible_and_formats_source() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("main.tex");
+    std::fs::write(&path, "Method").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    app.screen = Screen::Editor;
+    app.pane_layout = PaneLayout::Split;
+    app.show_left = true;
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut step = |app: &mut PhoTypesetApp, events| {
+        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0)));
+        crate::fonts::pho_input(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| app.ui(ui, &mut frame));
+        output.textures_delta.clear();
+        output.platform_output.accesskit_update.unwrap()
+    };
+    let node = |tree: &egui::accesskit::TreeUpdate, role: egui::Role, label: &str| {
+        tree.nodes
+            .iter()
+            .find_map(|(id, node)| (node.role() == role && node.label() == Some(label) && !node.is_disabled()).then_some(*id))
+            .unwrap_or_else(|| panic!("no enabled {label:?}"))
+    };
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    step(&mut app, vec![]);
+    let tree = step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("H")));
+    let more = node(&tree, egui::Role::Button, "More editor toolbar items");
+    step(&mut app, click(more));
+    let tree = step(&mut app, vec![]);
+    for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic"]) {
+        node(&tree, egui::Role::MenuItem, label);
+    }
+    let subsection = node(&tree, egui::Role::MenuItem, "Subsection");
+    step(&mut app, click(subsection));
+    assert_eq!(app.session.active_document().unwrap().text, r"\subsection{Method}");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "Method");
+    let tree = step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::MenuItem && node.label() == Some("Subsection")));
+}
+
 #[test]
 fn an_idle_editor_schedules_no_repaint() {
     let ctx = crate::fonts::test_context();
@@ -2695,10 +2749,65 @@ fn project_workspace_does_not_replace_global_layout_defaults() {
 }
 
 #[test]
+fn focus_mode_is_temporary_and_show_log_reopens_a_collapsed_preview() {
+    let ctx = host_context();
+    let copy = sample_copy();
+    let mut app = PhoTypesetApp::empty();
+    app.open_project(copy.path().into(), None, false);
+    app.screen = Screen::Editor;
+    app.workspace_panels = [245.0, 455.0];
+    app.balance_split = false;
+    app.pane_layout = PaneLayout::Split;
+    let mut frames = Frames::new(&ctx);
+    let key = |key, modifiers| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
+    let mods = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    frames.step_with(&mut app, key(egui::Key::M, mods), mods);
+    assert!(app.focus_mode);
+    frames.step(&mut app, key(egui::Key::Escape, egui::Modifiers::NONE));
+    assert!(!app.focus_mode);
+    assert!(app.show_left && app.pane_layout == PaneLayout::Split);
+    assert_eq!(app.workspace_panels, [245.0, 455.0]);
+    app.pane_layout = PaneLayout::EditorOnly;
+    app.run_command(&ctx, palette::Command::ShowLog);
+    assert!(app.pane_layout == PaneLayout::Split && app.right_tab == RightTab::Log);
+}
+
+#[test]
+fn dragging_the_sidebar_closed_keeps_its_width_for_reopening() {
+    let ctx = host_context();
+    let mut app = PhoTypesetApp::empty();
+    app.workspace_panels[0] = 280.0;
+    let step = |app: &mut PhoTypesetApp, width, events| {
+        let mut edge = 0.0;
+        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 720.0)));
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+            ui.style_mut().animation_time = 0.0;
+            app.show_left_panel(ui);
+            edge = ui.available_rect_before_wrap().left();
+        });
+        output.textures_delta.clear();
+        edge
+    };
+    let edge = step(&mut app, 1300.0, vec![]);
+    let start = pos2(edge, 250.0);
+    let end = pos2(80.0, 250.0);
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    step(&mut app, 1300.0, vec![egui::Event::PointerMoved(start), button(start, true)]);
+    step(&mut app, 1300.0, vec![egui::Event::PointerMoved(end)]);
+    step(&mut app, 1300.0, vec![button(end, false)]);
+    assert!(!app.show_left);
+    assert_eq!(app.workspace_panels[0], 280.0);
+    app.show_left = true;
+    assert!(step(&mut app, 900.0, vec![]) < edge);
+    assert_eq!(step(&mut app, 1300.0, vec![]), edge);
+}
+
+#[test]
 fn hidden_splitters_keep_restore_pending_until_each_panel_is_shown() {
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();
     app.workspace_panels = [310.0, 610.0];
+    app.balance_split = false;
     app.workspace_panels_pending = [true, true];
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         app.show_left_panel(ui);
@@ -2710,6 +2819,71 @@ fn hidden_splitters_keep_restore_pending_until_each_panel_is_shown() {
     });
     output.textures_delta.clear();
     assert_eq!(app.workspace_panels_pending, [false, false]);
+}
+
+/// Reopening from a collapsed edge must apply the current project's width, not the panel state
+/// that another project left in egui. Both edge handles can be activated by assistive technology.
+#[test]
+fn collapsed_edge_handles_restore_the_current_projects_preferred_widths() {
+    for (index, salt, old, preferred) in [(0, "pho-typeset-left", 260.0, 350.0), (1, "pho-typeset-pdf", 410.0, 620.0)] {
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        app.balance_split = false;
+        app.show_left = true;
+        app.pane_layout = PaneLayout::Split;
+        app.workspace_panels[index] = old;
+        app.workspace_panels_pending[index] = true;
+        let step = |app: &mut PhoTypesetApp, events| {
+            let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1500.0, 720.0)));
+            let mut cached_width = None;
+            crate::fonts::pho_input(&ctx);
+            let mut output = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| {
+                // Panel expansion uses the context's animation time, not the local UI style.
+                ui.ctx().global_style_mut(|style| style.animation_time = 0.0);
+                let id = ui.scope_id().with(salt);
+                if index == 0 {
+                    app.show_left_panel(ui);
+                } else {
+                    app.show_right_panel(ui);
+                }
+                cached_width = egui::containers::panel::PanelState::load(ui.ctx(), id).map(|state| state.size().x);
+            });
+            output.textures_delta.clear();
+            (output.platform_output.accesskit_update.unwrap(), cached_width.unwrap())
+        };
+        let (_, old_width) = step(&mut app, vec![]);
+        assert!((old_width - old).abs() < 1.0);
+
+        // Simulate loading project B's collapsed layout, without resetting egui's cached width.
+        app.workspace_panels[index] = preferred;
+        app.workspace_panels_pending[index] = true;
+        if index == 0 {
+            app.show_left = false;
+        } else {
+            app.pane_layout = PaneLayout::EditorOnly;
+        }
+        let (tree, hidden_width) = step(&mut app, vec![]);
+        assert_eq!(hidden_width, old_width);
+        let handle = tree
+            .nodes
+            .iter()
+            .find_map(|(id, node)| (node.role() == egui::Role::Splitter && node.label() == Some("Resize panel")).then_some(*id))
+            .expect("collapsed edge must expose its accessible resize handle");
+        let activate = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Increment,
+            target_node: handle,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        });
+        step(&mut app, vec![activate]);
+        assert!(if index == 0 { app.show_left } else { app.pane_layout == PaneLayout::Split });
+        assert_eq!(app.workspace_panels[index], preferred);
+        let pending_after_reopen = app.workspace_panels_pending[index];
+        let (_, reopened_width) = step(&mut app, vec![]);
+        assert!((reopened_width - preferred).abs() < 1.0, "{salt}: expected {preferred}, got {reopened_width}");
+        assert!(pending_after_reopen);
+        assert!(!app.workspace_panels_pending[index]);
+    }
 }
 
 #[test]
@@ -4867,5 +5041,30 @@ fn dialogs_raise_no_id_clash_on_their_first_frames() {
                 .collect();
             assert!(clashes.is_empty(), "{name}: {clashes:?}");
         }
+    }
+}
+
+#[test]
+#[ignore = "writes workspace images for review"]
+fn workspace_pictures() {
+    let out = PathBuf::from(std::env::var_os("WORKSPACE_PICTURES").unwrap());
+    let _gpu = crate::snapshots::gpu_lock();
+    for (width, height, theme) in [(900, 600, egui::Theme::Light), (1366, 768, egui::Theme::Dark), (1920, 1080, egui::Theme::Light)] {
+        let (_copy, mut app) = zoomed_pdf_app(0).unwrap();
+        let outline = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
+        app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
+        app.outline_revision = Some(app.session.revision());
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_context(crate::snapshots::context())
+            .with_size(vec2(width as f32, height as f32))
+            .with_theme(theme)
+            .wgpu()
+            .build_ui(|ui| app.ui(ui, &mut frame));
+        for _ in 0..16 {
+            crate::fonts::pho_input(&harness.ctx);
+            harness.step();
+        }
+        crate::snapshots::render(&mut harness).unwrap().save(out.join(format!("workspace-{width}.png"))).unwrap();
     }
 }

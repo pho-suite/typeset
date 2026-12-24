@@ -160,7 +160,7 @@ pub(crate) mod size {
     /// The grid: every gap and size is a multiple of it.
     pub const UNIT: f32 = 4.0;
     /// Menu bar with the project title, History and Layout.
-    pub const TOP_BAR: f32 = 32.0;
+    pub const TOP_BAR: f32 = 36.0;
     /// The editor's open-file tabs.
     pub const TAB_BAR: f32 = 32.0;
     /// Toolbars: the editor's formatting row and the PDF's Compile row.
@@ -168,7 +168,7 @@ pub(crate) mod size {
     /// The status bar at the bottom.
     pub const STATUS_BAR: f32 = 24.0;
     /// The icon rail: its width, and the square each button sits in.
-    pub const RAIL: f32 = 48.0;
+    pub const RAIL: f32 = 44.0;
     pub const RAIL_BUTTON: f32 = 36.0;
     /// Rows of the file tree, outline and lists.
     pub const ROW: f32 = 28.0;
@@ -187,7 +187,9 @@ pub(crate) mod size {
     /// The arrow part of a split action.
     pub const SPLIT_ARROW: f32 = 26.0;
     /// Default widths of the side panel and the PDF pane (both resizable).
-    pub const SIDE_PANEL: f32 = 248.0;
+    pub const SIDE_PANEL: f32 = 272.0;
+    pub const MIN_EDITOR: f32 = 332.0;
+    pub const MIN_PDF: f32 = 316.0;
     pub const PDF_PANE: f32 = 480.0;
     /// Inner padding of panels and toolbars, horizontally.
     pub const PAD: f32 = 8.0;
@@ -457,6 +459,8 @@ pub(crate) fn install(ctx: &egui::Context) {
         // Controls are 28 high on the shared rhythm (§2.4 of docs/UI-PLAN.vi.md).
         style.spacing.interact_size.y = size::CONTROL;
         style.animation_time = motion::MEDIUM;
+        // A wider hit target than the visible 4 pt gap.
+        style.interaction.resize_grab_radius_side = 5.0;
         // Scroll bars stay out of the way: hidden at rest, faint near the pointer.
         style.spacing.scroll.dormant_handle_opacity = 0.0;
         style.spacing.scroll.active_handle_opacity = 0.35;
