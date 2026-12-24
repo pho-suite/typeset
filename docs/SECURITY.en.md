@@ -460,6 +460,27 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   header comment. This is not a general TeX parser proof
   or a new identity token binding a previously displayed dialog cell to a later
   buffer; unsupported or ambiguous source remains available in Code mode.
+- **F01 source evidence (R2):** fresh complete input scan required; reject
+  ScanLimit/IO errors, missing main, skipped-but-present optional config, invalid
+  artifact scope, required file unreadable/changed or timestamp failure. Use
+  pinned session root and checked parent/regular file, no symlink/FIFO bytes.
+  Exact scan spelling first; alternate case spelling for main/config/artifacts
+  requires actual no-follow identity plus bounded direct name proof, not case
+  folding or a distinct unscanned hardlink. No new content scope.
+  Existing ≤2 MiB text/Other digest and larger/binary metadata policy retained
+  without downgrading a failed read. Only two successful matching samples
+  authorize current freshness; incomplete evidence gets separate warning,
+  last accepted PDF stays visible and stale export still needs confirmation.
+  No current SyncTeX/presenter mapping on failed evidence. Tests target a real
+  cap exceed after successful capture, scan-to-read substitution/read denial,
+  true config absence, matching scan recovery and pending preview. Local
+  focused PDF 56/56 (4 ignored) and preflight 14/14 passed, including actual
+  case-sensitive late-config/hardlink separation and read denial; strict
+  workspace all-target Clippy passed. Positive case-insensitive branch and
+  full reviewed gate/CI remain pending. Existing ignored/dynamic input policy and metadata-only/scan race limitations remain;
+  checked sampling remains on the UI-thread path, not covered by F03's scan-only
+  timings. Native case-insensitive filesystem qualification remains open.
+  No broad path reads, source/recovery write, dependency, permission or network.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

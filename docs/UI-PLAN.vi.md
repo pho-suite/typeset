@@ -365,8 +365,9 @@ trước polish:
    state cache. Có regression cho cả hai. Việc phát hiện file nguồn mới thêm ngoài app trong
    fingerprint vẫn mở.
    **Fingerprint fresh scan (2026-12-11):** `pdf_fingerprint` scan lại root (`scan_root`) thay
-   vì dùng danh sách cached, nên file thêm ngoài app làm PDF `Outdated`/Export cảnh báo; fallback
-   cached khi scan lỗi/ScanLimit. Có regression. Chi phí: một scan mỗi lần tính fingerprint
+   vì dùng danh sách cached, nên file thêm ngoài app làm PDF `Outdated`/Export cảnh báo.
+   Fallback lịch sử về cached khi scan lỗi/ScanLimit đã bị bỏ ở §10.18.
+   Có regression. Chi phí lúc increment đó: một scan mỗi lần tính fingerprint
    (debounce 1 s sau edit, check 5 s, build/export), ~0,8 ms/100 file và ~30 ms/3.900 file đo
    ở F03 — UI thread; chưa chuyển worker và chưa đo p95.
 9. **P2 — F03 scan performance.** Đo scan trên ổ local thực và tmpfs, rồi đánh giá có cần khảo sát I/O chậm riêng không; chỉ tối ưu sau khi có số. Xem [quy trình đo F03](F03-SCAN-BENCHMARK.vi.md).
@@ -2378,3 +2379,71 @@ hợp 8.389.307 byte ba trang trống chèn whitespace: yêu cầu đã kiểm 2
 44.780 KiB gồm fixture, harness và parser (CPU user/system mỗi 0,02 s).
 Đây chỉ là quan sát test trên một máy, không phải độ trễ UI native, độ phức
 tạp PDF xấu nhất, ngân sách bộ nhớ bảo đảm hay lý do nâng trần 256 MiB.
+
+
+### 10.18. F01 fingerprint nguồn fail-closed (R2)
+
+**Phạm vi:** bỏ fallback danh sách cached khi lỗi quét nguồn đầy đủ, sentinel
+"missing" khi input bắt buộc lỗi, fallback lỗi đọc text nhỏ sang kích cỡ/mtime
+và metadata thiếu thành zero. Mẫu lúc bắt đầu build và mẫu hiện tại đều toàn
+bộ hoặc không có. Giữ scanner dự án hiện có (cap 4.000 file/độ sâu, thư mục
+bỏ qua và artifact build), đường dẫn tệp thường đã kiểm từ scan đó, config
+`pho-typeset.toml` tùy chọn chỉ khi thật sự vắng. Input main phải có trong
+scan mới; config bị bỏ qua do link/tệp không thường không được coi là vắng.
+Ưu tiên spelling chính xác đã scan cho main, config và artifact cấu hình;
+chỉ chấp nhận spelling khác hoa/thường khi lookup no-follow qua thư mục cha
+thực tế đã kiểm chỉ cùng mục đã liệt kê. Case folding không là identity.
+Tên riêng trên filesystem phân biệt hoa/thường (kể cả hardlink) vẫn tách;
+từ chối config mới xuất hiện chưa scan. Lượt liệt kê tên trực tiếp bổ sung,
+chỉ cho spelling khác có identity khớp, giới hạn 4.000 mục; chưa xác minh
+thì từ chối mẫu, không đọc qua spelling chưa scan. Mã hóa nhãn config/tệp
+không mơ hồ; policy trước đây giữ digest nội dung chỉ
+cho text/Other ≤2 MiB, kích cỡ và mtime cho tệp lớn/binary. Không thêm phạm vi
+đọc nội dung hoặc nâng cap. Kiểm root session hiện tại đã ghim/cha đã kiểm/
+tệp thường thực tế trước đọc, giới hạn số byte chính xác, kiểm metadata và
+identity tên sau mẫu. Input chỉ metadata vẫn cần handle tệp đọc được đã kiểm,
+không dùng giá trị mặc định thay thế lỗi. App vẫn có thể compile khi capture
+lỗi nhưng build đó không có fingerprint nguồn đã xác minh.
+
+**Bốn câu hỏi threat.** (1) Input không tin cậy: tên input thay đồng thời, lỗi/
+cap scan, tệp thiếu/không đọc được/đã đổi, path output/config không an toàn,
+lỗi timestamp. (2) Ranh giới: chỉ tệp thường của dự án nằm trong scan hiện có,
+exclusion artifact cấu hình đã kiểm và config tùy chọn; không theo link/FIFO
+bị thay, fallback cached hoặc đọc nguồn ngoài. (3) Mất/lộ dữ liệu: match sai
+sẽ coi PDF cũ/khác là current, cho ánh xạ SyncTeX hoặc notes Presenter sai
+và bỏ cảnh báo Export PDF cũ. Chỉ current khi hai mẫu thành công khớp; bằng
+chứng thiếu có cảnh báo riêng, giữ raster chấp nhận trước đó, Export cũ vẫn
+cần xác nhận rõ và generation PDF đã kiểm hiện có. Không mutation nguồn/
+recovery, dependency/quyền mới, tự build hay mạng. (4) Regression tập trung:
+PDF tổng hợp chấp nhận thật với mẫu build hợp lệ trước đó, thêm 4.001 input
+rỗng (scan vượt cap hiện có trong khi cache không đổi), kiểm lỗi quyền/config/
+tệp đặc biệt và thay tệp giữa scan/đọc, thiếu main, policy nhỏ/lớn hiện có,
+config/artifact riêng phân biệt hoa/thường và config/hardlink mới xuất hiện,
+cộng spelling config/main/artifact không phân biệt hoa/thường thật chỉ khi
+volume test hỗ trợ; SyncTeX không current/Export cũ xác nhận riêng,
+F07 đang tải vẫn preview cũ,
+mẫu mới đầy đủ khớp hồi phục. Thiếu mẫu lúc bắt đầu build vẫn chưa khả dụng
+kể cả khi hai mẫu cùng lỗi hoặc scan sau thành công.
+
+**Bằng chứng local (24/12/2026):** các filter test library workspace chạy tuần tự,
+offline, locked `pdf` và `preflight` qua lần lượt 56/56 (4 test QA/timing PDF
+ignore rõ ràng) và 14/14, gồm 6 test engine F01 và 2 test UI F01 mới, các regression
+F07 load đã kiểm/AccessKit/thế hệ presenter build thật và kiểm sample PDF.
+Binary test liệt kê 351 test engine, 428 UI, 37 project (filter không chạy cả
+danh sách). Clippy workspace all-target strict `-D warnings` qua. Filesystem
+tạm local phân biệt hoa/thường; đã quan sát từ chối đọc mode-000 không đặc quyền,
+đã chạy nhánh tệp riêng phân biệt hoa/thường và hardlink cùng inode. Chưa chạy
+nhánh filesystem không phân biệt hoa/thường dương tính ở local. Chỉ fixture tổng
+hợp; sample PDF copy từ fixture repo cùng source hiện có. Không khẳng định
+gate/CI đầy đủ đã review, snapshot hay nghiệm thu native tại đây.
+
+Đây là bằng chứng freshness local theo policy hiện có, không attestation
+mọi input compiler hay snapshot filesystem atomic. Scanner bỏ qua symlink/
+cây loại trừ, input ngoài tham chiếu động, policy chỉ metadata cho tệp lớn/
+binary, digest text nhỏ không phải mật mã và thay file/scan đồng thời ngoài
+kiểm quan sát vẫn là giới hạn. Kiểm tệp và spelling khác vẫn chạy trên
+đường freshness UI-thread hiện có, có thể thêm I/O/latency; không đổi
+kiến trúc background/hiệu năng. F03 chỉ đo scan, không đo toàn fingerprint,
+nên không là benchmark latency F01. QA filesystem native không phân biệt
+hoa/thường trên Windows/macOS/Linux và đo toàn fingerprint còn mở;
+test có điều kiện không là QA native.

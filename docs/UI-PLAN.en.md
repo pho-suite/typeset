@@ -259,6 +259,8 @@ before polish:
    `SessionBuilt { build_revision }` and `OnDisk { modified, source_fingerprint }`; labels
    Up-to-date/Outdated/Unverified; keep the last-good PDF on build failure; exporting an old PDF is still allowed
    but with warning/confirmation; SyncTeX only used on matching fingerprint.
+   **F01 checked-input follow-up (R2):** incomplete fresh scan/read evidence can
+   never match a build-start fingerprint; see §10.18.
 3. **P1 — F04 Trash active session.** Block trashing an open project or route through close guard;
    Cancel or Save failure does not change metadata; Archive still works if clearly explained; all operations
    metadata-only.
@@ -368,8 +370,9 @@ before polish:
    cached state. Regressions for both. Detecting newly added source files outside the app in the
    fingerprint still open.
    **Fingerprint fresh scan (2026-12-11):** `pdf_fingerprint` rescans root (`scan_root`) instead
-   of using cached list, so files added outside the app make PDF `Outdated`/Export warns; fallback
-   to cached when scan errors/ScanLimit. Has regression. Cost: one scan per fingerprint calculation
+   of using cached list, so files added outside the app make PDF `Outdated`/Export warns.
+   The historical fallback to cached files on scan errors/ScanLimit is removed by §10.18.
+   Has regression. Cost at that increment: one scan per fingerprint calculation
    (debounce 1 s after edit, check 5 s, build/export), ~0.8 ms/100 files and ~30 ms/3,900 files measured
    at F03 — UI thread; not moved to worker and p95 not measured.
 9. **P2 — F03 scan performance.** Measure scan timings on real local storage and tmpfs, then assess whether slow I/O needs a separate investigation; optimize only after numbers exist. See [F03 measurement protocol](F03-SCAN-BENCHMARK.en.md).
@@ -2441,3 +2444,75 @@ hash/decode/accept 26 ms; direct test process /usr/bin/time reported maxRSS
 44,780 KiB including fixture, harness and parser (user/system CPU 0.02 s each).
 These are single-machine test observations, not native UI latency, worst-case
 PDF complexity, a guaranteed memory budget or permission to raise 256 MiB.
+
+
+### 10.18. F01 fail-closed source fingerprint (R2)
+
+**Scope:** remove the previous cached-list fallback on failed full source scan,
+"missing" sentinel for a failed required input, small-text read failure fallback
+to size/mtime and zero-valued missing metadata. The build-start sample and
+current sample are each all-or-nothing. Keep the existing project scanner
+(including its 4,000-file/depth bounds, ignored directories and build artifacts),
+checked regular-file paths from that scan, and optional `pho-typeset.toml`
+only when actually absent. The main input must be in the fresh scan; an optional
+config skipped as a link/non-regular entry cannot be treated as absent. Exact
+scanned spelling wins for main, config and configured artifact paths; a case
+variant is accepted only when the no-follow lookup through the checked actual
+parent denotes the same listed entry. Case folding alone is not identity.
+Distinct case-sensitive names (even hardlinks) remain separate; a newly appeared
+unscanned config is refused. An additional direct name listing, only for an
+identity-matching alternate spelling, is bounded to 4,000 entries; uncertainty
+refuses the sample rather than reading through an unscanned spelling. Config
+and file labels are encoded unambiguously; unchanged prior policy uses a content
+digest only for text/Other ≤2 MiB, size and modified time for larger/binary
+files. No new file-content scope or higher cap. Check the pinned current-session
+project root/checked parent/actual regular file before read, bound exact byte
+count, verify metadata and named identity after sample. Metadata-only inputs
+require an actual checked readable file, not a successful substitute default.
+The current app may still compile when the capture fails, but that build does
+not acquire a verified source fingerprint.
+
+**Four threat questions.** (1) Untrusted: concurrent input names, scan errors
+or limits, missing/unreadable/changed file, unsafe output/config path, timestamp
+failure. (2) Boundary: only the existing scan's included regular project files,
+the checked configured artifact exclusions, optional config; no following
+substituted links/FIFO, cached fallback or external source reads. (3) Loss/leak:
+a false match would label an unrelated/stale PDF current, allow SyncTeX or
+presenter mapping and suppress the old-PDF Export warning. Refuse current
+status unless both successful samples match; incomplete evidence gets a
+separate named warning, last accepted raster remains visible, stale export
+still requires its existing explicit confirmation and checked PDF generation.
+No source/recovery mutation, new dependency, permission, automatic build or
+network. (4) Focused regression coverage: synthetic actual accepted PDF with
+prior valid build sample, add 4,001 empty source entries (scan exceeds existing
+cap while cached list unchanged), check inaccessible/config/special-file and
+scan-to-read substitution, missing main, existing small/large policy, distinct
+case-sensitive config/artifact files and late config/hardlink, plus actual
+case-insensitive config/main/artifact spelling only when the test volume
+supports it; ensure not-current SyncTeX/explicit stale Export, pending F07 preview still old,
+valid fresh comparison recovers prior matching sample. Missing build-start
+sample stays unavailable even when both samples fail or a later scan succeeds.
+
+**Local evidence (2026-12-24):** serial, offline, locked workspace library test
+filters `pdf` and `preflight` passed 56/56 (4 explicitly ignored PDF QA/timing tests)
+and 14/14 respectively, including 6 new engine F01 and 2 new UI F01 tests, the
+F07 checked load/AccessKit/actual presenter build-generation regressions and
+existing sample PDF checks. The test binaries listed 351 engine, 428 UI and
+37 project tests (the filters did not execute the whole lists). Strict
+workspace all-target Clippy `-D warnings` passed. The local temporary filesystem
+was case-sensitive; nonprivileged mode-000 read denial was observed, and the
+distinct case-sensitive file and same-inode hardlink branches ran. The positive
+case-insensitive filesystem branches were not exercised locally. Synthetic
+fixtures only; sample PDF copied from the existing same-source repo fixture.
+Full reviewed gate/CI, snapshots and native acceptance are not claimed here.
+
+This is existing local freshness evidence, not an all-input compiler
+attestation or an atomic filesystem snapshot. Existing scanner exclusions
+(symlinks and ignored trees, dynamically referenced outside inputs), metadata-
+only large/binary policy, small-text non-cryptographic digest and concurrent
+file/scan changes outside observed checks remain limitations. Checked file
+and alternate-spelling verification still run on the existing UI-thread freshness
+path and can add I/O/latency; no background or performance redesign. F03 measured
+the scan alone, not this full fingerprint, so it is not a latency benchmark for
+F01. Native case-insensitive Windows/macOS/Linux filesystem qualification and
+full fingerprint timing remain open; conditional tests are not native QA.

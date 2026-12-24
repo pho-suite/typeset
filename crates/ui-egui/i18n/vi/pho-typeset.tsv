@@ -1389,3 +1389,4 @@
 	Retry PDF preview	Thử lại bản xem trước PDF
 	Showing the previous PDF preview.	Đang hiển thị bản xem trước PDF trước đó.
 	The PDF export destination changed; inspect the selected file before retrying.	Đích xuất PDF đã thay đổi; hãy kiểm tra tệp đã chọn trước khi thử lại.
+	Could not verify all PDF source inputs. Resolve scan or read errors and compile again if needed.	Không thể xác minh hết nguồn PDF. Xử lý lỗi quét hoặc đọc tệp rồi biên dịch lại nếu cần.

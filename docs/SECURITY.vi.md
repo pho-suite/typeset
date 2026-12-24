@@ -428,6 +428,26 @@
   revision Session), cùng comment cuối header hợp lệ. Đây không phải bằng chứng parser TeX tổng quát hay token định danh
   mới ràng buộc cell đã hiển thị trong dialog với buffer về sau; nguồn không hỗ trợ
   hoặc mơ hồ vẫn sửa được trong Code.
+- **Bằng chứng nguồn F01 (R2):** yêu cầu scan input mới đầy đủ; từ chối
+  ScanLimit/lỗi IO, thiếu main, config tùy chọn bị bỏ qua nhưng có thật, phạm vi
+  artifact sai, tệp bắt buộc không đọc được/đã đổi hay lỗi timestamp. Dùng root
+  session ghim và cha/tệp thường đã kiểm, không byte symlink/FIFO.
+  Ưu tiên spelling scan chính xác; spelling khác hoa/thường cho main/config/
+  artifact cần identity no-follow thật cùng chứng minh tên trực tiếp có cap,
+  không case folding hay hardlink riêng chưa scan. Không thêm phạm vi nội dung.
+  Giữ policy digest text/Other ≤2 MiB và metadata tệp lớn/binary, không hạ lỗi đọc thành
+  metadata. Chỉ hai mẫu thành công khớp mới cho freshness current; mẫu thiếu
+  có cảnh báo riêng, PDF chấp nhận trước vẫn hiện và Export cũ cần xác nhận.
+  Không ánh xạ SyncTeX/Presenter current khi bằng chứng lỗi. Test nhắm vượt cap
+  thật sau capture hợp lệ, thay tệp giữa scan/đọc/lỗi quyền, config thật sự
+  vắng, hồi phục scan khớp và preview đang chờ. Focus PDF local 56/56 (4 ignore)
+  và preflight 14/14 qua, gồm config/hardlink mới phân biệt hoa/thường thật và
+  từ chối đọc; Clippy workspace all-target strict qua. Nhánh không phân biệt
+  hoa/thường dương tính và gate/CI đầy đủ đã review vẫn còn mở.
+  Giữ giới hạn policy input bỏ qua/động và chỉ metadata/race scan; lấy mẫu đã kiểm vẫn trên đường
+  UI-thread, đo scan-only F03 không bao gồm. QA filesystem native không phân
+  biệt hoa/thường còn mở. Không đọc path rộng, ghi nguồn/recovery, dependency,
+  quyền hay mạng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
