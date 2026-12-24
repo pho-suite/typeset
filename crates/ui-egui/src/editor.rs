@@ -77,7 +77,7 @@ enum ToolbarIntent {
     Mode(EditorMode),
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ToolbarOwner {
     project: Option<PathBuf>,
     document: Option<PathBuf>,

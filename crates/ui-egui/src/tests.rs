@@ -3479,7 +3479,7 @@ fn adaptive_editor_toolbar_compact_popup_keeps_last_action_pointer_reachable() {
             harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).unwrap().click_accesskit();
             step(&mut harness);
             let mut bounds = Vec::new();
-            let mut record = |role: egui::Role, label: &str| {
+            let mut record = |role: egui::Role, label: &'static str| {
                 let node = harness.query_by_role_and_label(role, i18n::t(label)).unwrap_or_else(|| panic!("{language} {scale}: missing {label}"));
                 assert!(!node.accesskit_node().is_disabled(), "{label} disabled");
                 let rect = node.rect();
