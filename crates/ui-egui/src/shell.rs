@@ -1183,9 +1183,6 @@ impl PhoTypesetApp {
             return;
         }
         if self.history_view.is_some() {
-            if crate::window_chrome::standalone(ui, !self.lifecycle_blocked() && !self.dialog_open()) {
-                self.request_release(ui.ctx(), Release::Quit);
-            }
             self.show_history_screen(ui);
             return;
         }

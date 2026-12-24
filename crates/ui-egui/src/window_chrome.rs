@@ -150,7 +150,7 @@ pub(crate) fn drag_blank(ui: &mut Ui, id: &'static str, rect: Rect) {
     }
 }
 
-/// A minimal chrome strip for alternate full-window screens (History/gallery)
+/// A minimal chrome strip for the full-window gallery
 /// that have no editor or Dashboard top menu. The presenter is a separate
 /// fullscreen viewport and is never changed here.
 pub(crate) fn standalone(ui: &mut Ui, enabled: bool) -> bool {
@@ -181,6 +181,50 @@ pub(crate) fn standalone(ui: &mut Ui, enabled: bool) -> bool {
         .inner
 }
 
+/// History has its own Back action; place it alongside the real caption controls,
+/// rather than drawing a second, mostly empty title bar above it. The two results
+/// are requests for the shell to handle, not authority to leave/close the app.
+pub(crate) fn history_header(ui: &mut Ui, back_enabled: bool, captions_enabled: bool) -> (bool, bool) {
+    if !active(ui.ctx()) {
+        return (false, false);
+    }
+    egui::Panel::top("pho-typeset-history-chrome")
+        .exact_size(theme::size::TOP_BAR)
+        .show_separator_line(false)
+        .show(ui, |ui| {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let bar = ui.max_rect();
+                let back = components::button_with(
+                    ui,
+                    i18n::t("Back to editor"),
+                    components::Kind::Ghost,
+                    Some(icons::CHEVRON_LEFT),
+                    components::Density::Compact,
+                    back_enabled,
+                )
+                .clicked();
+                let left = ui.cursor().left();
+                let mut right = bar.right();
+                let close = ui
+                    .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if !captions_enabled {
+                            ui.disable();
+                        }
+                        let close = controls(ui);
+                        right = ui.cursor().right();
+                        close
+                    })
+                    .inner;
+                if captions_enabled {
+                    drag_blank(ui, "history-drag", Rect::from_min_max(pos2(left, bar.top()), pos2(right, bar.bottom())));
+                }
+                (back_enabled && back, captions_enabled && close)
+            })
+            .inner
+        })
+        .inner
+}
+
 /// Keep all editor controls out of the outer eight-point logical resize
 /// gutter. No hit zone when maximized/fullscreen; all eight regions partition
 /// the reserved frame without overlapping one another or the content.
@@ -204,6 +248,16 @@ fn edge_regions(outer: Rect) -> [(ResizeDirection, Rect, CursorIcon); 8] {
         region(ResizeDirection::West, pos2(outer.left(), inner.top()), pos2(inner.left(), inner.bottom()), CursorIcon::ResizeHorizontal),
         region(ResizeDirection::East, pos2(inner.right(), inner.top()), pos2(outer.right(), inner.bottom()), CursorIcon::ResizeHorizontal),
     ]
+}
+
+/// Paint the same reserved areas as the resize hit zones, before the content
+/// is clipped to the inner rect. They remain invisible controls, not a thick
+/// black frame; OS resize behavior and the native-decoration path are unchanged.
+pub(crate) fn paint_resize_gutter(ui: &Ui, outer: Rect) {
+    let fill = theme::tokens(ui).frame;
+    for (_, rect, _) in edge_regions(outer) {
+        ui.painter().rect_filled(rect, 0.0, fill);
+    }
 }
 
 pub(crate) fn resize_edges(ui: &mut Ui, outer: Rect) {
@@ -239,6 +293,7 @@ mod tests {
         size: egui::Vec2,
         scale: f32,
         max: bool,
+        fullscreen: bool,
         facts: bool,
     }
     impl Harness {
@@ -249,7 +304,7 @@ mod tests {
             crate::theme::install(&ctx);
             crate::i18n::set_language("en");
             configure_for_test(&ctx, true, false);
-            Self { ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, size, scale, max: false, facts: true }
+            Self { ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, size, scale, max: false, fullscreen: false, facts: true }
         }
         fn step(&mut self, app: &mut PhoTypesetApp, events: Vec<egui::Event>) -> egui::FullOutput {
             self.time += 0.04;
@@ -260,7 +315,7 @@ mod tests {
                 viewport.native_pixels_per_point = Some(self.scale);
                 viewport.maximized = Some(self.max);
                 viewport.minimized = Some(false);
-                viewport.fullscreen = Some(false);
+                viewport.fullscreen = Some(self.fullscreen);
                 viewport.focused = Some(true);
                 viewport.monitor_size = Some(egui::vec2(2560.0, 1440.0));
             }
@@ -522,6 +577,222 @@ Hello
         assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
         let output = h.step(&mut app, vec![button(menu, false)]);
         assert!(!commands(&output).iter().any(|command| matches!(command, ViewportCommand::StartDrag | ViewportCommand::Maximized(_))));
+    }
+
+    #[test]
+    fn titlebar_history_back_and_captions_share_one_row_at_compact_scales() {
+        let (_root, mut app) = project();
+        app.history_view = Some(crate::history_view::HistoryView::new(Vec::new()));
+        let mut h = Harness::new(egui::vec2(900.0, 600.0), 1.0);
+        for lang in ["en", "vi"] {
+            crate::i18n::set_language(lang);
+            for scale in [1.0, 1.25, 1.5] {
+                h.scale = scale;
+                for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+                    h.ctx.set_theme(theme);
+                    crate::theme::install(&h.ctx);
+                    let output = h.settled(&mut app);
+                    let back = node(&output, i18n::t("Back to editor")).1;
+                    let min = node(&output, i18n::t("Minimize window")).1;
+                    let max = node(&output, i18n::t("Maximize window")).1;
+                    let close = node(&output, i18n::t("Close window")).1;
+                    assert!(back.right() < min.left() && min.right() <= max.left() && max.right() <= close.left());
+                    for rect in [back, min, max, close] {
+                        assert!(rect.is_positive() && rect.top() >= 0.0 && rect.left() >= 0.0 && rect.right() <= h.size.x);
+                        assert!(rect.bottom() < theme::size::TOP_BAR + theme::spacing::SM * 2.0);
+                        assert!((rect.center().y - back.center().y).abs() <= 2.0, "Back/caption not on same row: {back:?} {rect:?}");
+                    }
+                    assert!(close.left() > h.size.x * 0.5);
+                    let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+                    assert_eq!(
+                        tree.nodes.iter().filter(|(_, n)| n.role() == egui::Role::Button && n.label() == Some(i18n::t("Back to editor"))).count(),
+                        1
+                    );
+                    for key in ["From: {version}", "To: {version}"] {
+                        let label = i18n::tf(key, &[("version", i18n::t("No snapshot selected"))]);
+                        let bounds = tree.nodes.iter().find(|(_, n)| n.label().or(n.value()) == Some(label.as_str())).and_then(|(_, n)| n.bounds());
+                        assert!(bounds.is_some_and(|r| r.y0 as f32 >= back.bottom()), "{label} overlaps caption row: {bounds:?}, {back:?}");
+                    }
+                }
+            }
+        }
+        crate::i18n::set_language("en");
+        // Transition to native decoration with a live History view. Keep a single
+        // ordinary Back button and no duplicate window caption actions.
+        h.facts = false;
+        let output = h.settled(&mut app);
+        assert!(!active(&h.ctx));
+        assert!(!has_label(&output, "Close window"));
+        assert!(!has_label(&output, "Minimize window"));
+        assert!(!has_label(&output, "Maximize window"));
+        let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+        assert_eq!(tree.nodes.iter().filter(|(_, n)| n.role() == egui::Role::Button && n.label() == Some("Back to editor")).count(), 1);
+        let back = node(&output, "Back to editor").0;
+        let output = h.step(&mut app, vec![action(back, egui::accesskit::Action::Click)]);
+        assert!(app.history_view.is_none() && !app.quit_approved && !commands(&output).contains(&ViewportCommand::Close));
+    }
+
+    #[test]
+    fn titlebar_history_blank_drag_excludes_back_and_captions() {
+        let (_root, mut app) = project();
+        app.history_view = Some(crate::history_view::HistoryView::new(Vec::new()));
+        let mut h = Harness::new(egui::vec2(900.0, 600.0), 1.0);
+        let output = h.settled(&mut app);
+        let back = node(&output, "Back to editor").1;
+        let min = node(&output, "Minimize window").1;
+        let blank = pos2((back.right() + min.left()) * 0.5, back.center().y);
+        assert!(blank.x > back.right() && blank.x < min.left());
+        h.step(&mut app, vec![egui::Event::PointerMoved(blank), button(blank, true)]);
+        h.step(&mut app, vec![button(blank, false)]);
+        h.step(&mut app, vec![button(blank, true)]);
+        let output = h.step(&mut app, vec![button(blank, false)]);
+        assert!(commands(&output).contains(&ViewportCommand::Maximized(true)), "History blank double click: {:?}", commands(&output));
+        h.time += 1.0;
+        h.step(&mut app, vec![button(blank, true)]);
+        let moved = blank + egui::vec2(24.0, 0.0);
+        let output = h.step(&mut app, vec![egui::Event::PointerMoved(moved)]);
+        assert!(commands(&output).contains(&ViewportCommand::StartDrag), "History blank drag: {:?}", commands(&output));
+        h.step(&mut app, vec![button(moved, false)]);
+        h.time += 1.0;
+        // A press on either interactive group must not become a title-bar
+        // drag even if the pointer subsequently moves into the blank region.
+        for (start, finish) in [(back.center(), pos2(back.right() + 24.0, back.center().y)), (min.center(), pos2(min.left() - 24.0, min.center().y))]
+        {
+            h.step(&mut app, vec![egui::Event::PointerMoved(start), button(start, true)]);
+            let output = h.step(&mut app, vec![egui::Event::PointerMoved(finish)]);
+            assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
+            let output = h.step(&mut app, vec![button(finish, false)]);
+            assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
+            assert!(app.history_view.is_some() && !app.quit_approved);
+            h.time += 1.0;
+        }
+        let min = min.center();
+        let output = h.step(&mut app, vec![egui::Event::PointerMoved(min), button(min, true)]);
+        assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
+        let output = h.step(&mut app, vec![button(min, false)]);
+        assert!(commands(&output).contains(&ViewportCommand::Minimized(true)));
+        assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
+        assert!(app.history_view.is_some());
+        let back = back.center();
+        let output = h.step(&mut app, vec![egui::Event::PointerMoved(back), button(back, true)]);
+        assert!(!commands(&output).contains(&ViewportCommand::StartDrag));
+        let output = h.step(&mut app, vec![button(back, false)]);
+        assert!(app.history_view.is_none() && !app.quit_approved);
+        assert!(
+            !commands(&output)
+                .iter()
+                .any(|command| matches!(command, ViewportCommand::StartDrag | ViewportCommand::Maximized(_) | ViewportCommand::Close))
+        );
+    }
+
+    #[test]
+    fn titlebar_history_accesskit_close_is_guarded_and_modal_blocks_back() {
+        let (root, mut app) = project();
+        let disk_before = std::fs::read(root.path().join("main.tex")).unwrap();
+        app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"% unsaved\n"})).unwrap();
+        let before = app.session.active_document().unwrap().text.clone();
+        app.history_view = Some(crate::history_view::HistoryView::new(Vec::new()));
+        let mut h = Harness::new(egui::vec2(900.0, 600.0), 1.0);
+        let output = h.settled(&mut app);
+        let back = node(&output, "Back to editor").0;
+        let close = node(&output, "Close window").0;
+        let output = h.step(&mut app, vec![action(close, egui::accesskit::Action::Click)]);
+        assert!(app.pending.is_some() && app.history_view.is_some() && !app.quit_approved);
+        assert!(!commands(&output).contains(&ViewportCommand::Close));
+        h.settled(&mut app);
+        // Stale accessibility requests cannot operate the underlying History
+        // while the existing lifecycle confirmation owns the window.
+        let output = h.step(&mut app, vec![action(back, egui::accesskit::Action::Click), action(close, egui::accesskit::Action::Click)]);
+        assert!(app.pending.is_some() && app.history_view.is_some() && !app.quit_approved);
+        assert!(!commands(&output).contains(&ViewportCommand::Close));
+        let output = h.settled(&mut app);
+        let cancel = node(&output, "Cancel").0;
+        let output = h.step(&mut app, vec![action(cancel, egui::accesskit::Action::Click)]);
+        assert!(!commands(&output).contains(&ViewportCommand::Close));
+        let output = h.settled(&mut app);
+        assert!(app.pending.is_none() && app.history_view.is_some() && !app.quit_approved);
+        let back = node(&output, "Back to editor").0;
+        let output = h.step(&mut app, vec![action(back, egui::accesskit::Action::Click)]);
+        assert!(app.history_view.is_none() && app.pending.is_none() && !app.quit_approved);
+        assert!(!commands(&output).contains(&ViewportCommand::Close));
+        assert!(app.session.active_document().unwrap().dirty);
+        assert_eq!(app.session.active_document().unwrap().text, before);
+        assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), disk_before);
+    }
+
+    #[test]
+    fn titlebar_history_back_ignores_stale_editor_flags_but_not_a_host_modal() {
+        let (_root, mut app) = project();
+        app.history_view = Some(crate::history_view::HistoryView::new(Vec::new()));
+        // These legacy flags are not rendered by History's show_dialogs.
+        app.spell_open = true;
+        app.doi_open = true;
+        let mut h = Harness::new(egui::vec2(900.0, 600.0), 1.0);
+        let output = h.settled(&mut app);
+        let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+        let back = node(&output, "Back to editor").0;
+        assert!(tree.nodes.iter().any(|(id, n)| *id == back && !n.is_disabled()));
+        assert!(app.dialog_open() && app.dialogs.open_dialogs().is_empty());
+
+        // About is actually opened by show_dialogs. A queued flag and then
+        // its live host both own the screen, even with a stale Back request.
+        app.about_open = true;
+        let output = h.step(&mut app, vec![action(back, egui::accesskit::Action::Click)]);
+        assert!(app.history_view.is_some() && !commands(&output).contains(&ViewportCommand::Close));
+        h.settled(&mut app);
+        assert!(!app.dialogs.open_dialogs().is_empty());
+        h.step(&mut app, vec![action(back, egui::accesskit::Action::Click)]);
+        assert!(app.history_view.is_some());
+        let escape =
+            |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        h.step(&mut app, vec![escape(true)]);
+        h.step(&mut app, vec![escape(false)]);
+        let output = h.settled(&mut app);
+        assert!(app.history_view.is_some() && !app.about_open && app.dialogs.open_dialogs().is_empty());
+        assert!(app.spell_open && app.doi_open);
+        let back = node(&output, "Back to editor").0;
+        let output = h.step(&mut app, vec![action(back, egui::accesskit::Action::Click)]);
+        assert!(app.history_view.is_none() && !app.quit_approved);
+        assert!(!commands(&output).contains(&ViewportCommand::Close));
+    }
+
+    #[test]
+    fn titlebar_resize_gutter_paints_theme_frame_only_in_normal_integrated_window() {
+        let (_root, mut app) = project();
+        let mut h = Harness::new(egui::vec2(900.0, 600.0), 1.0);
+        let has_paint = |output: &egui::FullOutput, area: Rect, fill| {
+            output.shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.rect == area && rect.fill == fill) && clipped.clip_rect.contains_rect(area)
+            })
+        };
+        let outer = Rect::from_min_size(Pos2::ZERO, h.size);
+        let edges = edge_regions(outer);
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            h.ctx.set_theme(theme);
+            crate::theme::install(&h.ctx);
+            let fill = theme::tokens_ctx(&h.ctx).frame;
+            for scale in [1.0, 1.25, 1.5] {
+                h.scale = scale;
+                let output = h.settled(&mut app);
+                assert!(active(&h.ctx));
+                for (_, area, _) in edges {
+                    assert!(has_paint(&output, area, fill), "missing theme gutter fill: {area:?} {fill:?}");
+                }
+            }
+        }
+        let fill = theme::tokens_ctx(&h.ctx).frame;
+        h.max = true;
+        let output = h.settled(&mut app);
+        assert!(edges.iter().all(|(_, area, _)| !has_paint(&output, *area, fill)));
+        h.max = false;
+        h.fullscreen = true;
+        let output = h.settled(&mut app);
+        assert!(edges.iter().all(|(_, area, _)| !has_paint(&output, *area, fill)));
+        h.fullscreen = false;
+        h.facts = false;
+        let output = h.settled(&mut app);
+        assert!(!active(&h.ctx));
+        assert!(edges.iter().all(|(_, area, _)| !has_paint(&output, *area, fill)));
     }
 
     #[test]

@@ -2404,16 +2404,43 @@ impl PhoTypesetApp {
 
     /// Draws the History view in place of the editor; dialogs and toasts still run on top.
     fn show_history_screen(&mut self, ui: &mut Ui) {
+        // Draw Back on the caption row only when client-side chrome is active.
+        // Route Close through the guarded Quit lifecycle before taking the view;
+        // even a simultaneous Back activation cannot override that request.
+        let integrated_back = if crate::window_chrome::active(ui.ctx()) {
+            // History can render host dialogs and the pending host entries
+            // created by show_dialogs. Stale editor-only flags (for example,
+            // spell_open or doi_open) are not a modal on this screen and must
+            // not trap the user here. Captions retain their original guard.
+            let back_enabled = !self.lifecycle_blocked()
+                && self.dialogs.open_dialogs().is_empty()
+                && !self.template_open
+                && !self.symbol_open
+                && self.settings_dialog.is_none()
+                && !self.about_open
+                && !self.shortcuts_open;
+            let captions_enabled = !self.lifecycle_blocked() && !self.dialog_open();
+            let (back, close) = crate::window_chrome::history_header(ui, back_enabled, captions_enabled);
+            if close {
+                self.request_release(ui.ctx(), Release::Quit);
+            }
+            Some(back && !close)
+        } else {
+            None
+        };
         let Some(mut view) = self.history_view.take() else { return };
-        let blocked = self.pending.is_some();
-        let modal = self.pending.is_some() || !self.dialogs.open_dialogs().is_empty();
+        let blocked = self.lifecycle_blocked();
+        // Preserve the History view's existing Escape/label-dialog semantics.
+        // Legacy editor dialog flags can outlive that screen; only a live
+        // host dialog or lifecycle decision should own History's Escape key.
+        let modal = blocked || !self.dialogs.open_dialogs().is_empty();
         let session = &mut self.session;
         let action = ui
             .scope(|ui| {
                 if blocked {
                     ui.disable();
                 }
-                view.show(ui, session, modal)
+                view.show(ui, session, modal, integrated_back)
             })
             .inner;
         match action {
@@ -2462,6 +2489,7 @@ impl eframe::App for PhoTypesetApp {
         let outer = ui.max_rect();
         let content = window_chrome::content_rect(ui.ctx(), outer);
         if content != outer {
+            window_chrome::paint_resize_gutter(ui, outer);
             ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(content));
                 self.frame(ui, frame);
