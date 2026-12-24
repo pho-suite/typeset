@@ -294,11 +294,7 @@ pub fn button_with(ui: &mut Ui, label: &str, kind: Kind, icon: Option<&'static s
     // A primary or danger action that cannot run yet is drawn as a quiet one: a disabled solid
     // fill read too dark in the dark theme, and an action that cannot be taken should not lead.
     let kind = if !enabled && matches!(kind, Kind::Primary | Kind::Danger) { Kind::Secondary } else { kind };
-    let mut button = pho_ui::buttons::Button::new(label.to_owned()).variant(kind.variant()).size(density.size()).enabled(enabled);
-    if let Some(icon) = icon {
-        button = button.icon(IconId::new(icon));
-    }
-    let shown = button.show(ui);
+    let shown = button_face(label, kind, icon, density, enabled).show(ui);
     if enabled && ui.is_enabled() {
         let tokens = theme::tokens(ui);
         match kind {
@@ -310,9 +306,28 @@ pub fn button_with(ui: &mut Ui, label: &str, kind: Kind, icon: Option<&'static s
     shown
 }
 
+fn button_face(label: &str, kind: Kind, icon: Option<&'static str>, density: Density, enabled: bool) -> pho_ui::buttons::Button<'static> {
+    let mut button = pho_ui::buttons::Button::new(label.to_owned()).variant(kind.variant()).size(density.size()).enabled(enabled);
+    if let Some(icon) = icon {
+        button = button.icon(IconId::new(icon));
+    }
+    button
+}
+
+/// Non-allocating measurement of the same regular, enabled ghost face used by
+/// `button_icon`. The title can reserve the existing right-caption controls
+/// without registering them before their original keyboard traversal position.
+pub(crate) fn ghost_icon_button_width(ui: &Ui, label: &str, icon: &'static str) -> f32 {
+    button_face(label, Kind::Ghost, Some(icon), Density::Regular, true).measure_in(ui, pho_behavior::Proposal::Ideal).x
+}
+
 /// A quiet toolbar button that opens a menu: its label, then a chevron icon (the zoom percent, the
 /// heading level). `room_for` keeps one width while the label changes ("400%").
 pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOutput {
+    menu_button_face(label, room_for).show(ui)
+}
+
+fn menu_button_face(label: &str, room_for: Option<&str>) -> pho_ui::buttons::Button<'static> {
     let mut button = pho_ui::buttons::Button::new(label.to_owned())
         .variant(Kind::Ghost.variant())
         .size(Density::Compact.size())
@@ -320,7 +335,39 @@ pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOu
     if let Some(room) = room_for {
         button = button.room_for(room.to_owned());
     }
-    button.show(ui)
+    button
+}
+
+/// The native-decoration project title needs an intrinsically measured
+/// centered button, not a cached constrained response width. The same craft
+/// face measures its label, chevron and metrics without registering a second
+/// widget. Center as close to the window center as the actual free gap allows,
+/// with raster slack and the original cap. Craft cuts only under real width
+/// pressure. If even its readable minimum does not fit, use the same named
+/// folder icon as the integrated compact caption, never an overlapping target.
+pub(crate) fn centered_menu_button(ui: &mut Ui, label: &str, gap: egui::Rect, center_x: f32, cap: f32) -> Option<ButtonOutput> {
+    let room = cap.min(gap.width());
+    if room <= 0.0 || gap.height() <= 0.0 {
+        return None;
+    }
+    let place = |size: egui::Vec2| {
+        let left = gap.left() + size.x / 2.0;
+        // At exactly the gap width, independent floating-point arithmetic
+        // can round the two mathematically equal clamp limits differently.
+        let right = (gap.right() - size.x / 2.0).max(left);
+        let x = center_x.clamp(left, right);
+        egui::Rect::from_center_size(egui::pos2(x, gap.center().y), size)
+    };
+    let mut button = menu_button_face(label, None);
+    let natural = button.measure_in(ui, pho_behavior::Proposal::Ideal);
+    let wanted = natural.x.ceil() + 2.0;
+    if room < wanted && room < button.measure_in(ui, pho_behavior::Proposal::Min).x.ceil() + 2.0 {
+        let mut icon = pho_ui::buttons::IconButton::new(IconId::new(crate::icons::FOLDER)).label(label.to_owned()).tooltip(label.to_owned());
+        let size = icon.measure_in(ui, pho_behavior::Proposal::Ideal);
+        return (size.x > 0.0 && size.y > 0.0 && size.x <= room && size.y <= gap.height()).then(|| icon.show_at(ui, place(size)));
+    }
+    let size = egui::vec2(wanted.min(room), natural.y.min(gap.height()));
+    Some(button.show_at(ui, place(size)))
 }
 
 /// What a split button reports: the main part ran, or an entry was picked from its menu.

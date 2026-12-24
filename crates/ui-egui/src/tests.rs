@@ -2222,6 +2222,254 @@ fn vux1_classic_fallback_selection_preserves_its_actual_selected_ink() {
     }
 }
 
+/// Inspect the actual caption paint, not a full AccessKit name hiding an
+/// ellipsized or clipped visual title. craft elision creates a new galley
+/// containing the literal ellipsis, so Galley::elided alone is insufficient.
+fn find_caption_title_paint(output: &egui::FullOutput, title: &str) -> Option<(String, egui::Rect)> {
+    fn find(shape: &egui::Shape, title: &str) -> Option<(String, egui::Rect)> {
+        match shape {
+            egui::Shape::Text(text) => {
+                let shown = text.galley.text();
+                let bounds = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                (bounds.top() >= 0.0
+                    && bounds.bottom() <= theme::size::TOP_BAR + theme::spacing::LG
+                    && (shown == title || shown.strip_suffix('…').is_some_and(|prefix| !prefix.is_empty() && title.starts_with(prefix))))
+                .then(|| (shown.to_owned(), bounds))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, title)),
+            _ => None,
+        }
+    }
+    let (shown, bounds, clip) =
+        output.shapes.iter().find_map(|clipped| find(&clipped.shape, title).map(|(shown, bounds)| (shown, bounds, clipped.clip_rect)))?;
+    assert!(clip.expand(0.5).contains_rect(bounds), "project title is clipped: {shown}, {bounds:?}, {clip:?}");
+    Some((shown, bounds))
+}
+
+fn caption_title_paint(output: &egui::FullOutput, title: &str) -> (String, egui::Rect) {
+    find_caption_title_paint(output, title).expect("visible project title text")
+}
+
+/// Native-decoration title bounds are measured intrinsically from the actual
+/// neutral button face. Reproduce the real snapshot harness, not just a raw
+/// Context frame, and test changes in title, viewport and effective scale.
+#[test]
+fn vux1_native_title_menu_keeps_short_title_visible_and_long_title_bounded() {
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let short = sample_dir().unwrap();
+    let source = std::fs::read_to_string(short.join("main.tex")).unwrap();
+    let config = std::fs::read(short.join("pho-typeset.toml")).unwrap();
+    let long = "long-project-title-".repeat(10);
+    let long_project = root.path().join(&long);
+    std::fs::create_dir_all(long_project.join("sections")).unwrap();
+    for name in ["main.tex", "pho-typeset.toml", "sections/method.tex"] {
+        std::fs::copy(short.join(name), long_project.join(name)).unwrap();
+    }
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut app = PhoTypesetApp::empty();
+            app.session = Session::with_recovery(root.path().join("recovery"));
+            app.autosave = false;
+            app.build_on_save = false;
+            assert!(app.open_project(short.clone(), None, false));
+            app.screen = Screen::Editor;
+            app.pane_layout = PaneLayout::EditorOnly;
+            app.toast = None;
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut harness = egui_kittest::Harness::builder()
+                .with_context(crate::snapshots::context())
+                .with_size(vec2(1280.0, 720.0))
+                .with_theme(appearance)
+                .with_pixels_per_point(1.0)
+                .build_ui_state(|ui, app: &mut PhoTypesetApp| app.ui(ui, &mut frame), app);
+            let mut cases = vec![
+                ("hello", &short, 1280.0, 1.0, false, false),
+                ("hello", &short, 1280.0, 1.5, false, false),
+                (long.as_str(), &long_project, 1280.0, 1.5, true, false),
+                (long.as_str(), &long_project, 900.0, 1.5, true, false),
+            ];
+            // A synthetic narrow state reserves the actual measured left/right
+            // group extent plus both actual inter-button spaces, a folder
+            // target and small rounding room. Exercise genuine named icon
+            // fallback below the 900pt matrix across font/driver differences.
+            if language == "en" {
+                cases.push((long.as_str(), &long_project, 0.0, 1.0, true, true));
+            }
+            cases.push(("hello", &short, 1280.0, 1.0, false, false));
+            let mut icon_width = None;
+            for (name, project, mut width, scale, elided, icon) in cases {
+                if icon {
+                    width = icon_width.expect("measured narrow viewport for the icon");
+                    assert!(width > 0.0 && width < 900.0);
+                }
+                let app = harness.state_mut();
+                if app.session.project().is_none_or(|opened| opened.root() != project) {
+                    assert!(app.open_project(project.clone(), None, false));
+                }
+                app.screen = Screen::Editor;
+                app.pane_layout = PaneLayout::EditorOnly;
+                app.toast = None;
+                let revision = app.session.revision();
+                harness.set_size(vec2(width, 720.0));
+                harness.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                let mut last_bounds = None;
+                let mut target = None;
+                let mut help_target = None;
+                for frame_index in 0..12 {
+                    crate::fonts::pho_input(&harness.ctx);
+                    harness.step();
+                    assert_eq!(harness.ctx.pixels_per_point(), scale);
+                    assert!(!crate::window_chrome::active(&harness.ctx));
+                    if icon {
+                        assert!(find_caption_title_paint(harness.output(), name).is_none(), "narrow title uses the named icon without clipped text");
+                    } else {
+                        let (shown, bounds) = caption_title_paint(harness.output(), name);
+                        assert_eq!(shown != name, elided, "{language}, {appearance:?}, {name}, frame {frame_index}: painted {shown:?}, {bounds:?}");
+                        assert!(bounds.left() >= 0.0 && bounds.right() <= width && bounds.width() <= (width - 420.0).max(120.0));
+                    }
+                    // The harness keeps the consumer tree across incremental
+                    // AccessKit updates; a stable button need not be re-emitted
+                    // in every frame. Check real retained title and menu nodes.
+                    let expected = ["File", "Edit", "Insert", "View", "Format", "Help", "History", "Layout"].map(i18n::t);
+                    let mut nodes = vec![harness.kittest_state().root()];
+                    let mut controls = Vec::new();
+                    while let Some(node) = nodes.pop() {
+                        nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
+                        if let Some(label) = node.label()
+                            && matches!(node.role(), egui::Role::Button | egui::Role::MenuItem)
+                            && (label == name || expected.contains(&label.as_str()))
+                            && let Some(rect) = node.bounding_box()
+                        {
+                            let r = egui::Rect::from_min_max(
+                                egui::pos2(rect.x0 as f32 / scale, rect.y0 as f32 / scale),
+                                egui::pos2(rect.x1 as f32 / scale, rect.y1 as f32 / scale),
+                            );
+                            if r.is_positive() && r.top() >= 0.0 && r.bottom() <= theme::size::TOP_BAR + theme::spacing::LG {
+                                assert!(!node.is_disabled());
+                                assert!(r.left() >= 0.0 && r.right() <= width);
+                                if label == name {
+                                    assert_eq!(node.role(), egui::Role::Button);
+                                    if icon {
+                                        assert!((r.width() - theme::size::SLIM).abs() <= 1.0);
+                                    }
+                                    target = Some(node.locate());
+                                    if frame_index >= 4 {
+                                        if let Some(previous) = last_bounds {
+                                            assert_eq!(r, previous, "title hit rect must not oscillate");
+                                        }
+                                        last_bounds = Some(r);
+                                    }
+                                }
+                                if label == i18n::t("Help") {
+                                    help_target = Some(node.locate());
+                                }
+                                controls.push((label, r));
+                            }
+                        }
+                    }
+                    assert_eq!(controls.len(), expected.len() + 1, "{language}, {width}, {name}: {controls:?}");
+                    let title_index = controls.iter().position(|(label, _)| label == name).unwrap();
+                    for label in &expected[..6] {
+                        assert!(controls.iter().position(|(actual, _)| actual == label).unwrap() < title_index, "left menu precedes title");
+                    }
+                    for label in &expected[6..] {
+                        assert!(controls.iter().position(|(actual, _)| actual == label).unwrap() > title_index, "right menu follows title");
+                    }
+                    if width == 900.0 && language == "en" && frame_index == 11 {
+                        let left =
+                            controls.iter().filter(|(label, _)| expected[..6].contains(&label.as_str())).map(|(_, r)| r.right()).fold(0.0, f32::max);
+                        let right =
+                            controls.iter().filter(|(label, _)| expected[6..].contains(&label.as_str())).map(|(_, r)| r.left()).fold(width, f32::min);
+                        let file = controls.iter().find(|(label, _)| label == expected[0]).unwrap().1;
+                        let edit = controls.iter().find(|(label, _)| label == expected[1]).unwrap().1;
+                        let spacing = edit.left() - file.right();
+                        // The reserved title gap excludes an item space on
+                        // each edge and conservative pixel rounding slack.
+                        let raw_gap = spacing * 2.0 + theme::size::SLIM + 8.0;
+                        icon_width = Some((left + (width - right) + raw_gap).ceil());
+                    }
+                    for i in 0..controls.len() {
+                        for j in i + 1..controls.len() {
+                            assert!(
+                                !controls[i].1.intersect(controls[j].1).is_positive(),
+                                "caption targets overlap: {:?} and {:?}",
+                                controls[i],
+                                controls[j]
+                            );
+                        }
+                    }
+                }
+                let (target_node, target_tree) = target.expect("enabled full-name project title button");
+                let action = |action, target_node, target_tree| {
+                    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest { action, target_node, target_tree, data: None })
+                };
+                if name == "hello" && scale == 1.0 {
+                    // Focus the final left menu, Tab to the title (not to the
+                    // right controls), then activate the real title menu by Enter.
+                    let (help_node, help_tree) = help_target.expect("Help menu");
+                    harness.input_mut().events.push(action(egui::accesskit::Action::Focus, help_node, help_tree));
+                    crate::fonts::pho_input(&harness.ctx);
+                    harness.step();
+                    harness.input_mut().events.push(egui::Event::Key {
+                        key: egui::Key::Tab,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    crate::fonts::pho_input(&harness.ctx);
+                    harness.step();
+                    let mut nodes = vec![harness.kittest_state().root()];
+                    let mut focused_title = false;
+                    while let Some(node) = nodes.pop() {
+                        nodes.extend(node.children());
+                        focused_title |= node.locate() == (target_node, target_tree) && node.is_focused();
+                    }
+                    assert!(focused_title, "Tab from the last left menu focuses the project title before the right controls");
+                    harness.input_mut().events.push(egui::Event::Key {
+                        key: egui::Key::Enter,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                } else {
+                    harness.input_mut().events.push(action(egui::accesskit::Action::Click, target_node, target_tree));
+                }
+                for _ in 0..2 {
+                    crate::fonts::pho_input(&harness.ctx);
+                    harness.step();
+                }
+                let mut nodes = vec![harness.kittest_state().root()];
+                let mut got_menu = false;
+                while let Some(node) = nodes.pop() {
+                    nodes.extend(node.children());
+                    got_menu |= node.label().as_deref() == Some(i18n::t("Main document…"));
+                }
+                assert!(egui::Popup::is_any_open(&harness.ctx), "AccessKit opens the existing project title menu");
+                assert!(got_menu, "actual project menu action remains reachable");
+                harness.input_mut().events.push(egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                crate::fonts::pho_input(&harness.ctx);
+                harness.step();
+                assert_eq!(harness.state().session.revision(), revision);
+                assert_eq!(harness.state().session.active_document().unwrap().text, source);
+                assert!(!harness.state().session.active_document().unwrap().dirty);
+                assert_eq!(std::fs::read_to_string(project.join("main.tex")).unwrap(), source);
+                assert_eq!(std::fs::read(project.join("pho-typeset.toml")).unwrap(), config);
+            }
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
 /// The editor shell, editor-only so the PDF's background render cannot make it flaky.
 fn editor_snapshot(theme: egui::Theme, name: &str) {
     editor_snapshot_with(theme, name, false);
@@ -2296,6 +2544,7 @@ fn editor_image(theme: egui::Theme, line_editor: bool, spelling: bool) -> Option
         crate::fonts::pho_input(&harness.ctx);
         harness.step();
     }
+    assert_eq!(caption_title_paint(harness.output(), "hello").0, "hello", "the actual snapshot caption must not elide a short title");
     crate::snapshots::render(&mut harness)
 }
 
@@ -6635,6 +6884,7 @@ fn snapshot_install_compilers_with(theme: egui::Theme, name: &str, review: bool)
         crate::fonts::pho_input(&harness.ctx);
         harness.step();
     }
+    assert_eq!(caption_title_paint(harness.output(), "hello").0, "hello", "the actual setup snapshot caption must not elide a short title");
     if let Some(image) = crate::snapshots::render(&mut harness) {
         crate::snapshots::compare(name, &image);
     }

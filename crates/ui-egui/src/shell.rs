@@ -384,22 +384,31 @@ impl PhoTypesetApp {
                         crate::window_chrome::drag_blank(ui, "editor-drag-empty", gap);
                     }
                 } else {
-                    if let Some((title, root)) = project_info {
-                        // Preserve the native-decoration layout and its centred project menu.
-                        let bar = ui.max_rect();
-                        let width_id = ui.scope_id().with("project-title-width");
-                        let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(bar.width() * 0.2).min((bar.width() - 420.0).max(120.0));
-                        let centre = egui::Rect::from_center_size(bar.center(), vec2(width, bar.height()));
+                    // Keep the native decoration and original focus order:
+                    // six menus, project title, right caption group. Reserve
+                    // the latter using the same real kit faces' intrinsic sizes
+                    // (without painting or sensing a second pair), item spacing
+                    // and conservative rounding slack.
+                    let bar = ui.max_rect();
+                    let left = ui.cursor().left();
+                    let right_width = components::ghost_icon_button_width(ui, i18n::t("Layout"), icons::LAYOUT).ceil()
+                        + components::ghost_icon_button_width(ui, i18n::t("History"), icons::HISTORY).ceil()
+                        + ui.spacing().item_spacing.x * 2.0
+                        + 2.0;
+                    let right = bar.right() - right_width;
+                    let gap = egui::Rect::from_min_max(egui::pos2(left, bar.top()), egui::pos2(right, bar.bottom()));
+                    if let Some((title, root)) = project_info
+                        && gap.is_positive()
+                    {
+                        let cap = (bar.width() - 420.0).max(120.0);
                         let project = ui
-                            .scope_builder(egui::UiBuilder::new().max_rect(centre).layout(Layout::left_to_right(Align::Center)), |ui| {
-                                components::menu_button(ui, &title, None)
+                            .scope_builder(egui::UiBuilder::new().max_rect(gap).layout(Layout::left_to_right(Align::Center)), |ui| {
+                                components::centered_menu_button(ui, &title, gap, bar.center().x, cap)
                             })
                             .inner;
-                        if (project.rect.width() - width).abs() > 0.5 {
-                            ui.data_mut(|data| data.insert_temp(width_id, project.rect.width()));
-                            ui.ctx().request_repaint();
+                        if let Some(project) = project {
+                            self.project_title_menu(&project, title, root);
                         }
-                        self.project_title_menu(&project, title, root);
                     }
                     self.show_top_end(ui, false);
                 }
