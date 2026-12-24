@@ -74,3 +74,127 @@ Nếu không ghi khác, test ở `crates/ui-egui/src/tests.rs` (`pdf.rs`, `pdf_p
 Các blocker phát hành riêng vẫn cần smoke cài đặt máy sạch và nghiệm thu crash/mở lại/autosave/
 recovery thật ở UI Plan §1.2. Bản ghi này không đóng các blocker đó và không cấp quyền cài đặt,
 biên dịch, đổi thiết lập hệ thống hay truy cập dữ liệu người dùng thật.
+
+## QA headless nhiều trang bổ sung (W05)
+
+Hai test `workspace_multipage_pdf_*` ban đầu được đánh dấu ignored và chỉ chạy rõ ràng trong
+`crates/ui-egui/src/pdf/multipage_qa.rs` cần renderer wgpu offscreen hoạt động, PDF mẫu
+tổng hợp khớp có sẵn và một bản lặp bốn trang của PDF đó. Đây là test/báo cáo bổ sung,
+**không phải nghiệm thu W05 native**. Không gọi compiler, tải về, mở cửa sổ desktop thật,
+thêm dependency hay dùng dự án người dùng. Bốn trang được parse/render thật nhưng có
+cùng nội dung/kích thước; không phải corpus PDF lớn hoặc đa dạng. Test dùng bản sao
+project tạm, tắt autosave, PDF lấy từ đĩa chưa được tin cậy (phải giữ Unverified) và
+kiểm byte không đổi của toàn bộ nguồn/config đã sao. PNG là ảnh QA local ignored không
+được ghi đè, không phải baseline mới.
+
+Để chạy lại, trước hết cung cấp `sample/hello/main.pdf` đúng mẫu tổng hợp có sẵn
+(một trang, không phải PDF người dùng bất kỳ). Với `pdfunite` đã có, chạy:
+
+```sh
+mkdir -p "$PWD/target"
+out=$(mktemp -d "$PWD/target/dot-multipage-qa.XXXXXX") || exit 1
+sample="$PWD/sample/hello/main.pdf"
+pdfunite "$sample" "$sample" "$sample" "$sample" "$out/repeated-sample.pdf" || exit 1
+WORKSPACE_MULTIPAGE_PDF="$out/repeated-sample.pdf" \
+WORKSPACE_MULTIPAGE_PICTURES="$out" REQUIRE_SNAPSHOTS=1 \
+  cargo test --offline --locked -j1 --workspace --lib -- workspace_multipage_pdf_ --ignored --nocapture --test-threads=1
+```
+
+Các test opt-in kiểm raster thật của trang hiện tại, mức 87,5% và 125%, điều hướng
+trang hợp lệ gồm bấm nút toolbar, cuộn chuột ở 100% sau khi có texture qua ít nhất
+ba trang, và thay PDF một trang mà không dùng lại kết quả worker đời cũ bị trễ.
+Test cũng chọn fit chiều rộng/cao/trang ở trang 3, đổi viewport tổng hợp từ 1920×1080
+xuống 900×600 và trở lại, và gửi thao tác kéo con trỏ thật trong harness tới thanh chia
+bên phải, kiểm tái dùng raster khi kéo và ghi thay đổi trang đọc. Assertion vị trí đọc
+thất bại là phát hiện QA, không phải lý do bỏ tiêu chí. Đợt test R0 ban đầu không sửa mã sản phẩm.
+
+Báo cáo thời gian local cho median, p95, tối đa của bước UI harness và riêng
+render/readback offscreen. Cả hai không gồm trình chiếu compositor native; báo cáo
+profile development không phải ngân sách frame release tại UI Plan §5. Ghi lại máy/profile
+và kết quả cụ thể khi báo cáo; không coi test ignored đạt hoặc ảnh tĩnh là bằng chứng
+độ trễ cuộn native, giữ vị trí đọc bất kỳ, scaling OS, IME hay AT.
+
+### Kết quả lần đầu (2026-12-24)
+
+Trên pop-os Linux x86_64 (AMD Ryzen 5 5600H, Rust 1.99.1, profile development có
+tối ưu, tắt debug info/incremental), base `e861728` cộng harness chỉ gồm test:
+**1 đạt, 1 không đạt** trong 5,67 s (filter thư viện workspace, không chạy test khác).
+Nguồn/config sao khớp mẫu tổng hợp của repo; `pdfunite` 24.02.0 nối fixture một trang
+110.064 byte thành PDF bốn trang 464.079 byte, mỗi trang 612×792 pt. Không chạy
+compiler hay cửa sổ native. Input tổng hợp 60 Hz và 1 pixel/point, Light/EN; kittest
+tắt animation cuộn.
+
+- **ĐẠT `workspace_multipage_pdf_navigation_raster_and_stale_generation`:**
+  render cả bốn trang; texture thật 87,5/125%, bấm nút trước/sau ở toolbar, cuộn qua
+  trang 1–4 ở 100% khi đã có texture; thay PDF một trang xóa state trang/texture trước
+  và bỏ qua raster đời cũ cố tình gửi trễ trước barrier worker đời hiện tại. Texture
+  trang fit đầu tiên sẵn sàng sau 223,72 ms, gồm tạo harness và đợi ổn định, không gồm
+  trình chiếu native. Byte nguồn/config không đổi; không cấp tin cậy build, không dirty
+  nguồn, PDF lấy từ đĩa vẫn Unverified suốt lần chạy.
+- **KHÔNG ĐẠT `workspace_multipage_pdf_fit_resize_and_drag`:** sau khi chọn trang 3,
+  cả fit chiều rộng/cao/trang đều nhảy đến trang 4 khi thu 1920×1080 xuống 900×600,
+  rồi về trang 2 khi mở lại 1920×1080. Kéo thanh chia phải (PDF rộng 794→650 điểm
+  logic) tái dùng raster scale cũ trong lúc giữ, nhưng trang đọc nhảy 3→4 và vẫn ở
+  trang 4 sau khi thả. Đây là lỗi hồi quy vị trí đọc W05 lặp lại được, không phải lỗi
+  renderer/cài đặt test. Cố ý giữ assertion cuối chặt chẽ. Resize đổi scale fit trong
+  khi vẫn giữ offset cuộn dọc tuyệt đối; đây là nguyên nhân nghi vấn cần sửa sản phẩm
+  riêng, không được vá trong đợt R0 này.
+
+| Quan sát headless local | Số mẫu | Median (ms) | p95 (ms) | Tối đa (ms) |
+|---|---:|---:|---:|---:|
+| Cuộn 100% có texture, bước UI | 30 | 3,22 | 3,90 | 3,95 |
+| Cuộn 100% có texture, render/readback | 30 | 53,04 | 59,35 | 59,79 |
+| Kéo thanh chia thật trong harness, bước UI | 12 | 3,71 | 4,30 | 4,30 |
+| Kéo thanh chia thật trong harness, render/readback | 12 | 52,37 | 62,87 | 62,87 |
+
+Đã xem trực quan cả 12 PNG. Chữ mẫu được raster thật; ảnh rộng thấy rõ trang 2/4
+sau resize và 4/4 sau kéo, ảnh hẹp có nhãn trang 4 và toolbar gọn. Editor/PDF vẫn
+riêng card, cảnh báo lấy từ đĩa/Unverified vẫn hiện. Fit chiều cao ở bề rộng hẹp bị
+cắt theo chiều ngang trong card cuộn riêng (không vẽ tràn lên editor). Số trang in
+trong mẫu lặp luôn là 1; dùng ô/nhãn số trang của viewer và `current_page` của test
+làm bằng chứng, không dùng số in đó. Bản thay một trang hiện 1/1. Không khẳng định
+đạt ngân sách hiệu năng chung, W05 native, cài máy sạch, IME hay accessibility.
+`run.log` lần đầu và `multipage-*.png` (gồm ca không đạt) giữ trong ignored
+`target/dot-multipage-qa.*` để kiểm tra. Chưa smoke artifact gói hiện tại: binary
+release cache cũ hơn base này.
+
+### Sửa neo vị trí đọc R1 và chạy lại (cùng máy/fixture)
+
+Sửa PDF nhỏ giữ hình chữ nhật trang lần đo cuối, offset lúc vẽ, viewport và scale
+fit; khi hình học fit đổi, ánh xạ điểm đang đọc trên trang thật sang scale mới,
+giữ khe cố định và chiều cao riêng từng trang trước nó. Tính cả cuộn chủ động ở
+cuối frame thay vì hoàn tác. Điều chỉnh offset trong một frame được clamp vào miền
+hợp lệ; nhảy trang rõ ràng, offset workspace/load chờ và zoom thủ công giữ luồng
+riêng. Hình học ổn định không ép cuộn, load/clear bỏ hình học cũ không đổi kiểm tra
+đời raster. Với trang cao thấp khác nhau, ưu tiên trang chứa tâm viewport (ở khe,
+chọn mép giấy gần nhất).
+
+Sau sửa, hai test opt-in ban đầu giữ nguyên và test hồi quy neo tương đối thứ ba
+đều **đạt (3/3, 6,10 s)** trên cùng PDF tổng hợp bốn trang. Cả ba mode fit, lỗi
+trang 3→4→2 ban đầu nay **3→3→3**, và kéo thanh chia thật 794→650 điểm cũng
+**3→3→3** với tái dùng raster scale. Test thứ ba kiểm điểm đọc lệch tâm trang qua
+resize lặp (trong sai số bốn điểm PDF do làm tròn pixel), cuộn chuột thật sau đó
+không bị kéo trở lại, rồi nhảy trang rõ ràng cùng frame resize tại biên trang
+đầu/cuối. Test đời raster cũ/điều hướng/zoom vẫn đạt. Lần chạy chọn lọc bổ sung
+`cargo test --offline --locked -j1 --workspace --lib -- pdf --test-threads=1`
+đạt 39 test (37 UI gồm unit ca trang hỗn hợp/offset cuộn/clamp mới, và hai test build
+có sẵn khớp `pdf`; chúng dùng pdfLaTeX/công cụ bibliography đã cài chỉ trên fixture
+tạm riêng). Ba test opt-in vẫn ignored trong lần đó. Harness nhiều trang tự nó
+vẫn không chạy compiler, không đổi byte nguồn/config đã sao và không cấp tin cậy
+build. Cả hai lần chạy không mạng/tải về hay GUI native.
+
+| Quan sát chạy lại headless local | Số mẫu | Median (ms) | p95 (ms) | Tối đa (ms) |
+|---|---:|---:|---:|---:|
+| Cuộn 100% có texture, bước UI | 30 | 2,78 | 3,18 | 3,52 |
+| Cuộn 100% có texture, render/readback | 30 | 49,22 | 50,97 | 51,25 |
+| Kéo thanh chia thật trong harness, bước UI | 12 | 3,57 | 4,32 | 4,32 |
+| Kéo thanh chia thật trong harness, render/readback | 12 | 49,24 | 54,49 | 54,49 |
+
+Texture fit đầu sẵn sàng sau 218,52 ms gồm tạo/đợi ổn định harness. Đã xem toàn
+bộ 13 PNG mới: ô trang ở ảnh fit rộng hiện 3/4, ảnh hẹp có nhãn trang 3, ảnh thả
+thanh chia hiện 3/4 và hai card riêng; bản thay một trang vẫn 1/1, biên trang đầu
+1/4. Cảnh báo Unverified vẫn hiện. Giữ artifact/log lỗi ban đầu riêng; lần mới ở
+ignored `target/dot-multipage-qa-r1.*`, gồm `pdf-regressions.log`, `multipage.log`
+và PNG. Đây là số đo headless profile development, không chứng tỏ cải thiện hiệu
+năng chung hay đạt ngân sách frame release native. W05 đầu-cuối và ma trận nghiệm
+thu native phía trên vẫn còn mở.

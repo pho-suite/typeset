@@ -71,6 +71,9 @@ pub struct PdfPane {
     current_page: usize,
     /// The page point at the centre of the visible area, for jumping from the PDF to the code.
     view_anchor: Option<(u32, f32, f32)>,
+    /// Actual geometry of the previous preview, including the scroll offset at
+    /// which its page rectangles were drawn (before end-of-frame wheel input).
+    reading_layout: Option<ReadingLayout>,
     highlight: Option<(u32, f32, f32)>,
     click: Option<(u32, f32, f32)>,
     query: String,
@@ -90,6 +93,58 @@ pub struct PdfPane {
     annotate: bool,
     annotation_start: Option<(usize, Vec2)>,
     pending_annotation: Option<(u32, [f32; 4])>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ReadingLayout {
+    zoom: f32,
+    available_size: Vec2,
+    inner_rect: Rect,
+    drawn_offset: f32,
+    content_height: f32,
+}
+
+impl ReadingLayout {
+    /// The old page rectangles give the real layout, including fixed gaps,
+    /// margins and rounding. Only paper heights scale; do not multiply the
+    /// absolute scroll offset (which includes those fixed gaps) by the zoom.
+    fn reflow_offset(self, pages: &[Vec2], rects: &[Rect], scroll_offset: f32, zoom: f32, available_size: Vec2) -> Option<f32> {
+        let scale_delta = zoom - self.zoom;
+        if (scale_delta == 0.0 && (available_size.y - self.available_size.y).abs() < 0.01) || pages.len() != rects.len() {
+            return None;
+        }
+        // Scrolling may have changed the stored offset *after* the last page
+        // rectangles were painted. Honour that deliberate movement instead of
+        // restoring the previous frame's visual centre.
+        let center = self.inner_rect.center().y + scroll_offset - self.drawn_offset;
+        let (index, point) = reading_point(rects, center, self.zoom)?;
+        let old_top = rects[index].top() - self.inner_rect.top() + self.drawn_offset;
+        let before_page: f32 = pages[..index].iter().map(|page| page.y).sum();
+        let paper_height: f32 = pages.iter().map(|page| page.y).sum();
+        // The inner viewport can exclude scrollbar space. Retain the measured
+        // inset from the previous layout rather than counting the toolbar as
+        // part of the viewing area.
+        let height = (available_size.y - (self.available_size.y - self.inner_rect.height())).max(1.0);
+        let content_height = self.content_height + paper_height * scale_delta;
+        let desired = old_top + before_page * scale_delta + point.y * zoom - height / 2.0;
+        if desired.is_finite() && content_height.is_finite() {
+            // At the beginning/end the exact point may no longer be centreable.
+            // Never temporarily paint beyond the content just to retain it.
+            Some(desired.clamp(0.0, (content_height - height).max(0.0)))
+        } else {
+            None
+        }
+    }
+}
+
+/// Page-local reading point at the viewport's vertical centre. For uneven
+/// page heights, a page containing the centre wins over a nearer short page's
+/// centre. In a gap, choose the nearest paper edge.
+fn reading_point(rects: &[Rect], center: f32, zoom: f32) -> Option<(usize, Vec2)> {
+    let distance = |rect: &Rect| (rect.top() - center).max(center - rect.bottom()).max(0.0);
+    let (index, rect) = rects.iter().enumerate().min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?;
+    let point = pos2(rect.center().x, center.clamp(rect.top(), rect.bottom()));
+    Some((index, screen_to_page(*rect, zoom, point)))
 }
 
 #[derive(Clone, Debug)]
@@ -167,6 +222,7 @@ impl PdfPane {
             scroll_to: None,
             current_page: 1,
             view_anchor: None,
+            reading_layout: None,
             highlight: None,
             click: None,
             query: String::new(),
@@ -207,6 +263,9 @@ impl PdfPane {
         self.scale_milli = 0;
         self.highlight = None;
         self.pending_offset = Some(previous_offset);
+        self.reading_layout = None;
+        self.view_anchor = None;
+        self.last_pages = (Vec::new(), Vec::new());
         let generation = self.generation;
         let _ = self.tx.send(Command::Load { generation, bytes });
     }
@@ -233,6 +292,9 @@ impl PdfPane {
         self.current_page = 1;
         self.scroll_offset = 0.0;
         self.pending_offset = Some(0.0);
+        self.reading_layout = None;
+        self.view_anchor = None;
+        self.last_pages = (Vec::new(), Vec::new());
         self.annotate = false;
         self.annotation_start = None;
         self.pending_annotation = None;
@@ -996,6 +1058,7 @@ impl PdfPane {
         }
     }
     fn show_pages(&mut self, ui: &mut Ui, sync_enabled: bool) {
+        let available_size = ui.available_size();
         if self.fit_width || self.fit_height {
             let largest = self.pages.iter().copied().fold(Vec2::splat(1.0), Vec2::max);
             let width = (ui.available_width() - 2.0 * PAGE_SIDE_MARGIN) / largest.x;
@@ -1033,6 +1096,15 @@ impl PdfPane {
         let mut scroll = ScrollArea::both().id_salt("pdf-preview").auto_shrink([false, false]);
         if let Some(offset) = self.pending_offset.take() {
             scroll = scroll.vertical_scroll_offset(offset);
+        } else if (self.fit_width || self.fit_height)
+            && self.scroll_to.is_none()
+            && let Some(layout) = self.reading_layout
+            && let Some(offset) = layout.reflow_offset(&self.pages, &self.last_pages.1, self.scroll_offset, self.zoom, available_size)
+        {
+            // Only reflowing fitted geometry requests an offset. Explicit page
+            // jumps, workspace restore/load, manual zoom and ordinary scrolling
+            // keep their existing paths; a steady layout never fights scrolling.
+            scroll = scroll.vertical_scroll_offset(offset);
         }
         if std::mem::take(&mut self.center_after_zoom) {
             scroll = scroll.horizontal_scroll_offset(((content_width - available_width) / 2.0).max(0.0));
@@ -1049,7 +1121,7 @@ impl PdfPane {
         }
         // Pages sit on the canvas layer, one step back from the toolbar above them.
         ui.painter().rect_filled(ui.available_rect_before_wrap(), 0.0, crate::theme::tokens(ui).canvas);
-        let output = scroll.show(ui, |ui| {
+        let output = scroll.show_viewport(ui, |ui, viewport| {
             ui.add_space(crate::theme::spacing::XS);
             for (page_index, page_size) in self.pages.clone().into_iter().enumerate() {
                 let display = vec2(page_size.x * self.zoom, page_size.y * self.zoom);
@@ -1232,8 +1304,16 @@ impl PdfPane {
                 }
             }
             ui.add_space(crate::theme::spacing::SM);
+            viewport.min.y
         });
         self.scroll_offset = output.state.clamped_offset().y;
+        self.reading_layout = Some(ReadingLayout {
+            zoom: self.zoom,
+            available_size,
+            inner_rect: output.inner_rect,
+            drawn_offset: output.inner,
+            content_height: output.content_size.y,
+        });
         self.a11y_runs = runs;
         if self.annotate {
             if ui.input(|input| input.pointer.any_released())
@@ -1264,10 +1344,8 @@ impl PdfPane {
             }
         }
         let center = output.inner_rect.center().y;
-        if let Some((index, rect)) = page_rects.iter().enumerate().min_by_key(|(_, rect)| (rect.center().y - center).abs() as i32) {
+        if let Some((index, local)) = reading_point(&page_rects, center, self.zoom) {
             self.current_page = index + 1;
-            let point = egui::pos2(rect.center().x, center.clamp(rect.top(), rect.bottom()));
-            let local = screen_to_page(*rect, self.zoom, point);
             self.view_anchor = Some((index as u32 + 1, local.x, local.y));
         }
     }
@@ -1469,6 +1547,47 @@ fn page_navigation_stays_within_the_document() {
     assert_eq!(pane.current_page, 3);
     pane.previous_page();
     assert_eq!((pane.current_page, pane.scroll_to), (2, Some(2)));
+}
+
+#[cfg(test)]
+#[test]
+fn fitted_reflow_uses_paper_heights_fixed_gaps_and_latest_scroll_offset() {
+    let pages = [vec2(100.0, 300.0), vec2(100.0, 500.0), vec2(100.0, 200.0)];
+    // Actual preceding paint at zoom 1.0, with a fixed 26-point gap,
+    // 17-point initial inset, the viewport beginning below a toolbar,
+    // and a four-point horizontal scrollbar reservation.
+    let rects = [
+        Rect::from_min_size(pos2(0.0, -256.0), pages[0]),
+        Rect::from_min_size(pos2(0.0, 70.0), pages[1]),
+        Rect::from_min_size(pos2(0.0, 596.0), pages[2]),
+    ];
+    let layout = ReadingLayout {
+        zoom: 1.0,
+        available_size: vec2(600.0, 404.0),
+        inner_rect: Rect::from_min_size(pos2(0.0, 100.0), vec2(600.0, 400.0)),
+        drawn_offset: 373.0,
+        content_height: 1086.0,
+    };
+    let (index, point) = reading_point(&rects, 300.0, 1.0).unwrap();
+    assert_eq!((index, point.y), (1, 230.0));
+    let small = vec2(300.0, 204.0);
+    // Page 2 starts at document y=343, then at y=193 after shrinking.
+    // Local paper point 230*0.5 becomes 115; viewport centre is 100.
+    assert_eq!(layout.reflow_offset(&pages, &rects, 373.0, 0.5, small), Some(208.0));
+    // A wheel movement after drawing added 40 old points. It contributes
+    // 20 at the new zoom, rather than snapping to the earlier anchor.
+    assert_eq!(layout.reflow_offset(&pages, &rects, 413.0, 0.5, small), Some(228.0));
+    // Height-only changes also preserve the paper point, even at the same zoom.
+    assert_eq!(layout.reflow_offset(&pages, &rects, 373.0, 1.0, small), Some(473.0));
+    assert_eq!(layout.reflow_offset(&pages, &rects, 413.0, 1.0, layout.available_size), None);
+    // Boundary clamping never scrolls beyond the available paper stack.
+    let tall = vec2(300.0, 504.0);
+    assert_eq!(layout.reflow_offset(&pages, &rects, 0.0, 0.5, tall), Some(0.0));
+    assert_eq!(layout.reflow_offset(&pages, &rects, 686.0, 0.5, tall), Some(86.0));
+    // Mixed-height pages: a point still on the tall page must not pick a
+    // shorter neighbour simply because its centre happens to be nearer.
+    let (index, point) = reading_point(&rects, 560.0, 1.0).unwrap();
+    assert_eq!((index, point.y), (1, 490.0));
 }
 
 #[cfg(test)]
@@ -1887,3 +2006,6 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
     assert!(!pane.search_open);
     assert!(pane.query.is_empty() && pane.matches.is_empty());
 }
+
+#[cfg(test)]
+mod multipage_qa;
