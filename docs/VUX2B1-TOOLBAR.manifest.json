@@ -20493,7 +20493,7 @@
     ],
     "comparator": "channel delta > 40, share > 0.00002 (18 pixels for 1280x720), six comparisons share four files",
     "review": "Four old/new pairs individually visually reviewed and exactly accepted. Setup dialogs render the full editor behind their overlay; same changed toolbar, no dialog redesign. Other 50 changed pixels per image have delta <=39, below comparator threshold; not attributed to new controls. No broad UPDATE_SNAPSHOTS.",
-    "exact_post_copy_integrated_comparison": "pending"
+    "exact_post_copy_integrated_comparison": "PASS at 93893758; see post-copy integrated verification, final PR70-rebased full gate pending."
   },
   "discovered_inventory_at_actual_tests": {
     "engine": 372,
@@ -20549,5 +20549,86 @@
     "Popup width around 600 logical points and focus-return failure remain. Current matrix reached both groups and actions but not every width/keyboard/native AT route.",
     "PDF marker crop identical at wide split only; no full PDF correctness or native resize/compositor claim.",
     "Historical before evidence preserves its actual source/tree; do not relabel after rebase."
-  ]
+  ],
+  "post_copy_integrated_verification": {
+    "recorded_at_utc": "2026-12-24T16:28:49.450243+00:00",
+    "tested_head": "93893758a2760cbe88cf07c6db06a9fb0a4df197",
+    "tested_tree": "6b51cb39013edd010fe68e2dbf8f95842b4d7252",
+    "tested_base": "cae9c2e0a121725dab7f5e11376c93bd0b1c17b9",
+    "actual_result": "exit0; required snapshots, candidate focused, matched and prior regressions, strict Clippy; no UPDATE_SNAPSHOTS",
+    "discovered_inventory": {
+      "engine": 372,
+      "project": 37,
+      "ui": 460
+    },
+    "snapshot": {
+      "engine_passed": 11,
+      "ui_passed": 11,
+      "failed": 0,
+      "ignored": 0,
+      "ui_seconds": 1.61,
+      "new_png_left": 0
+    },
+    "candidate": {
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 1.17
+    },
+    "matched": {
+      "rust_test_passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 38.81,
+      "geometry": 80,
+      "popup_cancels": 160,
+      "esc_focus_returned": 0,
+      "explicit_roundtrips": 20,
+      "physical_pointer_numbered_list_roundtrips": 4
+    },
+    "prior_regressions": [
+      {
+        "parameter_cases": 24,
+        "rust_test_passed": 1,
+        "seconds": 3.97
+      },
+      {
+        "parameter_cases": 120,
+        "rust_test_passed": 1,
+        "seconds": 49.46
+      }
+    ],
+    "strict_workspace_clippy": {
+      "result": "PASS",
+      "seconds": 10.44
+    },
+    "private_run_log_hashes": {
+      "candidate.log": {
+        "sha256": "d94b4dfdbefeca7be5d7f5e7959408b88d0b3137e08d48774b366feecb84b684",
+        "bytes": 4604
+      },
+      "clippy.log": {
+        "sha256": "a2f74ce4a1516cbcca0fdb2c252da1cf33f7565b2a3f662eed9711c4f869c926",
+        "bytes": 331
+      },
+      "matched.log": {
+        "sha256": "0694b726b7a1f0f7e7a653cc0f103b3ab18b82ccacc8a96b691f4e6e8a5bc534",
+        "bytes": 26315
+      },
+      "snapshot.log": {
+        "sha256": "10ec8a636b9d59e1c62527c951b56123c76cb952fcdd8e98a6829a7c9099f63a",
+        "bytes": 4243
+      },
+      "vux0a.log": {
+        "sha256": "7c67cf6979dd9861d65d511b8c1c362cb60825f4d21e580027c4451fcbd512b9",
+        "bytes": 3844
+      },
+      "vux0b1.log": {
+        "sha256": "19ec6492d40eaf1e308b75bc85e7570f3058b28081e17e9c39536b9569eee48f",
+        "bytes": 10741
+      }
+    },
+    "next_base": "b54085bbc1243ed1fea98fcdf5ee5bc93a7062b8",
+    "note": "PR70 modifies PDF Find route/geometry when search is open and its tests/docs; no adaptive runtime or golden patch changed on rebase of seven commits. No new raster recorded here. Exact final gate/CI still pending."
+  }
 }

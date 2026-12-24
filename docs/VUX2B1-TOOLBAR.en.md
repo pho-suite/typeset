@@ -10,9 +10,12 @@ candidate `dc4b4fafb186836629d7317e91986698de7c847c`, tree
 After checking the four ordinary snapshot differences, their exact rendered
 outputs were accepted; the six commits were then rebased unchanged onto
 PR69 main `cae9c2e0a121725dab7f5e11376c93bd0b1c17b9`.
-This branch's post-rebase, post-golden exact tests/full gate/CI and independent
-review remain required. The 32 captures retain their actual earlier source
-identity; the extra PR69 R0 PDF Find module does not change runtime.
+Post-copy exact tests on `93893758a2760cbe88cf07c6db06a9fb0a4df197`
+subsequently passed (below). The seven commits were then rebased unchanged
+onto PR70 main `b54085bbc1243ed1fea98fcdf5ee5bc93a7062b8`. Exact final
+integrated full gate/CI/independent review remain required. The 32 captures
+retain their actual earlier source identity; PR70's separate PDF Find
+geometry change concerns the open search strip, not this toolbar.
 
 ## Change and actual focused results
 
@@ -41,8 +44,9 @@ deferred intent, not new command IDs or persistence.
 The 80/160/20 checks share one ordinary Rust test (38.13 s), not 260
 individual Rust tests. Engine **372**, project **37**, UI **459** were
 discovered on the exercised source, not all passed in these focused runs;
-UI base 455 + 4 new ordinary tests. The final rebase includes the distinct
-PR69 R0 PDF Find tests and must rediscover its exact inventory. The initial
+UI base 455 + 4 new ordinary tests. The PR69-rebased integrated focused run discovered UI 460, including
+the separate PDF Find R0 test. The final PR70 rebase must rediscover its
+exact inventory. The initial
 standalone test's Math AT node was not yet present on one frame immediately
 after More activation; the final bounded single-activation assertion found
 20/20 real More popups open on pass 1 and actual enabled unique Math on pass
@@ -119,8 +123,13 @@ only those four actual generated `.new.png` byte sequences were
 hash-checked and copied to their tracked counterparts. No broad regeneration
 or `UPDATE_SNAPSHOTS`, no new golden/reference file, no changed Gallery
 goldens. The manifest records both hashes, bounding boxes and counts.
-**Post-copy integrated comparison and full gate remain pending** as of
-this evidence recording, not a claim that the original snapshot run passed.
+**Post-copy integrated run passed** at exact `93893758` on PR69 main:
+22/22 ordinary snapshot filter tests (engine 11, UI 11, both editor
+backends/setup/Gallery), no remaining `.new.png`, four candidate tests
+(1.17 s), 80/160/20 matched cases (38.81 s), prior 24 (3.97 s) and 120
+(49.46 s), strict Clippy (10.44 s), 0 failures. These are actual focused
+runs, not a full gate. PR70-rebased exact full gate and CI remain pending;
+no rerender or golden change after the reviewed copy.
 
 ## Reproduce and remaining scope
 

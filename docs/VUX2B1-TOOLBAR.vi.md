@@ -10,9 +10,11 @@
 Sau khi xem bốn diff snapshot thường, chỉ chấp nhận output render đúng;
 sáu commit sau đó rebase nguyên patch lên main PR69
 `cae9c2e0a121725dab7f5e11376c93bd0b1c17b9`.
-Vẫn cần chạy test đúng head sau rebase/copy golden, full gate, CI và review
-độc lập. 32 ảnh giữ nguyên định danh source đã chạy; module R0 PDF Find
-riêng của PR69 không đổi runtime.
+Test đúng head sau copy trên `93893758a2760cbe88cf07c6db06a9fb0a4df197`
+sau đó đã pass (bên dưới). Bảy commit rebase nguyên patch lên main PR70
+`b54085bbc1243ed1fea98fcdf5ee5bc93a7062b8`. Vẫn cần full gate tích hợp
+đúng head cuối/CI/review độc lập. 32 ảnh giữ source thực tế đã chạy; sửa
+geometry PDF Find riêng của PR70 thuộc dải tìm đang mở, không phải toolbar này.
 
 ## Thay đổi và kết quả focused thật
 
@@ -39,8 +41,8 @@ dùng handler guard đang có, không ID lệnh hay persistence mới.
 80/160/20 chung một test Rust thường (38,13 s), không phải 260 test Rust
 riêng. Inventory phát hiện trên source đã chạy: engine **372**, project
 **37**, UI **459**; không phải tất cả đã pass trong lượt focused, base
-UI 455 + 4 test thường mới. Rebase cuối có thêm test R0 PDF Find riêng của
-PR69, phải kiểm lại inventory chính xác. Test riêng ban đầu chưa thấy node
+UI 455 + 4 test thường mới. Lượt tích hợp focused sau rebase PR69 phát hiện UI 460, gồm test R0
+PDF Find riêng. Rebase PR70 cuối phải kiểm lại inventory chính xác. Test riêng ban đầu chưa thấy node
 AT Math ngay frame sau mở More; assertion bounded một kích hoạt cuối thấy
 20/20 popup More thật mở ngay pass 1 và Math thật duy nhất, enabled ở
 pass 2, không click lặp hay sửa source. Geometry live vẫn yêu cầu widget
@@ -108,8 +110,13 @@ hai ảnh setup đổi toolbar nhỏ bị dim, không đổi thiết kế dialog
 ảnh cũ/mới đúng đã review; chỉ copy byte `.new.png` sinh thật đã kiểm
 hash sang đúng bốn golden. Không regenerate rộng, không
 `UPDATE_SNAPSHOTS`, không file tham chiếu/golden mới hay đổi golden
-Gallery. Manifest ghi hai hash, bbox và số pixel. **Vẫn cần so sánh tích
-hợp sau copy và full gate** lúc ghi bằng chứng này, không coi lượt đầu pass.
+Gallery. Manifest ghi hai hash, bbox và số pixel. **Lượt tích hợp sau copy đã pass** ở đúng `93893758` trên main PR69:
+22/22 test filter snapshot thường (engine 11, UI 11, hai backend editor/
+setup/Gallery), không còn `.new.png`, 4 test candidate (1,17 s), 80/160/20
+ca đối chiếu (38,81 s), 24 ca trước (3,97 s) và 120 (49,46 s), Clippy
+nghiêm ngặt (10,44 s), 0 fail. Đây là lượt focused thật, không phải
+full gate. Vẫn cần full gate và CI đúng rebase PR70; không render lại
+hay đổi golden sau copy đã review.
 
 ## Tái lập và scope còn lại
 
