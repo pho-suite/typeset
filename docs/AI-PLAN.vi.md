@@ -25,8 +25,43 @@ không cần AI; mọi phần AI **tắt mặc định**.
 |---|---|---|
 | **A0** (không mô hình) | Giải thích lỗi trong Problems; sửa một tên khi có bằng chứng rõ | Lệnh LaTeX chưa định nghĩa có `l.<n>` và tên gần đúng; tên Typst gần đúng. Lệnh `diagnostic.explain`, áp dụng qua `editor.replace` |
 | **A1** | **Ask AI…** giải thích lỗi | Gửi tên file tương đối, dòng, thông điệp, dòng nguồn + ngữ cảnh có giới hạn. Chỉ văn bản, không có nút áp dụng |
-| **A2** | **Fix grammar**, **Make concise** cho vùng chọn | ≤ 4.000 ký tự; so khớp cục bộ số, công thức, citation, label; khác là không cho Apply |
+| **A2** | **Fix grammar**, **Make concise** cho vùng chọn | ≤ 4.000 ký tự; so khớp cục bộ số, công thức, citation, label được hỗ trợ, gồm span môi trường math literal đúng và thứ tự; khác là không cho Apply |
 | **A5** | **AI multi-file edit…** (menu Edit / command palette) | Chọn tối đa 8 tệp nguồn LaTeX/Typst, nhập yêu cầu, xem đúng request, nhận kế hoạch JSON, kiểm tra từng thay đổi với snapshot đã gửi, xem diff từng thay đổi, chỉ áp dụng thay đổi được chọn thành một transaction có Undo; không tự lưu hay build |
+
+**Bổ sung bảo vệ môi trường math A2 (24/12/2026, R2):** bộ phân tích vùng chọn
+bảo vệ toàn bộ span môi trường literal, kể cả begin/end, nội dung UTF-8 chính xác
+và thứ tự của các môi trường được hỗ trợ: `equation`, `align`, `math`, `displaymath`,
+`eqnarray`, `gather`, `multline`, `flalign`, `alignat` và các tên đó có đúng một dấu
+`*` ở cuối. Bảo vệ chữ viết này không khẳng định class TeX định nghĩa nó. Khoảng
+trắng/comment literal trước tên trong ngoặc nhọn nằm trong byte được bảo vệ.
+Không suy ra end trong math từ lệnh escape hay comment; giữ cấu trúc con cân bằng,
+từ chối marker bảo vệ thiếu, không khớp, mơ hồ hoặc end không có begin trước
+khi gửi/áp dụng. Quét marker lexical độc lập yêu cầu mọi span hỗ trợ được scan
+token nhận đúng; dấu dollar trong comment, marker escape/hỏng hoặc token inline/
+citation chồng lấn không thể che môi trường cần bảo vệ. Đoạn chọn trộn môi trường
+này với `\verb`/`\verb*` literal active hoặc begin/end dạng verbatim đã biết bị từ
+chối thận trọng ngay cả khi có vẻ tách rời, không đoán ranh giới riêng của package
+hay cho chuyển byte math y hệt vào nội dung trơ. Giữ so khớp token inline math, số,
+citation/tham chiếu/label và Typst hiện có. Scan độc lập cho ví dụ `\begin`/`\end`
+trần không có đối số ngoặc nhọn trong comment dòng đã xác minh hoặc vùng `\verb`/
+`\verb*` cùng dòng đóng rõ bằng dấu câu (ví dụ `\verb|\end|`). Vẫn kiểm các byte
+này: marker active bị thiếu, marker có ngoặc hỏng hoặc math hỗ trợ vẫn bị từ chối.
+Dấu `%` literal trong vùng không thể làm code sau đó thành comment. Ngữ cảnh
+verbatim inline/block mơ hồ không cho ngoại lệ marker trần. Preview, Check và Apply dùng cùng bộ phân tích local xác định;
+giữ template request chính xác, preview/Send chủ động, kiểm tra vùng chọn cũ,
+Apply chỉ buffer chưa lưu, Undo và hành vi provider. Check từ chối replacement vượt
+trần Apply range 12.000 ký tự hiện có trước khi phân tích token; không thêm giới hạn.
+Thêm regression parser và Session API local cho marker bị nuốt, đổi math active
+sang verbatim và ví dụ marker trần trơ bình thường, không gọi mô hình/mạng.
+
+Giới hạn: đây là heuristic lexical trên đoạn được chọn, không là trình thông dịch
+TeX, khai triển macro, ngữ cảnh cả tài liệu hay bảo đảm tương đương ngữ nghĩa.
+Vùng chọn nằm hoàn toàn trong môi trường math mà không chứa marker nào, hoặc vùng
+chọn có ngữ cảnh nằm ngoài ranh giới, có thể chưa qua guard môi trường này; các
+lệnh tham chiếu khác như `\vref`,
+`\nameref` vẫn là lỗ hổng riêng. Chỉ phạm vi token hỗ trợ/giới hạn kích thước
+hiện có; không mở rộng năng lực AI hay tự Send/Apply. Cần gate đầy đủ đã duyệt
+và review độc lập.
 
 **Provider** (Edit → AI Settings…): Anthropic, OpenAI, Google Gemini, endpoint tương thích OpenAI
 (OpenRouter, Groq, Together, Ollama, LM Studio, vLLM…). Khoá: `ANTHROPIC_API_KEY`,

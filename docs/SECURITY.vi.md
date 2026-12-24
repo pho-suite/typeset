@@ -448,6 +448,44 @@
   UI-thread, đo scan-only F03 không bao gồm. QA filesystem native không phân
   biệt hoa/thường còn mở. Không đọc path rộng, ghi nguồn/recovery, dependency,
   quyền hay mạng.
+- **Môi trường math A2 được bảo vệ (bổ sung R2)**: sửa phạm vi vùng chọn rewrite
+  đã duyệt nhận tên môi trường math literal hiện có và biến thể đúng một dấu sao,
+  giữ nguyên span source đầy đủ và thứ tự. Dùng cùng bộ phân tích trước preview
+  request, Check đề xuất và Apply chủ động; không đổi provider/xác nhận/config/
+  secret, không tự chỉnh/lưu/build, gọi mạng hay dependency mới.
+  Threat-check bốn câu hỏi:
+  1. **Input:** source vùng chọn, marker môi trường hỏng/thiếu, comment, marker
+     escape, ranh giới môi trường lồng, wrapper verbatim literal và đề xuất thay
+     thế từ mô hình là input không tin cậy, kể cả thử xóa, đảo thứ tự, sửa công
+     thức, che marker trong token khác hay làm công thức trơ.
+  2. **Ranh giới:** chỉ dùng đoạn vùng chọn có giới hạn; so literal begin/end
+     hỗ trợ (đúng một sao tùy chọn ở cuối), tag con cân bằng và thứ tự thực tế;
+     từ chối marker hỏng, không khớp, end không có begin hoặc mơ hồ thay vì coi
+     là prose. Quét marker độc lập từ chối span hỗ trợ bị token inline/citation
+     nuốt, kể cả dấu dollar trong comment; từ chối thận trọng vùng chọn trộn math
+     hỗ trợ với `\verb`/`\verb*` literal active hoặc begin/end dạng verbatim đã
+     biết ngay cả khi có vẻ tách rời. Không đoán ranh giới verbatim riêng của
+     package. Chỉ ngoại lệ lệnh trần trơ không có đối số ngoặc nhọn trong comment
+     dòng đã xác minh hoặc vùng `\verb`/`\verb*` cùng dòng đóng rõ bằng dấu câu;
+     vẫn kiểm mọi marker literal trong đó, từ chối math thực/có ngoặc hỏng và
+     marker active bị thiếu; không để `%` literal trong vùng che code sau đó.
+     Ngữ cảnh verbatim mơ hồ không cho ngoại lệ marker trần. Check dùng trần
+     replacement Apply range 12.000 ký tự hiện có trước khi phân tích. Không trình thông dịch TeX/khai triển macro, duyệt cả tài
+     liệu hay gọi tool. Giữ so khớp inline math/số/citation/label và Typst hiện có.
+  3. **Dữ liệu:** span bảo vệ bị sửa, thiếu hoặc đảo thứ tự chặn Apply; giữ guard
+     vùng chọn/path/draft chờ và transaction buffer chưa lưu. Đề xuất bị từ chối
+     không đổi byte source, không tự Send/Apply/Save/Build. Vùng chọn nằm hoàn
+     toàn trong môi trường math nhưng không có marker nào, hoặc ngữ cảnh liên quan
+     ở ngoài đoạn chọn, nằm ngoài heuristic này; không khẳng định tương đương
+     ngữ nghĩa.
+  4. **Test:** parser local cho tên sao/nội dung/thứ tự, marker hỏng/không khớp/
+     bị chia, tag lồng, end trong comment/escape, token chồng lấn, trộn verbatim
+     và ví dụ marker trần trơ; Session preview/check/apply tổng hợp thật kiểm marker
+     bị dấu dollar comment che, math active chuyển sang verbatim, marker trần active
+     sau `%` literal và prose thường có ví dụ trơ. Giữ buffer, revision và đĩa nguyên
+     trạng khi từ chối; áp trần kích thước hiện có và sửa chỉ prose đúng vẫn chưa lưu.
+     Không gọi model/provider. Cần gate đầy đủ và review độc lập; lệnh tham
+     chiếu khác giữ phạm vi riêng.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
@@ -462,7 +500,9 @@ Lỗi khoảng completion Unicode đã được xử lý bằng kiểm tra R2 t�
   nguồn (`crates/engine/src/review_source.rs`); so lexical của `Project::contains` và chính sách
   `open_file` chung vẫn là vấn đề riêng. Quyết định cục bộ bằng transaction được bảo vệ như trên;
   nhập nhiều vòng, tính nguyên tử liên tiến trình và nghiệm thu desktop thật vẫn còn.
-- A2 protected-token thiếu môi trường math có `*` và lệnh tham chiếu khác (`rewrite.rs`).
+- A2 các lệnh tham chiếu khác (ví dụ `\vref`, `\nameref`), khai triển macro
+  và vùng chọn nằm trong math không chứa marker nào vẫn ngoài heuristic vùng chọn
+  (`rewrite.rs`); môi trường literal sao thuộc bổ sung phạm vi trên.
 - Confirmation dialog giữ focus ở Cancel mỗi frame (`crates/ui-egui/src/dialogs.rs`).
 - `setup::install_archive` không kiểm lại thư mục đích ngay trước khi thay; rollback nuốt lỗi.
 - `build::stop_child` fallback giết chỉ leader khi thiếu `/bin/kill`; retex ghi PDF không atomic.

@@ -481,6 +481,48 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   checked sampling remains on the UI-thread path, not covered by F03's scan-only
   timings. Native case-insensitive filesystem qualification remains open.
   No broad path reads, source/recovery write, dependency, permission or network.
+- **A2 protected math environments (R2 follow-up)**: the approved scoped fix for
+  selected-text rewriting recognizes the established literal math environment
+  names and exact single-star variants, keeping complete source spans and their
+  sequence. The same analyzer runs before request preview, returned proposal Check
+  and explicit Apply; no provider/request-consent/config/secret or automatic edit,
+  save, build, network or dependency change. Four-question threat check:
+  1. **Input:** selected source, malformed/partial environment markers, comments,
+     escaped markers, nested environment boundaries, literal verbatim wrappers and
+     model-proposed replacement are untrusted, including attempts to remove, reorder,
+     alter formulae, hide their markers in other tokens or make them inert.
+  2. **Boundary:** use bounded selected passage only; literal matching supported
+     begin/end (one optional trailing star), balanced inner tags and concrete
+     order, reject malformed, mismatched, orphaned or ambiguous markers rather
+     than treating them as prose. The independent marker scan rejects supported
+     spans swallowed by inline/citation tokens, including comment dollar delimiters;
+     mixed supported math and active literal `\verb`/`\verb*` or known verbatim-like
+     begin/end tags in the selection are conservatively refused even if apparently
+     separate. No guessing package-specific verbatim boundaries. Only an inert
+     bare command without a braced argument in a verified line comment or exact
+     closed same-line `\verb`/`\verb*` punctuation-delimiter range is exempt; still
+     inspect every literal marker there, reject actual/malformed braced math and
+     active partial markers, and do not let a literal `%` in that range hide later
+     code. Ambiguous verbatim context does not authorize the bare exception.
+     Check uses the existing range Apply 12,000-character replacement ceiling
+     before analysis.
+     No TeX interpreter/macro expansion, full-document traversal or tool calls.
+     Existing inline math/number/citation/label and Typst comparisons remain unchanged.
+  3. **Data:** exact protected span changes or missing/reordered spans block Apply;
+     existing selection/path/pending-draft guards and unsaved-buffer transaction
+     still apply. No changed source bytes on rejected proposals, no automatic
+     Send/Apply/Save/Build. Selection wholly inside a math environment but with
+     neither marker, or relevant context outside the selected passage, is outside
+     this heuristic; no claim of semantic equivalence.
+  4. **Tests:** local parser tests for star spelling/body/order, malformed and
+     mismatched/split markers, nested tags, comment/escaped closers, overlapping
+     tokens, mixed verbatim and inert bare-marker examples; actual synthetic
+     Session preview/check/apply covers comment-dollar-hidden, active-to-verbatim,
+     active bare marker after literal `%`, and ordinary prose with inert examples.
+     Rejected proposals leave buffer, revision and disk unchanged; the existing
+     size ceiling is enforced and valid prose-only rewrites stay unsaved.
+     No model/provider call. Full gate and independent review required; other
+     reference commands remain separate scope.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
@@ -495,7 +537,9 @@ in §4 above; this does not close the other parser/editing or native acceptance 
   access (`crates/engine/src/review_source.rs`); the general `Project::contains` lexical comparison
   and general `open_file` policy remain separate gaps. Local transactional decisions are guarded
   as above; multi-round import, cross-process atomicity and native desktop acceptance remain open.
-- A2 protected tokens miss math environments with `*` and other reference commands (`rewrite.rs`).
+- A2 other reference commands (e.g. `\vref`, `\nameref`), macro expansion and
+  selections within math without either boundary remain outside the selected-text heuristic
+  (`rewrite.rs`); the literal starred environments are covered by the scoped follow-up above.
 - The confirmation dialog keeps focus on Cancel every frame (`crates/ui-egui/src/dialogs.rs`).
 - `setup::install_archive` does not re-check the destination just before replacing; rollback
   swallows errors.
