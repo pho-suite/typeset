@@ -16,6 +16,7 @@ use crate::{TemplateKind, components, theme};
 
 /// A request the dashboard sends to the shell (opening projects stays in the app).
 pub(crate) enum DashboardAction {
+    Quit,
     Open { root: PathBuf },
     NewProject,
     NewFromTemplate,
@@ -217,6 +218,7 @@ impl DashboardState {
             });
             ui.menu_button(crate::i18n::t("Edit"), |ui| {
                 crate::components::theme_menu(ui);
+                crate::window_chrome::menu_preference(ui);
                 components::menu_separator(ui);
                 ui.menu_button(crate::i18n::t("Language"), |ui| {
                     let current = crate::i18n::language();
@@ -242,6 +244,22 @@ impl DashboardState {
                     ui.close();
                 }
             });
+            if crate::window_chrome::active(ui.ctx()) {
+                let bar = ui.max_rect();
+                let left = ui.cursor().left();
+                let mut right = bar.right();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::window_chrome::controls(ui) {
+                        *action = Some(DashboardAction::Quit);
+                    }
+                    right = ui.cursor().right();
+                });
+                crate::window_chrome::drag_blank(
+                    ui,
+                    "dashboard-drag",
+                    egui::Rect::from_min_max(egui::pos2(left, bar.top()), egui::pos2(right, bar.bottom())),
+                );
+            }
         });
     }
 

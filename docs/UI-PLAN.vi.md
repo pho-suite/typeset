@@ -2127,3 +2127,58 @@ Test chấp nhận có nâng cấp/hủy headless thật, backup chính xác, ch
 re-anchor, Accept/Undo/Save rõ ràng và đường lỗi. Nghiệm thu native Windows/macOS/Linux,
 picker, bàn phím/AT, DPI và layout nhỏ còn mở. Preview nhập/xuất portable, xung đột
 và phát hành còn là C/D riêng. Không thêm dependency, quyền, tự lưu nguồn hay mạng.
+
+### 10.14. Thanh tiêu đề cửa sổ tích hợp (R1, đã triển khai; QA native còn mở)
+
+**Mục tiêu:** thêm không gian soạn thảo mà không mất hành vi cửa sổ an toàn, quen
+thuộc. Linux và Windows dùng chrome tích hợp trong app thay cho thanh tiêu đề hệ
+thống riêng. Hàng trên Editor đặt Thu nhỏ, Phóng to/Khôi phục và Đóng **bên phải
+Layout**; Dashboard dùng cùng nút điều khiển cửa sổ ở bên phải hàng trên của mình.
+Giữ menu/ngữ cảnh project, điều khiển pane và hành vi cửa sổ trình chiếu hiện có.
+Trên macOS giữ traffic light native bên trái và quản lý cửa sổ/thanh tiêu đề của
+hệ điều hành; không nhân đôi nút đóng/thu nhỏ/phóng to custom.
+
+Dùng API viewport egui/eframe, token theme và nút có tên trợ năng hiện có; không
+đổi dependency hay quyền OS. Vùng trống không tương tác là vùng kéo an toàn,
+double-click chuyển phóng to/khôi phục, không bắt thao tác menu, tab, editor,
+splitter, nút hay nhập text. Giữ resize mép/góc và snap/tiling thông thường nơi
+platform/window manager hỗ trợ. Nếu API sẵn có không đảm bảo được an toàn hay
+không xác định tin cậy khả năng đó, giữ decoration native thay vì cửa sổ không
+thể resize/di chuyển/đóng. Đóng custom phải qua cùng lifecycle Quit hiện có cho
+project dirty/build/recovery như yêu cầu OS; không bỏ qua Save/Discard/Cancel
+hay hủy build.
+
+**Acceptance:** headless kiểm command, tên AccessKit, kích hoạt bàn phím, vùng
+kéo/double-click an toàn, kích thước gọn 900/1024 px và geometry DPI, không che
+Layout/menu, cả hai theme và chuyển dashboard/editor; QA native riêng cho Linux
+X11/Wayland được hỗ trợ, Windows và traffic light native macOS, gồm scaling
+125/150%, phóng to/khôi phục, chuyển màn hình, resize mép/góc, snap/tiling OS và
+đóng dirty/Cancel. Test command/layout headless không chứng nhận tích hợp
+window manager native.
+
+**Đã triển khai và bằng chứng headless:** root mở với decoration native, chỉ
+chuyển khi policy desktop hiện có và viewport facts thực tế của egui hỗ trợ.
+Tiling/không hỗ trợ hay chọn chrome hệ thống rõ ràng giữ native; không đổi macOS.
+Layout (Editor) / Edit (Dashboard) → Dùng thanh tiêu đề hệ thống giữ tùy chọn
+người dùng thông thường qua UI settings hiện có; không file preference mới,
+dependency hay quyền OS. Tôn trọng override policy desktop
+`PHO_TYPESET_TITLEBAR=system` hiện có. Nút caption dùng nút theme có bàn phím/
+AccessKit hiện có; Đóng gọi trực tiếp cùng lifecycle Quit có bảo vệ.
+Kích thước gọn giữ Layout/History dạng icon có tên; tên project quá dài được
+rút gọn hoặc thành icon project có tên. Focus mode giữ hàng trên editor;
+History/Gallery toàn cửa sổ có dải caption gọn; Presenter riêng không đổi.
+Cửa sổ thường dành gutter tám point logic chia tám vùng resize ngoài content;
+phóng to và fullscreen không có grip resize. Kéo/double-click primary chỉ trong
+vùng trống hàng trên gửi command viewport; giao placement/snap native cho OS,
+không tự làm lại (không hứa flyout snap khi hover maximize Windows 11).
+
+Sáu test headless tập trung đạt trên Linux: AccessKit caption và bàn phím
+Enter/Space thực tế (gồm Space có text không chèn nguồn), đóng dirty/Cancel rồi
+Discard duyệt riêng (nguồn đĩa giữ nguyên), 900/1024 px logic cả hai theme ở
+125/150% (gồm tiếng Việt 900/150%), fallback native và tương thích preference
+cũ, command mép/góc thực tế, geometry gutter rời nhau, kéo/double-click vùng
+trống Dashboard và loại trừ menu, giữ nút trên màn hình khác. **Còn thiếu:**
+smoke native pop-os Linux/X11/Wayland, Windows và macOS thực tế; kéo, resize,
+thu nhỏ, phóng to/khôi phục, snap OS và đổi màn hình/DPI, bàn phím/trợ năng native
+và lifecycle đóng dirty. Đợt này chưa mở app desktop native hay kiểm chứng
+window manager.

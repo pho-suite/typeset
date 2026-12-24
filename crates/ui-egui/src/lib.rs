@@ -55,6 +55,7 @@ mod tree;
 mod visual;
 mod visual_assets;
 mod widgets;
+mod window_chrome;
 mod workspace;
 
 use std::{
@@ -919,6 +920,7 @@ impl PhoTypesetApp {
         let directory = library_directory();
         let loaded = directory.as_deref().map(settings::load).unwrap_or_default();
         install_pho_runtime(&cc.egui_ctx);
+        window_chrome::configure(&cc.egui_ctx, loaded.system_title_bar);
         i18n::use_system_language();
         if let Some(language) = &loaded.language {
             i18n::set_language(language);
@@ -1927,6 +1929,7 @@ impl PhoTypesetApp {
                 dashboard::DashboardAction::About => self.about_open = true,
                 dashboard::DashboardAction::Shortcuts => self.shortcuts_open = true,
                 dashboard::DashboardAction::InstallCompilers => self.open_setup(None),
+                dashboard::DashboardAction::Quit => self.request_release(ui.ctx(), Release::Quit),
             }
         }
         self.show_toast(ui.ctx());
@@ -2243,6 +2246,7 @@ impl PhoTypesetApp {
             (self.pane_layout, self.editor_mode, self.show_left)
         };
         let current = settings::UiSettings {
+            system_title_bar: window_chrome::preferred_system(ctx).unwrap_or(self.saved_settings.system_title_bar),
             theme: settings::ThemeChoice::from_preference(ctx.options(|options| options.theme_preference)),
             language: i18n::chosen_language().map(str::to_owned),
             show_left: defaults.2,
@@ -2450,7 +2454,20 @@ impl eframe::App for PhoTypesetApp {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let start = Instant::now();
-        self.frame(ui, frame);
+        window_chrome::sync(ui.ctx());
+        let outer = ui.max_rect();
+        let content = window_chrome::content_rect(ui.ctx(), outer);
+        if content != outer {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(content));
+                self.frame(ui, frame);
+            });
+            if !self.dialog_open() && !self.lifecycle_blocked() && !self.palette.is_open() {
+                window_chrome::resize_edges(ui, outer);
+            }
+        } else {
+            self.frame(ui, frame);
+        }
         self.show_presenter_window(ui.ctx());
         self.perf.show(ui.ctx());
         self.perf.record(start);
