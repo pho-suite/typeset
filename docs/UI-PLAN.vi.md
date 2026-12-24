@@ -1253,6 +1253,13 @@ toàn bộ acceptance hay native QA.
 | TC18 | Writing check local trong preflight: từ lặp, cụm dài, `alot`, space trước dấu câu + per-rule ignore lưu settings; spell local hiện có; option “Check with AI” qua A2 preview/Send + protected-token check (không tự gửi/apply) |
 | TC19 | Preflight conservative + stale-PDF + Overfull/Underfull + PDF >50 MB/khác cỡ trang + PDF details (metadata/font/size) + validator rule-based PDF/A-1/2/3 + PDF/UA-1 qua page_validation (opt-in, báo số rule, không phải certifier đầy đủ) |
 
+**TC04 theo dõi completion Unicode (24/12/2026, R2):** con trỏ UI/JSON vẫn đếm Unicode
+scalar; khoảng thay thế lệnh và tham chiếu/đường dẫn đều dùng byte UTF-8 nhất quán.
+Kiểm lại đúng prefix và con trỏ hiện tại trước khi sửa buffer, từ chối con trỏ ở giữa
+khóa/đường dẫn. Regression lệnh engine thực và AccessKit chọn gợi ý/Undo tổng hợp bao quát
+LaTeX và Typst. Không đổi provider, Save/build tự động, chính sách Undo hiện có hay nghiệm
+thu native. Xem SECURITY mục 4; không khẳng định hoàn tất parser/TC04 rộng hơn.
+
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không
 được đánh dấu hoàn tất và không chặn reliability gate hiện tại.
 

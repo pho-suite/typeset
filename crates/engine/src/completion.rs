@@ -85,7 +85,8 @@ pub(crate) enum ReferenceKind {
 }
 
 pub(crate) struct Reference<'a> {
-    pub range: Range<usize>,
+    /// Byte range of the exact prefix in the current UTF-8 buffer.
+    pub byte_range: Range<usize>,
     pub prefix: &'a str,
     pub kind: ReferenceKind,
 }
@@ -116,18 +117,21 @@ pub(crate) fn byte_offset(text: &str, cursor: usize) -> Option<usize> {
     (seen == cursor).then_some(bytes.len())
 }
 
-/// A citation key, reference key or Typst `@key` immediately before the cursor.
+/// A citation key, reference key or Typst `@key` immediately before the character cursor.
+/// The returned prefix range uses UTF-8 bytes, like `Completion::byte_range`.
 pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Reference<'_>> {
     let offset = byte_offset(text, cursor)?;
     let before = text.get(..offset)?;
     let line = before.rsplit('\n').next()?;
     let after = text.get(offset..).and_then(|rest| rest.chars().next());
-    let word = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':');
-    if after.is_some_and(word) {
-        return None;
-    }
     match kind {
         FileKind::Tex => {
+            // A key/path extends until the closing brace or the same comma/
+            // whitespace separator used below. Do not complete in its middle,
+            // including before a Unicode character or a path separator.
+            if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
+                return None;
+            }
             let brace = line.rfind('{')?;
             let between = &line[brace + 1..];
             if between.contains('}') {
@@ -150,9 +154,8 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
             let segment = &line[brace + 1..];
             let cut = segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
             let prefix = segment[cut..].trim_start();
-            let prefix_len = prefix.chars().count();
             Some(Reference {
-                range: cursor - prefix_len..cursor,
+                byte_range: offset - prefix.len()..offset,
                 prefix,
                 kind: file_kind.unwrap_or(if citation_command { ReferenceKind::Citation } else { ReferenceKind::Label }),
             })
@@ -164,10 +167,10 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                     && matches!(before[hash + 1..].trim(), "include" | "import")
                 {
                     let prefix = &line[quote + 1..];
-                    if prefix.chars().all(|ch| !ch.is_whitespace() && ch != '"') {
-                        let prefix_len = prefix.chars().count();
-                        return Some(Reference { range: cursor - prefix_len..cursor, prefix, kind: ReferenceKind::TypstInclude });
+                    if !prefix.chars().all(|ch| !ch.is_whitespace() && ch != '"') || after.is_some_and(|ch| !matches!(ch, '"' | '\n' | '\r')) {
+                        return None;
                     }
+                    return Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: ReferenceKind::TypstInclude });
                 }
             }
             let at = line.rfind('@')?;
@@ -175,11 +178,11 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                 return None;
             }
             let prefix = &line[at + 1..];
-            if !prefix.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+            let key_char = |ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.');
+            if !prefix.chars().all(key_char) || after.is_some_and(key_char) {
                 return None;
             }
-            let prefix_len = prefix.chars().count();
-            Some(Reference { range: cursor - prefix_len..cursor, prefix, kind: ReferenceKind::TypstAt })
+            Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: ReferenceKind::TypstAt })
         }
         _ => None,
     }
@@ -269,7 +272,8 @@ pub(crate) fn typst_names() -> &'static [&'static str] {
 }
 
 pub(crate) struct Completion<'a> {
-    pub range: Range<usize>,
+    /// Byte range of the exact prefix in the current UTF-8 buffer.
+    pub byte_range: Range<usize>,
     pub prefix: &'a str,
     choices: &'static [&'static str],
 }
@@ -320,7 +324,7 @@ pub(crate) fn at(text: &str, cursor: usize, kind: FileKind) -> Option<Completion
     if text[offset..].starts_with(word) {
         return None;
     }
-    Some(Completion { range: offset - prefix.len()..offset, prefix, choices })
+    Some(Completion { byte_range: offset - prefix.len()..offset, prefix, choices })
 }
 
 fn escaped(head: &str) -> bool {
@@ -346,7 +350,8 @@ mod tests {
         let text = "\\cite{smith\u{a0}jo";
         let found = reference(text, text.chars().count(), FileKind::Tex).unwrap();
         assert_eq!(found.prefix, "jo");
-        assert_eq!(found.range, 12..14);
+        assert_eq!(found.byte_range, 13..15);
+        assert_eq!(text.get(found.byte_range), Some(found.prefix));
     }
 
     #[test]

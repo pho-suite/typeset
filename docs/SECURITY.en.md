@@ -69,6 +69,19 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   missing `\n`; log with `Warning:` inside a source line, biber `WARN -`; `.bib` with missing `}`,
   `@string`, `@booklet`; SyncTeX missing records or records after Content; comment import with a
   `file` outside the project.
+- **Unicode completion (R2, 2026-12-24)**: the current source text, UI/JSON cursor and
+  selected suggestion are untrusted for a buffer edit. The cursor and returned caret count
+  Unicode scalar values, while both local command and reference/path parsers return exact
+  UTF-8 byte ranges. Before mutation, verify the selected local candidate, checked cursor
+  byte offset, UTF-8 slice and exact prefix; reject out-of-range or stale candidates and a
+  cursor inside a reference key/path rather than splice an unrelated suffix. Failure does
+  not change the buffer, original, dirty flag or revision; successful completion changes
+  only that prefix in the active buffer (existing ordinary Save/autosave and UI Undo policy,
+  no new write, permission, provider or network route). Regression-first engine JSON tests
+  reproduce the former invalid-boundary panic and Unicode mid-token acceptance, then
+  exercise TeX citations/labels/input and Typst references/include with accented text,
+  non-ASCII whitespace and Unicode filenames. Headless AccessKit selection and one-step
+  Undo cover both existing Code editor backends; native IME/AT remain unverified.
 - **Review**: an imported comment's path and char range are untrusted data. Exercise absolute and
   traversal names, names absent from the exact current project index, symlink or FIFO replacement
   of an indexed file, swapped parent directories, invalid UTF-8/char ranges, empty/stale/overlapping
@@ -446,9 +459,9 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 
 The items below do not yet meet the invariants in §3 and need a regression test when fixed:
 
-- `completion::reference` returns a char offset but `Session::complete` uses a byte offset; adds 1
-  byte instead of `len_utf8()` when slicing after a non-ASCII space
-  (`crates/engine/src/completion.rs`).
+The Unicode completion range issue is addressed by the focused R2 control and regressions
+in §4 above; this does not close the other parser/editing or native acceptance gaps.
+
 - Imported comment metadata can retain unavailable paths as untrusted data. The review reader
   and legacy comment listing/jump/apply now enforce exact indexed containment before source
   access (`crates/engine/src/review_source.rs`); the general `Project::contains` lexical comparison

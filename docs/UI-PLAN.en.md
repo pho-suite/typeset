@@ -1257,6 +1257,13 @@ acceptance complete or native QA.
 | TC18 | Local writing check in preflight: repeated words, long phrases, `alot`, space before punctuation + per-rule ignore stored in settings; existing local spell; "Check with AI" option via A2 preview/Send + protected-token check (no auto-send/apply) |
 | TC19 | Conservative preflight + stale-PDF + Overfull/Underfull + PDF >50 MB/different page sizes + PDF details (metadata/font/size) + rule-based PDF/A-1/2/3 + PDF/UA-1 validator via page_validation (opt-in, reports rule count, not full certifier) |
 
+**TC04 Unicode completion follow-up (2026-12-24, R2):** the UI/JSON cursor stays a Unicode
+scalar offset; command and reference/path replacement ranges now consistently use UTF-8 bytes.
+Revalidate the exact current prefix and cursor before the buffer edit and reject a cursor inside
+a key/path. Synthetic actual engine-command and AccessKit activation/Undo regressions cover
+LaTeX and Typst. No change to provider, automatic Save/build, existing Undo policy or native
+acceptance. See SECURITY §4; no wider parser/TC04 completion claim.
+
 "Not done" items above are large work or depend on dependency/policy decisions; they are not
 marked complete and do not block the current reliability gate.
 

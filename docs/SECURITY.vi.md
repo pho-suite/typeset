@@ -63,6 +63,19 @@
 - **Parser**: UTF-8 nhiều byte trước/sau ví dụ completion, citation; bảng lỗi `\\[`, `\n` thiếu;
   log có `Warning:` trong dòng nguồn, biber `WARN -`; `.bib` thiếu `}`, `@string`, `@booklet`;
   SyncTeX thiếu record/record sau Content; comment import có `file` ngoài project.
+- **Completion Unicode (R2, 24/12/2026)**: text source hiện tại, con trỏ UI/JSON và
+  gợi ý đã chọn là dữ liệu không tin cậy cho một thao tác sửa buffer. Con trỏ vào/ra đếm
+  Unicode scalar, còn cả parser lệnh local và parser tham chiếu/đường dẫn trả khoảng byte
+  UTF-8 chính xác. Trước khi sửa, kiểm gợi ý local đã chọn, byte offset con trỏ hợp lệ,
+  lát UTF-8 và prefix chính xác; từ chối gợi ý ngoài phạm vi/cũ hoặc con trỏ ở giữa
+  khóa tham chiếu/đường dẫn thay vì chèn vào phần đuôi không liên quan. Khi lỗi giữ nguyên
+  buffer, original, cờ dirty và revision; completion thành công chỉ thay prefix đó
+  trong buffer active (giữ chính sách Save/autosave thường và Undo UI hiện có, không thêm
+  đường ghi, quyền, provider hay mạng). Regression engine JSON viết trước tái hiện panic
+  biên byte cũ và chấp nhận sai con trỏ giữa token Unicode, rồi kiểm citation/label/input
+  TeX, reference/include Typst với dấu tiếng Việt, dấu cách không ASCII và tên file Unicode.
+  Test AccessKit headless chọn gợi ý và Undo một bước trên cả hai backend Code hiện có;
+  IME/AT native chưa kiểm chứng.
 - **Góp ý**: đường dẫn và khoảng ký tự của góp ý nhập vào là dữ liệu không tin cậy. Thử đường
   dẫn tuyệt đối/traversal, tệp không thuộc đúng chỉ mục dự án, thay tệp đã lập chỉ mục bằng symlink
   hoặc FIFO, thay thư mục cha, khoảng UTF-8/ký tự không hợp lệ, đoạn trích rỗng/cũ/trùng lặp chồng
@@ -414,8 +427,9 @@
 
 Các điểm dưới đây chưa đạt bất biến ở mục 3 và cần regression test khi sửa:
 
-- `completion::reference` trả char offset nhưng `Session::complete` dùng byte offset; cộng 1 byte thay
-  vì `len_utf8()` khi cắt sau dấu cách không ASCII (`crates/engine/src/completion.rs`).
+Lỗi khoảng completion Unicode đã được xử lý bằng kiểm tra R2 tập trung và regression
+ở mục 4 trên; không khẳng định các vấn đề parser/sửa nguồn khác hoặc nghiệm thu native đã xong.
+
 - Metadata góp ý nhập vào có thể giữ đường dẫn không còn khả dụng dưới dạng dữ liệu không tin cậy.
   Panel góp ý và luồng đọc/đi tới/Apply cũ kiểm tra đúng chỉ mục và containment trước khi truy cập
   nguồn (`crates/engine/src/review_source.rs`); so lexical của `Project::contains` và chính sách
