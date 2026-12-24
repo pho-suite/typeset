@@ -199,6 +199,19 @@
   References chờ đầy đủ; kích hoạt Accept legacy thật trong test headless chặn cả
   hai trạng thái không live trước marker Pending và giữ đề xuất, nguồn, recovery. B2 phải bỏ preview khi đổi project/session và đổi mọi caller
   legacy nguyên tử trước khi bật upgrade (gồm receipt/checkpoint/Undo/Save rõ ràng).
+- **Planner phát hành góp ý thuần (R2-3D1)**: chọn series/hàng/core/trả lời rõ ràng
+  có cap theo state local trước chính xác; giữ mọi revision/composition không gửi,
+  alias legacy và tombstone, không tự enroll/copy hay đổi quyết định local được bảo vệ.
+  Chỉ enroll hàng local chưa bảo vệ rõ ràng mới gán ID wire mới không trùng và giữ
+  provenance local cùng tuple nguồn detached/lịch sử chính xác. Mẫu cung cấp phải
+  khớp tuple chọn, không tạo hoặc cấp quyền truy cập nguồn. Gói chuẩn chỉ gồm trường
+  portable đã chọn, không thêm root/ID local riêng, quyết định, recovery hay cờ preview
+  bỏ qua/chưa lưu. Stage receipt issued đúng trong cùng envelope; từ chối xung đột
+  ID/payload/cap, retry receipt chính xác đã kiểm dựng lại byte giống hệt kể cả sau
+  xóa local, không hồi sinh bản ghi. Chín test tổng hợp; không caller runtime, đọc/ghi
+  nguồn/recovery, I/O đích, dependency hay mạng. D2 phải xác nhận lại state ghim/bằng
+  chứng mới, kiểm công bố/load metadata trước xuất không ghi đè rõ ràng; không tự thử
+  lại khi công bố chưa chắc chắn.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

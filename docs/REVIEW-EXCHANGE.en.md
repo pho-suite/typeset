@@ -269,6 +269,75 @@ recovery cleanup). Headless AccessKit tests activate the real legacy Accept butt
 and check the proposal, source and recovery remain unchanged. No v2 activation.
 
 
+### R2-3D1 pure outbound issuance planning (not an export workflow)
+
+`review_exchange_store/issuance.rs` prepares one immutable typed metadata plan and
+its complete canonical v2 packet preview for an explicitly selected series and
+nonempty set of exact current local rows. Each enrolled thread requires an explicit
+core revision and reply-version selection, accepting at most one revision per reply
+identity. A missing/foreign parent, duplicate selection, stale exact row, foreign
+series, removed thread/reply for new issuance, or size/record-cap failure rejects the
+whole plan. No implicit active/latest variant choice, reply union, dependency read,
+source reconstruction, decision change or whole-list save. The packet codec validates
+complete graph and canonical fingerprints, and arrays are sorted by their stable
+wire identities (source tuples by path/hash) for reproducible encoding. The private
+preview lists omitted core and reply revisions, complete active/retained/receipt
+compositions, legacy aliases and locally removed legacy reply IDs; the original
+records, variants, provenance and tombstones stay in the local envelope.
+
+An **explicit** enrollment of an unprotected local-only row uses new portable thread
+and reply IDs from the supplied bounded pool, checking collisions against existing
+local and exchange identities. The row's stable local IDs, exact projection, reply
+order and parents, legacy associations and asserted source tuple survive; its
+portable source binding uses the existing tuple verbatim or stays detached. The
+shared status on an already enrolled thread is its selected immutable portable
+core's status, never a locally overridden resolved flag or Pending/Accepted/Rejected
+marker. Protected local-only rows cannot be enrolled by this planner; any separately
+approved copy/reconciliation would need explicit identity/provenance and decision
+safety before export. No cross-series reassignment/copy, implicit enrollment, new
+v1 lossy export or local deletion is introduced in this slice.
+
+The source preview distinguishes detached, historical/unavailable, and an exact
+match to the **supplied** source sample (including supplied unsaved status). A
+sample must match the selected existing literal anchor and full path/hash/length
+tuple exactly; it cannot attach a fingerprint to a detached row, re-anchor an old
+variant or establish persistent source authority. The future controller must use
+fresh guarded indexed live/disk evidence and reconfirm it; omission of evidence
+leaves a historical version marked unverified. No source file, full source text,
+absolute root, local decision, local IDs/projection, recovery status, unsaved preview
+flag or private omission list is added to the portable packet. Selected portable
+path/quote/body/proposals and replies are themselves sensitive and need review.
+
+The new plan stages one exact `issued` receipt in the same bounded `LocalState`
+envelope, including the canonical selected versions and manifest/payload fingerprints.
+A new series link requires explicit permission, a new exchange ID may not collide
+with any retained identity and an optional predecessor must be a known receipt in
+that series. A received ID cannot be reused for local issuance. Reusing an issued
+ID with the same complete canonical content is an unchanged metadata plan; different
+content is a hard conflict, not a new version of that ID. Explicit retry requires
+the exact retained issued receipt, validates the whole store and reconstructs the
+byte-identical prior packet even after later local edits/removal; possible prior
+removed thread/reply identities appear in the local preview, no resurrection occurs.
+There is no receipt eviction at capacity. Dropping the plan is Cancel. D1 performs
+no I/O or ID generation; the typed plan has no publication authority itself.
+
+D2 must expose the actual variant/omission preview and explicit confirmation, verify
+the same pinned prior store, project/session and chosen evidence with no live
+acceptance receipt, publish the guarded metadata first, and reload/reconstruct the
+exact issued receipt before checked no-clobber destination publication. A failure or
+uncertain metadata publication is not authority to write a packet or blindly retry;
+reopen checked state and reconfirm. Wire file publication remains a separate action
+and is not an atomic transaction with local metadata. Exact retries are explicit,
+not automatic. Actual UI, destination verification, portable file publication and
+offline two-project/keyboard/AT/native workflow are not implemented by D1. V1
+lossy selected representable export and cross-series copy can be decided separately.
+Synthetic coverage: 9 D1 tests, 63/63 total focused `review_exchange` engine tests
+passed against the B1 base, including exact local encode/decode/retry, detached and
+historical tuples, new identity collisions, omitted composition, protected/local
+reopen status, parent/removed reply, stale selection, and independent receipt and
+encoded-envelope capacity. No runtime/native acceptance is implied.
+
+
 ## 6. Explicit caps and threat check (implementation gate)
 
 Initial limits are conservative, enforced before allocation/parse/commit and on encoded output. Existing store/export max 512 KiB; retain this cap for v2 portable JSON and local envelope including receipts, lineage and conflicts. A legacy store that cannot fit after ID migration remains unchanged. Max 500 distinct threads, 500 source-version tuples, 128 replies/thread and 2,000 replies across a packet; valid parent depth ≤8. Path ≤4 KiB UTF-8, ≤64 components; each body/quote/proposal/reply ≤12,000 Unicode scalars, nonblank bodies/nonempty quote; numeric offsets within 8 MiB source cap. Validate strings and graph before source reads, bound each checked source ≤8 MiB and aggregate comparison reads ≤64 MiB, read each referenced current path once per sample. No source archive or attachment payload, recursive unknown structure or unbounded diff; preview capped with explicit unavailable/too-large messages (never fake empty diff/counts). Max 4,000 version records (including conflicts), 1,024 issued/received receipts combined, 2,000 legacy aliases/tombstones combined, all within local byte cap. At capacity reject the whole plan without pruning unseen conflicts, replay receipts or user feedback; user can export/select smaller packets or make an explicitly approved archival/cleanup decision later. No partial “up to limit” merge.

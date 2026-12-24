@@ -217,6 +217,19 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Pending and preserves proposal, source and recovery. B2 must discard previews
   on project/session changes and atomically switch all legacy callers before
   enabling upgrade (including receipt/checkpoint/Undo/explicit Save).
+- **Feedback pure outbound issuance (R2-3D1)**: bounded explicit series/row/core/reply
+  selection against exact prior local state; preserve every omitted version/composition,
+  legacy alias and tombstone, no automatic enrollment/copy or protected local decision
+  change. Only explicit unprotected local enrollment assigns fresh noncolliding wire
+  IDs and retains local provenance and exact detached/historical source tuple. A
+  supplied sample must match the chosen tuple, not create or authorize source access.
+  Canonical packet contains only selected portable fields, never private root/local IDs,
+  decision, recovery or omission/unsaved preview flags. Stage exact issued receipt in
+  the same envelope; reject ID/payload conflict/capacity, exact verified receipt retry
+  reconstructs identical bytes even after local removal without resurrecting anything.
+  Nine synthetic tests; no runtime caller, source/recovery read/write, destination I/O,
+  dependency or network. D2 must freshly confirm pinned state/evidence, verify metadata
+  publication/reload before explicit no-clobber export; no automatic uncertain retry.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
