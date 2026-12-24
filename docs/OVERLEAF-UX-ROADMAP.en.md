@@ -171,9 +171,23 @@ pass on the recorded candidate before PR69 rebase. Four intentional ordinary gol
 were individually reviewed and copied. The PR69-rebased exact candidate passed 22/22 ordinary
 snapshot tests, 4 candidate + 80/160/20 + 24/120 and strict Clippy. The final
 PR70-rebased full gate/CI and independent review remain required before merge; no native IME/window-manager/AT or performance claim.
-VUX-2b2 (popup width/focus return, remaining optional insert group promotion and wider
-toolbar/breadcrumb evidence) stays separate; dashboard/PDF toolbar and
-M1 menu routing are not changed by this slice.
+**VUX-2b2 (separate R1 candidate, not yet tested):** polish only the
+editor-owned Heading and More popups. The matched VUX-2b1 before-polish
+evidence still records the approximately 586-point unnecessary row width
+and Escape focus observation, not native acceptance. Measure translated
+labels/shortcut room, existing icon strip and popup margins, cap the
+actual local content width to the viewport, preserve the 200-point
+row floor where it fits and existing wrapping. Restore the actual
+registered opener only when explicit Escape closes a stable owned
+popup, not on partition/file changes or external clicks. Existing
+semantic IDs, group partition, source handlers, palette and card shape
+remain unchanged. New strict EN/VI compact/wide checks require real
+popup extent/row hit, reachable labels and shortcut room, AT/pointer
+opening, actual tail focus, Escape and Enter reopening without source
+mutation. Matched 80/20/32, stale targets, Undo and full verification
+remain required; previous manifests are unchanged. Optional insert
+promotion and wider toolbar/breadcrumb evidence remain separate; no
+dashboard/PDF toolbar or M1 routing change.
 
 The Owner requested a roadmap, not permission to add R2/R3 new features. Any new backend,
 dependency, shared-theme package rev, native extra PDF window, network/account service,

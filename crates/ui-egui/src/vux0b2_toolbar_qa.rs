@@ -769,3 +769,6 @@ fn vux0b2_toolbar_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux2b2_popup_qa.rs"]
+mod popup_polish;

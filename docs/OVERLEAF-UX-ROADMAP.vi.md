@@ -156,8 +156,22 @@ qua Code/Visual hiện có, đĩa giữ nguyên, không gọi compiler. QA VUX-0
 pass trên candidate đã ghi trước rebase PR69. Bốn diff golden thường có chủ đích đã review và
 copy riêng từng file. Candidate đúng sau rebase PR69 pass 22/22 snapshot thường,
 4 candidate + 80/160/20 + 24/120 và Clippy nghiêm ngặt. Vẫn cần full gate/CI/review
-độc lập đúng rebase PR70 trước merge; không khẳng định IME/window-manager/AT native hay hiệu năng. VUX-2b2 (width/trả focus
-popup, đưa nhóm chèn tùy chọn còn lại lên toolbar và evidence toolbar/breadcrumb rộng hơn) vẫn riêng; phần này không đổi dashboard/PDF toolbar hay điều hướng menu M1.
+độc lập đúng rebase PR70 trước merge; không khẳng định IME/window-manager/AT native hay hiệu năng.
+**VUX-2b2 (candidate R1 riêng, chưa test):** chỉ tinh chỉnh popup Heading
+và More của editor. Evidence VUX-2b1 trước tinh chỉnh vẫn ghi hàng rộng
+thừa khoảng 586 điểm và quan sát focus Escape, không là nghiệm thu
+native. Đo nhãn dịch/shortcut, dải icon và margin popup hiện có, giới
+hạn width nội dung local thật theo viewport, giữ min hàng 200 điểm khi
+đủ chỗ và wrap hiện có. Chỉ trả focus opener đã đăng ký thật khi Escape
+chủ động đóng popup thuộc editor với owner/partition ổn định, không khi
+đổi partition/file hoặc click ngoài. Giữ semantic ID, partition nhóm,
+handler nguồn, palette và dạng pane hiện có. Test strict mới EN/VI
+compact/wide yêu cầu extent/hit hàng popup thật, đủ chỗ nhãn/shortcut,
+mở bằng AT/chuột, focus đuôi thật, Escape rồi Enter mở lại không đổi
+source. Vẫn cần đối chiếu 80/20/32, stale target, Undo và gate đầy đủ;
+manifest cũ giữ nguyên. Đưa nhóm chèn tùy chọn lên toolbar và evidence
+toolbar/breadcrumb rộng hơn vẫn riêng; không đổi dashboard/PDF toolbar
+hay điều hướng M1.
 
 Người dùng yêu cầu roadmap, không mặc nhiên duyệt feature R2/R3 mới. Backend/dependency/
 shared-theme rev, PDF cửa sổ phụ, account/network, AI auto-send, đổi semantics ghi source hay
