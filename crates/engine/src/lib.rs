@@ -3868,6 +3868,13 @@ impl Session {
                         message: "expected non-empty, single-line search text up to 4096 bytes".into(),
                     });
                 }
+                let option = |name: &str, default| {
+                    params.get(name).map_or(Ok(default), |value| {
+                        value.as_bool().ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: format!("{name} must be a boolean") })
+                    })
+                };
+                let pattern = search::literal_pattern(&query, option("match_case", true)?, option("whole_word", false)?)
+                    .map_err(|error| EngineError::BadParams { cmd: id.into(), message: format!("could not prepare literal search: {error}") })?;
                 let buffers = self
                     .documents
                     .iter()
@@ -3875,7 +3882,7 @@ impl Session {
                     .map(|doc| (doc.path.clone(), doc.text.clone()))
                     .collect();
                 self.search_job = None;
-                self.search_job = Some(search::start(project.clone(), buffers, query).map_err(|error| EngineError::Io(error.to_string()))?);
+                self.search_job = Some(search::start(project.clone(), buffers, pattern).map_err(|error| EngineError::Io(error.to_string()))?);
                 Ok(json!({ "running": true }))
             }
             "project.search.poll" => {
@@ -5689,6 +5696,68 @@ mod tests {
         session.execute("project.search", &json!({"query": "match"})).unwrap();
         session.execute("project.open", &json!({"path": root.path(), "discard": true})).unwrap();
         assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running": false}));
+    }
+
+    #[test]
+    fn project_search_literal_unicode_options_preserve_source_offsets() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        fs::write(&path, "disk only").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let prefix = "đề ĐỀ xđề đề_x đề\u{301} đề\r\n";
+        let text = format!("{prefix}🦀 K k\r\ntext\\section{{A}} \\sectional [.*] .*");
+        session.active_document_mut().unwrap().text = text;
+        session.mark_dirty(0);
+        let search = |session: &mut Session, params| {
+            session.execute("project.search", &params).unwrap();
+            session.search_job.as_ref().unwrap().report.recv_timeout(Duration::from_secs(5)).unwrap()
+        };
+
+        // Omitting both options preserves a case-sensitive substring search for existing callers.
+        assert_eq!(search(&mut session, json!({"query":"đề"})).hits.len(), 5);
+        assert_eq!(search(&mut session, json!({"query":"đề", "whole_word":true})).hits.len(), 2);
+        let words = search(&mut session, json!({"query":"đề", "whole_word":true, "match_case":false}));
+        assert_eq!(words.hits.len(), 3); // not the prefix, connector, or combining-mark continuations
+        assert!(words.hits.iter().all(|hit| hit.line == 1));
+        assert!(!words.limited);
+        assert_eq!(words.skipped, 0);
+
+        // Unicode simple folding: the Kelvin sign and ASCII k have different byte lengths.
+        // The reported columns and the opened offset count chars in the original unsaved CRLF text.
+        let folded = search(&mut session, json!({"query":"k", "match_case":false, "whole_word":true}));
+        assert_eq!(folded.hits.iter().map(|hit| (hit.line, hit.column)).collect::<Vec<_>>(), [(2, 3), (2, 5)]);
+        for hit in folded.hits {
+            let opened = session.execute("project.search.open", &json!({"file":hit.file, "line":hit.line, "column":hit.column})).unwrap();
+            assert_eq!(opened["offset"], prefix.chars().count() + hit.column - 1);
+        }
+
+        // A backslash itself delimits a TeX command even when attached to prose.
+        let commands = search(&mut session, json!({"query":r"\section", "whole_word":true}));
+        assert_eq!(commands.hits.len(), 1);
+        assert_eq!((commands.hits[0].line, commands.hits[0].column), (3, 5));
+        assert_eq!(search(&mut session, json!({"query":"[.*]", "match_case":false, "whole_word":true})).hits.len(), 1);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "disk only");
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn project_search_options_keep_limits_cancel_and_validate_types() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.typ"), "WORD ".repeat(550)).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        for params in [json!({"query":"word", "match_case":"false"}), json!({"query":"word", "whole_word":null})] {
+            assert!(session.execute("project.search", &params).is_err());
+        }
+        let params = json!({"query":"word", "match_case":false, "whole_word":true});
+        session.execute("project.search", &params).unwrap();
+        let report = session.search_job.as_ref().unwrap().report.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(report.hits.len(), 500);
+        assert!(report.limited);
+        session.execute("project.search", &params).unwrap();
+        session.execute("project.search.cancel", &json!({})).unwrap();
+        assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running":false}));
     }
 
     #[test]

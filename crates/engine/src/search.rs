@@ -40,6 +40,28 @@ pub(crate) fn result_size_check(len: usize) -> Result<()> {
 
 const MAX_RESULTS: usize = 500;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PATTERN_BYTES: usize = 10 * 1024 * 1024;
+
+/// Search input is always literal. The regex engine supplies Unicode simple case folding and
+/// word boundaries, returning byte offsets in the original text, not a lowercased copy.
+pub(crate) fn literal_pattern(query: &str, match_case: bool, whole_word: bool) -> std::result::Result<regex::Regex, regex::Error> {
+    let mut pattern = regex::escape(query);
+    if whole_word {
+        let word = regex::RegexBuilder::new(r"\A\w\z").size_limit(MAX_PATTERN_BYTES).build()?;
+        // A word edge consists of Unicode letters, marks, numbers, connectors, or join controls.
+        // Only assert boundaries at word edges of the query: a TeX command such as \section
+        // can start next to prose (the literal backslash is already a delimiter).
+        let left = query.chars().next().is_some_and(|ch| word.is_match(&query[..ch.len_utf8()]));
+        let right = query.char_indices().next_back().is_some_and(|(offset, _)| word.is_match(&query[offset..]));
+        if left {
+            pattern.insert_str(0, r"\b");
+        }
+        if right {
+            pattern.push_str(r"\b");
+        }
+    }
+    regex::RegexBuilder::new(&pattern).case_insensitive(!match_case).size_limit(MAX_PATTERN_BYTES).build()
+}
 
 #[derive(Serialize, Deserialize)]
 pub struct SearchHit {
@@ -78,18 +100,18 @@ pub(crate) fn is_source(path: &Path) -> bool {
     }
 }
 
-pub(crate) fn start(mut project: Project, buffers: BTreeMap<PathBuf, String>, query: String) -> std::io::Result<SearchJob> {
+pub(crate) fn start(mut project: Project, buffers: BTreeMap<PathBuf, String>, pattern: regex::Regex) -> std::io::Result<SearchJob> {
     let (tx, report) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = cancel.clone();
     std::thread::Builder::new().name("pho-typeset-search".into()).spawn(move || {
-        let output = scan(&mut project, buffers, &query, &stop);
+        let output = scan(&mut project, buffers, &pattern, &stop);
         let _ = tx.send(output);
     })?;
     Ok(SearchJob { report, cancel })
 }
 
-fn scan(project: &mut Project, mut buffers: BTreeMap<PathBuf, String>, query: &str, cancel: &AtomicBool) -> SearchReport {
+fn scan(project: &mut Project, mut buffers: BTreeMap<PathBuf, String>, pattern: &regex::Regex, cancel: &AtomicBool) -> SearchReport {
     let mut report = SearchReport::default();
     if project.refresh_files().is_err() {
         report.limited = true;
@@ -132,7 +154,11 @@ fn scan(project: &mut Project, mut buffers: BTreeMap<PathBuf, String>, query: &s
                 return report;
             }
             let (mut previous, mut column) = (0, 1);
-            for (start, _) in line.match_indices(query) {
+            for found in pattern.find_iter(line) {
+                if cancel.load(Ordering::Relaxed) {
+                    return report;
+                }
+                let start = found.start();
                 if report.hits.len() == MAX_RESULTS {
                     report.limited = true;
                     return report;

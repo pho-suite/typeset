@@ -525,6 +525,9 @@
 	Read from the environment or the system keychain; never logged	Đọc từ biến môi trường hoặc keychain hệ thống; không bao giờ ghi log
 	Hide panel	Ẩn panel
 	Project search	Tìm trong dự án
+	Match case (Aa)	Phân biệt hoa/thường (Aa)
+	Whole word	Nguyên từ
+	{file}: {count} matches shown	{file}: hiển thị {count} kết quả
 	Searching project…	Đang tìm trong dự án…
 	{count} matches for “{query}”	{count} kết quả cho “{query}”
 	Partial results: {text}	Kết quả một phần: {text}
@@ -615,7 +618,7 @@
 	No bibliography yet	Chưa có thư mục tham khảo
 	Import a .bib file, or a DOI from the File menu.	Nhập tệp .bib, hoặc DOI từ menu Tệp.
 	No matches	Không có kết quả
-	No source file in this project contains the text.	Không tệp nguồn nào trong dự án chứa đoạn này.
+	No matches were returned for these search options.	Không có kết quả trả về với các tùy chọn tìm kiếm này.
 	Import .bib file…	Nhập tệp .bib…
 	Select all projects	Chọn mọi dự án
 	Show document preamble	Hiện phần mở đầu

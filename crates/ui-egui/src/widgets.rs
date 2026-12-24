@@ -497,6 +497,10 @@ fn scroll_key() -> egui::Id {
     egui::Id::unique("pho-typeset-keynav-scroll")
 }
 
+fn keynav_filter() -> egui::EventFilter {
+    egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() }
+}
+
 struct NavItem {
     id: egui::Id,
     parent: Option<egui::Id>,
@@ -508,8 +512,7 @@ impl KeyNav {
     /// Registers a row. `folder` is the `ui.data` key of its open flag and its current value.
     pub(crate) fn add(&mut self, response: &Response, parent: Option<egui::Id>, folder: Option<(egui::Id, bool)>) {
         // The focused row handles arrows itself instead of egui moving focus by geometry.
-        let filter = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
-        response.ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, filter));
+        response.ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, keynav_filter()));
         // A row reached by the keyboard last frame scrolls itself into view, from inside its own
         // scroll area (the list's header may sit outside it).
         if response.ctx.data(|data| data.get_temp::<egui::Id>(scroll_key())) == Some(response.id) {
@@ -523,7 +526,15 @@ impl KeyNav {
     pub(crate) fn finish(self, ui: &Ui) {
         let Some(focused) = ui.memory(|memory| memory.focused()) else { return };
         let Some(at) = self.items.iter().position(|item| item.id == focused) else { return };
-        let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
+        let pressed = |key| {
+            let consumed = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
+            if consumed {
+                // On the first pass after mouse, Tab or AccessKit focus, egui may already have
+                // scheduled its own geometric arrow move. Do not move a second time at end-pass.
+                ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+            }
+            consumed
+        };
         let item = &self.items[at];
         let last = self.items.len() - 1;
         let target = if pressed(egui::Key::ArrowDown) {
@@ -559,7 +570,7 @@ impl KeyNav {
         };
         if let Some(target) = target.filter(|target| *target != at) {
             let target = &self.items[target];
-            ui.memory_mut(|memory| memory.request_focus(target.id));
+            ui.memory_mut(|memory| memory.request_focus_with_filter(target.id, keynav_filter()));
             ui.data_mut(|data| data.insert_temp(scroll_key(), target.id));
             ui.ctx().request_repaint();
         }

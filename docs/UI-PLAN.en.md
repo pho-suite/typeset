@@ -1823,3 +1823,29 @@ pending until the recovery store is refreshed. Regression tests cover each path.
 mouse, keyboard and AccessKit, project switching, resizing and reading position. Verify Vietnamese IME,
 125/150% scaling, long menus and multi-page PDF latency on desktop. Follow with project search, review
 alongside source, then history. Hosted sharing is not a release prerequisite.
+
+### 10.4. Project search controls (R1)
+
+The project search panel adds **Match case (Aa)**, on by default, and **Whole word**, off by
+default. The engine command `project.search` accepts optional boolean `match_case` and
+`whole_word` parameters; older callers retain literal, case-sensitive substring search. Input
+is escaped, never interpreted as user regex. Case-insensitive matching uses Unicode simple
+case folding, not accent stripping, normalization or multi-character case expansion. Whole
+word uses Unicode word boundaries on word-character edges (letters, marks, numbers, connectors,
+join controls); a literal leading backslash already delimits a TeX command, and `\section` does
+not match `\sectional` with Whole word enabled.
+
+The asynchronous worker keeps the 500-hit/64 MiB bounds and cancellation, uses a 10 MiB pattern-compile budget, and retains
+project containment checks and open unsaved buffer precedence. Columns are original character
+positions, including after CRLF and differently sized UTF-8 case variants. The panel clears
+previous results when criteria change, shows the number of returned matches alongside each file
+(with the partial-result warning if capped), and exposes file:line:column result names. Tab
+focuses results, Up/Down and Home/End move through them, and Enter or Space opens the selected location without editing source.
+The shared tree/outline/result navigation helper prevents the same arrow key from also triggering
+egui's deferred geometric focus move, including the first arrow after AccessKit focus.
+No network or compiler action is involved. No new dependency.
+
+Regression coverage targets Vietnamese and combining marks, Unicode byte-length variants, TeX
+commands, regex punctuation treated literally, unsaved edits, cancellation, cap, and keyboard
+navigation. Desktop verification (narrow panes in en/vi, scaling, real keyboard/IME and screen
+readers) remains pending. The next slices are review alongside source and history comparison.
