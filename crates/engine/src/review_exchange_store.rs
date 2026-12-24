@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize, de};
 use crate::review_exchange::{self as wire, LegacyComment, LegacyReply, Reply, SourceVersion, Status, Thread};
 
 mod adapter;
+mod export_preview;
 mod import_preview;
 mod issuance;
 mod local_actions;
@@ -24,6 +25,7 @@ pub use adapter::{
     AnchorRequest, BoundAnchorEvidence, DecisionPublication, LocalChange, LocalChangePreview, LocalDraftRequest, LocalReplyView, LocalRowView,
     PendingPreview, ReviewStoreView, UpgradePreview, UpgradeSummary, VersionedReviewView,
 };
+pub use export_preview::{ExportChoice, ExportFileFailure, ExportOutcome, ExportPreview, ExportRequest, ExportRow, ExportSelection};
 pub use import_preview::{ImportAnchorPreview, ImportChoice, ImportPreview, ImportRecordId, ImportSampleStatus, ImportSelection};
 pub use issuance::{
     IssuePlan, IssueRequest, OutboundChoice, OutboundComposition, OutboundSample, OutboundSelection, OutboundSourceStatus, OutboundThreadPreview,

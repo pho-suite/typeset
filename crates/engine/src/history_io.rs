@@ -369,6 +369,27 @@ impl Directory {
         Ok(CheckedFile { bytes, identity: expected, permissions: meta.permissions() })
     }
 
+    /// Refuse any existing directory entry without opening its contents.
+    /// In particular a dangling symlink is NOT an absent destination.
+    pub(crate) fn require_absent(&self, name: &OsStr) -> io::Result<()> {
+        self.verify()?;
+        let path = self.checked_name(name)?;
+        #[cfg(unix)]
+        let entry = {
+            let _ = path;
+            rustix::fs::statat(&self.handle, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW).map(|_| ()).map_err(io::Error::from)
+        };
+        #[cfg(windows)]
+        let entry = fs::symlink_metadata(path).map(|_| ());
+        #[cfg(not(any(unix, windows)))]
+        let entry: io::Result<()> = Err(invalid());
+        match entry {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => self.verify(),
+            Ok(()) => Err(io::Error::new(io::ErrorKind::AlreadyExists, "chosen destination already exists")),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn stage(&self) -> io::Result<Stage> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         self.verify()?;
@@ -397,6 +418,21 @@ impl Directory {
                 Err(error) => return Err(error),
             }
         }
+    }
+
+    /// External export is explicitly confirmed and its receipt already verified.
+    /// A noncooperating process can replace a stage name even in this pinned
+    /// directory. Never let Drop unlink that name; report the candidate path
+    /// to the caller instead on a failure. Do not change History's staging.
+    pub(crate) fn stage_external(&self) -> io::Result<Stage> {
+        #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows))]
+        {
+            let mut stage = self.stage()?;
+            stage.cleanup = false;
+            Ok(stage)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows)))]
+        Err(io::Error::other("safe exclusive export rename is unsupported on this platform"))
     }
 
     // The file is flushed before publish. On Unix flush the name in its parent as well.
@@ -471,6 +507,57 @@ impl Stage {
         self.cleanup = false;
         self.dir.sync()?;
         self.dir.verify()
+    }
+
+    pub(crate) fn stage_path(&self) -> PathBuf {
+        self.dir.path.join(&self.name)
+    }
+
+    /// Explicit new export only: atomically rename with NOREPLACE, never link
+    /// followed by a separate removal of the old name. Verify the actual
+    /// staged file through a retained pin before and after publication.
+    /// An uncertain source-name substitution is not permission to remove a
+    /// stage or final name (both may now belong to another process).
+    pub(crate) fn publish_new_verified(self, target: &OsStr, desired: &[u8], limit: u64) -> io::Result<()> {
+        self.publish_new_verified_inner(target, desired, limit, |_, _| Ok(()), |_, _| Ok(()))
+    }
+
+    fn publish_new_verified_inner(
+        mut self,
+        target: &OsStr,
+        desired: &[u8],
+        limit: u64,
+        before_rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+        after_rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    ) -> io::Result<()> {
+        // Disarm even if a caller passed an ordinary stage. Never unlink a
+        // name on a failed or uncertain external publication.
+        self.cleanup = false;
+        self.file.sync_all()?;
+        let pin = RootIdentity(self.file.try_clone()?);
+        let directory = self.dir.try_clone()?;
+        if directory.read_pinned(&self.name, limit, Some(&pin))?.bytes != desired {
+            return Err(invalid());
+        }
+        let stage_path = self.stage_path();
+        let target_path = directory.checked_name(target)?;
+        directory.require_absent(target)?;
+        // Test seams exercise the two exact name races; production passes no-ops.
+        before_rename(&stage_path, &target_path)?;
+        #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+        rustix::fs::renameat_with(&directory.handle, &self.name, &directory.handle, target, rustix::fs::RenameFlags::NOREPLACE)?;
+        #[cfg(windows)]
+        renamore::rename_exclusive(&stage_path, &target_path)?;
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows)))]
+        return Err(io::Error::other("safe exclusive export rename is unsupported on this platform"));
+        // Even if another entry now occupies the OLD name, never remove it.
+        after_rename(&stage_path, &target_path)?;
+        directory.sync()?;
+        directory.verify()?;
+        if directory.read_pinned(target, limit, Some(&pin))?.bytes != desired {
+            return Err(invalid());
+        }
+        directory.verify()
     }
 
     fn staged_at(&self, name: &OsStr, desired: &[u8], permissions: &fs::Permissions, limit: u64) -> io::Result<bool> {
@@ -580,6 +667,96 @@ impl Drop for Stage {
 mod tests {
     use super::*;
     use std::io::Write as _;
+
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    #[test]
+    fn review_exchange_export_stage_post_rename_occupant_is_never_unlinked() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap();
+        let directory = Directory::open(&path).unwrap();
+        let mut stage = directory.stage_external().unwrap();
+        let candidate = stage.stage_path();
+        stage.file.write_all(b"exact").unwrap();
+        let target = path.join("packet.json");
+        stage
+            .publish_new_verified_inner(
+                OsStr::new("packet.json"),
+                b"exact",
+                32,
+                |_, _| Ok(()),
+                |old, new| {
+                    assert_eq!(old, candidate);
+                    assert_eq!(new, target);
+                    assert_eq!(fs::read(new)?, b"exact");
+                    // Reuse the old stage name after publication. The former
+                    // link/unlink sequence could remove this unrelated entry.
+                    fs::write(old, b"unrelated")
+                },
+            )
+            .unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"exact");
+        assert_eq!(fs::read(&candidate).unwrap(), b"unrelated");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    #[test]
+    fn review_exchange_export_stage_post_check_substitution_is_uncertain_and_retained() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap();
+        let directory = Directory::open(&path).unwrap();
+        let mut stage = directory.stage_external().unwrap();
+        let held = path.join("moved-stage");
+        stage.file.write_all(b"exact").unwrap();
+        let target = path.join("packet.json");
+        let result = stage.publish_new_verified_inner(
+            OsStr::new("packet.json"),
+            b"exact",
+            32,
+            |old, _| {
+                fs::rename(old, &held)?;
+                fs::write(old, b"replacement")
+            },
+            |_, _| Ok(()),
+        );
+        // A noncooperating process can still swap the source name after
+        // checking. Pinned readback must refuse success, and never delete the
+        // unknown final name or the real original stage elsewhere.
+        assert!(result.is_err());
+        assert_eq!(fs::read(&held).unwrap(), b"exact");
+        assert_eq!(fs::read(&target).unwrap(), b"replacement");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    #[test]
+    fn review_exchange_export_stage_atomic_noreplace_and_disarmed_drop_keep_existing_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap();
+        let directory = Directory::open(&path).unwrap();
+        let mut stage = directory.stage_external().unwrap();
+        let candidate = stage.stage_path();
+        stage.file.write_all(b"exact").unwrap();
+        let target = path.join("packet.json");
+        let result = stage.publish_new_verified_inner(
+            OsStr::new("packet.json"),
+            b"exact",
+            32,
+            |_, new| fs::write(new, b"competitor"),
+            |_, _| panic!("exclusive rename must not overwrite a new occupant"),
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&target).unwrap(), b"competitor");
+        assert_eq!(fs::read(&candidate).unwrap(), b"exact");
+        // No destructive stage-name cleanup even when abandoned before a
+        // publication attempt and the candidate name is reused.
+        let stage = directory.stage_external().unwrap();
+        let second = stage.stage_path();
+        let moved = path.join("another-moved-stage");
+        fs::rename(&second, &moved).unwrap();
+        fs::write(&second, b"unrelated").unwrap();
+        drop(stage);
+        assert_eq!(fs::read(&second).unwrap(), b"unrelated");
+        assert!(moved.exists());
+    }
 
     #[test]
     fn history_stage_refuses_changed_target_or_stage_before_replacement() {

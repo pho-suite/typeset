@@ -240,6 +240,21 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   store/root, source identity/evidence and deterministic plan with the same IDs;
   stale aborts, replay is a checked no-op, uncertain publication is not retried.
   Metadata publisher only, no runtime caller/source/recovery write or network.
+- **Feedback checked export preview/publication (R2-3D2)**: inert explicit
+  versioned-store selection and external new .json name, pinned checked existing
+  parent, reject project/private state tree and any existing entry without
+  opening it. Exact D1 selection first, optional explicit referenced C1 bounded
+  sample, no invented tuple; retry exact issued receipt with no source reads.
+  Recheck actual state/parent/absence/source evidence and deterministic plan.
+  Publish verified issued metadata and reload same location/exact receipt
+  before any external stage; no external publication on uncertain metadata.
+  Exclusive no-replace rename, no link/unlink fallback, bounded same-file-pinned
+  byte readback. External stage cleanup disabled from creation; report candidate
+  name without asserting current ownership. Separate verified receipt/file
+  outcomes, no overwrite/deletion of uncertain names or blind retry; uncertainty
+  never implies absence. Source-name check-to-rename can still race even on Unix;
+  actual-pin readback reports mismatches. No global/cross-process CAS, runtime
+  caller, source/recovery write, network or dependency; History staging unchanged.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

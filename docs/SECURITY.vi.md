@@ -222,6 +222,20 @@
   tất định với cùng ID; cũ thì dừng, replay là no-op đã kiểm, không tự thử lại
   khi công bố chưa chắc chắn. Chỉ công bố metadata, không caller runtime,
   ghi nguồn/recovery hay mạng.
+- **Preview/công bố xuất góp ý có bảo vệ (R2-3D2)**: selection store versioned và
+  tên .json mới bên ngoài rõ ràng, chưa bật; ghim cha có thật đã kiểm, từ chối cây
+  project/state riêng và mọi entry có sẵn không mở nó. Chọn chính xác D1 trước,
+  mẫu tham chiếu chọn rõ tùy chọn qua C1 có cap, không tạo tuple giả; retry receipt
+  issued đúng không đọc nguồn. Kiểm lại state/cha/tên chưa có/bằng chứng nguồn và
+  plan tất định. Công bố metadata issued có kiểm và nạp lại cùng vị trí/receipt
+  đúng trước mọi stage ngoài; không công bố ngoài nếu metadata chưa chắc chắn.
+  Rename độc quyền không ghi đè, không fallback link/unlink, đọc byte có cap
+  qua ghim cùng file. Tắt cleanup stage ngoài ngay khi tạo; báo tên ứng viên
+  không khẳng định quyền sở hữu hiện tại. Kết quả receipt đã kiểm/file riêng,
+  không ghi đè/xóa tên chưa chắc chắn hay thử lại mù; chưa chắc chắn không hàm ý
+  file vắng. Kiểm tên nguồn đến rename vẫn có thể race kể cả Unix; đọc lại qua
+  ghim thực tế báo lệch. Không CAS toàn cục/xuyên tiến trình, caller runtime, ghi
+  nguồn/recovery, mạng hay dependency; stage History giữ nguyên.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
