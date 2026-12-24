@@ -92,6 +92,8 @@ pub enum EngineError {
 
 pub type Result<T> = std::result::Result<T, EngineError>;
 
+const MAX_RANGE_REPLACEMENT_CHARS: usize = 12_000;
+
 #[derive(Debug)]
 pub struct Document {
     pub path: PathBuf,
@@ -583,6 +585,11 @@ impl Session {
         if text != original {
             return Err(EngineError::BadParams { cmd: "editor.rewrite.check".into(), message: "the selection changed; select it again".into() });
         }
+        // Reuse the existing Apply replacement ceiling before the local Check
+        // analyzer, including calls made directly through the engine API.
+        if replacement.chars().take(MAX_RANGE_REPLACEMENT_CHARS + 1).count() > MAX_RANGE_REPLACEMENT_CHARS {
+            return Err(EngineError::BadParams { cmd: "editor.rewrite.check".into(), message: "the replacement is too large".into() });
+        }
         let violations = rewrite::violations(original, replacement, kind)
             .map_err(|message| EngineError::BadParams { cmd: "editor.rewrite.check".into(), message })?;
         Ok(json!({ "violations": violations }))
@@ -613,7 +620,7 @@ impl Session {
         if current != original {
             return Err(EngineError::BadParams { cmd: "editor.replace_range".into(), message: "the selection changed; select it again".into() });
         }
-        if replacement.chars().count() > 12_000 {
+        if replacement.chars().count() > MAX_RANGE_REPLACEMENT_CHARS {
             return Err(EngineError::BadParams { cmd: "editor.replace_range".into(), message: "the replacement is too large".into() });
         }
         search::size_check(&document.text, original, replacement, 1)?;
@@ -6318,6 +6325,156 @@ mod tests {
                 .execute("editor.replace_range", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good }))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn rewrite_starred_math_preview_check_and_apply_share_the_deterministic_guard() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        let a = r"\begin{align*} x=y \end{align*}";
+        let b = r"\begin{gather*} p=q \end{gather*}";
+        let original = format!("Résumé. {a} We explain {b} in \\cite{{ref}}.\n");
+        fs::write(&path, &original).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let end = original.chars().count();
+        let revision = session.revision();
+        let preview = session.execute("editor.rewrite.preview", &json!({ "start": 0, "end": end, "action": "grammar" })).unwrap();
+        assert_eq!(preview["original"], original);
+        let protected = preview["content"].as_str().unwrap().rsplit_once("Protected tokens: ").unwrap().1;
+        assert!(protected.contains(a) && protected.contains(b));
+        // Partial selected markers stop before any AI request or application.
+        let partial_end = original.find(r"\end{align*}").unwrap();
+        assert!(
+            session
+                .execute("editor.rewrite.preview", &json!({ "start": 0, "end": original[..partial_end].chars().count(), "action": "grammar" }))
+                .is_err()
+        );
+        let partial_start = original.find(r"\end{align*}").unwrap();
+        assert!(
+            session
+                .execute("editor.rewrite.preview", &json!({ "start": original[..partial_start].chars().count(), "end": end, "action": "grammar" }))
+                .is_err()
+        );
+        let bad = [
+            original.replace("x=y", "x=z"),
+            original.replace(a, ""),
+            original.replace("align*", "align"),
+            format!("Résumé. {b} We explain {a} in \\cite{{ref}}.\n"),
+            original.replace(r"\end{align*}", r"\end{align}"),
+            original.replace(r"\end{align*}", ""),
+            original.replace(a, &format!(r"\verb|{a}|")),
+            original.replace(a, &format!(r"\verb*+{a}+")),
+            original.replace(a, &format!("\\begin{{verbatim}}\n{a}\n\\end{{verbatim}}")),
+            original.replace(a, &format!("\\begin{{lstlisting}}\n{a}\n\\end{{lstlisting}}")),
+            format!("{original}{}", "x".repeat(MAX_RANGE_REPLACEMENT_CHARS + 1)),
+        ];
+        for replacement in &bad {
+            let check = session.execute(
+                "editor.rewrite.check",
+                &json!({ "start": 0, "end": end, "original": original, "replacement": replacement, "action": "grammar" }),
+            );
+            assert!(check.is_err() || !check.unwrap()["violations"].as_array().unwrap().is_empty(), "{replacement}");
+            assert!(
+                session
+                    .execute(
+                        "editor.rewrite.apply",
+                        &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": replacement })
+                    )
+                    .is_err(),
+                "{replacement}"
+            );
+            assert_eq!(session.active_document().unwrap().text, original);
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(session.revision(), revision);
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        }
+        let at_existing_cap = format!("{original}{}", "x".repeat(MAX_RANGE_REPLACEMENT_CHARS - end));
+        let check = session
+            .execute("editor.rewrite.check", &json!({ "start": 0, "end": end, "original": original, "replacement": at_existing_cap }))
+            .unwrap();
+        assert!(check["violations"].as_array().unwrap().is_empty());
+        let good = format!("Résumé concis: {a} and {b}. See \\cite{{ref}}.\n");
+        let check = session
+            .execute("editor.rewrite.check", &json!({ "start": 0, "end": end, "original": original, "replacement": good, "action": "grammar" }))
+            .unwrap();
+        assert!(check["violations"].as_array().unwrap().is_empty());
+        let applied = session
+            .execute("editor.rewrite.apply", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good }))
+            .unwrap();
+        assert_eq!(applied["cursor"], good.chars().count());
+        assert_eq!(session.active_document().unwrap().text, good);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert!(
+            session
+                .execute("editor.rewrite.apply", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good }))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn rewrite_hidden_math_environment_markers_cannot_pass_check_or_apply() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        let original = "% $\n\\begin{align*} % $\nx=y\n% $\n\\end{align*}\n% $";
+        fs::write(&path, original).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let end = original.chars().count();
+        let revision = session.revision();
+        assert!(session.execute("editor.rewrite.preview", &json!({ "start": 0, "end": end, "action": "grammar" })).is_err());
+
+        // This is the exact old bypass: both fake dollar tokens are byte-for-byte
+        // unchanged, but the real math's x=y is changed in between them.
+        let replacement = original.replace("x=y", "x=z");
+        assert!(
+            session.execute("editor.rewrite.check", &json!({ "start": 0, "end": end, "original": original, "replacement": replacement })).is_err()
+        );
+        assert!(
+            session
+                .execute("editor.rewrite.apply", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": replacement }))
+                .is_err()
+        );
+        assert_eq!(session.active_document().unwrap().text, original);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(session.revision(), revision);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn rewrite_inert_bare_marker_examples_remain_ordinary_prose() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        let original = "Use \\verb|\\end| to close an environment with $x$.\n% type \\end here\nProse.\n";
+        let good = "Close an environment with \\verb|\\end| and $x$.\n% type \\end here\nConcise prose.\n";
+        fs::write(&path, original).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let end = original.chars().count();
+        let revision = session.revision();
+        let preview = session.execute("editor.rewrite.preview", &json!({ "start": 0, "end": end, "action": "grammar" })).unwrap();
+        assert!(preview["content"].as_str().unwrap().rsplit_once("Protected tokens: ").unwrap().1.contains("$x$"));
+        // A literal percent inside \verb cannot comment out the active bare
+        // marker after the closing delimiter.
+        let bad = "Use \\verb|%| \\end with $x$.\n% type \\end here\nProse.\n";
+        assert!(session.execute("editor.rewrite.check", &json!({ "start": 0, "end": end, "original": original, "replacement": bad })).is_err());
+        assert!(
+            session
+                .execute("editor.rewrite.apply", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": bad }))
+                .is_err()
+        );
+        assert_eq!(session.active_document().unwrap().text, original);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(session.revision(), revision);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+        let check = session.execute("editor.rewrite.check", &json!({ "start": 0, "end": end, "original": original, "replacement": good })).unwrap();
+        assert!(check["violations"].as_array().unwrap().is_empty());
+        session.execute("editor.rewrite.apply", &json!({ "path": path, "start": 0, "end": end, "original": original, "replacement": good })).unwrap();
+        assert_eq!(session.active_document().unwrap().text, good);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 
     #[test]

@@ -27,8 +27,52 @@ AI; every AI part is **off by default**.
 |---|---|---|
 | **A0** (no model) | Explains a problem in Problems; fixes one name when there is clear evidence | Undefined LaTeX command with `l.<n>` and a close name; close Typst names. Command `diagnostic.explain`, applied via `editor.replace` |
 | **A1** | **Ask AI…** explains a problem | Sends relative file name, line, message, source line + bounded context. Text only, no apply button |
-| **A2** | **Fix grammar**, **Make concise** for a selection | ≤ 4,000 characters; locally checks numbers, math, citations and labels are preserved; otherwise Apply is disabled |
+| **A2** | **Fix grammar**, **Make concise** for a selection | ≤ 4,000 characters; locally checks supported numbers, math, citations and labels, including exact literal math-environment spans and their order; otherwise Apply is disabled |
 | **A5** | **AI multi-file edit…** (Edit menu / command palette) | Checks up to 8 LaTeX/Typst source files, captures the instruction, shows the exact request, asks for a JSON plan, validates each edit against the sent snapshot, shows a diff per edit, and applies only checked edits as one transaction with Undo; never saves or builds |
+
+**A2 protected math environment follow-up (2026-12-24, R2):** the selected-text
+analyzer protects the full literal environment span, including begin/end, exact
+UTF-8 content and order of the supported environments: `equation`, `align`,
+`math`, `displaymath`, `eqnarray`, `gather`, `multline`, `flalign`, `alignat`
+and those exact spellings with one trailing `*`. Protecting a spelling does not
+claim that a TeX class defines it. Literal whitespace/comment separators before
+the braced name remain in the protected bytes. Matching ends inside math must
+not be inferred from escaped commands or comments; balanced inner structures
+are preserved, incomplete, mismatched, ambiguous or orphaned protected markers
+are rejected before sending/applying. An independent lexical marker scan requires
+every supported span to be owned by the token scan; comment dollar delimiters,
+escaped markers, malformed markers or overlapping inline/citation tokens cannot
+hide a protected environment. A selected passage mixing such environments with
+active literal `\verb`/`\verb*` or known verbatim-like begin/end tags is refused
+conservatively even when they appear separate, rather than guessing package-specific
+verbatim boundaries or accepting identical math bytes moved into inert content.
+The existing inline math, number, citation/reference/label and Typst token
+comparisons are otherwise retained. The independent scan permits a bare `\begin`
+or `\end` example with no braced argument in a verified line comment or exact,
+closed same-line `\verb`/`\verb*` punctuation-delimiter range (for example
+`\verb|\end|`). It still inspects those bytes: active partial markers, braced
+malformed or supported math markers remain refused. Literal `%` inside the range
+cannot make the following code a comment. Ambiguous inline or block verbatim
+contexts do not establish this bare-marker exception.
+Preview, Check and Apply share the same deterministic local analyzer; the exact
+request template, explicit preview/Send, stale selection checks, unsaved-buffer
+Apply, Undo and provider behavior remain unchanged. Check rejects a replacement
+above the existing 12,000-character range Apply ceiling before analyzing tokens;
+no new size limit. Added local parser and Session API regressions for swallowed
+markers, active-to-verbatim changes and ordinary inert bare-marker examples
+require no model/network call. Focused local `cargo test --workspace --lib --locked --offline -j1 rewrite -- --test-threads=1`
+passed 19/19 (engine 15, including 10 new regressions, and UI 4 existing tests for
+request preview, selection actions, protected Apply and suggestion behavior).
+Strict workspace all-target Clippy passed. Full gate/CI still required.
+
+Limit: protection is a lexical heuristic over the selected passage, not a
+TeX interpreter, macro expansion, full-document context or guarantee of semantic
+equivalence. A selection completely inside a math environment that contains
+neither boundary marker, or a selection with context outside its boundaries,
+may still escape this environment guard; other reference commands such as `\vref` and `\nameref` remain a separate gap.
+Only the existing supported-token and size policy is in scope; no broadened
+AI capability or automatic Send/Apply. Full approved gate and independent
+review are required.
 
 **Providers** (Edit → AI Settings…): Anthropic, OpenAI, Google Gemini, OpenAI-compatible endpoint
 (OpenRouter, Groq, Together, Ollama, LM Studio, vLLM…). Keys: `ANTHROPIC_API_KEY`,
