@@ -564,3 +564,54 @@ gồm F04/F05, F07/F01, History/modal có guard và regression sửa nguồn tr�
 M1b gom nhóm và ma trận route/native M2 vẫn về sau; không bỏ đường cũ chưa xác minh. Chỉ R1 cho điều hướng UI tương đương;
 thay đổi lưu trữ/sửa nguồn/bảo mật cần R2 phạm vi riêng, quyền/xác nhận build, dependency/CI/release/chính sách bảo mật R3
 chỉ người có thẩm quyền duyệt. Rà R0 này không cấp quyền nào trong số đó.
+
+
+## 9. M1a-1 — đích Tệp tương đương (candidate local R1 có phạm vi)
+
+Base đầu `2e5142754e5f6fe836318938612001140864e9f0` (#63); main base
+chạy focused test thật `a1a5123b74ab28926dc8b5f636ac3bec0a587e65` (#64),
+giữ bằng chứng VUX-0b1. §§1–8 là các audit lịch sử. Owner đã duyệt **chỉ alias M1a**; lát này không nhóm/bỏ
+hàng cũ (M1b), không mở rộng catalog hay triển khai M1a-2. Đây là mô tả
+candidate, không khẳng định đã merge hoặc nghiệm thu native.
+
+| Đường hiện có (giữ nguyên) | Đích có tên bổ sung và gate chính xác | Cùng action / giới hạn |
+|---|---|---|
+| Tệp → Khôi phục thay đổi chưa lưu…; hint ở tệp active có draft | Thanh recovery workspace, chỉ hiện khi session đang mở có `pending_recovery_count() > 0`, không phụ thuộc tab active, rail Files hay PDF-only/Focus | Cùng `confirm(RecoverDrafts)` với Để sau, Khôi phục bản nháp thành sửa chưa lưu hoặc Bỏ bản nháp rõ ràng. Không scan dự án khác, không restore/discard chỉ vì mở prompt, không build/Save source ngầm. Session trống không có thanh draft. |
+| Header Files + (Tệp mới); context tree thư mục/tệp → Tệp mới… | Tệp → Tệp mới ở gốc dự án… (P, không cần tab active) | Cùng form `TreeAction::NewFileIn("")` như header +, path project-relative ban đầu chỉnh được `new.tex` hoặc `new.typ`. Context thư mục cũ đã truyền path riêng (vd `sections/new.tex`); context tệp đang chọn truyền **thư mục cha của chính tệp đó**, không suy ra từ thư mục nhớ/focus hay tab active. Không thêm state chọn, tạo thư mục hoặc alias lặp trong menu cũ. Cancel không tạo gì; Create rõ ràng vẫn qua action đã check hiện có. |
+| Tệp → So sánh tệp với ổ đĩa; Nạp lại tệp chưa chỉnh sửa từ ổ đĩa | Context tree tệp/⋮ ở tệp active → So sánh tệp mở với đĩa; Nạp lại tệp mở chưa sửa | Compare chỉ khi đúng hàng là tài liệu active (D), kể cả dirty/draft pending như trước; reload chỉ D && !dirty && !pending draft cho path đó. Tree action mang path hàng chọn và đối chiếu lại path active; reload check lại cùng predicate. Hàng không active bị disable kể cả khi tệp khác đang active. Không tự chuyển tab, reload ngầm, command path tổng quát hay mutation mới: cùng snapshot/dialog compare và handler reload sạch rõ ràng. Giữ nguyên lựa chọn conflict và check disk stale cũ. |
+
+Menu Tệp thêm một hàng (23, Windows 22); thứ tự menu cấp trên khác và
+hàng cũ giữ nguyên. Chỉ menu Tệp và menu context hàng tệp bị ảnh hưởng
+dùng viewport cuộn có giới hạn (mẫu zoom PDF hiện có): vẫn đến hàng cũ
+bằng cuộn chuột hoặc focus bàn phím/AT; thanh cuộn không đóng popup.
+Không nhóm hay bỏ đường lệnh.
+`palette::Command::ALL` 22 ID ổn định, dispatch JSON/MCP
+và phím tắt không đổi. Triển khai trong `shell.rs`, `tree.rs` và helper popup dùng hẹp ở `components.rs`; không
+đổi engine, action tạo tệp/confirm recovery đã check, registry, chính
+sách persistence, đường ghi source hoặc quyền. Việc tăng cường
+security/transaction giải conflict cũ, recovery toàn dự án ngoài
+session đang mở, tạo thư mục và semantics chọn mới cần scope R2 riêng,
+không hàm ý ở đây.
+
+Regression candidate trong `tests_m1a.rs` chạy UI workspace thật, context
+menu bằng chuột, focus/Enter/Click bàn phím/AccessKit và prompt cũ thật:
+EN/VI mặc định path root vs folder cho LaTeX/Typst, không P/không D,
+header + cũ, thư mục chọn khác tab active, reload sạch vs dirty/pending
+disable, cùng snapshot compare, từ chối disk stale, dispatch hàng stale,
+recovery Để sau không có tab active và Restore rõ ràng ở PDF-only. Test compact EN/VI còn cuộn chuột
+đến hàng Quit cũ rồi cancel prompt dirty-release thật, bàn phím vòng từ
+hàng enable đầu tới Quit, focus/click đuôi Tệp mới / Nhập tệp cũ trong
+context active và chuột phải (không mở picker native).
+Kiểm bytes dự án/config/registry tổng hợp và bản nháp pending qua
+navigation/cancel và các action chỉ sửa buffer rõ ràng hiện có.
+Focused test local serial/offline thực tế: **4/4 UI M1a pass**, gồm
+scale hiệu dụng 125% và toàn bộ khoảng y target trong interaction rect
+egui bị clip thật (Quit ban đầu bị clip, cuộn chuột/bàn phím đưa vào
+vùng thấy được). Không giảm test hoặc thay bằng chỉ so ảnh. Filter exact
+liên quan pass **30/30** (11 engine, 1 MCP, 18 UI gồm một test M1a chạy
+lại; 29 test cũ riêng, tổng 33 test riêng ở hai lần). Clippy nghiêm ngặt
+workspace all-target `--locked --offline -j1 -- -D warnings` pass.
+Inventory phát hiện engine 372, project 37, UI 449 (bốn test mới), không
+phải số full-gate pass. Không dùng GPU/update snapshot hay dữ liệu user.
+Chờ full gate/CI; không khẳng định AT/window-manager native, IME,
+toàn bộ matrix route hay nghiệm thu M2.

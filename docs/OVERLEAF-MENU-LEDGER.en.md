@@ -577,3 +577,56 @@ F07/F01, guarded History/modal and source-edit regressions above, EN/VI compact 
 M1b grouping and M2 route/native matrix remain later; no deletion of unverified legacy routes. R1 only for equivalent
 UI navigation; any persistent/source-write/security change needs separately scoped R2, build permission/confirmation,
 dependency/CI/release/security-policy R3 stays human-only. This R0 refresh grants neither.
+
+
+## 9. M1a-1 — equivalent File destinations (R1 scoped local candidate)
+
+Initial base `2e5142754e5f6fe836318938612001140864e9f0` (#63); actual
+focused-test base main `a1a5123b74ab28926dc8b5f636ac3bec0a587e65` (#64),
+with VUX-0b1 evidence preserved. §§1–8 remain the historical audits. Owner approved **M1a aliases only**; this slice
+does not group/remove old rows (M1b), expand the catalog, or implement
+M1a-2. Evidence here describes the candidate, not a merged or native
+acceptance claim.
+
+| Existing route (retained) | Additional named route and exact gate | Same action / limits |
+|---|---|---|
+| File → Restore unsaved changes…; pending-active-file hint | Workspace recovery strip, present iff the open session has `pending_recovery_count() > 0`, independent of active tab, Files rail and PDF-only/Focus layout | Same `confirm(RecoverDrafts)` with Later, Restore drafts as unsaved edits, or explicit Discard drafts. No cross-project scan, no restoration/discard on opening the prompt, no build or implicit source Save. Empty session has no draft strip. |
+| Files header + (New file); folder/files tree context → New file… | File → New file in project root… (P, no active tab required) | Same `TreeAction::NewFileIn("")` form as header +, with editable initial project-relative `new.tex` or `new.typ`. Existing folder context already supplies its own path (e.g. `sections/new.tex`), and selected file context supplies that file’s **parent**, not a remembered/focused folder or the active tab’s folder. No new selection state, directory creation or extra alias in the same old menu. Cancel does not create anything; explicit Create still goes through the existing checked action. |
+| File → Compare file with disk; Reload clean file from disk | Files tree context/active file ⋮ → Compare active file with disk; Reload clean active file | Compare only when the exact row is the active document (D), including dirty/pending recovery as before; reload only D && !dirty && !pending draft for its path. The chosen row path is carried in the tree action and compared again to the active path; reload rechecks the same predicate. Inactive row commands are disabled, even if a different file is active. No tab switch, automatic reload, generic path command, or new mutation: same compare snapshot/dialog and explicit clean reload handler. Existing conflict choices and stale disk checks stay unchanged. |
+
+The top File menu gains one row (23, 22 on Windows); other top menu root
+orders and prior rows remain. Only the affected File and file-row menus
+use a viewport-bounded scroll area (the existing PDF zoom pattern): old
+rows stay reachable with pointer scrolling or keyboard/AT focus; the
+scrollbar does not dismiss the popup. No grouping or route removal.
+Existing `palette::Command::ALL` 22 stable
+IDs, JSON/MCP dispatch and shortcuts are unchanged. Implementation is in
+`shell.rs`, `tree.rs` and the narrowly shared popup helper in `components.rs`; the engine, checked
+file creation and recovery confirmation, registry, persistence policy, source-write paths and
+permissions are not changed. The longstanding conflict-resolution
+security/transaction refinements, project-wide recovery outside the
+open session, directory creation and any new selection semantics would
+require distinct R2 scope; none is implied here.
+
+Candidate regressions in `tests_m1a.rs` exercise the live workspace UI,
+mouse context menu, keyboard/AccessKit focus/Enter/Click and actual
+existing prompts: EN/VI root vs folder defaults for LaTeX/Typst, no P/no
+D, legacy header +, exact selected-folder vs active-tab distinction,
+clean reload vs dirty/pending-disabled, same compare snapshots,
+stale disk refusal, stale row dispatch, recovery Later with no active
+tab and explicit Restore in PDF-only. Compact EN/VI checks also wheel to
+the old Quit tail and cancel its actual dirty-release prompt, keyboard-wrap
+from the first enabled command to Quit, and focus/click the previous New
+file / Import tail in active and right-click contexts (no native picker). Synthetic project/config/registry
+and pending-draft bytes are checked across navigation/cancel and the
+existing explicit buffer-only actions. Actual local serial/offline focused tests: **4/4 M1a UI pass**, including
+effective 125% scale and complete target y-range in the real clipped
+egui interaction rectangle (Quit starts clipped, wheel and keyboard
+bring it into view). No weakenings or image-only substitutes. The related
+exact filter passed **30/30** (11 engine, 1 MCP, 18 UI, including one
+repeated M1a test; 29 distinct existing tests, 33 distinct across both
+runs). Strict workspace all-target Clippy with `--locked --offline -j1
+-- -D warnings` passed. Discovered inventory engine 372, project 37,
+UI 449 (four new tests), not a full-gate count. No GPU/snapshot regeneration
+or user data. Full gate/CI pending; no native AT/window-manager, IME,
+full route matrix or M2 acceptance claimed.

@@ -2,6 +2,9 @@ use super::*;
 use crate::tree::TreeAction;
 use eframe::App as _;
 
+#[path = "tests_m1a.rs"]
+mod m1a;
+
 /// A context with the craft-ui runtime and AccessKit, as the desktop host provides them.
 fn host_context() -> egui::Context {
     let ctx = crate::fonts::test_context();
