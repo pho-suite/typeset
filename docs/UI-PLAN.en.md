@@ -1961,3 +1961,35 @@ later slice; no new dependency, network, compiler privileges or autosave expansi
 unreadable snapshots must not claim that a source was absent or deleted; the existing comparison
 view still needs that treatment. Native cross-platform (especially Windows rename/share modes) and
 desktop acceptance remains pending.
+
+
+### 10.9. History comparison and labels (R2 read-only follow-up)
+
+History retains stable From and To snapshot IDs independently of the All history / Labels
+timeline filter. The default compares the latest and previous available snapshots; a single
+snapshot is displayed as source, not as an addition from an imaginary empty version. Choose
+either side on the timeline, or explicitly sample Current source (including checked unsaved
+source buffers). Refresh the sample to see later changes. Comparing does not save, create a
+snapshot, checkpoint a draft, restore or alter the editor/caret; ordinary configured autosave
+remains independent. Snapshot now still captures saved files only.
+
+Both historical reads and the Current sample use the existing guarded History root, source
+inventory and bounded reader. Current comparison refuses unresolved recovery, dirty disk
+conflicts, missing/unsafe sources, invalid text or size overflow instead of omitting data.
+An unavailable chosen version never becomes an empty source set; a path present in only
+one version is marked From only / To only and shown as plain text, since legacy snapshots
+do not prove historical completeness. Restore is a separate confirmation for the exact To
+snapshot, never Current or an unavailable selection.
+
+Comparison rejects an implausible inventory over 4,000 files or a path over 32 KiB;
+  long displayed labels/paths are shortened on Unicode character boundaries while identity
+  and source lookup stay exact. An overlong stored label is read-only. History uses a
+  dedicated display bound of 2 MiB combined text, 32,000 combined lines and
+16 KiB per line, with an explicit limit message instead of partial counts. Very large LCS
+middles are identified as approximate, and line-ending-only differences are called out.
+Files and timeline lists page at 100 accessible rows, with scrolled keyboard navigation.
+No Git timeline, new MCP command/external API, dependency, network, format migration or source write
+is added. Tests cover stable non-adjacent selection/filter, stale/unavailable pairs, guarded
+Current with and without dirty/recovery conflicts, neutral missing paths, output limits,
+AccessKit selection/restore, and returning to the unchanged editor. Native desktop
+light/dark, scaling and assistive-technology smoke remains pending.

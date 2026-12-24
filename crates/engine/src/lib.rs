@@ -208,6 +208,12 @@ pub struct BuildReport {
 /// take one.
 pub const AUTOSAVE_HISTORY_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
+/// A read-only, bounded sample of current project source, including checked dirty buffers.
+pub struct HistoryCurrentFiles {
+    pub files: Vec<(PathBuf, String)>,
+    pub dirty_files: usize,
+}
+
 pub struct Session {
     project: Option<Project>,
     documents: Vec<Document>,
@@ -2136,6 +2142,31 @@ impl Session {
         Ok(json!({ "entry": entry }))
     }
 
+    /// Read a verified saved snapshot without allocating an additional JSON representation.
+    pub fn history_snapshot_files(&self, id: &str) -> Result<Vec<(PathBuf, String)>> {
+        let history = self.history.as_ref().ok_or_else(|| EngineError::Io("history is unavailable for this project".into()))?;
+        history.files(id).map_err(|error| EngineError::Io(error.to_string()))
+    }
+
+    /// Sample current source for comparison, not for autosave or restore. Pending recovery
+    /// is not silently omitted and dirty conflicts use the same checked source boundary.
+    pub fn history_current_files(&self) -> Result<HistoryCurrentFiles> {
+        if self.pending_recovery_count() > 0 {
+            return Err(EngineError::PendingRecovery);
+        }
+        let (history, project) = match (self.history.as_ref(), self.project.as_ref()) {
+            (Some(history), Some(project)) => (history, project),
+            _ => return Err(EngineError::Io("history is unavailable for this project".into())),
+        };
+        let dirty: Vec<history::DirtyText<'_>> = self
+            .documents
+            .iter()
+            .filter(|doc| doc.dirty)
+            .map(|doc| history::DirtyText { path: &doc.path, original: &doc.original, text: &doc.text })
+            .collect();
+        history.current_files(project, &dirty).map_err(|error| EngineError::Io(error.to_string()))
+    }
+
     pub fn restore_history(&mut self, id: &str) -> Result<Value> {
         if self.pending_recovery_count() > 0 {
             return Err(EngineError::PendingRecovery);
@@ -2942,8 +2973,7 @@ impl Session {
             "history.capture" => self.capture_history_now(),
             "history.files" => {
                 let id = string_param(params, "id")?;
-                let history = self.history.as_ref().ok_or_else(|| EngineError::Io("history is unavailable for this project".into()))?;
-                let files = history.files(&id).map_err(|error| EngineError::Io(error.to_string()))?;
+                let files = self.history_snapshot_files(&id)?;
                 let files: Vec<Value> = files.into_iter().map(|(path, text)| json!({ "path": path, "text": text })).collect();
                 Ok(json!({ "files": files }))
             }
@@ -7494,6 +7524,61 @@ mod tests {
         let mut reopened = Session::with_recovery(storage.path().to_path_buf());
         reopened.open_project(root.path()).unwrap();
         assert_eq!(reopened.pending_recovery_count(), 0);
+    }
+
+    #[test]
+    fn history_current_comparison_samples_dirty_and_new_sources_without_writing() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let other = root.path().join("other.tex");
+        fs::write(&main, "original").unwrap();
+        fs::write(&other, "saved").unwrap();
+        let mut session = Session::with_recovery(state.path().join("recovery"));
+        session.open_project(root.path()).unwrap();
+        let id = session.capture_history_now().unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+        session.execute("file.insert", &json!({"text":"dirty "})).unwrap();
+        fs::write(&other, "closed source changed").unwrap();
+        fs::write(root.path().join("new.tex"), "new source").unwrap();
+        let revision = session.revision();
+        let current = session.history_current_files().unwrap();
+        assert_eq!(current.dirty_files, 1);
+        let files: std::collections::BTreeMap<_, _> = current.files.into_iter().collect();
+        assert_eq!(files[Path::new("main.tex")], "dirty original");
+        assert_eq!(files[Path::new("other.tex")], "closed source changed");
+        assert_eq!(files[Path::new("new.tex")], "new source");
+        assert_eq!(session.history_snapshot_files(&id).unwrap().len(), 2);
+        assert_eq!(session.history_entries().unwrap()["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(session.revision(), revision);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(fs::read_to_string(&main).unwrap(), "original");
+        assert_eq!(fs::read_to_string(&other).unwrap(), "closed source changed");
+        assert!(session.needs_recovery_checkpoint()); // comparison did not checkpoint or clear
+        fs::write(&main, "external conflict").unwrap();
+        assert!(session.history_current_files().is_err());
+        assert_eq!(session.revision(), revision);
+        assert_eq!(session.active_document().unwrap().text, "dirty original");
+    }
+
+    #[test]
+    fn history_current_comparison_refuses_unresolved_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let recovery = state.path().join("recovery");
+        let main = root.path().join("main.tex");
+        fs::write(&main, "saved").unwrap();
+        let mut session = Session::with_recovery(recovery.clone());
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"text":"unsaved "})).unwrap();
+        session.checkpoint_recovery().unwrap();
+        drop(session);
+        let mut reopened = Session::with_recovery(recovery);
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 1);
+        assert!(matches!(reopened.history_current_files(), Err(EngineError::PendingRecovery)));
+        assert_eq!(reopened.pending_recovery_count(), 1);
+        assert_eq!(fs::read_to_string(main).unwrap(), "saved");
     }
 
     #[test]

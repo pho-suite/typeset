@@ -1948,3 +1948,34 @@ Giao diện chọn hai mốc/lọc nhãn là đợt sau; không thêm dependency
 compiler hoặc mở rộng autosave. So sánh snapshot cũ/không đọc được không được kết luận nguồn
 vắng mặt hay bị xóa; view so sánh hiện có còn cần sửa ở mốc sau. Nghiệm thu đa nền tảng (đặc biệt
 rename/chia sẻ handle Windows) và desktop thật vẫn đang mở.
+
+
+### 10.9. So sánh lịch sử và nhãn (R2 chỉ đọc, đợt tiếp theo)
+
+Lịch sử giữ ID bản chụp Nguồn và Đích ổn định, độc lập với bộ lọc Tất cả lịch sử / Có nhãn.
+Mặc định so sánh bản mới nhất và bản khả dụng trước đó; một bản chụp đơn lẻ hiển thị
+mã nguồn, không coi là phần thêm từ phiên bản rỗng giả định. Chọn một trong hai bên
+trên timeline hoặc lấy mẫu mã nguồn hiện tại rõ ràng (gồm bộ đệm nguồn chưa lưu đã
+kiểm tra). Tải lại mẫu để xem thay đổi sau đó. So sánh không lưu nguồn, tạo snapshot,
+ghi nháp khôi phục, restore hay làm đổi editor/con trỏ; tự lưu đã cấu hình vẫn độc lập.
+Tạo bản chụp vẫn chỉ chụp các tệp đã lưu.
+
+Đọc bản chụp và mẫu hiện tại dùng lại kiểm tra gốc dự án, danh sách nguồn và giới hạn
+đọc của History. So sánh hiện tại từ chối nháp khôi phục chưa xử lý, xung đột nguồn
+chưa lưu với đĩa, nguồn thiếu/không an toàn, văn bản sai hoặc vượt giới hạn thay vì
+bỏ sót dữ liệu. Phiên bản đã chọn không khả dụng không biến thành tập nguồn rỗng;
+tệp chỉ hiện diện ở một bên có nhãn Chỉ bên nguồn / Chỉ bên đích và hiển thị văn
+bản thuần vì snapshot cũ không chứng minh đầy đủ lịch sử. Restore xác nhận riêng đúng
+ID bản chụp đích, không áp dụng cho nguồn hiện tại hay lựa chọn không khả dụng.
+
+So sánh từ chối danh sách quá 4.000 tệp hoặc đường dẫn quá 32 KiB; nhãn/đường dẫn
+dài được rút gọn để hiển thị đúng ranh giới ký tự Unicode, không đổi định danh/đường
+dẫn thật. Nhãn đã lưu quá dài chỉ đọc. Hiển thị History giới hạn 2 MiB văn bản gộp,
+32.000 dòng gộp và 16 KiB mỗi dòng;
+quá giới hạn báo rõ thay vì đếm thiếu. Đối chiếu LCS lớn được đánh dấu gần đúng, khác
+kiểu xuống dòng được báo riêng. Danh sách tệp và timeline phân trang 100 dòng có
+thể tiếp cận và điều hướng bàn phím trong vùng cuộn. Không thêm timeline Git, lệnh MCP/API ngoài,
+dependency, mạng, đổi định dạng hay ghi mã nguồn. Test chọn hai mốc không liền kề,
+lọc nhãn, mốc cũ không khả dụng, nguồn hiện tại an toàn và xung đột nháp, tệp thiếu
+một bên, giới hạn diff, AccessKit và quay lại editor nguyên trạng. Nghiệm thu desktop
+ánh sáng/tối, DPI và công nghệ trợ năng vẫn còn.
