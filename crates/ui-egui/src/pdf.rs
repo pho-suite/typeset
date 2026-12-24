@@ -23,6 +23,7 @@ use pho_pdf::{
 
 const MAX_PAGE_TEXTURES: usize = 24;
 const MAX_THUMBNAILS: usize = 160;
+const MAX_PDF_SEARCH_MATCHES: usize = 500;
 /// An icon button's side on the PDF bar.
 const ICON: f32 = 24.0;
 /// The page box with its "/ N" and the gap before it.
@@ -661,7 +662,7 @@ impl PdfPane {
                 let original_end = map.get(end).copied().unwrap_or(page.text.len());
                 let rects = self.text_rects(page_index, original_start, original_end);
                 found.push(PdfMatch { page: page_index, rects });
-                if found.len() >= 500 {
+                if found.len() >= MAX_PDF_SEARCH_MATCHES {
                     self.search_limited = true;
                     break 'pages;
                 }
@@ -890,7 +891,7 @@ impl PdfPane {
         (25.0..=400.0).contains(&percent).then_some(percent / 100.0)
     }
 
-    pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) {
+    pub fn toolbar(&mut self, ui: &mut Ui) {
         self.drain(ui.ctx());
         ui.horizontal(|ui| {
             let compact = ui.available_width() < 384.0;
@@ -1103,49 +1104,116 @@ impl PdfPane {
                 }
             });
         });
-        if self.search_open {
+    }
+
+    /// The existing Find strip is a separate row below Compile and the
+    /// PDF controls, with the whole padded PDF pane available. Reserve the
+    /// real count/navigation/close widths before allocating the field.
+    pub fn search_toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) {
+        if !self.search_open {
+            return;
+        }
+        use pho_ui::contract::{Bind, Props as _, Show as _, Sizing};
+        let generation = self.display_generation;
+        ui.push_id(("pdf-find", generation), |ui| {
+            let gap = crate::theme::spacing::XS;
+            let mut sample = String::new();
+            let field_min = pho_ui::text::TextField::search(crate::i18n::t("Find in PDF"), Bind::bound(&mut sample))
+                .submits()
+                .placeholder(crate::i18n::t("in PDF"))
+                .sizing(Sizing::FillWidth)
+                .measure_in(ui, pho_behavior::Proposal::Min)
+                .x;
+            let icon =
+                pho_ui::buttons::IconButton::new(pho_behavior::IconId::new(crate::icons::CLOSE)).measure_in(ui, pho_behavior::Proposal::Ideal).x;
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let measure = |text: String| ui.painter().layout_no_wrap(text, font.clone(), Color32::PLACEHOLDER).size().x;
+            // The count can appear in the very frame in which the user
+            // types. Reserve the widest possible bounded count, not the
+            // previous frame's empty label; also avoid resizing the caret.
+            let digit = ('0'..='9').map(|ch| measure(ch.to_string())).fold(0.0_f32, f32::max);
+            let digits = MAX_PDF_SEARCH_MATCHES.to_string().len() as f32;
+            let count = (digit * digits * 2.0 + measure("/+".to_owned())).ceil();
+            let reserve = count + icon * 3.0 + gap * 4.0 + 2.0;
+            let available = ui.available_width();
+            let stacked = available < field_min + reserve;
+            // Retain the previous field's preferred 200-point width; shrink
+            // only to leave room for the existing controls. Below the
+            // measured minimum for a single row use a wrapped second row.
+            let preferred = 200.0_f32.max(field_min);
+            let field_width = (if stacked { available } else { available - reserve }).min(preferred).max(1.0);
             let mut close_search = false;
-            ui.horizontal(|ui| {
-                let search = crate::components::field(
-                    ui,
-                    crate::i18n::t("Find in PDF"),
-                    &mut self.query,
-                    crate::components::FieldOptions {
-                        search: true,
-                        placeholder: Some(crate::i18n::t("in PDF")),
-                        width: Some(200.0),
-                        focus: std::mem::take(&mut self.search_focus),
-                        ..Default::default()
-                    },
-                );
-                if search.changed {
-                    self.search();
-                }
-                if !self.query.trim().is_empty() {
-                    if self.matches.is_empty() {
-                        ui.label("0");
-                    } else {
-                        ui.label(format!("{}/{}{}", self.current_match + 1, self.matches.len(), if self.search_limited { "+" } else { "" }));
-                        if crate::icons::icon_button(ui, crate::icons::CHEVRON_LEFT, crate::i18n::t("Previous search match")).clicked() {
-                            self.next_match(-1);
-                        }
-                        if crate::icons::icon_button(ui, crate::icons::CHEVRON_RIGHT, crate::i18n::t("Next search match")).clicked() {
-                            self.next_match(1);
-                        }
+            let submitted = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let search = crate::components::field(
+                        ui,
+                        crate::i18n::t("Find in PDF"),
+                        &mut self.query,
+                        crate::components::FieldOptions {
+                            search: true,
+                            placeholder: Some(crate::i18n::t("in PDF")),
+                            width: Some(field_width),
+                            focus: std::mem::take(&mut self.search_focus),
+                            ..Default::default()
+                        },
+                    );
+                    if search.changed {
+                        self.search();
                     }
-                    if search.submitted {
-                        self.next_match(if ui.input(|input| input.modifiers.shift) { -1 } else { 1 });
+                    if !stacked {
+                        close_search = self.search_toolbar_controls(ui, search.submitted, escape_enabled);
                     }
-                }
-                let escape = escape_enabled && (crate::widgets::escape_pressed(ui) || pho_ui::runtime::keys::escape_mods(ui.ctx()).is_some());
-                if crate::icons::icon_button(ui, crate::icons::CLOSE, crate::i18n::t("Close PDF search")).clicked() || escape {
-                    close_search = true;
-                }
-            });
+                    search.submitted
+                })
+                .inner;
+            if stacked {
+                close_search = ui
+                    .horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        self.search_toolbar_controls(ui, submitted, escape_enabled)
+                    })
+                    .inner;
+            }
             if close_search {
                 self.close_search();
             }
+        });
+    }
+
+    /// Existing search actions, in the same order and with the same guards.
+    /// Semantic scopes also prevent moving rows from reusing another action's
+    /// identity; the outer search scope belongs to the accepted PDF generation.
+    fn search_toolbar_controls(&mut self, ui: &mut Ui, submitted: bool, escape_enabled: bool) -> bool {
+        if !self.query.trim().is_empty() {
+            if self.matches.is_empty() {
+                ui.label("0");
+            } else {
+                ui.label(format!("{}/{}{}", self.current_match + 1, self.matches.len(), if self.search_limited { "+" } else { "" }));
+                if ui
+                    .push_id("find-previous", |ui| {
+                        crate::icons::icon_button(ui, crate::icons::CHEVRON_LEFT, crate::i18n::t("Previous search match")).clicked()
+                    })
+                    .inner
+                {
+                    self.next_match(-1);
+                }
+                if ui
+                    .push_id("find-next", |ui| {
+                        crate::icons::icon_button(ui, crate::icons::CHEVRON_RIGHT, crate::i18n::t("Next search match")).clicked()
+                    })
+                    .inner
+                {
+                    self.next_match(1);
+                }
+            }
+            if submitted {
+                self.next_match(if ui.input(|input| input.modifiers.shift) { -1 } else { 1 });
+            }
         }
+        let escape = escape_enabled && (crate::widgets::escape_pressed(ui) || pho_ui::runtime::keys::escape_mods(ui.ctx()).is_some());
+        ui.push_id("find-close", |ui| crate::icons::icon_button(ui, crate::icons::CLOSE, crate::i18n::t("Close PDF search")).clicked()).inner
+            || escape
     }
 
     /// Draws only the current page fitted into the presenter viewport, with optional notes and
@@ -1559,7 +1627,8 @@ fn pdf_pages_and_thumbnails_expose_accessible_names() {
     pane.show_thumbnails = true;
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0));
     let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-        pane.toolbar(ui, true);
+        pane.toolbar(ui);
+        pane.search_toolbar(ui, true);
         pane.body(ui, false);
     });
     output.textures_delta.clear();
@@ -1679,7 +1748,7 @@ fn narrow_pdf_zoom_menu_scrolls_to_the_last_preset() {
         let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
             ui.style_mut().animation_time = 0.0;
             ui.add_space(crate::theme::size::TOOLBAR * 3.0);
-            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui, true));
+            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui));
         });
         output.textures_delta.clear();
         output.platform_output.accesskit_update.unwrap()
@@ -2277,7 +2346,8 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
             ..Default::default()
         },
         |ui| {
-            pane.toolbar(ui, true);
+            pane.toolbar(ui);
+            pane.search_toolbar(ui, true);
         },
     );
     output.textures_delta.clear();

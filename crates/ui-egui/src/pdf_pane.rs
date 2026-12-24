@@ -231,10 +231,16 @@ impl PhoTypesetApp {
                 if icons::icon_button_enabled(ui, icons::EXPORT, i18n::t("Export PDF"), self.can_export_preview()).clicked() {
                     self.export_pdf(ui.ctx());
                 }
-                let search_escape = !self.dialog_open() && !self.palette.is_open();
-                self.pdf.toolbar(ui, search_escape);
+                self.pdf.toolbar(ui);
             }
         });
+        // Find must not allocate after the right-aligned zoom controls in
+        // the Compile row: that clipped all but 8/200 points of the field
+        // at both supported compact viewport widths (VUX-0b3b).
+        if self.right_tab == RightTab::Preview {
+            let search_escape = !self.dialog_open() && !self.palette.is_open();
+            self.pdf.search_toolbar(ui, search_escape);
+        }
     }
 
     pub(crate) fn show_pdf_body(&mut self, ui: &mut Ui) {

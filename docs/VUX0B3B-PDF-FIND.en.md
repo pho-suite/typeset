@@ -44,3 +44,24 @@ targets, and fit the field to the remaining width. Repeat this exact
 matrix with strict actual hit, focus, typed query, next/previous, close
 and Escape assertions. Preserve accepted PDF and source guards, existing
 palette and separate rounded panes. No new command or persistence.
+
+## VUX-2c1 implementation candidate (not tested yet)
+
+The isolated R1 child moves the existing Find strip beneath the unchanged
+Compile row in the PDF pane. It measures the current field's minimum,
+the existing icon faces and the widest bounded match-count label (the
+same 500-match cap), reserves Previous/Next/Close before the field's
+existing preferred 200-point width, and uses a wrapped secondary row
+only if the measured single-row minimum cannot fit. The same query,
+submit, navigation, close and Escape callbacks and enabled/accepted-PDF
+conditions are retained. Transient controls are scoped to the accepted
+display generation; no source, build, freshness, palette, pane, native
+window, persistence or permission changes.
+
+The new strict full-shell tests require all 12 matched compact states
+to have real hit rects, live Craft text-field focus, typed marker match,
+Enter/Shift+Enter and pointer Previous/Next/Close, Escape and unchanged
+source/PDF state. A separate synthetic replacement reopens Find and
+replays old raw Next/Close AT targets; these must not act on the new
+accepted PDF. Actual focused/full gate, independent review and matched
+visual evidence remain pending; the R0 observations above are unaltered.

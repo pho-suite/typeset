@@ -42,3 +42,21 @@ trước/sau/đóng rồi cho field dùng phần còn lại. Lặp đúng matrix
 assert nghiêm ngặt hit thật, focus, gõ query, trước/sau, đóng và Escape.
 Giữ guard PDF đã nhận và source, palette và pane rời bo góc. Không thêm
 command hay persistence.
+
+## Candidate triển khai VUX-2c1 (chưa test)
+
+Nhánh con R1 riêng chuyển dải Find hiện có xuống dưới hàng Compile giữ
+nguyên trong pane PDF. Đo min field, mặt icon cũ và nhãn count rộng nhất
+theo giới hạn 500 match giữ nguyên; dành chỗ trước/sau/đóng trước width
+field ưu tiên 200 điểm vốn có, chỉ xuống hàng phụ có wrap khi không đủ
+min một hàng đo thực. Giữ callback query, submit, điều hướng, đóng,
+Escape và điều kiện bật/PDF đã nhận hiện có. Scope ID control tạm theo
+display generation đã nhận; không đổi nguồn, build, freshness, palette,
+pane, cửa sổ native, persistence hay quyền.
+
+Test strict full-shell mới đòi cả 12 ca compact tương đương có hit thật,
+focus field Craft thật, gõ marker có match, Enter/Shift+Enter và chuột
+trước/sau/đóng, Escape, trạng thái source/PDF nguyên vẹn. Một ca thay PDF
+tổng hợp riêng mở lại Find rồi phát lại ID AT Next/Close cũ; không được tác động lên PDF mới đã nhận. Còn chờ focused/full
+gate thật, review độc lập và evidence hình tương đương; quan sát R0 bên
+trên giữ nguyên.
