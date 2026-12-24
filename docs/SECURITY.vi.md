@@ -288,6 +288,25 @@
   không đọc nguồn khi retry. Hủy/Escape/đổi project bỏ ghim. Không ghi nguồn/
   recovery, build, mạng, dependency, quyền hay fallback legacy; race tên D2/
   QA native còn mở.
+- **Vòng đời khóa thư viện dự án (R2)**: chỉ sở hữu khóa không chặn tại đường
+  riêng `projects.lock` hiện có sau khi lấy khóa thành công. Khi kết thúc vòng
+  đời store (kể cả lỗi đọc registry), cố gắng mở khóa rõ ràng đúng descriptor
+  đang giữ trước khi đóng thông thường. Descriptor sao chép/kế thừa ngắn lúc
+  fork có thể giữ flock Unix sau khi store sở hữu đã đóng. Tranh chấp, tên
+  khóa bị thay và lỗi đọc/lưu registry không đáng tin: lấy khóa thất bại không
+  mở khóa; drop store không mở lại/xóa/mở khóa tệp khác tại cùng tên, không tự
+  lưu metadata, không đụng nguồn project. Nếu mở khóa lỗi, vẫn đóng descriptor
+  theo OS; WouldBlock lần sau vẫn là lỗi, không phải quyền bỏ qua khóa. Giữ
+  chính sách thư mục, giới hạn registry và lưu atomic hiện có. Chỉ sửa vòng
+  đời, không tuyên bố chống thay tên bởi bên ghi filesystem không hợp tác.
+  Regression Unix tổng hợp tái hiện WouldBlock bằng mở lại store thật khi
+  descriptor sao chép còn sống trước sửa; sau sửa kiểm tra độc quyền khi
+  store sống, đóng descriptor của chủ cũ không mở khóa chủ mới, tên khóa bị
+  đổi/thay vẫn do chủ riêng giữ. Lỗi đọc hỏng/lưu thất bại giữ byte và không
+  bỏ độc quyền của chủ khác sớm. Regression UI mở lại registry hiện có kiểm
+  main đã chọn lưu được, không lưu build trust. Cơ chế này liên quan lỗi
+  tranh chấp khóa gián đoạn khi test song song, không khẳng định nguyên nhân
+  của lần lỗi cụ thể; QA khóa nền tảng native vẫn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

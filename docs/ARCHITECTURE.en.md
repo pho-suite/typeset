@@ -160,6 +160,7 @@ through commands.
 |---|---|---|
 | A1 | TeX/Typst are external processes | Maximum compatibility, no bundled engine |
 | A2 | `ProjectStore` holds metadata only | Safe archive/trash |
+| A9 | Registry lock guard owns only a successfully acquired descriptor and explicitly unlocks it on drop | Retain exclusive ownership during operation; avoid a briefly inherited descriptor holding the old lock after store close, without unlinking or unlocking a replacement name |
 | A3 | History is local snapshots | Simple, no git/cloud needed |
 | A4 | UI on the egui fork + `craft-ui`; editor and PDF canvas drawn in-house | craft-ui has no LaTeX editor or PDF canvas |
 | A5 | PDF through `craft-pdf`/hayro | Same craft-libs set; text extraction needs no external tool |

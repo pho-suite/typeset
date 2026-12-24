@@ -309,6 +309,28 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   same ID/content, no source reads on retry. Cancel/Escape/project change drops
   pins. No source/recovery write, compile, network, dependency, privilege or
   legacy fallback; D2 name race/native qualification still open.
+- **Project library lock lifecycle (R2)**: a nonblocking lock at the existing
+  private `projects.lock` path is owned only after successful acquisition.
+  Explicit best-effort unlock of that exact descriptor at store lifetime end
+  (including registry load failure) precedes normal descriptor close. A live
+  duplicate/fork-inherited descriptor can otherwise retain a Unix flock after
+  the owning store closes. Contention, a replaced lock name and registry
+  read/save failure are untrusted conditions: failed acquisition does not
+  unlock; a store drop never reopens, removes or unlocks a different named
+  file, never saves metadata implicitly, and never touches project sources.
+  If unlock fails, normal close remains the fallback; a later WouldBlock is
+  still an error, not permission to bypass the lock. Existing directory,
+  registry size and atomic-save policy are unchanged. This is a lifecycle fix,
+  not a claim of name-substitution protection against a noncooperating writer.
+  Unix synthetic regression reproduced actual store reopen WouldBlock with
+  a live duplicated descriptor before the fix; after fix verifies exclusive
+  live ownership, prior descriptor closure cannot unlock a newer owner, and
+  a renamed/replaced lock name remains held by its separate owner. Corrupt
+  load and failed save preserve bytes and do not prematurely drop another
+  owner's exclusion. The existing UI registry reopen regression checks the
+  saved selected main and no persisted build trust. This mechanism is relevant
+  to intermittent lock contention in parallel tests, not proof of the exact
+  prior failure cause; native platform lock qualification remains open.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
