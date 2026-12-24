@@ -4242,10 +4242,10 @@ fn tabs_expose_tab_roles() {
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
     let tree = step(&mut app, vec![]);
     let tabs: Vec<_> = tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::Tab).collect();
-    // The two editor tabs and the rail's three panel tabs; Problems, Help and Settings are buttons.
+    // The two editor tabs and the rail's four panel tabs; Problems, Help and Settings are buttons.
     let mut labels: Vec<_> = tabs.iter().filter_map(|(_, node)| node.label()).collect();
     labels.sort_unstable();
-    assert_eq!(labels, ["Bibliography", "File tree", "Project search", "main.tex", "sections/method.tex"]);
+    assert_eq!(labels, ["Bibliography", "File tree", "Project search", "Review comments", "main.tex", "sections/method.tex"]);
     let mut selected: Vec<_> = tabs.iter().filter(|(_, node)| node.is_selected() == Some(true)).filter_map(|(_, node)| node.label()).collect();
     selected.sort_unstable();
     assert_eq!(selected, ["File tree", "main.tex"]);
