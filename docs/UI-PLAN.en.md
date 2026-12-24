@@ -1260,7 +1260,9 @@ acceptance complete or native QA.
 **TC04 Unicode completion follow-up (2026-12-24, R2):** the UI/JSON cursor stays a Unicode
 scalar offset; command and reference/path replacement ranges now consistently use UTF-8 bytes.
 Revalidate the exact current prefix and cursor before the buffer edit and reject a cursor inside
-a key/path. Synthetic actual engine-command and AccessKit activation/Undo regressions cover
+a key/path/command, including before ambiguous Unicode letters/combining marks or inside
+a TeX filename with spaces/commas (preserving citation and multi-file bibliography separators).
+Synthetic actual engine-command and AccessKit activation/Undo regressions cover
 LaTeX and Typst. No change to provider, automatic Save/build, existing Undo policy or native
 acceptance. See SECURITY §4; no wider parser/TC04 completion claim.
 

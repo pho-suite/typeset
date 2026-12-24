@@ -5794,7 +5794,21 @@ mod tests {
             ("main.tex", "ế \\cite{smith\u{a0}", "jo", "john2026", "}", "refs.bib", "@article{john2026, title={Paper}}\n"),
             ("main.tex", "Việt 😀 \\ref{", "đ", "đề:one", "}", "sections/other.tex", "\\label{đề:one}\n"),
             ("main.tex", "Tiếng Việt\n\\input{", "sections/đ", "sections/đề.tex", "}", "sections/đề.tex", "% content\n"),
+            ("main.tex", "Tiếng Việt\n\\input{", "sections/đề c", "sections/đề cương.tex", "}", "sections/đề cương.tex", "% content\n"),
+            ("main.tex", "Tiếng Việt\n\\includegraphics{", "figures/đề,", "figures/đề,ảnh.png", "}", "figures/đề,ảnh.png", "sample"),
+            ("main.tex", "Tiếng Việt\n\\addbibresource{", "refs/đề c", "refs/đề cương.bib", "}", "refs/đề cương.bib", "@book{x, title={X}}\n"),
+            (
+                "main.tex",
+                "Tiếng Việt\n\\bibliography{old.bib, ",
+                "refs/đề c",
+                "refs/đề cương.bib",
+                ",next.bib}",
+                "refs/đề cương.bib",
+                "@book{x, title={X}}\n",
+            ),
+            ("main.tex", "ế \\cite{smith,\u{a0}", "jo", "john2026", ",next}", "refs.bib", "@article{john2026, title={Paper}}\n"),
             ("main.typ", "Việt 😀 @", "đ", "đề:one", " ", "other.typ", "= One <đề:one>\n"),
+            ("main.typ", "Việt 😀 @", "de", "de\u{301}:one", ",", "refs.bib", "@book{de\u{301}:one, title={X}}\n"),
             ("main.typ", "Tiếng Việt\n#include \"", "chapters/đ", "chapters/đề.typ", "\"", "chapters/đề.typ", "= One\n"),
         ];
         for (main_name, before, prefix, name, delimiter, other_name, other_source) in cases {
@@ -5834,11 +5848,29 @@ mod tests {
     }
 
     #[test]
-    fn unicode_reference_completion_rejects_a_cursor_inside_the_current_token() {
+    fn unicode_completion_rejects_a_cursor_inside_the_current_token() {
         let cases = [
             ("main.tex", "ế \\ref{", "đ", "ề:one}", "đề:one", "other.tex", "\\label{đề:one}\n"),
             ("main.tex", "ế \\input{", "sections", "/đề.tex}", "sections/đề.tex", "sections/đề.tex", "% sample\n"),
+            ("main.tex", "ế \\input{", "sections/đề", " cương.tex}", "sections/đề cương.tex", "sections/đề cương.tex", "% sample\n"),
+            ("main.tex", "ế \\includegraphics{", "figures/đề", ",ảnh.png}", "figures/đề,ảnh.png", "figures/đề,ảnh.png", "sample"),
+            ("main.tex", "ế \\addbibresource{", "refs/đề", " cương.bib}", "refs/đề cương.bib", "refs/đề cương.bib", "@book{x, title={X}}\n"),
+            ("main.tex", "ế \\addbibresource{", "refs/đề", ",cương.bib}", "refs/đề,cương.bib", "refs/đề,cương.bib", "@book{x, title={X}}\n"),
+            (
+                "main.tex",
+                "ế \\bibliography{old.bib, ",
+                "refs/đề",
+                " cương.bib,next.bib}",
+                "refs/đề cương.bib",
+                "refs/đề cương.bib",
+                "@book{x, title={X}}\n",
+            ),
             ("main.typ", "ế @", "đ", "ề:one", "đề:one", "other.typ", "= One <đề:one>\n"),
+            ("main.typ", "ế @", "de", "\u{301}:one", "de\u{301}:one", "refs.bib", "@book{de\u{301}:one, title={X}}\n"),
+            ("main.tex", "ế \\", "sec", "ế{Title}", "section", "other.tex", "% sample\n"),
+            ("main.tex", "ế \\", "sec", "\u{301}{Title}", "section", "other.tex", "% sample\n"),
+            ("main.typ", "ế #", "hea", "đ[Title]", "heading", "other.typ", "= One\n"),
+            ("main.typ", "ế #", "hea", "\u{301}[Title]", "heading", "other.typ", "= One\n"),
             ("main.typ", "ế #include \"", "chapters", "/đề.typ\"", "chapters/đề.typ", "chapters/đề.typ", "= One\n"),
         ];
         for (main_name, before, prefix, tail, name, other_name, other_source) in cases {

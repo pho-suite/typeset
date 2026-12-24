@@ -126,12 +126,6 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
     let after = text.get(offset..).and_then(|rest| rest.chars().next());
     match kind {
         FileKind::Tex => {
-            // A key/path extends until the closing brace or the same comma/
-            // whitespace separator used below. Do not complete in its middle,
-            // including before a Unicode character or a path separator.
-            if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
-                return None;
-            }
             let brace = line.rfind('{')?;
             let between = &line[brace + 1..];
             if between.contains('}') {
@@ -152,8 +146,25 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                 return None;
             }
             let segment = &line[brace + 1..];
-            let cut = segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
-            let prefix = segment[cut..].trim_start();
+            let prefix = if file_kind.is_some() {
+                // A single file argument may contain spaces or commas.
+                // Do not splice its prefix into the middle of that path;
+                // only \bibliography has a comma-separated path list.
+                let multiple = name == "bibliography";
+                if after.is_some_and(|ch| ch != '}' && !(multiple && ch == ',')) {
+                    return None;
+                }
+                if multiple { segment.rsplit(',').next()?.trim_start() } else { segment.trim_start() }
+            } else {
+                // Retain the existing comma/whitespace reference-key
+                // separators, including multibyte whitespace.
+                if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
+                    return None;
+                }
+                let cut =
+                    segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
+                segment[cut..].trim_start()
+            };
             Some(Reference {
                 byte_range: offset - prefix.len()..offset,
                 prefix,
@@ -179,7 +190,7 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
             }
             let prefix = &line[at + 1..];
             let key_char = |ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.');
-            if !prefix.chars().all(key_char) || after.is_some_and(key_char) {
+            if !prefix.chars().all(key_char) || after.is_some_and(|ch| key_char(ch) || ambiguous_unicode_continuation(ch)) {
                 return None;
             }
             Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: ReferenceKind::TypstAt })
@@ -321,10 +332,17 @@ pub(crate) fn at(text: &str, cursor: usize, kind: FileKind) -> Option<Completion
         _ => return None,
     };
     // Replace a partial word only at its end; never append into the middle of another command.
-    if text[offset..].starts_with(word) {
+    if text[offset..].chars().next().is_some_and(|ch| word(ch) || ambiguous_unicode_continuation(ch)) {
         return None;
     }
     Some(Completion { byte_range: offset - prefix.len()..offset, prefix, choices })
+}
+
+// The lightweight command/key grammars are intentionally unchanged. A
+// non-ASCII non-whitespace suffix (including a combining mark) may still
+// belong to the existing token, so do not edit its partial prefix.
+fn ambiguous_unicode_continuation(ch: char) -> bool {
+    !ch.is_ascii() && !ch.is_whitespace()
 }
 
 fn escaped(head: &str) -> bool {

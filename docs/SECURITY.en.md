@@ -74,13 +74,20 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   Unicode scalar values, while both local command and reference/path parsers return exact
   UTF-8 byte ranges. Before mutation, verify the selected local candidate, checked cursor
   byte offset, UTF-8 slice and exact prefix; reject out-of-range or stale candidates and a
-  cursor inside a reference key/path rather than splice an unrelated suffix. Failure does
+  cursor inside a reference key/path or command rather than splice an unrelated suffix.
+  TeX single-file arguments retain embedded spaces/commas and require a closing brace or
+  end of buffer at the cursor; multi-file `\bibliography` also permits a comma between
+  paths, while reference-key comma/whitespace separators remain unchanged. Command and
+  Typst `@` completion conservatively reject an adjacent non-ASCII non-whitespace suffix
+  (including combining marks) without broadening their token grammar. Failure does
   not change the buffer, original, dirty flag or revision; successful completion changes
   only that prefix in the active buffer (existing ordinary Save/autosave and UI Undo policy,
   no new write, permission, provider or network route). Regression-first engine JSON tests
   reproduce the former invalid-boundary panic and Unicode mid-token acceptance, then
-  exercise TeX citations/labels/input and Typst references/include with accented text,
-  non-ASCII whitespace and Unicode filenames. Headless AccessKit selection and one-step
+  exercise TeX citations/labels/paths and Typst references/include with accented text,
+  non-ASCII whitespace, Unicode filenames with embedded spaces/commas, and existing
+  decomposed bibliography keys or commands with an ambiguous adjacent letter/mark.
+  Headless AccessKit selection and one-step
   Undo cover both existing Code editor backends; native IME/AT remain unverified.
 - **Review**: an imported comment's path and char range are untrusted data. Exercise absolute and
   traversal names, names absent from the exact current project index, symlink or FIFO replacement

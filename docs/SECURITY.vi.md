@@ -68,12 +68,19 @@
   Unicode scalar, còn cả parser lệnh local và parser tham chiếu/đường dẫn trả khoảng byte
   UTF-8 chính xác. Trước khi sửa, kiểm gợi ý local đã chọn, byte offset con trỏ hợp lệ,
   lát UTF-8 và prefix chính xác; từ chối gợi ý ngoài phạm vi/cũ hoặc con trỏ ở giữa
-  khóa tham chiếu/đường dẫn thay vì chèn vào phần đuôi không liên quan. Khi lỗi giữ nguyên
+  khóa tham chiếu/đường dẫn hay lệnh thay vì chèn vào phần đuôi không liên quan.
+  Đối số đường dẫn một file TeX giữ dấu cách/phẩy bên trong và yêu cầu con trỏ trước
+  ngoặc nhọn đóng hoặc cuối buffer; `\bibliography` nhiều file cũng cho phép dấu phẩy
+  phân cách đường dẫn, còn dấu phẩy/khoảng trắng phân cách khóa tham chiếu không đổi.
+  Completion lệnh và Typst `@` từ chối thận trọng hậu tố không ASCII liền kề, không là
+  khoảng trắng (gồm dấu kết hợp), không mở rộng ngữ pháp token. Khi lỗi giữ nguyên
   buffer, original, cờ dirty và revision; completion thành công chỉ thay prefix đó
   trong buffer active (giữ chính sách Save/autosave thường và Undo UI hiện có, không thêm
   đường ghi, quyền, provider hay mạng). Regression engine JSON viết trước tái hiện panic
   biên byte cũ và chấp nhận sai con trỏ giữa token Unicode, rồi kiểm citation/label/input
-  TeX, reference/include Typst với dấu tiếng Việt, dấu cách không ASCII và tên file Unicode.
+  TeX (cả đường dẫn), reference/include Typst với dấu tiếng Việt, dấu cách không ASCII,
+  tên file Unicode có dấu cách/phẩy bên trong, khóa bibliography dạng tổ hợp đang có
+  hoặc lệnh có chữ/dấu kết hợp liền kề mơ hồ.
   Test AccessKit headless chọn gợi ý và Undo một bước trên cả hai backend Code hiện có;
   IME/AT native chưa kiểm chứng.
 - **Góp ý**: đường dẫn và khoảng ký tự của góp ý nhập vào là dữ liệu không tin cậy. Thử đường

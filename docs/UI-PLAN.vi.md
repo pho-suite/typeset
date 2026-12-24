@@ -1256,8 +1256,10 @@ toàn bộ acceptance hay native QA.
 **TC04 theo dõi completion Unicode (24/12/2026, R2):** con trỏ UI/JSON vẫn đếm Unicode
 scalar; khoảng thay thế lệnh và tham chiếu/đường dẫn đều dùng byte UTF-8 nhất quán.
 Kiểm lại đúng prefix và con trỏ hiện tại trước khi sửa buffer, từ chối con trỏ ở giữa
-khóa/đường dẫn. Regression lệnh engine thực và AccessKit chọn gợi ý/Undo tổng hợp bao quát
-LaTeX và Typst. Không đổi provider, Save/build tự động, chính sách Undo hiện có hay nghiệm
+khóa/đường dẫn/lệnh, kể cả trước chữ Unicode/dấu kết hợp mơ hồ hoặc giữa tên file TeX có
+dấu cách/phẩy (giữ dấu phân cách citation và bibliography nhiều file).
+Regression lệnh engine thực và AccessKit chọn gợi ý/Undo tổng hợp bao quát LaTeX và Typst.
+Không đổi provider, Save/build tự động, chính sách Undo hiện có hay nghiệm
 thu native. Xem SECURITY mục 4; không khẳng định hoàn tất parser/TC04 rộng hơn.
 
 Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quyết định dependency/policy; chúng không
