@@ -6131,27 +6131,127 @@ fn dialogs_raise_no_id_clash_on_their_first_frames() {
     }
 }
 
+/// The workspace QA evidence is based only on the checkout's tracked synthetic sample,
+/// never a user's editable seeded sample or open project. The optional built PDF fixture is
+/// deliberately ignored by git; the picture task requires it, and never invokes a compiler.
+fn workspace_qa_fixture(with_pdf: bool) -> tempfile::TempDir {
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample/hello");
+    let copy = tempfile::tempdir().unwrap();
+    std::fs::create_dir(copy.path().join("sections")).unwrap();
+    for name in ["main.tex", "pho-typeset.toml", "sections/method.tex"] {
+        std::fs::copy(sample.join(name), copy.path().join(name)).unwrap();
+    }
+    if with_pdf {
+        std::fs::copy(sample.join("main.pdf"), copy.path().join("main.pdf")).expect("workspace pictures require the matching built sample PDF");
+    }
+    copy
+}
+
+#[test]
+fn workspace_synthetic_dpi_keeps_localized_editor_and_compile_controls_reachable() {
+    let copy = workspace_qa_fixture(false);
+    let original = std::fs::read(copy.path().join("main.tex")).unwrap();
+    // Screen size is deliberately in logical points. The raw viewport scale is synthetic,
+    // not a claim about native OS scaling, actual screen readers or input methods.
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024.0, 768.0));
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        for scale in [1.25, 1.5] {
+            let ctx = host_context();
+            let mut app = PhoTypesetApp::empty();
+            app.autosave = false;
+            assert!(app.open_project(copy.path().into(), None, false));
+            app.screen = Screen::Editor;
+            app.pane_layout = PaneLayout::Split;
+            app.toast = None;
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut tree = None;
+            for _ in 0..4 {
+                let mut input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+                crate::fonts::pho_input(&ctx);
+                let mut output = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
+                tree = output.platform_output.accesskit_update;
+                output.textures_delta.clear();
+            }
+            assert!((ctx.pixels_per_point() - scale).abs() < 0.001, "wrong synthetic scale {scale}");
+            let tree = tree.expect("accessible workspace");
+            let find = |role, name| {
+                let bounds = tree
+                    .nodes
+                    .iter()
+                    .find(|(_, node)| node.role() == role && node.label() == Some(name))
+                    .and_then(|(_, node)| node.bounds())
+                    .unwrap_or_else(|| panic!("missing {name:?} at {scale} {language}"));
+                assert!(
+                    bounds.x0 >= -1.0
+                        && bounds.x1 <= f64::from(screen.width()) + 1.0
+                        && bounds.y0 >= -1.0
+                        && bounds.y1 <= f64::from(screen.height()) + 1.0,
+                    "{name:?} clipped at {scale} {language}: {bounds:?}"
+                );
+                bounds
+            };
+            let code = find(egui::Role::RadioButton, i18n::t("Code"));
+            let visual = find(egui::Role::RadioButton, i18n::t("Visual"));
+            find(egui::Role::Button, i18n::t("Compile"));
+            find(egui::Role::Tab, "main.tex");
+            assert!(code.x1 <= visual.x0 + 1.0 || visual.x1 <= code.x0 + 1.0, "editor mode controls overlap at {scale} {language}");
+            assert!(!app.build_trusted && !app.session.active_document().unwrap().dirty);
+        }
+    }
+    assert!(i18n::set_language("en"));
+    assert_eq!(std::fs::read(copy.path().join("main.tex")).unwrap(), original);
+}
+
 #[test]
 #[ignore = "writes workspace images for review"]
 fn workspace_pictures() {
-    let out = PathBuf::from(std::env::var_os("WORKSPACE_PICTURES").unwrap());
+    let out = PathBuf::from(std::env::var_os("WORKSPACE_PICTURES").expect("set a dedicated output directory"));
+    assert!(out.is_dir(), "create a dedicated picture output directory first");
+    assert!(i18n::set_language("en"));
     let _gpu = crate::snapshots::gpu_lock();
-    for (width, height, theme) in [(900, 600, egui::Theme::Light), (1366, 768, egui::Theme::Dark), (1920, 1080, egui::Theme::Light)] {
-        let (_copy, mut app) = zoomed_pdf_app(0).unwrap();
-        let outline = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
-        app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
-        app.outline_revision = Some(app.session.revision());
-        let mut frame = eframe::Frame::_new_kittest();
-        let mut harness = egui_kittest::Harness::builder()
-            .with_context(crate::snapshots::context())
-            .with_size(vec2(width as f32, height as f32))
-            .with_theme(theme)
-            .wgpu()
-            .build_ui(|ui| app.ui(ui, &mut frame));
-        for _ in 0..16 {
-            crate::fonts::pho_input(&harness.ctx);
-            harness.step();
+    for (width, height) in [(900, 600), (1024, 768), (1366, 768), (1920, 1080)] {
+        for (theme, name) in [(egui::Theme::Light, "light"), (egui::Theme::Dark, "dark")] {
+            let copy = workspace_qa_fixture(true);
+            let original = std::fs::read(copy.path().join("main.tex")).unwrap();
+            let mut app = PhoTypesetApp::empty();
+            app.autosave = false;
+            assert!(app.open_project(copy.path().into(), None, false));
+            app.screen = Screen::Editor;
+            app.pane_layout = PaneLayout::Split;
+            app.toast = None;
+            app.load_pdf();
+            let outline = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
+            app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
+            app.outline_revision = Some(app.session.revision());
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut harness = egui_kittest::Harness::builder()
+                .with_context(crate::snapshots::context())
+                .with_size(vec2(width as f32, height as f32))
+                .with_pixels_per_point(1.0)
+                .with_theme(theme)
+                .wgpu()
+                .build_ui_state(|ui, app: &mut PhoTypesetApp| app.ui(ui, &mut frame), app);
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while harness.state().pdf.page_count() == 0 && std::time::Instant::now() < deadline {
+                crate::fonts::pho_input(&harness.ctx);
+                harness.step();
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            assert_eq!(harness.state().pdf.page_count(), 1, "synthetic one-page fixture not loaded");
+            // Allow the raster worker and texture upload to settle; the final PNG still needs
+            // human visual inspection. This is not a render/drag latency benchmark.
+            for _ in 0..24 {
+                crate::fonts::pho_input(&harness.ctx);
+                harness.step();
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            let image = crate::snapshots::render(&mut harness).expect("workspace QA requires a renderer");
+            assert_eq!(image.dimensions(), (width, height));
+            assert!(!harness.state().build_trusted && !harness.state().session.active_document().unwrap().dirty);
+            image.save(out.join(format!("workspace-{width}x{height}-{name}.png"))).unwrap();
+            assert_eq!(std::fs::read(copy.path().join("main.tex")).unwrap(), original);
         }
-        crate::snapshots::render(&mut harness).unwrap().save(out.join(format!("workspace-{width}.png"))).unwrap();
     }
 }
