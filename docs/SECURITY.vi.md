@@ -272,9 +272,22 @@
   phân trang và cuộn chi tiết không đổi định danh. Confirm kiểm lại C1
   chính xác một lần; lỗi cũ/chưa chắc chắn báo rõ, không retry hay fallback
   legacy. Replay idempotent, không đổi nguồn/checkpoint recovery/gói, tự lưu nguồn,
-  neo lại, biên dịch, mạng, dependency hoặc quyền mới; xuất v2 vẫn tắt.
+  neo lại, biên dịch, mạng, dependency hoặc quyền mới.
   Bằng chứng test AccessKit tổng hợp thật và adapter C1; QA native picker/
   nền tảng/AT vẫn mở.
+- **Runtime xuất góp ý (R2-3D3)**: chỉ Manage versioned sạch, chuyển view ghim
+  thực tế không clone qua picker path mới rõ, không probe mode chưa ghim. Guard
+  generation/project/epoch/revision/acceptance sống trong RAM, chọn rõ chuỗi
+  mới/có sẵn, hàng/core/reply/cha, không đăng ký/copy/union/flatten hay nguồn chọn
+  ngầm. Preview byte portable chính xác theo trang và nhánh giữ bỏ qua, trạng
+  thái mẫu dirty/lịch sử/detached/không khả dụng; không xuất quyết định riêng hay
+  recovery/tệp nguồn. Confirm một lần qua D2 biên nhận đã kiểm trước file và
+  đọc lại no-replace đã kiểm; phân biệt metadata chưa kiểm, biên nhận đã kiểm với
+  file chưa công bố/chưa xác minh và tên stage chẩn đoán. Không cleanup tên lạ;
+  retry rõ ràng biên nhận đúng mới kiểm sang tên ngoài hiện chưa tồn tại, cùng ID/nội dung,
+  không đọc nguồn khi retry. Hủy/Escape/đổi project bỏ ghim. Không ghi nguồn/
+  recovery, build, mạng, dependency, quyền hay fallback legacy; race tên D2/
+  QA native còn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

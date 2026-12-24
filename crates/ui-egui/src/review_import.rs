@@ -18,7 +18,7 @@ use pho_typeset_engine::{
 use crate::{
     PhoTypesetApp, components, dialogs,
     i18n::{t, tf},
-    review_runtime::Slot,
+    review_runtime::{ExchangeScope, Slot},
     widgets,
 };
 
@@ -41,16 +41,6 @@ fn pick_packet() -> Option<PathBuf> {
     {
         rfd::FileDialog::new().set_title(t("Choose feedback packet")).add_filter("JSON", &["json"]).pick_file()
     }
-}
-
-/// In-memory controller generation only. The typed Manage/selection/preview
-/// already proves the store is versioned and holds the actual filesystem pins.
-/// Never probe the current path's mode before those pins are revalidated.
-#[derive(PartialEq, Eq)]
-pub(crate) struct ImportScope {
-    epoch: u64,
-    root: PathBuf,
-    revision: u64,
 }
 
 #[derive(Clone)]
@@ -638,15 +628,15 @@ impl PreviewPage {
 }
 
 impl PhoTypesetApp {
-    fn import_scope(&self) -> Result<ImportScope, String> {
+    fn import_scope(&self) -> Result<ExchangeScope, String> {
         if self.review_acceptance.is_some() {
             return Err(t("Open versioned Review and finish any live acceptance before importing.").into());
         }
         let project = self.session.project().ok_or_else(|| t("Open a project to review comments.").to_owned())?;
-        Ok(ImportScope { epoch: self.review_runtime.epoch(), root: project.root().to_owned(), revision: self.session.revision() })
+        Ok(ExchangeScope { epoch: self.review_runtime.epoch(), root: project.root().to_owned(), revision: self.session.revision() })
     }
 
-    fn verify_import_scope(&self, scope: &ImportScope) -> Result<(), String> {
+    fn verify_import_scope(&self, scope: &ExchangeScope) -> Result<(), String> {
         if &self.import_scope()? != scope {
             return Err(t("Review preview is stale; reopen Review.").into());
         }
@@ -691,7 +681,7 @@ impl PhoTypesetApp {
         }
     }
 
-    fn show_import_options(&mut self, selection: ImportSelection, series: String, candidates: Vec<LegacyCandidate>, scope: ImportScope) {
+    fn show_import_options(&mut self, selection: ImportSelection, series: String, candidates: Vec<LegacyCandidate>, scope: ExchangeScope) {
         let mut page = OptionsPage::from_selection(&selection, series.clone(), candidates);
         page.generation = self.review_runtime.put(Slot::ImportSelection { selection: Box::new(selection), series: Some(series), scope });
         self.dialogs.open(dialogs::AppDialog::ReviewImport { page: Box::new(Page::Options(Box::new(page))) });

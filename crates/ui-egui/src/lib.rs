@@ -37,6 +37,7 @@ mod perf;
 mod project_flow;
 mod project_search;
 mod review_decision;
+mod review_export;
 mod review_import;
 mod review_panel;
 mod review_runtime;

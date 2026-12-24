@@ -1134,6 +1134,9 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewImportAction(generation, action)) => {
                 self.versioned_import_action(generation, *action)
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewExportAction(generation, action)) => {
+                self.versioned_export_action(generation, *action)
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewUpgradeConfirm(generation)) => self.confirm_review_upgrade(generation),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewChangeConfirm(generation)) => self.confirm_review_change(generation),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ReviewReconcileConfirm(generation)) => {
