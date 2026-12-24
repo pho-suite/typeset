@@ -9,6 +9,8 @@ không đổi kiến trúc compiler, không bundle TeX/Typst, không tự mở r
 **Mục tiêu:** một phong cách **hiện đại, thống nhất** trên mọi màn hình — nhìn một góc bất kỳ cũng
 nhận ra cùng một sản phẩm — và **nhanh**: không tốn CPU khi đứng yên, gõ không trễ với file lớn.
 
+**Roadmap visual mới (24/12/2026, chỉ kế hoạch):** [UI/UX theo tham chiếu Overleaf](OVERLEAF-UX-ROADMAP.vi.md), gồm palette riêng Typeset, button, baseline và nghiệm thu từng phase. Giữ backlog reliability/R2 tách riêng.
+
 File này mô tả *đích đến* và *thứ tự làm*. Phần nào làm xong thì chuyển vào
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) (nơi mô tả cái đang có).
 

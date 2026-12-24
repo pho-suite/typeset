@@ -1,0 +1,146 @@
+# PHO Typeset — Roadmap UI/UX theo tham chiếu Overleaf
+
+**English:** [OVERLEAF-UX-ROADMAP.en.md](OVERLEAF-UX-ROADMAP.en.md).
+**Ngày:** 24/12/2026 · **Mốc:** main `79220b45ead88e756bd1d0503171b17aca9009dd` (PR22–46).
+**Trạng thái:** kế hoạch giao diện; chưa triển khai đổi style và chưa xác nhận QA native mới.
+
+## 1. Mục tiêu và bằng chứng
+
+Mục tiêu của người dùng: làm workspace viết tài liệu gần trải nghiệm Overleaf nhất trong khả
+năng thực tế, gồm hệ phân cấp button, palette xanh lá, tỷ lệ, độ dày menu, hover/focus/selection
+và tương tác. Giữ tên, logo, icon được cấp phép của PHO, workflow local-first, lifecycle cửa sổ
+desktop và accessibility EN/VI. Mục tiêu visual này mở rộng mục tiêu học bố cục cũ, không cho phép
+copy mã/asset/branding hay nới bảo mật.
+
+Đã xem 33 ảnh tham chiếu local trong `ChatGPTReview/overleaf-ui-2026-12-22/` (22/12/2026,
+1920×1080, chủ yếu theme sáng), PLAN/CLASSIFICATION đi kèm, bộ ảnh Typeset
+`ChatGPTReview/workspace-egui-2026-12-24/` (900/1366/1920) và bằng chứng render headless
+WORKSPACE-QA ngày 24/12 (900×600, 1024×768, 1366×768, 1920×1080, light/dark). Các ảnh
+Typeset có trước một số thay đổi merge. Đã chụp lại ngày 24/12 lúc 14:39, dùng UI main
+79220b4 cộng candidate ProjectStore chỉ sửa khóa (không đổi UI), bằng test ignored
+`workspace_pictures` hiện có. Đã inspect 8 PNG render thật ở bốn viewport nêu trên, hai
+theme; test 1/1 pass, fixture PDF nhận dạng Unverified, source không đổi, build untrusted,
+autosave tắt. Đây là workspace hiện tại ở headless, không phải ảnh desktop native: viewport
+giả lập không xác nhận caption OS hay hành vi window manager. P0 còn cần các trạng thái
+tổng hợp tương đương khác và chụp lại candidate mới trước đổi style. Tuyệt đối không commit/đưa ảnh Overleaf, tên dự án/tài khoản,
+nội dung tài liệu, URL hay screenshot cá nhân vào repo. So sánh UI bằng fixture tổng hợp,
+loại browser chrome/OS frame và pixel riêng nội dung tài liệu.
+
+PLAN ngày 22/12 trước chủ yếu xử lý chức năng còn thiếu; PR22–46 đã làm workspace thu gọn,
+search, Code/Visual semantic, Review, History, dashboard, References local, Feedback, PDF giữ
+trang khi resize và title bar tích hợp. Không viết lại các luồng này hay coi nút cloud là gap.
+Đây là đợt visual/interaction riêng.
+
+### Màu quan sát (lấy mẫu vùng đồng nhất trong ảnh, không dùng CSS Overleaf)
+
+| Vai trò | Overleaf light | PHO light (workspace 1366 mới) | Đích |
+|---|---|---|---|
+| Compile / New project / mode chọn | `#098842` | `#1B77D7` | pill xanh lá, chữ trắng |
+| Page/editor/menu | `#FFFFFF` | `#FFFFFF` | nền trắng sạch |
+| Canvas PDF/workspace | `#F4F5F6` | PDF `#D6D6D6`, frame `#F0F0F0` | neutral sáng hơn, trang nổi rõ |
+| Hàng tree/nav chọn | `#EAF6EF`, chữ gần `#195936` | `#CCCCCC`, icon xanh dương | mảng xanh nhạt và trạng thái rõ |
+| Track mode/đường phân cách | `#E7E9EE` | xám | viền/toggle neutral lạnh |
+| Chữ chính | gần `#1B222C` | editor `#2A2C30` | neutral dễ đọc, không làm mờ chữ active |
+
+Các giá trị trên là số đo tham chiếu, không phải specification sao chép. Đề xuất palette PHO
+riêng nhưng cùng cảm giác: primary light `#0B8545` chữ trắng (~4,71:1), hover `#08733C`,
+pressed `#075E32`, chữ chính `#1D2730`, phụ `#5E6B78`, surface trắng, canvas/frame
+`#F1F3F2`, separator đề xuất `#DCE4E1` (~1,16:1 trên frame), divider nền nổi
+`#E4EAE8`, selected `#D9EAE0` với chữ `#195B37`, control edge
+`#70827C`. Nền chọn rõ trên frame, không hạ chuẩn contrast để khớp tuyệt đối. Không có bộ
+Overleaf dark đối chiếu tương đương trong ảnh đã xem: palette đề xuất dark charcoal-green
+(`#182422`, `#23312D`, `#2B3B35`), green sáng (ví dụ `#65D49B` chữ tối `#143527`)
+và chữ neutral sáng. Đo màu đã composite thực tế; điều chỉnh đầy đủ token theo test contrast
+hiện có; separator phải giữ ≥1,15 trên frame/surface (divider sáng trên nền trắng không mặc
+nhiên đạt chuẩn separator). Giữ giấy PDF trắng trừ tùy chọn dark preview của người dùng. Không tô xanh cả syntax,
+cảnh báo/lỗi/diff.
+
+## 2. Ma trận gap và hướng thiết kế
+
+| Nhóm ảnh | Hiện trạng (main/ảnh baseline) | Đích visual/tương tác, không viết lại chức năng |
+|---|---|---|
+| 01–06 Dashboard | All/Workspace/Favorites/Templates/Archive/Trash, tag/search local, style suite | Nav gần trắng, canvas xám sáng, hàng gọn, tag chọn xanh nhạt, count, search icon, pill New project; metadata local, không Owner cloud/Account/Upgrade/Shared |
+| 07 Editor | rail/tree/outline/editor/PDF resize, Code/Visual, title bar mới; compile xanh dương, vùng chọn xám | Panel phẳng sát nhau, đường kẻ mảnh, header/tab/toolbar/PDF căn hàng, giảm viền đôi, mặc định giữ gap 4pt hiện có, nút mode xanh lá, icon nhẹ và nguồn dày vừa đủ; toolbar rộng 1920 vẫn còn nhiều thao tác trong More |
+| 08 Search | case/word/keyboard và nhóm kết quả đã có | Input + Search gọn, marker toggle, kết quả/empty state có padding, kết quả active rõ |
+| 09–13 Sidebar | Git/References/Review/AI/help local; Review và quyết định có guard | rail icon và selected đồng bộ, tiêu đề/close rõ, tab Current file/Overview ở nơi có luồng thật; không làm chat collaborator hay integration giả |
+| 14–19 Settings | Editor/Compiler/Appearance/References... local | layout tab trái, field phải, mô tả secondary, toggle xanh, control border rõ, footer scroll; không subscription/account/notification cloud |
+| 20–26 Menu | command catalog, editor/insert/format | Icon/text không fill lúc idle, hover/check/disabled, nhóm separator, shortcut phải, popup cuộn và menu con tốt; không thêm hành vi phá huỷ |
+| 27 History | timeline/labels/compare/restore an toàn local đã merge | view lịch sử riêng, list file trái, diff read-only giữa, timeline/label phải, restore wording an toàn; không premium gate |
+| 28 Layout | split/editor-only/PDF-only/focus, title bar tích hợp | popover check + icon/label/shortcut, caption sau Layout ở nền tảng hỗ trợ; giữ native fallback |
+| 29–32 Compile/Logs/PDF | compile/Stop có trust, PDF last-good, logs, zoom/download, đang làm F07 | split button xanh và dropdown riêng, toolbar gọn, tab/count/diagnostic/back PDF, page/zoom bên phải, menu cuộn khi hẹp; không che stale/trust/error |
+| 33 AI | opt-in hiện có | chỉ chỉnh style của control thật, không TeXGPT brand, model/service mới hay auto-send |
+
+## 3. Chuẩn component và geometry
+
+- Đo phần nội dung app, không browser chrome. Ảnh 1920 cho rail khoảng 40px, sidebar file khoảng
+  280px, code/PDF chia phần còn lại (~40%/40% bề rộng nội dung). Các số là mục tiêu logical
+  point, không phải pixel thiết bị: rail 40–44pt, sidebar 240–280pt ở cửa sổ rộng, tab/toolbar
+  32–36pt, header chính 36–40pt, row file/menu 28–32pt, nhịp 4/8/12pt. Hit/focus target vẫn
+  ≥28–32pt, Accessibility name không mất vì ellipsis; không thu nhỏ quá để giống ảnh.
+- Primary pill/split (Compile, New project, xác nhận an toàn phù hợp): cao visual 28–32pt,
+  bo khoảng nửa chiều cao, chữ rõ, divider và vùng focus riêng cho nút chính/chevron. Màu
+  Stop/error/destructive vẫn semantic. Secondary outline/neutral bo 4–6pt, viền nhẹ; icon
+  toolbar phẳng lúc idle, hover nhạt và focus/active rõ. Code/Visual chung một segmented track,
+  pill xanh cho mode chọn; không có mode thứ ba. Input/dialog button độ cao nhất quán,
+  popup separator phẳng và shadow vừa phải, không thêm viền đôi.
+- Căn pane header/tab/PDF toolbar; mặc định giữ gap 4pt đã chốt trong §10.3, chỉ thử geometry
+phẳng hơn mà không bỏ gap nếu owner chưa duyệt riêng. Ảnh 1920 mới vẫn chủ yếu Undo/Redo/Heading/B/I/More,
+ảnh 900/1024 chủ đích overflow. VUX-2 cần hiển thị thêm lệnh có sẵn khi pane rộng theo kích
+thước thật, không viết lại command. Splitter mảnh có vùng kéo/resize lớn disjoint, tên
+  trợ năng và semantics double-click/focus. Ở 900/1024 đưa thao tác phụ vào overflow có tên,
+  Layout, Compile/Stop, Code/Visual, Close, page/zoom chính luôn truy cập. Giữ caption
+  drag/resize/dirty Close và fallback native; không giả browser header/copy brand.
+- Một định nghĩa theme **riêng Typeset** trong `theme.rs` bằng pins/`RootEnv` của craft-theme
+  hiện có và semantic `Tokens`, để cả craft-ui lẫn `widgets.rs` lấy cùng palette. Không đổi
+  dependency/revision/theme mặc định các app PHO khác. Giữ preference System/Light/Dark.
+  Nếu cần tùy chọn lưu lại suite/classic style, tách settings R2 riêng, không tạo state thứ hai
+  trong đợt visual. Không thay logo/asset chung của PHO.
+- File dự kiến: `theme.rs`, `components.rs`, `widgets.rs`, `icons.rs`, `shell.rs`,
+  `window_chrome.rs`, `editor.rs`, `dashboard.rs`, `dialogs.rs`/`app_dialogs.rs`,
+  `review_panel.rs`, `review_runtime.rs`, `history_view.rs`, `pdf_pane.rs`, `pdf.rs`,
+  i18n và test/snapshot. Tách style khỏi F07 worker, F05 metadata và sửa khóa;
+  không viết lại safety logic/backend để giống ảnh.
+
+## 4. Roadmap triển khai (PR nhỏ, review riêng)
+
+| Phase | Ưu tiên/rủi ro | Phạm vi và điều kiện xong |
+|---|---|---|
+| VUX-0 baseline và inventory | P0 R0 | Đã chụp lại tám PNG workspace headless (EN, hai theme, 1×); bổ sung các trạng thái tương đương và ma trận EN/VI/scale trên candidate exact; ghi role/màu/hình học/trạng thái, map 33 ảnh. Ảnh native hiện tại chỉ khi owner cho phép; không chụp cả desktop. Không đổi code/style. |
+| VUX-1 palette + button | P1 R1 | Pins green/neutral riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled/pressed. Test component/AccessKit thật, review snapshot; owner xem style trước phase sau. |
+| VUX-2 editor chrome, density | P1 R1 | Rail/tree/outline/tab/editor/PDF toolbar, panel trắng phẳng/viền mảnh, button family, tỷ lệ/overflow compact. Giữ Code/Visual semantic, split/focus/titlebar thật, test dirty Close, bàn phím, source không đổi. |
+| VUX-3 dashboard | P1 R1 | Style nav/search/table/tag/empty/count/footer, responsive; giữ metadata semantics và Favorites/Templates/Archive/Trash. Test active project/metadata guard, hidden filter/bàn phím; mutation metadata mới phải R2 riêng. |
+| VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | Panel hierarchy, line/tab/timeline/diff, menu separator/check/shortcut và cuộn/overflow. Test generation stale, Accept/Reject/Undo/Restore guard, không đổi format portable. |
+| VUX-5 Settings, PDF/Logs | P1 R1 visual, R2 nếu đổi hành vi | Field/tab/toggle nhóm, footer/scroll, popover đồng bộ, log và toolbar, page/zoom/download. Sau F07 worker ổn định; giữ trust/warning/Stop/freshness/receipt-first/no-clobber. |
+| VUX-6 QA và evidence | P0/P1 R0 | Render trước/sau fixture cùng trạng thái, hai theme và tỷ lệ; inspect toàn bộ, full gate, native QA W01–08 incl trợ năng/IME/window manager. Không tuyên bố 1:1/native pass từ headless. |
+
+Người dùng yêu cầu roadmap, không mặc nhiên duyệt feature R2/R3 mới. Backend/dependency/
+shared-theme rev, PDF cửa sổ phụ, account/network, AI auto-send, đổi semantics ghi source hay
+field settings/registry mới phải scope và xin duyệt riêng. P3 tùy chọn giữ trong UI-PLAN.
+
+## 5. Nghiệm thu và rubric review
+
+- Mỗi PR: reviewer độc lập, full gate nguyên vẹn (`REQUIRE_SNAPSHOTS=1
+  ./scripts/security-check.sh`), hai CI xanh, không còn finding P1/P2; chỉ cập nhật snapshot
+  thay đổi có chủ đích và inspect. Không raw color/spacing ngoài kit, không control giả/
+  copy screenshot asset, app local tiếp tục chạy.
+- Trạng thái cần đối chiếu: dashboard full/empty/tag/search; editor split/editor-only/PDF-only,
+  Code/Visual, overflow nhỏ; search có/trống, Review không/có comment và dirty guard, history
+  snapshot/diff; Settings Editor/Compiler/Appearance/References; menu Layout/Recompile/PDF
+  zoom và popup; log/error/warning/compiler running/Stop, PDF Outdated/Unverified. Chỉ fixture
+  tổng hợp, không caption/tài liệu/người dùng thật.
+- Đo được: test contrast hiện hữu ≥4,5:1 chữ chính/phụ/enabled và chữ trên primary, ≥3:1
+  border control/focus/active icon; test layer separation/syntax/diff dễ đọc. Header căn hàng
+  sai lệch không giải thích ≤2pt; không clipping button/menu/header ở 900×600 và 1024×768
+  logical, EN/VI 100/125/150%. AccessKit bounds dương, bàn phím Tab/Enter/Space/Esc,
+  disabled/shortcut hiện hữu, Space không chèn source ngoài ý muốn; mở rộng test hover/focus/pressed/
+  selected/disabled (contrast test hiện tại chưa đo đủ mọi state); tooltip/name cho icon.
+- Giữ budget hiệu năng: không I/O mỗi frame/mạng khi đổi style; đo idle CPU, typing latency,
+  resize/render PDF peak memory với fixture và kết quả F03/F07, ghi p50/p95, máy/scale và
+  regression thật nếu có.
+- Native Linux/X11/Wayland, Windows/macOS package: kéo/resize/thu/phóng/khôi phục/đóng,
+  snap, monitor DPI, IME, Orca/NVDA/VoiceOver, clean install/recover phải nghiệm thu thật
+  trước release. Ảnh headless chỉ evidence, owner có thể duyệt thẩm mỹ riêng.
+
+**Thứ tự khuyến nghị:** VUX-0/1/2 trước để giải quyết ngay màu/button/chrome, giữ an toàn các
+chức năng đã có. Chỉ cập nhật bảng design system thực thi sau khi mỗi PR visual merge.
+F03/F05/F07/ProjectStore và QA nền tảng vẫn là công việc tách riêng, không trộn redesign vào R2.
