@@ -1862,3 +1862,34 @@ and workspace snapshots storing `visual` or `wysiwyg` both open as Visual; new s
 This supersedes the historical three-mode descriptions in the earlier dated entries. Test the
 mode switch, legacy settings/snapshot migration, undo, IME, caret and hidden-markup invariants;
 manual native IME/accessibility/scaling verification remains open.
+
+
+### 10.6. Review reader alongside source (R2, first slice)
+
+A Review rail opens a nonmodal local reader with This file/Whole project and
+All/Unresolved/Resolved filters, counts, read-only quote/diff/replies, and a guarded Go to comment
+action. Selection is by the existing comment's value identity (file, offsets, quote, text and
+suggestion), not its row index; indistinguishable duplicates cannot navigate. The reader caches
+status for the selected comment only and revalidates against the indexed path and live buffer
+when Go is invoked. Stale ranges with a unique matching quote may navigate to its char offset;
+invalid, missing and ambiguous anchors are visibly blocked. No source is opened while merely
+listing comments in the new reader.
+
+The first slice retains the existing separate Comments mutation dialog, makes its source reads
+and jumps use the same safety boundary, refuses legacy Apply unless the current stored range/quote is
+exact and unique (including overlapping repeats) and the unique stored comment list still matches
+the modal snapshot, fixes the last-item delete panic, and does not add Accept/Reject or an Undo
+guarantee to the sidebar. Apply is disabled while the dialog has unsaved thread edits or
+uncommitted input; save and reopen the existing Comments dialog first. If the stored comments
+changed, preserve the rejected snapshot in a read-only copy with an explicit Copy JSON action and
+never write it over the fresh store. Comment import
+format and merge semantics are unchanged. No new dependency, network, compiler privilege, or
+source save action is introduced.
+
+Minimum acceptance: verify absolute/traversal/unindexed/missing paths, project ancestor/parent/final symlink and
+FIFO substitution, invalid UTF-8/oversized disk or buffer, malformed ranges/empty or overlapping duplicate quotes, source changes
+between inspection and navigation, invalid attempts leaving active document/buffers untouched,
+valid UTF-8 jump, reloading/switching projects without cross-project selection, keyboard and
+AccessKit controls, and deleting the final legacy comment. Real desktop en/vi, light/dark, DPI,
+IME and screen-reader checks are still pending. The second separately approved R2 slice will
+address safe Accept/Reject and transaction/Undo behavior.

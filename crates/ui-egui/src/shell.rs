@@ -424,6 +424,14 @@ impl PhoTypesetApp {
                     {
                         self.select_side_tab(SideTab::Bibliography);
                     }
+                    if widgets::rail_tab(ui, icons::REVIEW, i18n::t("Review comments"), self.show_left && self.side_tab == SideTab::Review).clicked()
+                    {
+                        if self.show_left && self.side_tab == SideTab::Review {
+                            self.show_left = false;
+                        } else {
+                            self.open_review();
+                        }
+                    }
                     ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
                         if widgets::rail_button(ui, icons::HELP, i18n::t("Help"), false).clicked() {
                             self.about_open = true;
@@ -469,6 +477,7 @@ impl PhoTypesetApp {
                     SideTab::Files => i18n::t("File tree"),
                     SideTab::Search => i18n::t("Search"),
                     SideTab::Bibliography => i18n::t("Bibliography"),
+                    SideTab::Review => i18n::t("Review"),
                 };
                 // Exactly as tall as the editor's tab row (less the card's 2 px top padding and the
                 // item gap before the rule), so the two header rules meet at one height; the title
@@ -503,6 +512,16 @@ impl PhoTypesetApp {
                     }
                     SideTab::Bibliography => {
                         self.show_bibliography(ui);
+                        return;
+                    }
+                    SideTab::Review => {
+                        match self.review.show(ui, &self.session, crate::recovery_directory().as_deref()) {
+                            Some(review_panel::ReviewAction::Manage) => self.open_comments(),
+                            Some(review_panel::ReviewAction::Jump(comment)) => {
+                                self.jump_to_comment(&comment);
+                            }
+                            None => {}
+                        }
                         return;
                     }
                 }
@@ -730,6 +749,10 @@ impl PhoTypesetApp {
         components::menu_separator(ui);
         if components::menu_item(ui, i18n::t("Symbol info"), self.session.active_document().is_some()).clicked() {
             self.open_semantic_info();
+            ui.close();
+        }
+        if components::menu_item(ui, i18n::t("Review comments"), self.session.project().is_some()).clicked() {
+            self.open_review();
             ui.close();
         }
         if components::menu_item(ui, i18n::t("Comments…"), self.session.project().is_some()).clicked() {

@@ -35,6 +35,7 @@ mod pdf_text;
 mod perf;
 mod project_flow;
 mod project_search;
+mod review_panel;
 mod search;
 mod settings;
 mod setup_view;
@@ -442,6 +443,7 @@ enum SideTab {
     Files,
     Search,
     Bibliography,
+    Review,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -707,6 +709,7 @@ pub struct PhoTypesetApp {
     preferred_engine: Option<Engine>,
     saved_settings: settings::UiSettings,
     side_tab: SideTab,
+    review: review_panel::ReviewPanel,
     right_tab: RightTab,
     log_filter: LogFilter,
     /// The raw log's search text.
@@ -985,6 +988,7 @@ impl PhoTypesetApp {
             preferred_engine: None,
             saved_settings: settings::UiSettings::default(),
             side_tab: SideTab::Files,
+            review: review_panel::ReviewPanel::default(),
             right_tab: RightTab::Preview,
             log_filter: LogFilter::All,
             log_query: String::new(),
@@ -1607,6 +1611,9 @@ impl PhoTypesetApp {
                 self.suggestions = completion::Suggestions::default();
                 self.search = search::Search::default();
                 self.project_search = project_search::ProjectSearch::default();
+                self.review = review_panel::ReviewPanel::default();
+                self.comments_revision = self.session.revision();
+                self.comments_due = None;
                 self.diagnostic_help = None;
                 self.diagnostic_ai = AiState::Idle;
                 self.selection = None;
@@ -2267,6 +2274,13 @@ impl PhoTypesetApp {
         self.show_left = true;
         self.side_tab = SideTab::Search;
         self.project_search.focus();
+    }
+
+    fn open_review(&mut self) {
+        self.focus_mode = false;
+        self.show_left = true;
+        self.side_tab = SideTab::Review;
+        self.review.invalidate();
     }
 
     /// A rail tab: selecting it shows that panel; selecting the shown one hides the panel.

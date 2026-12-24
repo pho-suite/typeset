@@ -268,21 +268,17 @@ impl PhoTypesetApp {
         }
         let mut changed = false;
         for comment in &mut comments {
-            let Some(target) =
-                paths.iter().find(|path| path.strip_prefix(&root).ok().is_some_and(|relative| relative.to_string_lossy() == comment.file))
-            else {
-                continue;
-            };
-            let text = self
-                .session
-                .documents()
+            if !paths
                 .iter()
-                .find(|document| &document.path == target)
-                .map(|document| document.text.clone())
-                .or_else(|| self.session.project().and_then(|project| project.read_text(target).ok()));
-            let Some(text) = text else { continue };
-            let moved =
-                delta_maps.get(&comment.file).and_then(|map| map.shift(comment)).unwrap_or_else(|| crate::comments_store::relocate(comment, &text));
+                .any(|path| self.session.project().is_some_and(|project| project.contains(path) && project.relative(path) == comment.file))
+            {
+                continue;
+            }
+            let Ok((path, text)) = self.session.review_source(&comment.file) else { continue };
+            if !paths.contains(&path) {
+                continue;
+            }
+            let moved = crate::comments_store::relocate_with_delta(comment, &text, delta_maps.get(&comment.file));
             if moved != *comment {
                 *comment = moved;
                 changed = true;
@@ -290,6 +286,7 @@ impl PhoTypesetApp {
         }
         if changed {
             let _ = crate::comments_store::save(&file, &comments);
+            self.review.invalidate();
         }
     }
 
@@ -375,6 +372,7 @@ impl PhoTypesetApp {
         if added > 0 {
             crate::comments_store::save(&file, &list)
                 .map_err(|error| i18n::tf("Could not save comments: {error}", &[("error", &error.to_string())]))?;
+            self.review.invalidate();
         }
         Ok(added)
     }
@@ -397,11 +395,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn open_comments_list(&mut self, list: Vec<crate::comments_store::Comment>, dirty: bool) {
-        let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) else {
-            self.notify_error(i18n::t("Open a project before adding comments"));
-            return;
-        };
-        if crate::recovery_directory().is_none() {
+        if self.session.project().is_none() || crate::recovery_directory().is_none() {
             self.notify_error(i18n::t("Open a project before adding comments"));
             return;
         }
@@ -410,25 +404,28 @@ impl PhoTypesetApp {
             if document.path != *path || end <= start {
                 return None;
             }
-            let chars: Vec<char> = document.text.chars().collect();
-            if *end > chars.len() {
+            let (checked, text) = self.session.review_source(&document.relative).ok()?;
+            if checked != *path || *end > text.chars().count() {
                 return None;
             }
-            Some((document.relative.clone(), *start, *end, chars[*start..*end].iter().collect()))
+            Some((document.relative.clone(), *start, *end, text.chars().skip(*start).take(*end - *start).collect()))
         });
-        let stale: Vec<bool> = list
-            .iter()
-            .map(|comment| {
-                let text = self
-                    .session
-                    .documents()
-                    .iter()
-                    .find(|document| document.relative == comment.file)
-                    .map(|document| document.text.clone())
-                    .or_else(|| self.session.project().and_then(|project| project.read_text(&root.join(&comment.file)).ok()));
-                text.is_none_or(|text| !crate::comments_store::anchored(comment, &text))
-            })
-            .collect();
+        // The legacy modal still shows stale flags. Read a guarded source at most once per file
+        // and drop it before moving to the next, rather than trusting paths supplied by comments.
+        let mut per_file = std::collections::BTreeMap::<&str, Vec<usize>>::new();
+        let mut identities = std::collections::HashMap::new();
+        for (index, comment) in list.iter().enumerate() {
+            per_file.entry(&comment.file).or_default().push(index);
+            *identities.entry(comment.identity()).or_insert(0_usize) += 1;
+        }
+        let mut stale = vec![true; list.len()];
+        for (file, indices) in per_file {
+            if let Ok((_, text)) = self.session.review_source(file) {
+                for index in indices {
+                    stale[index] = identities.get(&list[index].identity()) != Some(&1) || !crate::comments_store::safe_to_apply(&list[index], &text);
+                }
+            }
+        }
         self.dialogs.open(dialogs::AppDialog::Comments {
             list,
             stale,
@@ -440,7 +437,65 @@ impl PhoTypesetApp {
             anchor,
             focus: true,
             dirty,
+            copy_only: false,
         });
+    }
+
+    /// Preserve a refused modal snapshot without any path to saving it over the current store.
+    pub(crate) fn open_comments_copy(&mut self, list: Vec<crate::comments_store::Comment>) {
+        let stale = vec![false; list.len()];
+        self.dialogs.open(dialogs::AppDialog::Comments {
+            list,
+            stale,
+            selected: None,
+            text: String::new(),
+            reply: String::new(),
+            reply_to: None,
+            suggestion: String::new(),
+            anchor: None,
+            focus: false,
+            dirty: false,
+            copy_only: true,
+        });
+    }
+
+    /// Jump only after rechecking the indexed path, UTF-8 character range and quote.
+    pub(crate) fn jump_to_comment(&mut self, comment: &crate::comments_store::Comment) -> bool {
+        let (Some(root), Some(directory)) = (self.session.project().map(|project| project.root()), crate::recovery_directory()) else {
+            self.notify_error(i18n::t("Comment source unavailable or unsafe"));
+            return false;
+        };
+        // The sidebar may be displaying a previously loaded store. Do not navigate a removed
+        // or newly duplicated identity, even when its old quote still exists.
+        let current = crate::comments_store::load(&crate::comments_store::path(&directory, root));
+        let identity = comment.identity();
+        if !current.is_ok_and(|list| list.iter().filter(|candidate| candidate.identity() == identity).count() == 1) {
+            self.notify_error(i18n::t("Comment cannot be located safely; check its anchor."));
+            return false;
+        }
+        let Ok((path, text)) = self.session.review_source(&comment.file) else {
+            self.notify_error(i18n::t("Comment source unavailable or unsafe"));
+            return false;
+        };
+        let Some((start, _)) = crate::comments_store::anchor_status(comment, &text).range() else {
+            self.notify_error(i18n::t("Comment cannot be located safely; check its anchor."));
+            return false;
+        };
+        match self.session.open_review_source(&comment.file, &text) {
+            Ok(index) => {
+                self.set_active_document(index);
+                self.screen = Screen::Editor;
+                self.selection = None;
+                self.workspace_scroll_pending = None;
+                self.editor_cursor = Some((path, start));
+                self.cursor_char = start;
+                true
+            }
+            Err(error) => {
+                self.notify_error(error.to_string());
+                false
+            }
+        }
     }
 
     /// User snippets stored next to the recovery drafts.

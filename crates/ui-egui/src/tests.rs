@@ -289,6 +289,467 @@ fn applying_a_comment_suggestion_replaces_the_quote_and_resolves_it() {
 }
 
 #[test]
+fn review_sidebar_opens_nonmodal_and_jumps_to_the_checked_unicode_quote() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "main").unwrap();
+    std::fs::write(root.path().join("method.tex"), "🦀 đề line").unwrap();
+    std::fs::write(second.path().join("main.tex"), "second").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    let comment = crate::comments_store::Comment {
+        file: "method.tex".into(),
+        start: 2,
+        end: 4,
+        quote: "đề".into(),
+        text: "Good note".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: Some("chủ đề".into()),
+    };
+    let mut unsafe_comment = comment.clone();
+    unsafe_comment.file = second.path().join("main.tex").display().to_string();
+    unsafe_comment.text = "Unsafe note".into();
+    let directory = crate::recovery_directory().unwrap();
+    let store = crate::comments_store::path(&directory, app.session.project().unwrap().root());
+    let mut resolved = comment.clone();
+    resolved.file = "main.tex".into();
+    resolved.start = 0;
+    resolved.end = 4;
+    resolved.quote = "main".into();
+    resolved.text = "Done note".into();
+    resolved.resolved = true;
+    resolved.suggestion = None;
+    let mut duplicate = resolved.clone();
+    duplicate.text = "Duplicate note".into();
+    duplicate.resolved = false;
+    crate::comments_store::save(&store, &[comment.clone(), unsafe_comment.clone(), resolved, duplicate.clone(), duplicate]).unwrap();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let node = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+        tree.nodes.iter().find(|(_, node)| node.role() == role && node.label() == Some(label)).unwrap_or_else(|| panic!("no {label:?}")).0
+    };
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let rail = node(&tree, egui::Role::Tab, "Review comments");
+    frames.step(&mut app, click(rail));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.show_left && app.side_tab == SideTab::Review);
+    assert!(app.dialogs.open_dialogs().is_empty());
+    let choose = |frames: &mut Frames, app: &mut PhoTypesetApp, tree: &egui::accesskit::TreeUpdate, label, value| {
+        let control = node(tree, egui::Role::ComboBox, label);
+        frames.step(app, click(control));
+        let options = frames.step(app, vec![]);
+        let option = node(&options, egui::Role::ListBoxOption, value);
+        frames.step(app, click(option));
+        frames.step(app, vec![])
+    };
+    let tree = choose(&mut frames, &mut app, &tree, "Review scope", "This file");
+    assert!(!tree.nodes.iter().any(|(_, n)| n.label() == Some("method.tex · Unresolved: Good note")));
+    node(&tree, egui::Role::ListItem, "main.tex · Resolved: Done note");
+    let tree = choose(&mut frames, &mut app, &tree, "Review status", "Unresolved");
+    assert!(!tree.nodes.iter().any(|(_, n)| n.label() == Some("main.tex · Resolved: Done note")));
+    let duplicates = tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == egui::Role::ListItem && n.label() == Some("main.tex · Unresolved: Duplicate note"))
+        .collect::<Vec<_>>();
+    assert_eq!(duplicates.len(), 2);
+    assert_ne!(duplicates[0].0, duplicates[1].0);
+    frames.step(&mut app, click(duplicates[0].0));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, n)| n.label().or(n.value()) == Some("Ambiguous comment or quote")));
+    assert!(tree.nodes.iter().any(|(_, n)| n.label() == Some("Go to comment") && n.is_disabled()));
+    let tree = choose(&mut frames, &mut app, &tree, "Review status", "Resolved");
+    node(&tree, egui::Role::ListItem, "main.tex · Resolved: Done note");
+    assert!(!tree.nodes.iter().any(|(_, n)| n.label() == Some("main.tex · Unresolved: Duplicate note")));
+    let tree = choose(&mut frames, &mut app, &tree, "Review scope", "Whole project");
+    let tree = choose(&mut frames, &mut app, &tree, "Review status", "Unresolved");
+
+    let bad_label = format!("{} · Unresolved: Unsafe note", unsafe_comment.file);
+    let bad = node(&tree, egui::Role::ListItem, &bad_label);
+    frames.step(&mut app, click(bad));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()) == Some("Comment source unavailable or unsafe")));
+    assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Go to comment") && node.is_disabled()));
+    assert_eq!(app.session.active_document().unwrap().relative, "main.tex");
+    assert_eq!(app.session.documents().len(), 1);
+
+    let good = node(&tree, egui::Role::ListItem, "method.tex · Unresolved: Good note");
+    frames.step(&mut app, click(good));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()) == Some("Anchor matches")));
+    assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()) == Some("đề")));
+    // Refresh a reordered store; selection follows the identity, not the old row index.
+    let mut reordered = crate::comments_store::load(&store).unwrap();
+    reordered.reverse();
+    crate::comments_store::save(&store, &reordered).unwrap();
+    let refresh = node(&tree, egui::Role::Button, "Refresh");
+    frames.step(&mut app, click(refresh));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, n)| n.label() == Some("method.tex · Unresolved: Good note") && n.is_selected() == Some(true)));
+    let jump = node(&tree, egui::Role::Button, "Go to comment");
+    frames.step(&mut app, click(jump));
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().relative, "method.tex");
+    assert_eq!(app.cursor_char, 2);
+    assert_eq!(app.session.active_document().unwrap().text, "🦀 đề line");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.dialogs.open_dialogs().is_empty());
+    assert_eq!(std::fs::read_to_string(root.path().join("method.tex")).unwrap(), "🦀 đề line");
+
+    // Re-focus the checked jump. Option+Space may produce nonbreaking-space text on macOS.
+    // Exercise activation with both raw events, and require the caret to return to the quote.
+    app.editor_cursor = Some((app.session.active_document().unwrap().path.clone(), 0));
+    let tree = frames.step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, 0);
+    let jump = node(&tree, egui::Role::Button, "Go to comment");
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: jump,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    assert_eq!(ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())), Some(jump));
+    let alt = egui::Modifiers { alt: true, ..egui::Modifiers::NONE };
+    frames.step_with(
+        &mut app,
+        vec![
+            egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers: alt },
+            egui::Event::Text("\u{a0}".into()),
+        ],
+        alt,
+    );
+    frames.step_with(
+        &mut app,
+        vec![egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: false, repeat: false, modifiers: alt }],
+        alt,
+    );
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, "🦀 đề line");
+    assert!(!app.session.active_document().unwrap().dirty);
+    // The button intentionally ignores the modified Space shortcut on this host.
+    assert_eq!(app.cursor_char, 0);
+
+    // Verify real focused Enter separately: exact caret, no newline or other source mutation.
+    let tree = frames.step(&mut app, vec![]);
+    let jump = node(&tree, egui::Role::Button, "Go to comment");
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: jump,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    assert_eq!(ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())), Some(jump));
+    let key =
+        |pressed| vec![egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }];
+    frames.step(&mut app, key(true));
+    frames.step(&mut app, key(false));
+    assert_eq!(app.session.active_document().unwrap().text, "🦀 đề line");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.cursor_char, 2);
+
+    assert!(app.open_project(second.path().to_path_buf(), None, false));
+    app.open_review();
+    let tree = frames.step(&mut app, vec![]);
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label().or(node.value()).is_some_and(|text| text.contains("Good note") || text.contains("Unsafe note")))
+    );
+    assert_eq!(app.session.active_document().unwrap().relative, "main.tex");
+}
+
+#[test]
+fn review_legacy_jump_and_apply_refuse_untrusted_or_stale_anchors() {
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let source = "xx aa aa";
+    std::fs::write(root.path().join("main.tex"), source).unwrap();
+    std::fs::write(outside.path().join("outside.tex"), "aa").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    let base = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 0,
+        end: 2,
+        quote: "aa".into(),
+        text: "Unsafe".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: Some("changed".into()),
+    };
+    let mut absolute = base.clone();
+    absolute.file = outside.path().join("outside.tex").display().to_string();
+    let mut malformed = base.clone();
+    malformed.end = usize::MAX;
+    let mut traversed = base.clone();
+    traversed.file = "sub/../main.tex".into();
+    for comment in [base, absolute, malformed, traversed] {
+        assert!(!app.jump_to_comment(&comment));
+        app.apply_dialog(
+            &host_context(),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentJump(comment.clone(), vec![comment.clone()])),
+            None,
+        );
+        app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![comment], 0)), None);
+        assert_eq!(app.session.documents().len(), 1);
+        assert_eq!(app.session.active_document().unwrap().text, source);
+        assert!(!app.session.active_document().unwrap().dirty);
+        assert_eq!(std::fs::read_to_string(outside.path().join("outside.tex")).unwrap(), "aa");
+    }
+}
+
+#[test]
+fn review_legacy_apply_refuses_exact_repeated_quote_duplicate_or_changed_identity() {
+    for (source, case) in [("aa aa", 0), ("aaa", 0), ("aa bb", 1), ("aa bb", 2)] {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.tex"), source).unwrap();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.autosave = false;
+        let comment = crate::comments_store::Comment {
+            file: "main.tex".into(),
+            start: 0,
+            end: 2,
+            quote: "aa".into(),
+            text: "Check".into(),
+            resolved: false,
+            replies: Vec::new(),
+            suggestion: Some("replacement".into()),
+        };
+        let (fresh, proposed) = match case {
+            0 => (vec![comment.clone()], vec![comment]),
+            1 => (vec![comment.clone(), comment.clone()], vec![comment.clone(), comment]),
+            _ => {
+                let mut changed = comment.clone();
+                changed.replies.push(crate::comments_store::Reply { text: "New reply".into(), parent: None });
+                (vec![changed], vec![comment])
+            }
+        };
+        let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+        crate::comments_store::save(&store, &fresh).unwrap();
+        app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(proposed, 0)), None);
+        assert_eq!(app.session.active_document().unwrap().text, source);
+        assert!(!app.session.active_document().unwrap().dirty);
+        assert_eq!(crate::comments_store::load(&store).unwrap(), fresh);
+        assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
+    }
+}
+
+#[test]
+fn review_legacy_pending_suggestion_and_reply_disable_apply_until_saved_and_reopened() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "text").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+    let comment = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 0,
+        end: 4,
+        quote: "text".into(),
+        text: "Pending note".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: Some("updated".into()),
+    };
+    crate::comments_store::save(&store, std::slice::from_ref(&comment)).unwrap();
+    let node = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+        tree.nodes.iter().find(|(_, n)| n.role() == role && n.label() == Some(label)).unwrap_or_else(|| panic!("no {label:?}")).0
+    };
+    let action = |action, target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let apply_disabled = |tree: &egui::accesskit::TreeUpdate| {
+        tree.nodes
+            .iter()
+            .find(|(_, n)| n.role() == egui::Role::Button && n.label() == Some("Apply suggestion"))
+            .expect("Apply suggestion")
+            .1
+            .is_disabled()
+    };
+    app.open_comments();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let row = node(&tree, egui::Role::ListItem, "Pending note · suggestion");
+    frames.step(&mut app, action(egui::accesskit::Action::Click, row));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!apply_disabled(&tree));
+    let suggestion = node(&tree, egui::Role::TextInput, "Suggestion");
+    frames.step(&mut app, action(egui::accesskit::Action::Focus, suggestion));
+    frames.step(&mut app, vec![egui::Event::Text("!".into())]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(apply_disabled(&tree));
+    assert!(tree.nodes.iter().any(|(_, n)| n.label().or(n.value()) == Some("Save and reopen comments before applying a suggestion.")));
+    let save = node(&tree, egui::Role::Button, "Save suggestion");
+    frames.step(&mut app, action(egui::accesskit::Action::Click, save));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(apply_disabled(&tree)); // saved in the modal, not yet persisted
+    let reply = node(&tree, egui::Role::TextInput, "Reply");
+    frames.step(&mut app, action(egui::accesskit::Action::Focus, reply));
+    frames.step(&mut app, vec![egui::Event::Text("review note".into())]);
+    let tree = frames.step(&mut app, vec![]);
+    let reply = node(&tree, egui::Role::Button, "Reply");
+    frames.step(&mut app, action(egui::accesskit::Action::Click, reply));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(apply_disabled(&tree));
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![comment]);
+    let close = node(&tree, egui::Role::Button, "Close");
+    frames.step(&mut app, action(egui::accesskit::Action::Click, close));
+    frames.step(&mut app, vec![]);
+    let saved = crate::comments_store::load(&store).unwrap();
+    assert!(saved[0].suggestion.as_ref().is_some_and(|s| s.ends_with('!')));
+    assert_eq!(saved[0].replies[0].text, "review note");
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+
+    app.open_comments();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let row = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.role() == egui::Role::ListItem && n.label().is_some_and(|label| label.starts_with("Pending note")))
+        .unwrap()
+        .0;
+    frames.step(&mut app, action(egui::accesskit::Action::Click, row));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!apply_disabled(&tree));
+    let apply = node(&tree, egui::Role::Button, "Apply suggestion");
+    frames.step(&mut app, action(egui::accesskit::Action::Click, apply));
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, saved[0].suggestion.as_deref().unwrap());
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "text");
+}
+
+#[test]
+fn review_legacy_conflict_copy_only_copies_and_does_not_overwrite_fresh_store() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "text").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+    let stale = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 0,
+        end: 4,
+        quote: "text".into(),
+        text: "Old copy".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: Some("replacement".into()),
+    };
+    let mut fresh = stale.clone();
+    fresh.text = "Fresh record".into();
+    crate::comments_store::save(&store, std::slice::from_ref(&fresh)).unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::CommentApplySuggestion(vec![stale], 0)), None);
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, n)| n.label().or(n.value()) == Some("Comment copy (read only)")));
+    assert!(tree.nodes.iter().any(|(_, n)| n.label() == Some("Copy comments JSON") && !n.is_disabled()));
+    let row =
+        tree.nodes.iter().find(|(_, n)| n.role() == egui::Role::ListItem && n.label().is_some_and(|label| label.starts_with("Old copy"))).unwrap().0;
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    frames.step(&mut app, click(row));
+    let tree = frames.step(&mut app, vec![]);
+    for forbidden in ["Apply suggestion", "Reject suggestion", "Delete comment", "Go to comment", "Import comments…", "Export comments…"] {
+        assert!(!tree.nodes.iter().any(|(_, n)| n.role() == egui::Role::Button && n.label() == Some(forbidden) && !n.is_disabled()), "{forbidden}");
+    }
+    let close = tree.nodes.iter().find(|(_, n)| n.role() == egui::Role::Button && n.label() == Some("Close") && !n.is_disabled()).unwrap().0;
+    frames.step(&mut app, click(close));
+    frames.step(&mut app, vec![]);
+    assert!(app.dialogs.open_dialogs().is_empty());
+    assert_eq!(crate::comments_store::load(&store).unwrap(), vec![fresh]);
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[test]
+fn review_legacy_delete_last_comment_does_not_index_removed_row() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "text").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.autosave = false;
+    let store = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+    let comment = crate::comments_store::Comment {
+        file: "main.tex".into(),
+        start: 0,
+        end: 4,
+        quote: "text".into(),
+        text: "Last note".into(),
+        resolved: false,
+        replies: Vec::new(),
+        suggestion: None,
+    };
+    crate::comments_store::save(&store, &[comment]).unwrap();
+    app.open_comments();
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let last = tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::ListItem && node.label() == Some("Last note")).unwrap().0;
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    frames.step(&mut app, click(last));
+    let tree = frames.step(&mut app, vec![]);
+    let delete = tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Delete comment")).unwrap().0;
+    frames.step(&mut app, click(delete));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(!tree.nodes.iter().any(|(_, node)| node.label() == Some("Last note")));
+    let close =
+        tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Close") && !node.is_disabled()).unwrap().0;
+    frames.step(&mut app, click(close));
+    frames.step(&mut app, vec![]);
+    assert!(app.dialogs.open_dialogs().is_empty());
+    assert!(crate::comments_store::load(&store).unwrap().is_empty());
+    assert_eq!(app.session.active_document().unwrap().text, "text");
+}
+
+#[test]
 fn comment_anchors_follow_transaction_deltas_and_undo() {
     let root = tempfile::tempdir().unwrap();
     let source = "\\section{One}\nA this line\n";
@@ -3781,10 +4242,10 @@ fn tabs_expose_tab_roles() {
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
     let tree = step(&mut app, vec![]);
     let tabs: Vec<_> = tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::Tab).collect();
-    // The two editor tabs and the rail's three panel tabs; Problems, Help and Settings are buttons.
+    // The two editor tabs and the rail's four panel tabs; Problems, Help and Settings are buttons.
     let mut labels: Vec<_> = tabs.iter().filter_map(|(_, node)| node.label()).collect();
     labels.sort_unstable();
-    assert_eq!(labels, ["Bibliography", "File tree", "Project search", "main.tex", "sections/method.tex"]);
+    assert_eq!(labels, ["Bibliography", "File tree", "Project search", "Review comments", "main.tex", "sections/method.tex"]);
     let mut selected: Vec<_> = tabs.iter().filter(|(_, node)| node.is_selected() == Some(true)).filter_map(|(_, node)| node.label()).collect();
     selected.sort_unstable();
     assert_eq!(selected, ["File tree", "main.tex"]);

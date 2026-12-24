@@ -1858,3 +1858,30 @@ nút mở rõ ràng, dùng Code cho cấu trúc phức tạp. Thiết lập/snap
 dạng tệp nguồn, dependency, quyền mạng hoặc cách lưu. Mục này thay thế mô tả ba chế độ ở các
 mốc trước. Test công tắc, tương thích bản lưu cũ, Undo, IME, caret và markup ẩn; nghiệm thu bộ gõ,
 trợ năng và DPI trên máy thật vẫn mở.
+
+
+### 10.6. Xem góp ý bên cạnh nguồn (R2, đợt đầu)
+
+Rail Góp ý mở panel cục bộ không modal, lọc Tệp này/Toàn dự án và Tất cả/Chưa xử lý/Đã xử lý,
+hiện số góp ý, đoạn trích/diff/trả lời chỉ đọc cùng nút Đi tới bình luận có kiểm tra. Chọn theo
+định danh giá trị sẵn có (tệp, khoảng ký tự, đoạn trích, nội dung, đề xuất), không theo số thứ tự
+dòng; góp ý trùng không thể phân biệt thì không điều hướng. Panel chỉ kiểm tra trạng thái nguồn
+của góp ý đang chọn và kiểm tra lại chỉ mục, đường dẫn và buffer khi đi tới. Neo cũ có đúng một
+đoạn trích khớp có thể điều hướng tới vị trí ký tự; neo sai, mất hoặc mơ hồ bị chặn và có trạng thái
+rõ. Chỉ liệt kê góp ý ở panel mới không mở nguồn.
+
+Đợt đầu giữ hộp thoại Bình luận riêng để sửa dữ liệu, dùng cùng ranh giới an toàn cho đọc nguồn
+và đi tới ở luồng cũ, từ chối Apply cũ nếu khoảng/đoạn trích không khớp chính xác duy nhất
+(kể cả trùng chồng lấn) hoặc danh sách góp ý đã lưu hiện hành không còn khớp hộp thoại; sửa panic
+khi xoá góp ý cuối. Apply bị vô hiệu khi có thay đổi bình luận chưa lưu hoặc ô nhập chưa xác
+nhận; cần lưu và mở lại Bình luận. Nếu tệp góp ý đã lưu thay đổi, giữ snapshot bị từ chối dưới dạng
+bản sao chỉ đọc, cho sao chép JSON khi người dùng chọn và không ghi đè dữ liệu mới. Không thêm
+Chấp nhận/Từ chối hay cam kết Undo trong panel. Định dạng nhập và cách merge
+góp ý không đổi. Không thêm dependency, mạng, quyền compiler hay thao tác lưu nguồn.
+
+Nghiệm thu tối thiểu: đường dẫn tuyệt đối/traversal/ngoài chỉ mục/mất tệp, thay symlink tổ tiên dự án/thư mục
+cha/tệp cuối hoặc FIFO, UTF-8/kích thước tệp hoặc buffer không hợp lệ, khoảng ký tự sai/đoạn trích rỗng hoặc trùng lặp chồng lấn, tệp đổi giữa lúc
+xem và đi tới, thao tác không hợp lệ giữ nguyên tệp/buffer đang mở, đi tới đúng UTF-8, tải lại/đổi
+dự án không lẫn lựa chọn, bàn phím và AccessKit, xoá góp ý cuối ở hộp thoại cũ. Thử desktop thật
+en/vi, sáng/tối, DPI, IME và trình đọc màn hình vẫn còn. Đợt R2 thứ hai đã duyệt riêng sẽ xử lý
+Chấp nhận/Từ chối an toàn và transaction/Undo.

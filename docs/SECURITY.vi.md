@@ -63,6 +63,18 @@
 - **Parser**: UTF-8 nhiều byte trước/sau ví dụ completion, citation; bảng lỗi `\\[`, `\n` thiếu;
   log có `Warning:` trong dòng nguồn, biber `WARN -`; `.bib` thiếu `}`, `@string`, `@booklet`;
   SyncTeX thiếu record/record sau Content; comment import có `file` ngoài project.
+- **Góp ý**: đường dẫn và khoảng ký tự của góp ý nhập vào là dữ liệu không tin cậy. Thử đường
+  dẫn tuyệt đối/traversal, tệp không thuộc đúng chỉ mục dự án, thay tệp đã lập chỉ mục bằng symlink
+  hoặc FIFO, thay thư mục cha, khoảng UTF-8/ký tự không hợp lệ, đoạn trích rỗng/cũ/trùng lặp chồng
+  lấn, đổi tệp giữa lúc xem và đi tới. Đọc/mở dùng cơ chế dựa trên handle thư mục không đi theo
+  symlink hiện có, xác minh handle với đường dẫn hiện tại trước/sau khi đọc có giới hạn, ưu tiên
+  buffer đang mở đã kiểm tra và kiểm tra lại nội dung trước khi mở tab. Đoạn dời chỉ được điều hướng
+  khi khớp duy nhất; Apply hiện có buộc đoạn trích khớp chính xác, duy nhất và bản ghi đã lưu
+  hiện hành không trùng. Panel chỉ đọc không gửi hay ghi nguồn. Mở thư mục dự án lần lượt từ gốc
+  hệ thống tệp, không đi theo symlink/reparse; giữ handle tổ tiên trên Windows. Đọc tệp trạng thái
+  chỉ từ vị trí cài đặt cục bộ hoặc tệp người dùng chọn, resolve thư mục cha được phép một lần rồi
+  duyệt đường canonical không theo link, kiểm tra lại cha/handle trước và sau đọc có giới hạn.
+  Test symlink/FIFO của tệp trạng thái, UTF-8/kích thước không hợp lệ và xoá góp ý cuối.
 - **Git**: URL có `@` trong mật khẩu; đổi branch khi file bị sửa/xoá.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
@@ -72,8 +84,11 @@ Các điểm dưới đây chưa đạt bất biến ở mục 3 và cần regre
 
 - `completion::reference` trả char offset nhưng `Session::complete` dùng byte offset; cộng 1 byte thay
   vì `len_utf8()` khi cắt sau dấu cách không ASCII (`crates/engine/src/completion.rs`).
-- Import comments không kiểm containment (`crates/ui-egui/src/app_dialogs.rs`,
-  `comments_store.rs`); `Project::contains` chỉ so lexical; `open_file` chỉ kiểm khi có recovery.
+- Metadata góp ý nhập vào có thể giữ đường dẫn không còn khả dụng dưới dạng dữ liệu không tin cậy.
+  Panel góp ý và luồng đọc/đi tới/Apply cũ kiểm tra đúng chỉ mục và containment trước khi truy cập
+  nguồn (`crates/engine/src/review_source.rs`); so lexical của `Project::contains` và chính sách
+  `open_file` chung vẫn là vấn đề riêng. Nhập nhiều vòng và giải quyết đề xuất bằng transaction/Undo
+  chưa thuộc đợt này.
 - A2 protected-token thiếu môi trường math có `*` và lệnh tham chiếu khác (`rewrite.rs`).
 - Confirmation dialog giữ focus ở Cancel mỗi frame (`crates/ui-egui/src/dialogs.rs`).
 - `tables::delete_row` xoá tới `\n` kế tiếp có thể nuốt `\end{tabular}`.
