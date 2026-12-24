@@ -144,6 +144,28 @@ fn vux2b2_owned_popup_width_and_escape_focus_reopen() {
             popup_extent(&h, case, kind, state.typst(), &direct, opener);
             escape_to_opener(&mut h, case, kind, &direct, opener);
             unchanged(&h, &fixture, &before, &active);
+            if kind == PopupKind::More && case.language == "en" && case.width == 900 && case.percent == 100 {
+                // Closing by an actual pointer click on the current Code
+                // mode, outside the popup, is not an Escape cancellation.
+                // A selected Code radio is harmless even if it receives the
+                // click; focus must not be returned to the old opener.
+                open_popup(&mut h, kind, false);
+                let area = popup_extent(&h, case, kind, state.typst(), &direct, opener);
+                let (role, label) = kind.tail(direct.groups);
+                h.get_by_role_and_label(role, label).focus();
+                frames(&mut h);
+                assert!(live_focus(&h, role, label));
+                let code = h.get_by_role_and_label(egui::Role::RadioButton, i18n::t("Code")).rect();
+                assert!(!area.contains(code.center()), "pointer target must be outside the actual popup");
+                h.get_by_role_and_label(egui::Role::RadioButton, i18n::t("Code")).click();
+                frames(&mut h);
+                assert!(!egui::Popup::is_any_open(&h.ctx), "outside pointer click did not dismiss More");
+                assert_eq!(opener_id(&h, kind), opener);
+                assert!(!h.get_by_role_and_label(egui::Role::Button, kind.trigger()).is_focused());
+                assert!(!pho_ui::runtime::focus::is_focused(&h.ctx, opener), "outside pointer close stole focus");
+                assert!(!h.state().editor_mode.is_visual());
+                unchanged(&h, &fixture, &before, &active);
+            }
             eprintln!("VUX2b2 POPUP PASS {} {:?} width={}", case.name(), kind, first.width());
         }
     }
