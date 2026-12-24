@@ -92,6 +92,20 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   substitution; Review Accept/Undo must not reload unrelated source. The separate stores and
   Unix path checks are not an atomic cross-process transaction; native Windows QA remains open.
 - **Git**: URL with `@` in the password; switching branch while files are modified/deleted.
+- **History**: reject an incomplete capture (failed/invalid UTF-8 source read, stale index, aliases,
+  raw or encoded size over 64 MiB); validate every stored relative source path and reject
+  duplicates and missing targets. Exercise parent/final symlink or FIFO replacement, fingerprint
+  collisions, timestamp collisions, externally changed dirty buffers, pending recovery, and
+  target changes before replacement. Restore requires an exact readable new backup including
+  checked unsaved buffer text, stages all existing targets before overwriting, and rechecks each
+  target's bytes, identity and permissions. The original project-root identity is pinned across
+  the session so replacement with a different real directory cannot pass preflight. A partial failure reports the known committed prefix and any
+  uncertain path; only known committed buffers become clean. Directory-relative staging on Unix,
+  retained no-reparse directory handles on Windows, and a post-exchange check where supported
+  reduce the write race; without exchange (including Windows) a concurrent final-name or content
+  change between the last check and rename remains possible. Post-replacement verification reports
+  uncertainty, not a guarantee against concurrent writers. Do not claim a project-wide atomic
+  restore. Invalid or changed label metadata must not authorize pruning or overwriting other labels.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

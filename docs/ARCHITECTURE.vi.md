@@ -115,7 +115,7 @@ branch, fetch/push/delete_remote_branch, network.poll/cancel), `history.*`, `rec
 | Cấu hình project | `pho-typeset.toml` | xem §3.1 |
 | Registry dashboard | `<state>/pho-typeset/projects.json` | 0600, có khoá, ≤ 2 MiB |
 | Bản nháp khôi phục | `<state>/pho-typeset/recovery/<hash>/` | 0700, mỗi bản ≤ 64 MiB |
-| Lịch sử | `<state>/pho-typeset/history/<hash>/` | ≤ 50 snapshot không nhãn (snapshot có nhãn không bao giờ bị dọn), ≤ 64 MiB |
+| Lịch sử | `<state>/pho-typeset/history/<hash>/` | ≤ 50 snapshot không nhãn (snapshot có nhãn không bao giờ bị dọn), ≤ 64 MiB mỗi loại cho nguồn thô và JSON; kiểm tra bản sao trước khôi phục từng tệp |
 | Từ điển chính tả | `<state>/pho-typeset/spell-ignore.txt` | 0600 |
 | Cài đặt UI | `<state>/pho-typeset/ui.json` | theme, ngôn ngữ, layout, autosave, font… |
 | Cài đặt/khoá AI | chỉ trong bộ nhớ | khoá từ env |

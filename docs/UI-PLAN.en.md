@@ -1924,3 +1924,40 @@ Portable import/export preserves the proposal but not an actionable local Pendin
 The existing recovery lock and fresh-list checks protect cooperating writers; separate
 draft and comment files are not a globally atomic transaction against external writers.
 No network, compiler, new dependency or automatic source publication is added.
+
+
+### 10.8. History safety (R2, prerequisite to history comparison)
+
+History now refuses incomplete snapshots: it refreshes and validates the source set, rejects
+missing known sources, read errors, unsafe/aliased paths, invalid UTF-8 and oversize sources, and
+requires both raw source text and encoded JSON to remain within 64 MiB. Dedup compares exact
+validated file content, not just a hash. New IDs never overwrite an older entry and the published
+snapshot is flushed and read back through the bounded reader before use. The existing retention
+limit of 50 unlabelled entries during ordinary capture and unlimited labelled entries is unchanged.
+A pre-restore backup skips pruning so it cannot remove the selected snapshot; unreadable or changed
+label metadata suppresses pruning. Older snapshots captured by the previous implementation cannot
+prove their historical completeness and do not imply source absence or deletion.
+
+Restore replaces only existing, uniquely indexed source targets in the selected snapshot;
+it does not create missing files or delete additional sources. The current source set, including
+unsaved source-buffer content checked against its original disk text, must have a separate exact
+verified backup before any overwrite. Pending recovery or an unresolved dirty disk conflict
+blocks the restore. All existing targets are preflighted and staged first; each is rechecked
+against its original bytes, file identity and permissions just before replacement. The original
+project-root identity is pinned at project open; a different real directory replacing the same path
+is rejected, even when its filenames match. Per-file replacement and
+backup are durable where supported, but a project-wide restore is not globally atomic. The result
+reports the backup ID, committed paths/count, uncertain paths and any stop warning. Only definitely
+written open buffers are reconciled; unwritten dirty buffers remain dirty, and the recovery/index
+and PDF freshness are refreshed after committed or uncertain changes. The restore invalidates
+prior transaction undo and does not itself initiate source autosave.
+
+Minimum acceptance: failed/invalid UTF-8 reads, raw and escaped-JSON caps, missing/unsafe or alias
+paths, duplicate and malformed legacy records, same-second/hash collisions, stale index, dirty
+disk conflict, pending recovery, forced second replacement failure, backup contents/readability,
+and exact recovery of the committed/unwritten split, retention under unreadable labels, and
+no restore-triggered autosave for preserved dirty sources. The new comparison/label filter UI is a
+later slice; no new dependency, network, compiler privileges or autosave expansion. Comparison of legacy or
+unreadable snapshots must not claim that a source was absent or deleted; the existing comparison
+view still needs that treatment. Native cross-platform (especially Windows rename/share modes) and
+desktop acceptance remains pending.

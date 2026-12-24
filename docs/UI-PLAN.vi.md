@@ -1915,3 +1915,36 @@ từ đoạn trích khớp. Import/export giữ đề xuất nhưng không chuy�
 đang chờ cục bộ. Khóa khôi phục và kiểm tra danh sách mới bảo vệ các bên ghi hợp
 tác; tệp nháp và tệp góp ý không phải giao dịch nguyên tử chung với trình sửa
 ngoài. Không thêm mạng, trình biên dịch, dependency hay tự ghi mã nguồn.
+
+
+### 10.8. An toàn lịch sử (R2, tiền đề cho giao diện so sánh lịch sử)
+
+Lịch sử từ chối snapshot thiếu dữ liệu: làm mới và xác minh tập nguồn, từ chối tệp đã biết bị
+mất, đọc lỗi, đường dẫn không an toàn/alias, UTF-8 sai hoặc nguồn quá lớn; yêu cầu cả văn bản thô
+và JSON mã hoá không vượt 64 MiB. Dedup so đúng nội dung các tệp đã xác minh, không chỉ hash.
+ID mới không ghi đè bản cũ và snapshot được flush, đọc lại qua bộ đọc có giới hạn trước khi dùng.
+Giữ 50 bản không nhãn khi chụp thông thường và không giới hạn bản có nhãn như cũ. Bản sao trước
+khôi phục không prune để tránh xóa snapshot đang chọn; store nhãn không đọc được hoặc bị đổi cũng
+chặn prune. Snapshot cũ không chứng minh tính đầy đủ tại thời điểm chụp, không suy ra nguồn bị
+thiếu hay cần xóa.
+
+Khôi phục chỉ thay tệp nguồn đích đang tồn tại, thuộc đúng chỉ mục duy nhất trong snapshot đã chọn;
+không tạo lại tệp đã mất hay xóa nguồn phát sinh. Trạng thái nguồn hiện tại, gồm nội dung buffer
+nguồn chưa lưu đã kiểm với nội dung đĩa gốc, phải có bản sao mới đúng và đọc lại được trước khi ghi
+đè. Bản nháp chờ khôi phục hoặc xung đột đĩa của buffer dirty chưa giải quyết sẽ chặn khôi phục.
+Toàn bộ đích hiện có được preflight và stage trước; kiểm lại byte và định danh của từng tệp ngay
+trước khi thay, gồm cả quyền tệp. Ghim định danh root dự án lúc mở; thư mục thật khác thay vào
+cùng đường dẫn bị từ chối dù tên tệp trùng. Bản sao và thay từng tệp có bảo đảm độ bền nơi nền tảng hỗ trợ, nhưng khôi phục cả
+dự án không phải một transaction atomic. Kết quả báo ID bản sao, đường dẫn/số tệp chắc chắn đã
+ghi, đích chưa chắc chắn và cảnh báo nếu dừng. Chỉ reconcile buffer mở chắc chắn đã ghi; buffer
+dirty chưa ghi vẫn dirty. Cập nhật recovery/chỉ mục và tính hiện thời PDF nếu có thay đổi đã ghi
+hoặc chưa chắc chắn. Khôi phục vô hiệu Undo transaction cũ và không tự khởi động autosave nguồn.
+
+Nghiệm thu tối thiểu: đọc lỗi/UTF-8 sai, giới hạn thô và JSON escape, đường dẫn mất/không an toàn/
+alias, bản lịch sử trùng hoặc lỗi, va chạm hash/thời gian, chỉ mục cũ, xung đột dirty trên đĩa,
+bản nháp chờ, lỗi thay tệp thứ hai, nội dung/khả năng đọc bản sao, bảo toàn chính xác phần đã/chưa
+ghi và recovery, giữ lịch sử khi store nhãn lỗi và không autosave buffer dirty được bảo toàn.
+Giao diện chọn hai mốc/lọc nhãn là đợt sau; không thêm dependency, mạng, quyền
+compiler hoặc mở rộng autosave. So sánh snapshot cũ/không đọc được không được kết luận nguồn
+vắng mặt hay bị xóa; view so sánh hiện có còn cần sửa ở mốc sau. Nghiệm thu đa nền tảng (đặc biệt
+rename/chia sẻ handle Windows) và desktop thật vẫn đang mở.

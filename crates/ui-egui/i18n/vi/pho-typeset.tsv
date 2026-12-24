@@ -257,7 +257,7 @@
 	Save your changes before quitting?	Lưu thay đổi trước khi thoát?
 	this file	tệp này
 	Save changes before closing {file}? Discard affects only that file.	Lưu thay đổi trước khi đóng {file}? Bỏ thay đổi chỉ ảnh hưởng tới tệp đó.
-	Replace the project files with this snapshot? The current files, including unsaved changes, are kept as a new snapshot first.	Thay các tệp dự án bằng bản chụp này? Trạng thái hiện tại, kể cả thay đổi chưa lưu, sẽ được giữ thành một bản chụp mới trước.
+	Replace the existing source files in this snapshot? A complete checked backup, including unsaved changes, is kept first. Files are replaced one at a time; an error can stop the restore partway.	Thay các tệp nguồn hiện có trong bản chụp này? Trước tiên lưu bản sao đầy đủ đã kiểm tra, kể cả thay đổi chưa lưu. Từng tệp được thay riêng; lỗi có thể làm khôi phục dừng giữa chừng.
 	Found {count} local drafts for this project. Restore opens them as unsaved edits without writing source files. Discard permanently removes the drafts.	Tìm thấy {count} bản nháp trên máy cho dự án này. Khôi phục sẽ mở chúng như thay đổi chưa lưu mà không ghi vào tệp nguồn. Bỏ sẽ xoá vĩnh viễn các bản nháp.
 	Discard drafts	Bỏ bản nháp
 	Restore drafts	Khôi phục bản nháp
@@ -311,6 +311,8 @@
 	Recovery drafts discarded	Đã bỏ các bản nháp khôi phục
 	Restored snapshot ({count} files)	Đã khôi phục bản chụp ({count} tệp)
 	Restored snapshot ({count} files), but recovery refresh failed: {error}	Đã khôi phục bản chụp ({count} tệp), nhưng không thể cập nhật bản nháp khôi phục: {error}
+	Restored {count}/{total} files; backup {backup}. Restore stopped: {error}	Đã khôi phục {count}/{total} tệp; bản sao {backup}. Khôi phục đã dừng: {error}
+	History source index refresh incomplete: {error}	Cập nhật chỉ mục nguồn lịch sử chưa hoàn tất: {error}
 	Sample project not found	Không tìm thấy dự án mẫu
 	Saved	Đã lưu
 	Saved all files	Đã lưu tất cả tệp

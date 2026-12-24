@@ -66,7 +66,7 @@ impl PhoTypesetApp {
             Confirmation::RestoreHistory(_) => (
                 i18n::t("Restore history snapshot?"),
                 i18n::t(
-                    "Replace the project files with this snapshot? The current files, including unsaved changes, are kept as a new snapshot first.",
+                    "Replace the existing source files in this snapshot? A complete checked backup, including unsaved changes, is kept first. Files are replaced one at a time; an error can stop the restore partway.",
                 )
                 .to_string(),
                 None,
@@ -440,33 +440,68 @@ impl PhoTypesetApp {
                 if choice == dialogs::ConfirmChoice::Continue {
                     match self.session.execute("history.restore", &serde_json::json!({ "id": id })) {
                         Ok(value) => {
-                            // Buffers the snapshot did not replace stay dirty and stay excluded.
-                            let dirty: std::collections::HashSet<PathBuf> =
-                                self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
-                            self.recovery_autosave.retain(|path| dirty.contains(path));
-                            self.recovery_tabs.retain(|path, _| self.session.has_pending_draft(path));
-                            self.tree = self.session.project().map(FileTree::build);
-                            self.cursor = (1, 1);
-                            self.cursor_char = 0;
-                            self.editor_goto = None;
-                            self.editor_cursor = None;
-                            self.load_pdf();
-                            // Back to the editor to see the restored files, as Overleaf does.
-                            self.history_view = None;
+                            if value["affected"] == true {
+                                // Only committed buffers were replaced. Unwritten dirty files
+                                // stay excluded, and an uncertain target must never be shown as
+                                // a fresh linked PDF.
+                                let dirty: std::collections::HashSet<PathBuf> =
+                                    self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
+                                self.recovery_autosave.retain(|path| dirty.contains(path));
+                                self.recovery_tabs.retain(|path, _| self.session.has_pending_draft(path));
+                                self.tree = self.session.project().map(FileTree::build);
+                                if let Some(root) = self.session.project().map(|project| project.root().to_path_buf())
+                                    && let Some(paths) = value["restored_paths"].as_array()
+                                {
+                                    for path in paths.iter().filter_map(|path| path.as_str()) {
+                                        self.reset_editor_after_disk_change(ctx, root.join(path));
+                                    }
+                                }
+                                // Restore is not a typing event. Do not schedule a new autosave
+                                // of the dirty buffers intentionally left alone by partial restore.
+                                self.autosave_revision = self.session.revision();
+                                self.autosave_deadline = None;
+                                self.search.invalidate_match();
+                                // A partial failure may involve a substituted path. Invalidate
+                                // the preview already in memory rather than reopening disk/PDF
+                                // or hashing unverified project inputs in the restore handler.
+                                self.cancel_pdf_worker();
+                                self.pdf_inspection = None;
+                                self.pdf_validation = None;
+                                self.pdf_session_built = false;
+                                self.pdf_fingerprint = None;
+                                self.pdf_build_fingerprint = None;
+                                self.pdf_freshness = if self.loaded_pdf.is_some() { PdfFreshness::Unverified } else { PdfFreshness::Unknown };
+                                self.pdf_freshness_revision = self.session.revision();
+                                self.history_view = None;
+                            }
                             let count = value["restored"].as_u64().unwrap_or(0).to_string();
+                            let total = value["total"].as_u64().unwrap_or(0).to_string();
+                            let backup = value["backup_id"].as_str().unwrap_or_default();
+                            let mut warnings = Vec::new();
+                            if let Some(error) = value["partial_warning"].as_str() {
+                                warnings.push(i18n::tf(
+                                    "Restored {count}/{total} files; backup {backup}. Restore stopped: {error}",
+                                    &[("count", &count), ("total", &total), ("backup", backup), ("error", error)],
+                                ));
+                            }
                             if let Some(error) = value["recovery_warning"].as_str() {
                                 let warning = i18n::tf(
                                     "Restored snapshot ({count} files), but recovery refresh failed: {error}",
                                     &[("count", &count), ("error", error)],
                                 );
                                 self.recovery_error = Some(warning.clone());
-                                self.notify_error(warning);
-                            } else {
-                                if value["recovery_refreshed"] == true {
-                                    self.recovery_error = None;
-                                    self.recovery_deadline = None;
-                                }
+                                warnings.push(warning);
+                            } else if value["recovery_refreshed"] == true {
+                                self.recovery_error = None;
+                                self.recovery_deadline = None;
+                            }
+                            if let Some(error) = value["index_warning"].as_str() {
+                                warnings.push(i18n::tf("History source index refresh incomplete: {error}", &[("error", error)]));
+                            }
+                            if warnings.is_empty() {
                                 self.notify(i18n::tf("Restored snapshot ({count} files)", &[("count", &count)]));
+                            } else {
+                                self.notify_error(warnings.join("\n"));
                             }
                         }
                         Err(error) => self.notify_error(error.to_string()),

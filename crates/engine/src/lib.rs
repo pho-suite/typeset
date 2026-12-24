@@ -33,6 +33,7 @@ mod doi;
 mod git;
 mod headings;
 mod history;
+mod history_io;
 mod nav;
 mod outline;
 mod preflight;
@@ -2136,36 +2137,138 @@ impl Session {
     }
 
     pub fn restore_history(&mut self, id: &str) -> Result<Value> {
-        // Invalidate before any fallible step: a partial restore must not keep a current preview.
-        self.last_good_pdf = None;
-        self.synctex = None;
+        if self.pending_recovery_count() > 0 {
+            return Err(EngineError::PendingRecovery);
+        }
         let (history, project) = match (self.history.as_ref(), self.project.as_ref()) {
             (Some(history), Some(project)) => (history, project),
             _ => return Err(EngineError::Io("history is unavailable for this project".into())),
         };
-        let unsaved: Vec<(PathBuf, String)> =
-            self.documents.iter().filter(|document| document.dirty).map(|document| (document.path.clone(), document.text.clone())).collect();
-        let restored = history.restore(id, project, &unsaved).map_err(|error| EngineError::Io(error.to_string()))?;
-        for (path, text) in &restored {
-            if let Some(document) = self.documents.iter_mut().find(|document| document.path == *path) {
-                document.text = text.clone();
-                document.original = text.clone();
-                document.dirty = false;
+        let root = project.root().to_path_buf();
+        let unsaved: Vec<history::DirtyText<'_>> = self
+            .documents
+            .iter()
+            .filter(|doc| doc.dirty)
+            .map(|doc| history::DirtyText { path: &doc.path, original: &doc.original, text: &doc.text })
+            .collect();
+        let outcome = history.restore(id, project, &unsaved).map_err(|error| EngineError::Io(error.to_string()))?;
+        self.last_history_capture = Some(Instant::now());
+        // A failure after an earlier replacement must reconcile that committed prefix. A
+        // target whose post-commit bytes cannot be verified must NOT replace an open buffer.
+        let affected = !outcome.restored.is_empty() || !outcome.uncertain.is_empty();
+        let mut recovery_warning = None;
+        let mut recovery_refreshed = false;
+        let mut index_warning = None;
+        if affected {
+            self.last_good_pdf = None;
+            self.synctex = None;
+            self.last_transaction = None;
+            self.last_review_receipt = None;
+            self.last_delta = None;
+            self.bib_usage_files.clear();
+            for (path, text) in &outcome.restored {
+                if let Some(document) = self.documents.iter_mut().find(|document| document.path == *path) {
+                    document.text.clone_from(text);
+                    document.original.clone_from(text);
+                    document.dirty = false;
+                }
+            }
+            self.revision = self.revision.wrapping_add(1);
+            self.recovery_dirty = true;
+            recovery_warning = self.checkpoint_recovery().err().map(|error| error.to_string());
+            recovery_refreshed = self.recovery.is_some() && recovery_warning.is_none();
+            index_warning = self.refresh_history_indexes(&outcome.root_guard);
+        }
+        let paths: Vec<&Path> = outcome.restored.iter().filter_map(|(path, _)| path.strip_prefix(&root).ok()).collect();
+        let uncertain: Vec<&Path> = outcome.uncertain.iter().filter_map(|path| path.strip_prefix(&root).ok()).collect();
+        Ok(json!({
+            "restored": outcome.restored.len(),
+            "restored_paths": paths,
+            "uncertain_paths": uncertain,
+            "total": outcome.total,
+            "backup_id": outcome.backup.id,
+            "partial_warning": outcome.warning,
+            "affected": affected,
+            "recovery_warning": recovery_warning,
+            "recovery_refreshed": recovery_refreshed,
+            "index_warning": index_warning,
+        }))
+    }
+
+    /// A restore may have failed because a target was replaced by a link/FIFO. Refresh the
+    /// project index, then derive labels and bibliography only from checked regular sources,
+    /// rather than reopening an unverified path as part of partial-failure reconciliation.
+    fn refresh_history_indexes(&mut self, root: &history_io::Directory) -> Option<String> {
+        self.labels.clear();
+        self.tex_definitions.clear();
+        self.typst_definitions.clear();
+        self.bibliography = Bibliography::default();
+        let project = self.project.as_mut()?;
+        if let Err(error) = root.verify() {
+            return Some(error.to_string());
+        }
+        let mut fresh = project.clone();
+        if let Err(error) = fresh.refresh_files() {
+            return Some(error.to_string());
+        }
+        if let Err(error) = root.verify() {
+            return Some(error.to_string());
+        }
+        *project = fresh;
+        let mut labels = std::collections::BTreeSet::new();
+        let mut bib_paths = Vec::new();
+        let mut bib_buffers = std::collections::HashMap::new();
+        let mut remaining = 64 * 1024 * 1024_u64;
+        let mut incomplete = false;
+        for file in project.files().iter().filter(|file| matches!(file.kind, FileKind::Tex | FileKind::Typst | FileKind::Bib)) {
+            if root.verify().is_err() {
+                incomplete = true;
+                break;
+            }
+            let checked = file.path.parent().zip(file.path.file_name()).and_then(|(parent, name)| {
+                history_io::Directory::open(parent).ok()?.read(name, pho_typeset_project::MAX_FILE_BYTES.min(remaining)).ok()
+            });
+            let Some(checked) = checked else {
+                incomplete = true;
+                continue;
+            };
+            let text = if let Some(document) = self.documents.iter().find(|document| document.path == file.path) {
+                document.text.clone()
+            } else {
+                let Ok(text) = String::from_utf8(checked.bytes) else {
+                    incomplete = true;
+                    continue;
+                };
+                text
+            };
+            if text.len() as u64 > remaining {
+                incomplete = true;
+                continue;
+            }
+            remaining -= text.len() as u64;
+            match file.kind {
+                FileKind::Tex => {
+                    labels.extend(completion::labels(&text, file.kind));
+                    self.tex_definitions.extend(completion::definitions(&text, file.kind));
+                }
+                FileKind::Typst => {
+                    labels.extend(completion::labels(&text, file.kind));
+                    self.typst_definitions.extend(completion::definitions(&text, file.kind));
+                }
+                FileKind::Bib => {
+                    bib_paths.push(file.path.clone());
+                    bib_buffers.insert(file.path.clone(), text);
+                }
+                _ => {}
             }
         }
-        // The restore has already committed to disk and the buffers. Checkpoint failure
-        // must not hide that fact or skip the revision/index refresh; keep the dirty flag
-        // so the existing recovery retry can finish the cleanup.
-        self.recovery_dirty = true;
-        let recovery_warning = self.checkpoint_recovery().err().map(|error| error.to_string());
-        if let Some(project) = self.project.as_mut() {
-            project.refresh_files()?;
-        }
-        self.refresh_labels();
-        self.refresh_bibliography();
-        self.revision = self.revision.wrapping_add(1);
-        let recovery_refreshed = self.recovery.is_some() && recovery_warning.is_none();
-        Ok(json!({ "restored": restored.len(), "recovery_warning": recovery_warning, "recovery_refreshed": recovery_refreshed }))
+        self.labels = labels.into_iter().collect();
+        self.tex_definitions.sort();
+        self.tex_definitions.dedup();
+        self.typst_definitions.sort();
+        self.typst_definitions.dedup();
+        self.bibliography = Bibliography::load_with_buffers(bib_paths, &bib_buffers);
+        incomplete.then(|| "some source indexes could not be refreshed safely".into())
     }
 
     /// Saves every edited document and takes one history snapshot for them all.
@@ -7391,6 +7494,95 @@ mod tests {
         let mut reopened = Session::with_recovery(storage.path().to_path_buf());
         reopened.open_project(root.path()).unwrap();
         assert_eq!(reopened.pending_recovery_count(), 0);
+    }
+
+    #[test]
+    fn history_restore_partial_failure_preserves_verified_backup_and_unwritten_dirty_buffer() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let recovery = storage.path().join("recovery");
+        let main = root.path().join("main.tex");
+        let first = root.path().join("a.tex");
+        fs::write(&main, "old main").unwrap();
+        fs::write(&first, "old first").unwrap();
+        let mut session = Session::with_recovery(recovery.clone());
+        session.open_project(root.path()).unwrap();
+        let id = session.execute("history.capture", &json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+        session.apply_transaction(vec![BufferEdit { path: main.clone(), before: "old main".into(), after: "dirty main old main".into() }]).unwrap();
+        assert!(session.last_transaction.is_some());
+        assert!(session.last_delta.is_some());
+        session.open_file(&first).unwrap();
+        session.execute("file.insert", &json!({"text":"dirty first "})).unwrap();
+        session.checkpoint_recovery().unwrap();
+        let revision = session.revision();
+        session.last_good_pdf = Some(root.path().join("main.pdf"));
+        session.history.as_mut().unwrap().fail_restore_at = Some(1); // staged second replacement fails
+        let result = session.execute("history.restore", &json!({"id":id})).unwrap();
+        assert_eq!(result["restored"], 1);
+        assert_eq!(result["total"], 2);
+        assert_eq!(result["restored_paths"], json!(["a.tex"]));
+        assert_eq!(result["uncertain_paths"], json!([]));
+        assert_eq!(result["affected"], true);
+        assert!(result["partial_warning"].as_str().unwrap().contains("injected"));
+        assert!(result["recovery_warning"].is_null());
+        assert_eq!(result["recovery_refreshed"], true);
+        assert_ne!(session.revision(), revision);
+        assert!(session.last_good_pdf().is_none());
+        assert!(session.last_transaction.is_none());
+        assert!(session.last_delta.is_none());
+        assert!(session.undo_last_transaction().is_err());
+        let backup = result["backup_id"].as_str().unwrap();
+        assert_ne!(backup, id);
+        let files = session.execute("history.files", &json!({"id":backup})).unwrap();
+        let files: std::collections::BTreeMap<_, _> =
+            files["files"].as_array().unwrap().iter().map(|file| (file["path"].as_str().unwrap(), file["text"].as_str().unwrap())).collect();
+        assert_eq!(files["a.tex"], "dirty first old first");
+        assert_eq!(files["main.tex"], "dirty main old main");
+        let main_doc = session.documents().iter().find(|doc| doc.relative == "main.tex").unwrap();
+        let first_doc = session.documents().iter().find(|doc| doc.relative == "a.tex").unwrap();
+        assert!(main_doc.dirty);
+        assert_eq!(main_doc.text, "dirty main old main");
+        assert!(!first_doc.dirty);
+        assert_eq!(first_doc.text, "old first");
+        assert_eq!(fs::read_to_string(&main).unwrap(), "old main");
+        assert_eq!(fs::read_to_string(&first).unwrap(), "old first");
+        drop(session);
+        let mut reopened = Session::with_recovery(recovery);
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 1);
+        assert!(reopened.has_pending_draft(&main.canonicalize().unwrap()));
+        assert!(!reopened.has_pending_draft(&first.canonicalize().unwrap()));
+    }
+
+    #[test]
+    fn history_restore_refuses_external_dirty_conflict_and_pending_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let recovery = storage.path().join("recovery");
+        let path = root.path().join("main.tex");
+        fs::write(&path, "original").unwrap();
+        let mut session = Session::with_recovery(recovery.clone());
+        session.open_project(root.path()).unwrap();
+        let id = session.execute("history.capture", &json!({})).unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+        session.execute("file.insert", &json!({"text":"dirty "})).unwrap();
+        let revision = session.revision();
+        fs::write(&path, "external").unwrap();
+        assert!(session.execute("history.restore", &json!({"id":id})).is_err());
+        assert_eq!(session.revision(), revision);
+        assert_eq!(session.active_document().unwrap().text, "dirty original");
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external");
+        assert_eq!(session.execute("history.list", &json!({})).unwrap()["entries"].as_array().unwrap().len(), 1);
+        // Recoverable pending drafts must be explicitly resolved before a history overwrite.
+        fs::write(&path, "original").unwrap();
+        session.checkpoint_recovery().unwrap();
+        drop(session);
+        let mut reopened = Session::with_recovery(recovery);
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 1);
+        assert!(matches!(reopened.execute("history.restore", &json!({"id":id})), Err(EngineError::PendingRecovery)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "original");
+        assert_eq!(reopened.pending_recovery_count(), 1);
     }
 
     #[test]
