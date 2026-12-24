@@ -358,6 +358,14 @@ impl PdfPane {
         self.completed.is_some()
     }
 
+    /// The current accepted reading page has an actual texture at its current scale.
+    #[cfg(test)]
+    pub(crate) fn reading_texture_ready_for_test(&self) -> bool {
+        self.current_page > 0
+            && self.view_anchor.is_some_and(|(page, ..)| page as usize == self.current_page)
+            && self.textures.contains_key(&(self.current_page - 1, self.scale_milli))
+    }
+
     pub(crate) fn worker_closed(&self) -> bool {
         self.worker_closed
     }

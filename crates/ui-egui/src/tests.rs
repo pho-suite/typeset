@@ -8705,3 +8705,6 @@ fn pdf_fingerprint_invalid_config_and_pending_preview_never_current() {
     assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"source");
     assert_eq!(app.session.pending_recovery_count(), 0);
 }
+
+#[path = "vux0a_qa.rs"]
+mod vux0a_qa;
