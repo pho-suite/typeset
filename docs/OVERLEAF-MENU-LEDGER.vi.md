@@ -10,7 +10,7 @@ tính năng đã giao hay đường thay thế đã kiểm chứng. Đối chi�
 nhất là F03/F05/F07, trước khi bỏ đường vào cũ.
 Không cấp quyền build, thay đổi quyền, gọi mạng, schema lưu trữ hay quyết định bảo mật mới.
 
-**Trạng thái hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md). M0 #54 đã merge chỉ kiểm kê. Sau mốc UI đã rà, F05 #50 Remove, caption History #51, worker PDF F07 #52, đo F03 #53, F04 #55 Trash mọi project đang mở và F01 #59 bằng chứng nguồn fail-closed đã merge. Predicate dòng/caption/PDF bên dưới cố ý mô tả SHA lịch sử; đối chiếu đúng code hiện tại (gồm mẫu nguồn đã kiểm F01 #59) trước thêm alias đã test hay bỏ đường cũ.
+**Trạng thái hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md). M0 #54 đã merge chỉ kiểm kê. Mục 1–7 giữ bản rà lịch sử và vị trí đề xuất. Mục 8 mới đối chiếu runtime đã merge đến #60 tại main chính xác `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; dùng predicate và ranh giới handler hiện tại ở đó, rồi kiểm lại ứng viên M1 thực trước khi thêm alias hay bỏ đường cũ.
 
 ## 1. Cách đọc bảng
 
@@ -406,3 +406,161 @@ Mỗi PR ghi base/head, đường vào và diff đã bao quát, kết quả test
 gate đầy đủ `REQUIRE_SNAPSHOTS=1 ./scripts/security-check.sh`/CI, nghiệm thu native còn mở
 và giới hạn giữ nguyên. Bảng này là kiểm kê, không khẳng định M1/M2 hay đường thay thế đề xuất
 nào đã đạt.
+
+## 8. Đối chiếu main hiện tại (24/12/2026, R0)
+
+**Rà tĩnh mã nguồn, không triển khai hay nghiệm thu:** main
+`9eec75cc07e8f4903336b1c004720ad4d99fb47e` (#60). So runtime đúng SHA với mốc mục 1–7
+`7402403`/#48 và kiểm kê #54. F05 #50, chrome History #51, F07 #52, F03 #53 (chỉ đo),
+F04 #55, bảng #56, completion Unicode #57, A2 #58 và F01 #59 đã nằm trong main này.
+Mọi tham chiếu mục 8 dùng SHA hiện tại; tên file không có đường dẫn nằm trong
+`crates/ui-egui/src/`. Lần rà này không build, chạy lại test, QA native, gọi mạng hay đổi runtime.
+Test đã merge là ca regression cần giữ, không phải kết quả test alias mới. Rà lại nếu base triển khai đổi.
+
+### 8.1. Điểm vào và danh mục hiện tại
+
+- Sáu menu editor và tên/số dòng mục 2 không đổi: File 22 (21 trên Windows), Edit 15,
+  Insert 17 LaTeX / 11 Typst, Format 15 / 12, Help 4, View có điều kiện với Layout inline
+  (`shell.rs:70–339,837–936`; `editor.rs:1763+`). Chỉ predicate danh mục dùng chung Export PDF đổi (xem dưới).
+  Phục hồi ở File vẫn `pending_recovery_count() > 0` → `confirm(RecoverDrafts)`, không phụ thuộc D;
+  hint draft chờ trong editor (`editor.rs:1190–1193`) chỉ là chữ dẫn về File, chưa phải nút phục hồi
+  mới có thể tới từ mọi màn hình. File Compare là D và Reload là D sạch, không draft chờ
+  (`shell.rs:126–144`). New file trực tiếp vẫn ở header Files (P) hoặc thư mục cụ thể của cây
+  (`shell.rs:568–574,692–704`; `tree.rs:74–155`), chưa là dòng File. Giữ Rename/Copy path/Delete
+  (!main), Import theo thư mục, định danh file đã chọn và thao tác có kiểm tra; Compare/Reload chỉ file active.
+- Menu tên project vẫn chỉ vẽ khi có project; sáu dòng `shell.rs:410–433` giữ nhãn root chỉ đọc,
+  Export PDF (predicate mới), Source ZIP, preflight local, Main document, Project history và Rename
+  chỉ metadata (có store). History đầu thanh (`shell.rs:452–459`) vẫn A → `open_history`; History File/palette vẫn P.
+  Top Layout và View dùng cùng `layout_menu`. Chrome tích hợp compact có thể hiện tên project thành icon
+  thư mục hoặc ẩn khi thiếu chỗ; không biến nó thành lối vào duy nhất (`shell.rs:340–463`).
+- Rail (`shell.rs:465–519`): Files toggle, Search/Review toggle gọi `open_project_search`/`open_review`
+  (thoát Focus, hiện panel, focus search/invalidate Review; `lib.rs:2382–2394`) kể cả chưa có project;
+  gate P của menu/danh mục tương ứng vẫn khác. Rail Bibliography chỉ LaTeX, nhưng Insert discovery/DOI/
+  Zotero/import bibliography vẫn P và Edit Local reference library là A
+  (`shell.rs:195–243,495–500`; `local_references.rs:196–216`; `bibliography.rs:30,106–204,350+`).
+  Mở thư viện local reset sample/plan đã chọn; không tự đọc thư viện khi khởi động hay tự import.
+  Settings, tác vụ entry Bibliography và Review Manage giữ handler và phạm vi theo ngữ cảnh hiện có.
+- Tab/toolbar editor vẫn Close có bảo vệ, More compact (heading ngay trong cùng popup), tác vụ theo ngôn ngữ
+  và đúng hai Code/Visual (`editor.rs:973–1149`). Fix grammar/Make concise/Suggest edit… chỉ vùng chọn
+  (`editor.rs:1190–1229`), không ID lệnh mới. Comments…/Manage ở View là P và dùng `open_comments`
+  với guard feedback chưa lưu/store đúng mode (`editor.rs:409–442`; `review_runtime.rs:335–379`);
+  không tự Add, không biến Accept/Reject, Undo, đối soát thủ công, import/export hoặc upgrade thành lệnh chung.
+  Giữ Save/Undo reference chờ, Save/checkpoint Review chủ động, guard import/export/anchor/receipt cũ và draft chưa lưu.
+- Format giữ D (căn lề D/L), View Table cells giữ D/L và lệnh hiện có; #56 chỉ giới hạn chèn/xóa hàng engine vào thân/header
+  đã xác minh (`crates/engine/src/tables.rs`). #57 sửa con trỏ scalar / prefix byte đã kiểm,
+  đường dẫn và hậu tố Unicode mơ hồ trong `editor.complete`; #58 bảo vệ math literal sao và thứ tự trong
+  `editor.rewrite.preview/check/apply` (`crates/engine/src/completion.rs`, `rewrite.rs`, `lib.rs`;
+  `ai_flow.rs:80–139,237+`). Đó là guard tác vụ, không phải route mới, năng lực AI mới hay parser tổng quát.
+  Giữ preview/Send/Apply chủ động, không đổi khi từ chối, sửa chưa lưu/Undo thường, không tự Save/Build.
+- Welcome (`shell.rs:812–834`) vẫn New project / Open project / Open file / Open sample.
+  Dashboard riêng File/Edit/Help (`dashboard.rs:229–295`); setup/help/theme/ngôn ngữ khi chưa có project,
+  template và Open folder, Resume (session active không bị record hiện hành ngăn), Quit dispatch qua
+  `DashboardAction` ở `lib.rs:1917–1955`. Đích Docs/Help chỉ đọc mục 2 vẫn là đề xuất.
+
+`palette.rs:13–123` không đổi (enum, ALL, ID/chuyển JSON), và `shell.rs:1004–1112` vẫn một dispatch UI định kiểu
+cùng helper JSON có gate. Đúng **22** ID; nhãn và phím mục 4 vẫn hiện hành. Bảng sau kiểm predicate hiện tại,
+không phải danh mục mới. A/P/D/L/C như mục 1; **V** = cờ đường dẫn preview đã chấp nhận
+`loaded_pdf.is_some()` (có thể cũ/không trang); **E** =
+`can_export_preview(): không load chờ && loaded_pdf_file.is_some()`. Cả hai không là bằng chứng nguồn hiện hành.
+
+| ID ổn định | Predicate danh mục hiện tại → cùng handler | Đường vào / lưu ý phím hiện có |
+|---|---|---|
+| `build.run` / `build.cancel` | P && !running / running → build / cancel_build | Nút Compile split (Compile/Recompile/Stop compiling); C+Enter build, không phím hủy mới |
+| `file.save` / `file.save_all` | D dirty / bất kỳ tài liệu dirty → save(false/true) | File, C+S / C+Shift+S; giữ kiểm tra Save thực tế |
+| `editor.find` / `editor.replace` | D → search.open(false/true) | Edit/thanh Find, C+F / C+Shift+F; mở UI, không replace ngay |
+| `project.search` | P → open_project_search | Edit, C+Shift+G; rail cũng toggle panel |
+| `ui.show_pdf` / `ui.show_log` | P → thoát Focus, nếu EditorOnly đổi Split, chọn Preview/Log | C+Shift+P/L; Edit Find in PDF gọi ShowPdf; toolbar log/Back to PDF đổi tab |
+| `project.open` | A → show_project_dialog | File, C+O; picker welcome/Dashboard dispatch riêng |
+| `ui.new_from_template` | A → template_open/focus | File; Dashboard cũng mở chooser hoặc card cụ thể |
+| `ui.ai_agent` | P → open_ai_agent | Edit; preview/Send chính xác hiện có |
+| `ui.settings` | A → open_settings(Editor) | Edit, rail và Editor settings |
+| `ui.history` | P → open_history | File; menu tên/top History có gate riêng như trên |
+| `document.stats` / `spell.check` | D → open_word_count / check_spelling | File / Edit |
+| `project.export_zip` | P → download_source | File / tên project; cùng picker chủ động |
+| `ui.export_pdf` | **E** → export_pdf | Dòng command File/tên project, palette/JSON có gate; toolbar PDF Preview dùng E |
+| `ui.zoom_in` / `ui.zoom_out` / `ui.fit_width` | V → pdf.zoom_in / zoom_out / fit_width | View, C+= (cả Plus) / C+- / C+0; toolbar dùng số trang riêng |
+| `ui.dashboard` | A → request_release(Dashboard) | File và palette, không gán screen thẳng |
+
+Palette C+K vẫn lọc lệnh disabled, tìm nhãn local/ID và file text tùy query; không là danh mục đủ menu/lý do disabled
+(`palette.rs:133–257`). Giữ trả focus và `open_file_at` (`shell.rs:977–1002`). Dispatch phím global
+`shell.rs:1186–1265` chạy sau khi màn hình riêng đã return, loại presenter và ngữ cảnh lifecycle/host live;
+Focus toggle thêm gate dialog/palette/popup. Save/Open và F12 gọi handler trực tiếp (Save có kiểm tra changed/
+reference-save riêng, `lib.rs:2031–2095`); kiểm tra danh mục khác không phải hàng rào phím/modal tổng quát.
+Đặc biệt không khẳng định mọi phím sau mọi menu đều được consume. M1 phải test sở hữu input và không sửa source trùng;
+giữ consume C+W/K, phím format, C+Tab/tab theo số và Undo/Redo/Select all theo editor hiện có.
+
+### 8.2. Ranh giới record/vùng chọn Dashboard hiện tại (F04/F05)
+
+| Điểm vào, code hiện tại | Predicate và tác động thực phải giữ |
+|---|---|
+| Dòng/menu (`dashboard.rs:813–878,918–956`) | Open !missing && !trashed; bấm dòng/tên hay Enter một kết quả hợp lệ mở đúng root qua Release::Open. Rename/Add tag/Remove tag/Favorite/Archive/Unarchive/Trash/Restore/Remove from list… vẫn là tác vụ hiện với ID record thật (Remove chụp cả record); Locate… chỉ khi missing. Trash/Remove không bị disable chỉ vì đang mở; guard lúc tác vụ từ chối. Remove tag giữ rollback chính xác hiện có (`1390–1409`). Không xóa file. |
+| Vùng chọn/nhóm (`431–459,476–529,593–610,1345–1385,1461–1483`) | Search/tag/section chỉ giữ ID record thấy được; Templates xóa chọn. Select all toggle record thấy được, còn Clear selection. Trash section có Restore selected cho trashed; Archive có Unarchive selected cho archived; nơi khác Archive (!archived&&!trashed), Unarchive (archived), Trash (!trashed) khi có dòng đã chọn phù hợp. Flag tác động tập con phù hợp thấy được, không đổi nhãn thành Remove. Đường flag cũ gọi mutate/save và xóa chọn sau lần thử bulk kể cả lỗi (`967–995,1245–1256`); không khẳng định đường save ấy có rollback/publication của F05 Remove. |
+| Trash / Trash selected (#55, `940–946,967–995,1278–1339`) | Root active thực + tất cả tab project mở từ `lib.rs:1917–1930`. Resolve ID record đích rồi kiểm mọi root phù hợp trước đổi bất kỳ flag; spelling mở trùng chặn, sau đó kiểm canonical các path mở/đã chọn thận trọng, từ chối alias hoặc path mở/đã chọn không xác minh được (record đóng đã mất được phép; không có root mở thì return sau kiểm trùng). Cả tập con phù hợp bị chặn giữ chưa trashed. Restore không cần guard root đóng. Chỉ flag metadata; kiểm path không phải CAS danh tính filesystem. |
+| Remove from list… / Remove selected from list… (#50, `515–525,948–965,1062–1214`) | Một record đủ hoặc tập chọn thấy được không rỗng, kể cả Archive/Trash; không dòng ẩn, không bỏ qua một phần. Plan chủ động ràng buộc section/tag/search, record chính xác và ID chọn bulk. Từ chối edit đang mở hoặc yêu cầu cạnh tranh/mơ hồ trước preview; kiểm lại đúng view/vùng chọn/record và root mở khi yêu cầu/Confirm. Card active loại tác vụ dòng/bulk/edit cạnh tranh; số lượng + title/root và ID (8 định danh mỗi trang, cuộn; footer compact truy cập được) trước **Remove from list** / **Remove selected from list** hay Cancel/Esc. Không xóa file project hay recovery. |
+| Publication registry đã kiểm (`crates/project/src/library.rs:308–354,389–440`) | `validate_removal` từ chối ID/path root library trùng, record hỏng/mất/đổi, yêu cầu trùng. Một candidate đã kiểm dưới lock store có sẵn, sync/rename file tạm; lỗi trước publication giữ bộ nhớ. Rename xong mà durability chưa xác minh thì nhận candidate đã publish, chỉ bỏ chọn record đó, báo mở lại / không lặp plan cũ; không báo sai không đổi/rollback. Không phải thay thế nguyên tử chung cho tác vụ metadata khác. |
+
+Giữ đúng định danh filter, tên title/path/tag/record-ID truy cập được và thứ tự Recent; không mutate registry mới khi mở nhóm.
+Ca regression tổng hợp đã có: `dashboard_trash_accesskit_guards_all_open_roots_without_changing_unrelated_records`,
+`dashboard_bulk_remove_accesskit_filters_confirms_mixed_flags_and_keeps_files`,
+`dashboard_remove_accesskit_guards_open_tabs_and_changed_preview`,
+`dashboard_remove_accesskit_prepublication_failure_and_uncertain_keeps_exact_selection` và test footer VI compact.
+
+### 8.3. Phân biệt PDF/compile/preflight hiện tại (F07/F01)
+
+Input hiện tại **không phải** byte PDF đã chấp nhận: `lib.rs:2098–2160` giữ gate dirty, reference local/cleanup chờ,
+trust và retex; lúc bắt đầu build lấy `session.pdf_source_fingerprint().ok()`. Chỉ khi build thành công,
+mẫu đã lấy mới đi cùng candidate ghim. `crates/engine/src/pdf_fingerprint.rs:132–209` yêu cầu scan mới đủ
+và root session + path file đã kiểm, main bắt buộc, xác minh config tùy chọn thật sự vắng, spelling/alias đã scan
+và loại artifact; không fallback danh sách cache. Giữ policy nội dung file nhỏ (text/Other ≤2 MiB)
+so với chỉ metadata. Lỗi không thể là mẫu khớp. `pdf_pane.rs:731–765` đặt theo đúng thứ tự ưu tiên: Unknown nếu không PDF đã chấp nhận; nếu có thì Outdated khi load/notice chờ;
+nếu không thì Unverified nếu không từ build của session (kể cả nguồn dirty); chỉ sau đó với PDF build
+trong session, Outdated nếu có tài liệu dirty; nếu không thì so hai mẫu đủ lúc build/hiện tại:
+UpToDate khi cả hai mẫu thành công khớp, Outdated khi hai mẫu thành công khác nhau, và
+InputsUnavailable khi thiếu mẫu lúc bắt đầu build hoặc lỗi mẫu nguồn hiện tại.
+Lấy mẫu nguồn đã kiểm trên đường UI (debounce/định kỳ ở `shell.rs:1117–1140`); F03 #53 chỉ đo scan,
+không phải độ trễ UI resume/fingerprint hay cold/slow/network I/O. Không khẳng định snapshot nguyên tử,
+đủ input động hay filesystem native không phân biệt hoa/thường.
+
+| Điểm vào, code hiện tại | Gate thực và ranh giới tác vụ |
+|---|---|
+| Load/Cancel/Retry (`pdf_pane.rs:238–262,493–601`; `pdf.rs:300–406,1894+`) | Một worker preview giới hạn; pin hiện tại và đúng generation chờ phải khớp kết quả + session dự định trước chấp nhận. Reading PDF…/Cancel PDF loading khi chờ, Retry PDF preview khi notice. Trang cũ đã chấp nhận có thể vẫn hiện (Showing the previous PDF preview); không promote kết quả chưa chấp nhận. Reset tương tác tài liệu lúc load/accept, giữ tùy chọn đọc. Poll cả khi pane ẩn; invalidate lúc cancel/release/quit. Không hứa ngắt parser/syscall bị chặn hay cap bộ nhớ decode. |
+| Edit Find in PDF… (`shell.rs:183–186`), View Zoom/Fit/Present (`879–899`); toolbar PDF (`pdf_pane.rs:228–234`; `pdf.rs:885–1130`) | Opener Edit V → ShowPdf + open_search (toolbar hiện field Find in PDF khi đã mở, không opener độc lập thứ hai). Show PDF/log P; zoom menu/phím V, zoom/custom 25–400%, fit/preset/page toolbar cần trang đã chấp nhận nơi vẽ; invert toggle kể cả không trang, thumbnail/previous/next >1, Copy text trực tiếp cần có chọn và !compact; Annotate trực tiếp cần trang, !loading và !compact (compact = chiều rộng khả dụng <384 điểm logic). Khi compact cả hai tác vụ chuyển vào menu zoom nếu có trang, với gate vùng chọn / !loading tương ứng như cũ. Giữ cuộn menu zoom compact. Present V && pages>0 → start_presenting, có thể hiện trang cũ; không suy ánh xạ nguồn hiện tại chỉ vì trình chiếu. |
+| Export PDF… / Export PDF (`shell.rs:92,414,1104`; `pdf_pane.rs:229,603–624,767–812`; `app_dialogs.rs:536–542`) | E của danh mục/toolbar chỉ là gate hiển thị rẻ; tác vụ cần `current_pdf_key()` (không chờ, file thực đã chấp nhận verify session, path + fingerprint nội dung). Refresh bằng chứng nguồn. Bất kỳ không UpToDate kể cả InputsUnavailable cần xác nhận export cũ chủ động với đúng display generation; kiểm lại generation, current key trước/sau picker, byte/digest thật. Save As đích chọn rõ, không alias file nguồn hay đích link cuối/FIFO/không thường, verify handle/tên đích trước truncate, guard permission, phát hiện đổi (`pdf_pane.rs:10–93`); overwrite chủ động hiện có, không phải export nguyên tử liên tiến trình chung. Không export byte chưa chấp nhận hay bỏ xác nhận trong alias. |
+| Jump PDF to cursor / mũi tên divider / click inverse (`shell.rs:898–901`; `pdf_pane.rs:330–373,814–822,933–957`) | Menu hiện với P/L và UpToDate cache; divider thêm V, có SyncTeX và tab Preview. Handler `sync_ready` refresh đủ bằng chứng nguồn và verify file hiện tại; forward cần tài liệu active; inverse mở vị trí đã ánh xạ qua handler kiểm tra; không dùng generation cũ/lỗi/chưa xác minh/chờ. Không chỉ dùng V hay bỏ qua lỗi index/không record engine. |
+| Presenter (`pdf_pane.rs:826–931`) | Chỉ viewport fullscreen riêng; điều hướng slide trên trang đã chấp nhận, Esc/đóng kết thúc. Notes/overlay cần presenting, không pending/notice, file đã chấp nhận từ build verify đúng đích, UpToDate, không dirty/revision mới/chưa ổn; clear khi invalidate. Không tính năng cửa sổ riêng mới, không notes hiện tại trên preview cũ. |
+| Annotation và preflight local (`pdf_pane.rs:318–329,619–650,690–726`; `app_dialogs.rs:692–701,1527–1540`; `dialogs.rs:1742–1767`; `editor.rs:738–846`) | Draft annotation cần key file đã chấp nhận hiện tại, Save kiểm interaction generation/trang/current key; text cũ còn copy/cancel, không save vào PDF mới. Check for submission P chạy scan local hiện có, yêu cầu reload nếu file đã chấp nhận không còn verify và không load chờ, chỉ thêm cảnh báo PDF cũ khi `loaded_pdf.is_some() && pdf_freshness != UpToDate` (không phải chỉ Unknown khi chưa có PDF đã chấp nhận); phân tích dùng current key (không chứng minh nguồn mới), profile/kết quả worker/fingerprint khớp, không phân tích file chờ không hợp lệ. Không Submit xa hay chứng nhận. |
+
+Có thể tham chiếu regression #52/#59 hiện có cho Cancel/Retry preview cũ, thay file cùng byte, annotation/selection cũ,
+presenter notes và ScanLimit/config/load chờ (ví dụ `tests.rs:8237–8699`); test lại gate trên ứng viên alias thực,
+gồm PDF nhận từ đĩa, dirty, Outdated, InputsUnavailable, file mất, cũ đã chấp nhận/load chờ/cancel,
+thành công hiện tại và generation mới sau xác nhận.
+
+### 8.4. History Back/caption, fallback native và điều kiện M1a
+
+`lib.rs:2407–2472` mở History qua list; `window_chrome.rs:184–226` tích hợp vẽ đúng một Back to editor
+cùng hàng caption. Back bật chỉ khi không lifecycle block, host live hay host chờ template, symbol, Settings,
+About hoặc Shortcuts; flag spell/DOI editor cũ không bẫy Back. Caption có gate rộng riêng
+`!lifecycle_blocked() && !dialog_open()`. Close đồng thời ưu tiên và yêu cầu Release::Quit, không thoát thẳng.
+Fallback native chỉ vẽ Back inline (`history_view.rs:634–670`); Escape modal History thực dùng gate lifecycle/host live,
+hủy label edit trước khi rời; Back chỉ bỏ view, không project/source. Giữ Timeline Snapshot now (nguồn đã lưu),
+Refresh, All history/Labels, ID From/To ổn định, Compare/Refresh current source chủ động, label Save/Cancel và
+Restore To snapshot với xác nhận ID chính xác (`history_view.rs:312–334,396–557`). Không Restore Current hay tự Save nguồn.
+
+Vùng kéo trống thật loại Back và caption. `window_chrome.rs:28–109,136–153,228–275` giữ tích hợp Linux/Windows
+không tiling đủ điều kiện với facts root viewport khả dụng; tùy chọn native, fallback macOS/không hỗ trợ và hành vi
+maximized/fullscreen giữ nguyên. Tô gutter theme đã dành trước clip phần trong, giữ tám vùng resize không chồng;
+chỉ kéo nút chính vùng trống thật để move, vùng mép dành để resize (không popup; `lib.rs:2483–2517` còn chặn resize
+khi dialog/lifecycle/palette). Native close dùng Release::Quit/CancelClose; Gallery giữ chrome standalone.
+`titlebar_history_*` và `history_escape_cancels_label_first_and_respects_modal` hiện có liên quan, không là bằng chứng OS native.
+
+**M1a chưa triển khai và cần duyệt phạm vi riêng.** Dùng mục 7 và bản rà này làm ledger nghiệm thu:
+trước tiên alias chỉ UI có tên qua handler đã kiểm hiện có, không thêm quyền hay tự mutate. Ưu tiên: phục hồi tới được
+kể cả chưa có file active; đích New file chủ động (root vs thư mục), Compare/Reload file active sạch/draft;
+local-library/discovery/import toàn cục đúng P/A và Typst; opener Git/setup/MCP, sample và Dashboard/Quit;
+opener Comment, switch Code/Visual chính xác hiện có, semantic definition/references, SyncTeX và settings/toggle transient.
+Giữ dòng cũ, File recovery, đường Dashboard/History và title/rail riêng. Không ID public/JSON/MCP mới chỉ để tìm alias;
+giữ 22 ID ổn định và semantics bật hiện có. Yêu cầu tương đương click/phím/AccessKit của entry mới thật, test hủy/lỗi/disabled,
+gồm F04/F05, F07/F01, History/modal có guard và regression sửa nguồn trên; bounds compact EN/VI và sở hữu phím.
+M1b gom nhóm và ma trận route/native M2 vẫn về sau; không bỏ đường cũ chưa xác minh. Chỉ R1 cho điều hướng UI tương đương;
+thay đổi lưu trữ/sửa nguồn/bảo mật cần R2 phạm vi riêng, quyền/xác nhận build, dependency/CI/release/chính sách bảo mật R3
+chỉ người có thẩm quyền duyệt. Rà R0 này không cấp quyền nào trong số đó.
