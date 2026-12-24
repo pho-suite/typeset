@@ -1683,16 +1683,26 @@ impl Session {
             return Err(invalid());
         }
         let kind = FileKind::from_path(&doc.path);
-        let (range, prefix_len) = if let Some(reference) = completion::reference(&doc.text, cursor, kind) {
-            (reference.range, reference.prefix.chars().count())
+        let (byte_range, prefix) = if let Some(reference) = completion::reference(&doc.text, cursor, kind) {
+            (reference.byte_range, reference.prefix)
         } else if let Some(token) = completion::at(&doc.text, cursor, kind) {
-            (token.range, token.prefix.chars().count())
+            (token.byte_range, token.prefix)
         } else {
             return Err(invalid());
         };
+        // The UI/JSON cursor is a character offset. String::replace_range
+        // requires byte offsets. Recheck the exact current UTF-8 suffix
+        // before changing the buffer, even if a parser later returns a bad range.
+        if completion::byte_offset(&doc.text, cursor) != Some(byte_range.end)
+            || doc.text.get(byte_range.clone()) != Some(prefix)
+            || !name.starts_with(prefix)
+            || name == prefix
+        {
+            return Err(invalid());
+        }
+        let new_cursor = cursor.checked_sub(prefix.chars().count()).and_then(|start| start.checked_add(name.chars().count())).ok_or_else(invalid)?;
         let doc = self.active_document_mut().ok_or(EngineError::NoProject)?;
-        let new_cursor = cursor - prefix_len + name.chars().count();
-        doc.text.replace_range(range, name);
+        doc.text.replace_range(byte_range, name);
         doc.dirty = true;
         self.recovery_dirty = true;
         self.revision = self.revision.wrapping_add(1);
@@ -5774,6 +5784,117 @@ mod tests {
         assert!(session.completions(cursor - 1).is_empty());
         assert!(session.completions(usize::MAX).is_empty());
         assert!(session.completions(session.active_document().unwrap().text.chars().count()).is_empty());
+    }
+
+    #[test]
+    fn unicode_reference_completion_replaces_exact_prefix_in_both_languages() {
+        // The caller's cursor is a Unicode scalar index, even when the
+        // prefix and the bytes *before* it have different lengths.
+        let cases = [
+            ("main.tex", "ế \\cite{smith\u{a0}", "jo", "john2026", "}", "refs.bib", "@article{john2026, title={Paper}}\n"),
+            ("main.tex", "Việt 😀 \\ref{", "đ", "đề:one", "}", "sections/other.tex", "\\label{đề:one}\n"),
+            ("main.tex", "Tiếng Việt\n\\input{", "sections/đ", "sections/đề.tex", "}", "sections/đề.tex", "% content\n"),
+            ("main.tex", "Tiếng Việt\n\\input{", "sections/đề c", "sections/đề cương.tex", "}", "sections/đề cương.tex", "% content\n"),
+            ("main.tex", "Tiếng Việt\n\\includegraphics{", "figures/đề,", "figures/đề,ảnh.png", "}", "figures/đề,ảnh.png", "sample"),
+            ("main.tex", "Tiếng Việt\n\\addbibresource{", "refs/đề c", "refs/đề cương.bib", "}", "refs/đề cương.bib", "@book{x, title={X}}\n"),
+            (
+                "main.tex",
+                "Tiếng Việt\n\\bibliography{old.bib, ",
+                "refs/đề c",
+                "refs/đề cương.bib",
+                ",next.bib}",
+                "refs/đề cương.bib",
+                "@book{x, title={X}}\n",
+            ),
+            ("main.tex", "ế \\cite{smith,\u{a0}", "jo", "john2026", ",next}", "refs.bib", "@article{john2026, title={Paper}}\n"),
+            ("main.typ", "Việt 😀 @", "đ", "đề:one", " ", "other.typ", "= One <đề:one>\n"),
+            ("main.typ", "Việt 😀 @", "de", "de\u{301}:one", ",", "refs.bib", "@book{de\u{301}:one, title={X}}\n"),
+            ("main.typ", "Tiếng Việt\n#include \"", "chapters/đ", "chapters/đề.typ", "\"", "chapters/đề.typ", "= One\n"),
+        ];
+        for (main_name, before, prefix, name, delimiter, other_name, other_source) in cases {
+            let root = tempfile::tempdir().unwrap();
+            let main = root.path().join(main_name);
+            let other = root.path().join(other_name);
+            fs::create_dir_all(other.parent().unwrap()).unwrap();
+            let suffix = format!("{delimiter}\nTiếp theo e\u{301} 😀\n");
+            let source = format!("{before}{prefix}{suffix}");
+            fs::write(&main, &source).unwrap();
+            fs::write(&other, other_source).unwrap();
+
+            let mut session = Session::new();
+            session.open_project_inner(root.path(), Some(&main), false).unwrap();
+            let cursor = before.chars().count() + prefix.chars().count();
+            assert!(session.completions(cursor).iter().any(|candidate| candidate == name), "{source:?}");
+            let revision = session.revision();
+
+            for (invalid_cursor, invalid_name) in [(cursor, "not-a-current-suggestion"), (usize::MAX, name)] {
+                assert!(session.execute("editor.complete", &json!({ "cursor": invalid_cursor, "name": invalid_name })).is_err());
+                let doc = session.active_document().unwrap();
+                assert_eq!(doc.text, source);
+                assert_eq!(doc.original, source);
+                assert!(!doc.dirty);
+                assert_eq!(session.revision(), revision);
+            }
+            let accepted = session.execute("editor.complete", &json!({ "cursor": cursor, "name": name })).unwrap();
+            assert_eq!(accepted["cursor"], before.chars().count() + name.chars().count());
+            let doc = session.active_document().unwrap();
+            assert_eq!(doc.text, format!("{before}{name}{suffix}"), "{source:?}");
+            assert_eq!(doc.original, source);
+            assert!(doc.dirty);
+            assert_eq!(session.revision(), revision + 1);
+            assert_eq!(fs::read_to_string(main).unwrap(), source);
+            assert_eq!(fs::read_to_string(other).unwrap(), other_source);
+        }
+    }
+
+    #[test]
+    fn unicode_completion_rejects_a_cursor_inside_the_current_token() {
+        let cases = [
+            ("main.tex", "ế \\ref{", "đ", "ề:one}", "đề:one", "other.tex", "\\label{đề:one}\n"),
+            ("main.tex", "ế \\input{", "sections", "/đề.tex}", "sections/đề.tex", "sections/đề.tex", "% sample\n"),
+            ("main.tex", "ế \\input{", "sections/đề", " cương.tex}", "sections/đề cương.tex", "sections/đề cương.tex", "% sample\n"),
+            ("main.tex", "ế \\includegraphics{", "figures/đề", ",ảnh.png}", "figures/đề,ảnh.png", "figures/đề,ảnh.png", "sample"),
+            ("main.tex", "ế \\addbibresource{", "refs/đề", " cương.bib}", "refs/đề cương.bib", "refs/đề cương.bib", "@book{x, title={X}}\n"),
+            ("main.tex", "ế \\addbibresource{", "refs/đề", ",cương.bib}", "refs/đề,cương.bib", "refs/đề,cương.bib", "@book{x, title={X}}\n"),
+            (
+                "main.tex",
+                "ế \\bibliography{old.bib, ",
+                "refs/đề",
+                " cương.bib,next.bib}",
+                "refs/đề cương.bib",
+                "refs/đề cương.bib",
+                "@book{x, title={X}}\n",
+            ),
+            ("main.typ", "ế @", "đ", "ề:one", "đề:one", "other.typ", "= One <đề:one>\n"),
+            ("main.typ", "ế @", "de", "\u{301}:one", "de\u{301}:one", "refs.bib", "@book{de\u{301}:one, title={X}}\n"),
+            ("main.tex", "ế \\", "sec", "ế{Title}", "section", "other.tex", "% sample\n"),
+            ("main.tex", "ế \\", "sec", "\u{301}{Title}", "section", "other.tex", "% sample\n"),
+            ("main.typ", "ế #", "hea", "đ[Title]", "heading", "other.typ", "= One\n"),
+            ("main.typ", "ế #", "hea", "\u{301}[Title]", "heading", "other.typ", "= One\n"),
+            ("main.typ", "ế #include \"", "chapters", "/đề.typ\"", "chapters/đề.typ", "chapters/đề.typ", "= One\n"),
+        ];
+        for (main_name, before, prefix, tail, name, other_name, other_source) in cases {
+            let root = tempfile::tempdir().unwrap();
+            let main = root.path().join(main_name);
+            let other = root.path().join(other_name);
+            fs::create_dir_all(other.parent().unwrap()).unwrap();
+            let source = format!("{before}{prefix}{tail}\nKeep this line.\n");
+            fs::write(&main, &source).unwrap();
+            fs::write(&other, other_source).unwrap();
+            let mut session = Session::new();
+            session.open_project_inner(root.path(), Some(&main), false).unwrap();
+            let revision = session.revision();
+            let cursor = before.chars().count() + prefix.chars().count();
+            assert!(session.completions(cursor).is_empty(), "{source:?}");
+            assert!(session.execute("editor.complete", &json!({ "cursor": cursor, "name": name })).is_err());
+            let doc = session.active_document().unwrap();
+            assert_eq!(doc.text, source);
+            assert_eq!(doc.original, source);
+            assert!(!doc.dirty);
+            assert_eq!(session.revision(), revision);
+            assert_eq!(fs::read_to_string(main).unwrap(), source);
+            assert_eq!(fs::read_to_string(other).unwrap(), other_source);
+        }
     }
 
     #[test]

@@ -2564,6 +2564,78 @@ fn suggestions_move_real_focus_and_return_it_on_accept_or_escape() {
 }
 
 #[test]
+fn unicode_completion_suggestions_accesskit_accept_and_undo_preserve_source() {
+    for (main_name, before, prefix, name, delimiter, other_name, other_source) in [
+        ("main.tex", "ế \\cite{smith\u{a0}", "jo", "john2026", "}", "refs.bib", "@article{john2026, title={Paper}}\n"),
+        ("main.typ", "Việt 😀 @", "đ", "đề:one", " ", "other.typ", "= One <đề:one>\n"),
+    ] {
+        // The real Code path defaults to the line editor; the existing
+        // TextEdit fallback retains its own undo/selection implementation.
+        for use_line_editor in [false, true] {
+            let ctx = host_context();
+            let root = tempfile::tempdir().unwrap();
+            let state = tempfile::tempdir().unwrap();
+            let main = root.path().join(main_name);
+            let other = root.path().join(other_name);
+            let suffix = format!("{delimiter}\nTiếp theo e\u{301} 😀\n");
+            let source = format!("{before}{prefix}{suffix}");
+            std::fs::write(&main, &source).unwrap();
+            std::fs::write(&other, other_source).unwrap();
+
+            let mut app = PhoTypesetApp::empty();
+            app.session = Session::with_recovery(state.path().join("recovery"));
+            assert!(app.open_project(root.path().into(), None, false));
+            app.autosave = false;
+            app.line_editor = use_line_editor.then(line_editor::LineEditor::default);
+            let cursor = before.chars().count() + prefix.chars().count();
+            let path = app.session.active_document().unwrap().path.clone();
+            app.editor_cursor = Some((path, cursor));
+
+            let mut frames = Frames::new(&ctx);
+            frames.step(&mut app, vec![]);
+            frames.step(&mut app, vec![]);
+            let tree = frames.step(&mut app, vec![]);
+            let editor = app.editor_id.as_ref().unwrap().1;
+            assert_eq!(ctx.memory(|memory| memory.focused()), Some(editor));
+            let button = tree
+                .nodes
+                .iter()
+                .find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some(name) && !node.is_disabled()).then_some(*id))
+                .unwrap_or_else(|| panic!("no enabled suggestion {name:?}, line_editor={use_line_editor}"));
+            frames.step(
+                &mut app,
+                vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                    action: egui::accesskit::Action::Click,
+                    target_node: button,
+                    target_tree: egui::accesskit::TreeId::ROOT,
+                    data: None,
+                })],
+            );
+            let doc = app.session.active_document().unwrap();
+            assert_eq!(doc.text, format!("{before}{name}{suffix}"));
+            assert!(doc.dirty && !app.build_trusted);
+            let comparison = app.session.execute("file.compare_disk", &serde_json::json!({})).unwrap();
+            assert_eq!(comparison["base"].as_str(), Some(source.as_str()));
+            let selection = egui::text_edit::TextEditState::load(&ctx, editor).unwrap().cursor.char_range().unwrap();
+            assert!(selection.is_empty());
+            assert_eq!(usize::from(selection.primary.index), before.chars().count() + name.chars().count());
+            assert_eq!(ctx.memory(|memory| memory.focused()), Some(editor));
+            assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+
+            let command = egui::Modifiers { command: true, ..egui::Modifiers::NONE };
+            frames.step_with(
+                &mut app,
+                vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: command }],
+                command,
+            );
+            assert_eq!(app.session.active_document().unwrap().text, source, "undo, line_editor={use_line_editor}");
+            assert_eq!(std::fs::read_to_string(main).unwrap(), source);
+            assert_eq!(std::fs::read_to_string(other).unwrap(), other_source);
+        }
+    }
+}
+
+#[test]
 fn tree_menu_acts_on_the_clicked_file_not_the_active_one() {
     let ctx = crate::fonts::test_context();
     let mut app = PhoTypesetApp::empty();

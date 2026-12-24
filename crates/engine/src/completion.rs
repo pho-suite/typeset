@@ -85,7 +85,8 @@ pub(crate) enum ReferenceKind {
 }
 
 pub(crate) struct Reference<'a> {
-    pub range: Range<usize>,
+    /// Byte range of the exact prefix in the current UTF-8 buffer.
+    pub byte_range: Range<usize>,
     pub prefix: &'a str,
     pub kind: ReferenceKind,
 }
@@ -116,16 +117,13 @@ pub(crate) fn byte_offset(text: &str, cursor: usize) -> Option<usize> {
     (seen == cursor).then_some(bytes.len())
 }
 
-/// A citation key, reference key or Typst `@key` immediately before the cursor.
+/// A citation key, reference key or Typst `@key` immediately before the character cursor.
+/// The returned prefix range uses UTF-8 bytes, like `Completion::byte_range`.
 pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Reference<'_>> {
     let offset = byte_offset(text, cursor)?;
     let before = text.get(..offset)?;
     let line = before.rsplit('\n').next()?;
     let after = text.get(offset..).and_then(|rest| rest.chars().next());
-    let word = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':');
-    if after.is_some_and(word) {
-        return None;
-    }
     match kind {
         FileKind::Tex => {
             let brace = line.rfind('{')?;
@@ -148,11 +146,27 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                 return None;
             }
             let segment = &line[brace + 1..];
-            let cut = segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
-            let prefix = segment[cut..].trim_start();
-            let prefix_len = prefix.chars().count();
+            let prefix = if file_kind.is_some() {
+                // A single file argument may contain spaces or commas.
+                // Do not splice its prefix into the middle of that path;
+                // only \bibliography has a comma-separated path list.
+                let multiple = name == "bibliography";
+                if after.is_some_and(|ch| ch != '}' && !(multiple && ch == ',')) {
+                    return None;
+                }
+                if multiple { segment.rsplit(',').next()?.trim_start() } else { segment.trim_start() }
+            } else {
+                // Retain the existing comma/whitespace reference-key
+                // separators, including multibyte whitespace.
+                if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
+                    return None;
+                }
+                let cut =
+                    segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
+                segment[cut..].trim_start()
+            };
             Some(Reference {
-                range: cursor - prefix_len..cursor,
+                byte_range: offset - prefix.len()..offset,
                 prefix,
                 kind: file_kind.unwrap_or(if citation_command { ReferenceKind::Citation } else { ReferenceKind::Label }),
             })
@@ -164,10 +178,10 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                     && matches!(before[hash + 1..].trim(), "include" | "import")
                 {
                     let prefix = &line[quote + 1..];
-                    if prefix.chars().all(|ch| !ch.is_whitespace() && ch != '"') {
-                        let prefix_len = prefix.chars().count();
-                        return Some(Reference { range: cursor - prefix_len..cursor, prefix, kind: ReferenceKind::TypstInclude });
+                    if !prefix.chars().all(|ch| !ch.is_whitespace() && ch != '"') || after.is_some_and(|ch| !matches!(ch, '"' | '\n' | '\r')) {
+                        return None;
                     }
+                    return Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: ReferenceKind::TypstInclude });
                 }
             }
             let at = line.rfind('@')?;
@@ -175,11 +189,11 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
                 return None;
             }
             let prefix = &line[at + 1..];
-            if !prefix.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+            let key_char = |ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.');
+            if !prefix.chars().all(key_char) || after.is_some_and(|ch| key_char(ch) || ambiguous_unicode_continuation(ch)) {
                 return None;
             }
-            let prefix_len = prefix.chars().count();
-            Some(Reference { range: cursor - prefix_len..cursor, prefix, kind: ReferenceKind::TypstAt })
+            Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: ReferenceKind::TypstAt })
         }
         _ => None,
     }
@@ -269,7 +283,8 @@ pub(crate) fn typst_names() -> &'static [&'static str] {
 }
 
 pub(crate) struct Completion<'a> {
-    pub range: Range<usize>,
+    /// Byte range of the exact prefix in the current UTF-8 buffer.
+    pub byte_range: Range<usize>,
     pub prefix: &'a str,
     choices: &'static [&'static str],
 }
@@ -317,10 +332,17 @@ pub(crate) fn at(text: &str, cursor: usize, kind: FileKind) -> Option<Completion
         _ => return None,
     };
     // Replace a partial word only at its end; never append into the middle of another command.
-    if text[offset..].starts_with(word) {
+    if text[offset..].chars().next().is_some_and(|ch| word(ch) || ambiguous_unicode_continuation(ch)) {
         return None;
     }
-    Some(Completion { range: offset - prefix.len()..offset, prefix, choices })
+    Some(Completion { byte_range: offset - prefix.len()..offset, prefix, choices })
+}
+
+// The lightweight command/key grammars are intentionally unchanged. A
+// non-ASCII non-whitespace suffix (including a combining mark) may still
+// belong to the existing token, so do not edit its partial prefix.
+fn ambiguous_unicode_continuation(ch: char) -> bool {
+    !ch.is_ascii() && !ch.is_whitespace()
 }
 
 fn escaped(head: &str) -> bool {
@@ -346,7 +368,8 @@ mod tests {
         let text = "\\cite{smith\u{a0}jo";
         let found = reference(text, text.chars().count(), FileKind::Tex).unwrap();
         assert_eq!(found.prefix, "jo");
-        assert_eq!(found.range, 12..14);
+        assert_eq!(found.byte_range, 13..15);
+        assert_eq!(text.get(found.byte_range), Some(found.prefix));
     }
 
     #[test]
