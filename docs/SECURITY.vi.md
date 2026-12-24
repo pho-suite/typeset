@@ -119,6 +119,17 @@
   ở nền tảng không có exchange; báo lưu metadata không chắc chắn, không tự thử lại.
   Không thay I/O ui.json chung. R2-B riêng phải được duyệt/triển khai, chứng minh nhập buffer-only
   mới có bảo vệ, khôi phục được và Save rõ ràng; chưa có thao tác đó ở đây.
+- **Codec trao đổi góp ý (R2-1)**: chỉ JSON v2/legacy dạng byte chặt chẽ, có giới hạn;
+  bắt buộc kiểu object, trường nullable v2 hiện diện, đường dẫn portable đúng nguyên văn,
+  ID duy nhất, manifest được tham chiếu và đồ thị trả lời không chu trình/đúng giới hạn.
+  Tính lại fingerprint SHA-256 chuẩn bằng primitive đã khóa phiên bản và duyệt riêng;
+  ID dùng ngẫu nhiên OS đã duyệt, không xác thực người gửi. Bỏ metadata quyết định legacy
+  nhập vào; mẫu nguồn cần đúng phiên bản và quote duy nhất theo scalar, không tự dời neo.
+  Test tổng hợp gồm vector thiết kế, đổi định dạng/thứ tự, trường trùng/lạ/thiếu và mảng
+  thay object, lỗi đường dẫn/đồ thị/revision/digest/giới hạn, cha/trạng thái/trả lời legacy,
+  Unicode và quote lặp chồng lấn. Đợt này không truy cập tệp/dự án, merge, migrate store,
+  sửa nguồn, thêm API giao tiếp hay thao tác UI; store/planner có bảo vệ và preview/xác
+  nhận là các đợt R2 riêng tiếp theo.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
