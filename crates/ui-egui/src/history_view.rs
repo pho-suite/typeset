@@ -142,7 +142,7 @@ impl HistoryView {
         }
     }
 
-    fn from_name(&self) -> String {
+    fn selected_from_name(&self) -> String {
         self.from.as_deref().map_or_else(|| t("No snapshot selected").to_owned(), |id| self.entry_name(id))
     }
 
@@ -643,7 +643,7 @@ impl HistoryView {
                     action = Some(HistoryAction::Back);
                 }
                 theme::vrule(ui);
-                ui.label(RichText::new(tf("From: {version}", &[("version", &self.from_name())])).strong());
+                ui.label(RichText::new(tf("From: {version}", &[("version", &self.selected_from_name())])).strong());
                 ui.label(RichText::new(tf("To: {version}", &[("version", &self.to_name())])).strong());
             });
             if let Some(sample) = &self.sample {
