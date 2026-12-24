@@ -355,6 +355,31 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   rows, active/inactive open tabs, stale preview, error preserving/adjusting
   selection and localized compact footer. Native platform rename/sync and
   keyboard/AT qualification remain open.
+- **F07 PDF loading (R2)**: only the current project's intended published PDF,
+  with actual regular-file/parent and pinned-session-root identity before content
+  read. Refuse symlink/reparse, FIFO/directory, oversized (>256 MiB) or replaced
+  named file; bounded chunked reads and SHA-256 on the existing renderer,
+  latest-only load mailbox and bounded command/results. Same-byte new inode is
+  stale. Only the checked generation/current session accepts pages/provenance;
+  cancel/reload/quit/project switches discard stale results, never spawn
+  additional loaders. Prior rendered PDF is labeled previous, freshness not
+  asserted; preflight/explicit stale export only use checked displayed-file
+  evidence. Save As checks exact source bytes before opening the selected
+  no-follow regular target without truncating, refuses an actual source alias,
+  restricts Unix creation by pinned original ∩ live mode and umask, and
+  tightens existing target mode by intersection before writing. Recheck actual
+  target/name; no absolute destination CAS or native ACL claim. Old selection,
+  drag/search/annotation draft and AT node identity cannot cross acceptance;
+  annotation Save rejects the stale request generation. Presenter notes/overlay
+  require accepted current session-built provenance, not a pending old preview
+  mapped through new SyncTeX. No automatic source/recovery mutation, new permission, dependency,
+  network or build. Remaining trust boundary: noncooperating same-inode writes
+  can race metadata checks; artifact substitution before preview pin remains
+  outside the pin's proof. An already-open preflight report can still display
+  previous evidence until reopened (new actions check the current key).
+  Parser internals/kernel-blocked reads are not
+  interruptible or sandboxed by this change, input cap is not a decoded memory
+  cap. Native Windows/macOS/Linux guard/picker/AT QA remains open.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

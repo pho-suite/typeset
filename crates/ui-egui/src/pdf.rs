@@ -2,7 +2,11 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+    },
     thread,
 };
 
@@ -25,15 +29,43 @@ const ICON: f32 = 24.0;
 const PAGE_GROUP: f32 = 80.0;
 
 enum Command {
-    Load { generation: u64, bytes: Vec<u8> },
+    Wake,
     Render { generation: u64, page: usize, scale_milli: u32, thumbnail: bool },
     Shutdown,
 }
 
 enum Message {
-    Loaded { generation: u64, pages: Vec<[f32; 2]>, texts: Vec<PageText>, error: Option<String> },
+    Loaded(LoadResult),
     Rendered { generation: u64, page: usize, scale_milli: u32, width: u32, height: u32, rgba: Vec<u8>, thumbnail: bool, error: Option<String> },
-    Error { generation: u64, message: String, thumbnail: bool },
+}
+
+/// One latest control request, rather than a queue of PDF contents. The worker
+/// also checks the generation between bounded reads and after parser calls.
+enum LoadSource {
+    File(Arc<pho_typeset_engine::pdf_preview::PreviewFile>),
+    #[cfg(test)]
+    Bytes(Vec<u8>),
+}
+enum LoadControl {
+    Load { generation: u64, source: LoadSource },
+    Clear,
+    Cancel,
+}
+#[derive(Default)]
+struct LoadMailbox {
+    request: Mutex<Option<LoadControl>>,
+    generation: AtomicU64,
+    accepted: AtomicU64,
+    #[cfg(test)]
+    pause: std::sync::atomic::AtomicBool,
+}
+pub(crate) struct LoadResult {
+    pub(crate) generation: u64,
+    pub(crate) file: Option<Arc<pho_typeset_engine::pdf_preview::PreviewFile>>,
+    pub(crate) fingerprint: String,
+    pages: Vec<[f32; 2]>,
+    texts: Vec<PageText>,
+    pub(crate) error: Option<String>,
 }
 
 /// Canvas left on each side of the widest page: the fit-width zoom leaves it, and a page zoomed
@@ -41,9 +73,13 @@ enum Message {
 const PAGE_SIDE_MARGIN: f32 = 14.0;
 
 pub struct PdfPane {
-    tx: Sender<Command>,
+    tx: SyncSender<Command>,
     rx: Receiver<Message>,
     generation: u64,
+    display_generation: u64,
+    mailbox: Arc<LoadMailbox>,
+    completed: Option<LoadResult>,
+    worker_closed: bool,
     pages: Vec<Vec2>,
     texts: Vec<PageText>,
     textures: HashMap<(usize, u32), TextureHandle>,
@@ -180,7 +216,8 @@ impl PdfSelection {
 
 impl Drop for PdfPane {
     fn drop(&mut self) {
-        let _ = self.tx.send(Command::Shutdown);
+        self.mailbox.generation.store(self.generation.wrapping_add(1), Ordering::Relaxed);
+        let _ = self.tx.try_send(Command::Shutdown);
     }
 }
 
@@ -192,13 +229,19 @@ impl Default for PdfPane {
 
 impl PdfPane {
     pub fn new() -> Self {
-        let (tx, command_rx) = mpsc::channel();
-        let (message_tx, rx) = mpsc::channel();
-        thread::spawn(move || worker(command_rx, message_tx));
+        let (tx, command_rx) = mpsc::sync_channel(32);
+        let (message_tx, rx) = mpsc::sync_channel(2);
+        let mailbox = Arc::new(LoadMailbox::default());
+        let worker_mailbox = mailbox.clone();
+        thread::spawn(move || worker(command_rx, message_tx, worker_mailbox));
         Self {
             tx,
             rx,
             generation: 0,
+            display_generation: 0,
+            mailbox,
+            completed: None,
+            worker_closed: false,
             pages: Vec::new(),
             texts: Vec::new(),
             textures: HashMap::new(),
@@ -243,35 +286,132 @@ impl PdfPane {
         }
     }
 
-    pub fn load(&mut self, bytes: Vec<u8>) {
-        let previous_offset = self.scroll_offset;
+    fn control(&mut self, request: LoadControl) {
+        {
+            let mut slot = self.mailbox.request.lock().unwrap_or_else(|error| error.into_inner());
+            self.mailbox.generation.store(self.generation, Ordering::Release);
+            *slot = Some(request);
+        }
+        // If full, the queued render commands already wake the worker; it
+        // prioritizes control before each command. Never block the UI.
+        let _ = self.tx.try_send(Command::Wake);
+    }
+
+    fn reset_document_interactions(&mut self) {
+        self.close_search();
+        self.selection = None;
+        self.selection_drag = false;
+        self.annotate = false;
+        self.annotation_start = None;
+        self.pending_annotation = None;
+        self.a11y_runs.clear();
+        self.last_pages = (Vec::new(), Vec::new());
+        self.click = None;
+        self.highlight = None;
+        self.page_input.clear();
+        self.scroll_to = None;
+        self.center_after_zoom = false;
+    }
+
+    fn begin_load(&mut self, source: LoadSource) -> u64 {
         self.generation = self.generation.wrapping_add(1);
-        self.pages.clear();
-        self.texts.clear();
+        self.completed = None;
+        self.reset_document_interactions();
+        self.loading = true;
+        self.error = None;
+        self.control(LoadControl::Load { generation: self.generation, source });
+        self.generation
+    }
+
+    #[cfg(test)]
+    pub fn load(&mut self, bytes: Vec<u8>) {
+        self.begin_load(LoadSource::Bytes(bytes));
+    }
+
+    pub(crate) fn load_file(&mut self, file: Arc<pho_typeset_engine::pdf_preview::PreviewFile>) -> u64 {
+        self.begin_load(LoadSource::File(file))
+    }
+
+    /// Keep the accepted old document, never the unaccepted candidate.
+    pub(crate) fn cancel_load(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.completed = None;
+        self.loading = false;
+        self.pending.clear();
+        self.thumbnail_pending.clear();
+        self.control(LoadControl::Cancel);
+    }
+
+    pub(crate) fn take_file_result(&mut self, ctx: &egui::Context) -> Option<LoadResult> {
+        self.drain(ctx);
+        self.completed.take()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pause_load_for_test(&self, pause: bool) {
+        self.mailbox.pause.store(pause, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn file_result_ready_for_test(&mut self, ctx: &egui::Context) -> bool {
+        self.drain(ctx);
+        self.completed.is_some()
+    }
+
+    pub(crate) fn worker_closed(&self) -> bool {
+        self.worker_closed
+    }
+
+    pub(crate) fn display_generation(&self) -> u64 {
+        self.display_generation
+    }
+
+    pub(crate) fn interaction_generation(&self) -> u64 {
+        self.generation
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_view_anchor_for_test(&mut self, point: (u32, f32, f32)) {
+        self.view_anchor = Some(point);
+    }
+
+    pub(crate) fn accept_load(&mut self, result: LoadResult) {
+        if result.generation != self.generation || result.error.is_some() {
+            return;
+        }
+        // The worker can now promote this exact candidate before rasterizing.
+        self.mailbox.accepted.store(result.generation, Ordering::Release);
+        let _ = self.tx.try_send(Command::Wake);
+        self.display_generation = result.generation;
+        self.reset_document_interactions();
+        self.loading = false;
+        self.error = None;
+        self.pages = result.pages.into_iter().map(|[w, h]| vec2(w.max(1.0), h.max(1.0))).collect();
+        self.texts = result.texts;
+        self.current_page = self.current_page.clamp(1, self.pages.len().max(1));
         self.textures.clear();
         self.texture_order.clear();
         self.thumbnails.clear();
         self.thumbnail_order.clear();
         self.thumbnail_pending.clear();
         self.pending.clear();
-        self.matches.clear();
-        self.close_search();
-        self.selection = None;
-        self.selection_drag = false;
-        self.loading = true;
-        self.error = None;
         self.scale_milli = 0;
         self.highlight = None;
-        self.pending_offset = Some(previous_offset);
+        self.click = None;
+        self.pending_offset = Some(self.scroll_offset);
         self.reading_layout = None;
         self.view_anchor = None;
         self.last_pages = (Vec::new(), Vec::new());
-        let generation = self.generation;
-        let _ = self.tx.send(Command::Load { generation, bytes });
+        self.search();
     }
 
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
+        self.display_generation = self.generation;
+        self.mailbox.accepted.store(0, Ordering::Release);
+        self.completed = None;
+        self.control(LoadControl::Clear);
+        self.reset_document_interactions();
         self.pages.clear();
         self.texts.clear();
         self.textures.clear();
@@ -357,6 +497,15 @@ impl PdfPane {
         self.view_anchor
     }
 
+    /// An old main-pane scroll anchor may point to the previous page after
+    /// presenter navigation. Use the actual presented page and its center
+    /// until that page has a matching measured view anchor.
+    pub(crate) fn presenter_anchor(&self) -> Option<(u32, f32, f32)> {
+        let page = u32::try_from(self.current_page).ok()?;
+        let size = self.pages.get(self.current_page.checked_sub(1)?)?;
+        self.view_anchor.filter(|(anchor_page, _, _)| *anchor_page == page).or(Some((page, size.x / 2.0, size.y / 2.0)))
+    }
+
     pub fn take_click(&mut self) -> Option<(u32, f32, f32)> {
         self.click.take()
     }
@@ -370,6 +519,9 @@ impl PdfPane {
     }
 
     pub fn toggle_annotate(&mut self) {
+        if self.loading {
+            return;
+        }
         self.annotate = !self.annotate;
         self.annotation_start = None;
         self.pending_annotation = None;
@@ -398,22 +550,37 @@ impl PdfPane {
     }
 
     fn drain(&mut self, ctx: &egui::Context) {
-        while let Ok(message) = self.rx.try_recv() {
+        // Bound per-frame upload work; the small sync channel backpressures the worker.
+        for _ in 0..4 {
+            let message = match self.rx.try_recv() {
+                Ok(message) => message,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.worker_closed = true;
+                    self.pending.clear();
+                    self.thumbnail_pending.clear();
+                    break;
+                }
+            };
             match message {
-                Message::Loaded { generation, pages, texts, error } => {
-                    if generation != self.generation {
+                Message::Loaded(result) => {
+                    if result.generation != self.generation {
                         continue;
                     }
-                    self.loading = false;
-                    self.error = error;
-                    self.pages = pages.into_iter().map(|[w, h]| vec2(w.max(1.0), h.max(1.0))).collect();
-                    self.texts = texts;
-                    self.textures.clear();
-                    self.pending.clear();
-                    self.search();
+                    if result.file.is_none() {
+                        // Only direct synthetic byte fixtures use this branch.
+                        self.loading = false;
+                        if let Some(error) = result.error.as_ref() {
+                            self.error = Some(error.clone());
+                        } else {
+                            self.accept_load(result);
+                        }
+                    } else {
+                        self.completed = Some(result);
+                    }
                 }
                 Message::Rendered { generation, page, scale_milli, width, height, mut rgba, thumbnail, error } => {
-                    if generation != self.generation {
+                    if generation != self.display_generation {
                         continue;
                     }
                     if thumbnail {
@@ -462,12 +629,10 @@ impl PdfPane {
                         }
                     }
                 }
-                Message::Error { generation, message, thumbnail } => {
-                    if generation == self.generation && !thumbnail {
-                        self.error = Some(message);
-                    }
-                }
             }
+        }
+        if self.loading || !self.pending.is_empty() || !self.thumbnail_pending.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
 
@@ -651,9 +816,13 @@ impl PdfPane {
                                 FontId::proportional(crate::theme::text::TITLE),
                                 crate::theme::pdf_page_text(ui),
                             );
-                            if !self.thumbnail_pending.contains(&index) {
+                            if !self.thumbnail_pending.contains(&index)
+                                && self
+                                    .tx
+                                    .try_send(Command::Render { generation: self.display_generation, page: index, scale_milli: 250, thumbnail: true })
+                                    .is_ok()
+                            {
                                 self.thumbnail_pending.insert(index);
-                                let _ = self.tx.send(Command::Render { generation: self.generation, page: index, scale_milli: 250, thumbnail: true });
                             }
                         }
                         let selected = self.current_page == index + 1;
@@ -728,8 +897,15 @@ impl PdfPane {
             let annotate_label = if self.annotate { crate::i18n::t("Annotating PDF") } else { crate::i18n::t("Annotate PDF") };
             let annotate_kind = if self.annotate { crate::components::Kind::Primary } else { crate::components::Kind::Secondary };
             if !compact
-                && crate::components::button_with(ui, annotate_label, annotate_kind, None, crate::components::Density::Compact, self.page_count() > 0)
-                    .clicked()
+                && crate::components::button_with(
+                    ui,
+                    annotate_label,
+                    annotate_kind,
+                    None,
+                    crate::components::Density::Compact,
+                    self.page_count() > 0 && !self.loading,
+                )
+                .clicked()
             {
                 self.toggle_annotate();
             }
@@ -790,7 +966,7 @@ impl PdfPane {
                                 }
                             }
                             if compact && loaded {
-                                if crate::components::menu_item(ui, annotate_label, true).clicked() {
+                                if crate::components::menu_item(ui, annotate_label, !self.loading).clicked() {
                                     self.toggle_annotate();
                                     ui.close();
                                 }
@@ -868,7 +1044,7 @@ impl PdfPane {
                     // (egui's framed field was 26 tall and drew its text 2 px low.)
                     let tokens = crate::theme::tokens(ui);
                     let (frame, boxed) = ui.allocate_exact_size(egui::vec2(32.0, crate::theme::size::SLIM), egui::Sense::click());
-                    let field_id = ui.make_persistent_id("pdf-page-field");
+                    let field_id = ui.make_persistent_id(("pdf-page-field", self.display_generation));
                     if boxed.clicked() {
                         ui.memory_mut(|memory| memory.request_focus(field_id));
                     }
@@ -996,8 +1172,10 @@ impl PdfPane {
         let largest = page_size.x.max(page_size.y);
         let cap = ui.ctx().input(|input| input.max_texture_side) as f32 / largest;
         let scale_milli = ((scale * ppp).clamp(0.25, 3.0).min(cap) * 1000.0) as u32;
-        if !self.textures.contains_key(&(page_index, scale_milli)) && self.pending.insert((page_index, scale_milli)) {
-            let _ = self.tx.send(Command::Render { generation: self.generation, page: page_index, scale_milli, thumbnail: false });
+        if !self.textures.contains_key(&(page_index, scale_milli)) && !self.pending.contains(&(page_index, scale_milli)) {
+            if self.tx.try_send(Command::Render { generation: self.display_generation, page: page_index, scale_milli, thumbnail: false }).is_ok() {
+                self.pending.insert((page_index, scale_milli));
+            }
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
         ui.painter().rect_filled(page_rect.translate(vec2(0.0, 3.0)).expand(4.0), 3.0, crate::theme::shadow(90));
@@ -1130,7 +1308,7 @@ impl PdfPane {
                 // From a pixel corner, so the page's texels meet screen pixels exactly.
                 let page_rect = Rect::from_min_size(Rect::from_center_size(rect.center(), display).min.round_to_pixels(ppp), display);
                 page_rects.push(page_rect);
-                let response = ui.interact(page_rect, response.id.with("text"), Sense::click_and_drag());
+                let response = ui.interact(page_rect, response.id.with(("text", self.display_generation)), Sense::click_and_drag());
                 page_ids.push(response.id);
                 let selection = self.a11y_selection(page_index, response.id);
                 ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -1194,10 +1372,18 @@ impl PdfPane {
                         // While the page renders: a skeleton of text lines on the page, not a label.
                         ui.painter().rect_filled(page_rect, 1.0, crate::theme::pdf_page(ui));
                         paint_page_skeleton(ui, page_rect);
-                        if !self.pending.contains(&(page_index, scale)) {
+                        if !self.pending.contains(&(page_index, scale))
+                            && self
+                                .tx
+                                .try_send(Command::Render {
+                                    generation: self.display_generation,
+                                    page: page_index,
+                                    scale_milli: scale,
+                                    thumbnail: false,
+                                })
+                                .is_ok()
+                        {
                             self.pending.insert((page_index, scale));
-                            let _ =
-                                self.tx.send(Command::Render { generation: self.generation, page: page_index, scale_milli: scale, thumbnail: false });
                         }
                     }
                     ui.painter().rect_stroke(page_rect, 1.0, Stroke::new(1.0, crate::theme::pdf_page_border(ui)), StrokeKind::Outside);
@@ -1705,43 +1891,118 @@ fn merge_rects(mut rects: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     merged
 }
 
-fn worker(rx: Receiver<Command>, tx: Sender<Message>) {
-    let mut pdf: Option<pho_pdf::syntax::Pdf> = None;
+fn worker(rx: Receiver<Command>, tx: SyncSender<Message>, mailbox: Arc<LoadMailbox>) {
+    let mut pdf: Option<(u64, pho_pdf::syntax::Pdf)> = None;
+    let mut candidate: Option<(u64, pho_pdf::syntax::Pdf)> = None;
     while let Ok(command) = rx.recv() {
-        match command {
-            Command::Shutdown => break,
-            Command::Load { generation, bytes } => match open_slice(&bytes, None) {
-                Ok(document) => {
-                    let pages = document
-                        .pages()
-                        .iter()
-                        .map(|page| {
-                            let (width, height) = page.render_dimensions();
-                            [width.max(1.0), height.max(1.0)]
-                        })
-                        .collect();
-                    // ponytail: text extraction finishes before the first page; move it to a
-                    // separate message if very large PDFs make opening slow.
-                    let texts = pdf_text::extract(&document);
-                    pdf = Some(document);
-                    if tx.send(Message::Loaded { generation, pages, texts, error: None }).is_err() {
-                        break;
-                    }
+        if matches!(command, Command::Shutdown) {
+            break;
+        }
+        let request = mailbox.request.lock().unwrap_or_else(|error| error.into_inner()).take();
+        let accepted = mailbox.accepted.load(Ordering::Acquire);
+        // Clear can be coalesced with Cancel before a new project's load is
+        // pinned. No old project's accepted decoder remains in that case.
+        if accepted == 0 {
+            pdf = None;
+        }
+        if candidate.as_ref().is_some_and(|(generation, _)| *generation == accepted) {
+            pdf = candidate.take();
+        }
+        match request {
+            Some(LoadControl::Clear) => {
+                pdf = None;
+                candidate = None;
+            }
+            Some(LoadControl::Cancel) => candidate = None,
+            Some(LoadControl::Load { generation, source }) => {
+                candidate = None;
+                let cancelled = || mailbox.generation.load(Ordering::Acquire) != generation;
+                #[cfg(test)]
+                while mailbox.pause.load(Ordering::Acquire) && !cancelled() {
+                    thread::sleep(std::time::Duration::from_millis(1));
                 }
-                Err(error) => {
+                if cancelled() {
+                    continue;
+                }
+                let file = match &source {
+                    LoadSource::File(file) => Some(file.clone()),
+                    #[cfg(test)]
+                    LoadSource::Bytes(_) => None,
+                };
+                // New project or cleared pane: do not retain the old worker PDF
+                // even if its Clear request was coalesced with this load.
+                if accepted == 0 || pdf.as_ref().is_some_and(|(id, _)| *id != accepted) {
                     pdf = None;
-                    if tx.send(Message::Loaded { generation, pages: Vec::new(), texts: Vec::new(), error: Some(error.to_string()) }).is_err() {
-                        break;
-                    }
                 }
-            },
+                let loaded = match source {
+                    LoadSource::File(file) => file.read(cancelled),
+                    #[cfg(test)]
+                    LoadSource::Bytes(bytes) => Ok(Some(bytes)),
+                };
+                let mut result = LoadResult { generation, file, fingerprint: String::new(), pages: Vec::new(), texts: Vec::new(), error: None };
+                match loaded {
+                    Ok(Some(bytes)) if !cancelled() => {
+                        result.fingerprint = crate::editor::pdf_content_fingerprint(&bytes);
+                        if cancelled() {
+                            continue;
+                        }
+                        match open_slice(&bytes, None) {
+                            Ok(document) if !cancelled() => {
+                                result.pages = document
+                                    .pages()
+                                    .iter()
+                                    .map(|page| {
+                                        let (width, height) = page.render_dimensions();
+                                        [width.max(1.0), height.max(1.0)]
+                                    })
+                                    .collect();
+                                // Parser/text extraction cannot be interrupted internally.
+                                result.texts = pdf_text::extract(&document);
+                                if cancelled() {
+                                    continue;
+                                }
+                                if let Some(error) = result.file.as_ref().and_then(|file| file.verify().err()) {
+                                    result.error = Some(error.to_string());
+                                } else {
+                                    candidate = Some((generation, document));
+                                }
+                            }
+                            Ok(_) => continue,
+                            Err(error) => result.error = Some(error.to_string()),
+                        }
+                    }
+                    Ok(_) => continue,
+                    Err(error) => result.error = Some(error.to_string()),
+                }
+                if cancelled() {
+                    continue;
+                }
+                if tx.send(Message::Loaded(result)).is_err() {
+                    break;
+                }
+            }
+            None => {}
+        }
+        match command {
+            Command::Wake | Command::Shutdown => {}
             Command::Render { generation, page, scale_milli, thumbnail } => {
-                let Some(document) = &pdf else {
-                    let _ = tx.send(Message::Error { generation, message: "no PDF is loaded".into(), thumbnail });
+                let Some((accepted_generation, document)) = &pdf else {
                     continue;
                 };
+                if *accepted_generation != generation {
+                    continue;
+                }
                 let Some(page_ref) = document.pages().get(page) else {
-                    let _ = tx.send(Message::Error { generation, message: format!("page {} is out of range", page + 1), thumbnail });
+                    let _ = tx.send(Message::Rendered {
+                        generation,
+                        page,
+                        scale_milli,
+                        width: 0,
+                        height: 0,
+                        rgba: Vec::new(),
+                        thumbnail,
+                        error: Some(format!("page {} is out of range", page + 1)),
+                    });
                     continue;
                 };
                 let scale = scale_milli as f32 / 1000.0;
@@ -1766,7 +2027,16 @@ fn worker(rx: Receiver<Command>, tx: Sender<Message>) {
                         }
                     }
                     Err(error) => {
-                        let _ = tx.send(Message::Error { generation, message: format!("could not render page {}: {error}", page + 1), thumbnail });
+                        let _ = tx.send(Message::Rendered {
+                            generation,
+                            page,
+                            scale_milli,
+                            width: 0,
+                            height: 0,
+                            rgba: Vec::new(),
+                            thumbnail,
+                            error: Some(format!("could not render page {}: {error}", page + 1)),
+                        });
                     }
                 }
             }
@@ -2009,3 +2279,55 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
 
 #[cfg(test)]
 mod multipage_qa;
+
+#[test]
+fn pdf_preview_acceptance_clears_old_document_interactions_but_keeps_reading_preferences() {
+    let mut pane = PdfPane::new();
+    pane.generation = 3;
+    pane.display_generation = 1;
+    pane.pages = vec![vec2(200.0, 300.0); 4];
+    pane.zoom = 1.25;
+    pane.fit_width = false;
+    pane.fit_height = false;
+    pane.show_thumbnails = true;
+    pane.scroll_offset = 100.0;
+    pane.current_page = 4;
+    pane.page_input = "4".into();
+    pane.scroll_to = Some(4);
+    pane.center_after_zoom = true;
+    pane.search_open = true;
+    pane.search_focus = true;
+    pane.query = "previous page search".into();
+    pane.matches = vec![PdfMatch { page: 3, rects: vec![] }];
+    pane.current_match = 0;
+    pane.search_limited = true;
+    let point = SelectionPoint { page: 3, glyph: 2 };
+    pane.selection = Some(PdfSelection { anchor: point, focus: point, collapsed: false });
+    pane.selection_drag = true;
+    pane.annotate = true;
+    pane.annotation_start = Some((3, vec2(1.0, 2.0)));
+    pane.pending_annotation = Some((4, [1.0, 2.0, 9.0, 10.0]));
+    pane.a11y_runs.insert(egui::Id::unique("old-text").accesskit_id(), (3, 0));
+    pane.last_pages = (vec![egui::Id::unique("old-page")], vec![Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::ZERO)]);
+    pane.click = Some((4, 1.0, 2.0));
+    pane.highlight = Some((4, 1.0, 2.0));
+    pane.view_anchor = Some((4, 1.0, 2.0));
+    pane.accept_load(LoadResult {
+        generation: 3,
+        file: None,
+        fingerprint: "new".into(),
+        pages: vec![[200.0, 300.0]],
+        texts: Vec::new(),
+        error: None,
+    });
+    assert_eq!(pane.display_generation, 3);
+    assert_eq!(pane.current_page, 1);
+    assert!(pane.page_input.is_empty() && pane.scroll_to.is_none() && !pane.center_after_zoom);
+    assert!(!pane.search_open && !pane.search_focus && pane.query.is_empty() && pane.matches.is_empty() && !pane.search_limited);
+    assert!(pane.selection.is_none() && !pane.selection_drag && pane.a11y_runs.is_empty() && pane.last_pages.0.is_empty());
+    assert!(!pane.annotate && pane.annotation_start.is_none() && pane.take_annotation_draft().is_none());
+    assert!(pane.click.is_none() && pane.highlight.is_none() && pane.view_anchor.is_none());
+    assert_eq!(pane.zoom, 1.25);
+    assert!(!pane.fit_width && !pane.fit_height && pane.show_thumbnails);
+    assert_eq!(pane.pending_offset, Some(100.0));
+}

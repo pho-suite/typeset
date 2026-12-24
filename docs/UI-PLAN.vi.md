@@ -338,8 +338,8 @@ trước polish:
    stale-result guard; đo CPU/RAM trước khi đặt budget.
    **Increment local (2026-12-10):** `read_regular_pdf` từ chối non-regular (FIFO/device), giới
    hạn 256 MiB, đọc qua handle và kiểm đúng số byte; thumbnail cũng chỉ nhận regular file.
-   Residual: path có thể bị thay giữa metadata check và open (đã ghi chú trong code); parser
-   vẫn chạy UI thread và chưa đo CPU/RAM, chưa có worker/cancel.
+   Residual lịch sử của increment đó: thay path giữa metadata và open, tải trên UI
+   thread và chưa hủy. Xem §10.17 về triển khai worker F07 có kiểm.
    **F01 freshness follow-up:** dirty buffer giờ làm PDF `Outdated` (không chỉ so file trên
    đĩa), Export cảnh báo đúng; SyncTeX hai chiều kiểm freshness tại thời điểm bấm thay vì dùng
    state cache. Có regression cho cả hai. Việc phát hiện file nguồn mới thêm ngoài app trong
@@ -518,7 +518,8 @@ của HEAD này; chưa xác minh trạng thái remote trong lần cập nhật.
 ### Thứ tự và ranh giới
 
 - **Không đổi ưu tiên §1.2:** QA-01/02 P0; F04, F02, ED-01 và QA-03 P1 trước F06 P2.
-  F07/F03/F05, workspace identity/bibliography buffer và packaging vẫn giữ trong backlog.
+  F07/F03/F05, workspace identity/bibliography buffer và packaging là backlog lúc
+  review đó; xem increment xoá metadata F05 ở §1.2 và triển khai F07 sau này ở §10.17.
   WIZ/DASH/TPL/ARCH/ED-02 vẫn P3 của Preview 4; các nhãn TC không tự nâng ưu tiên đó.
 - Local-first, LaTeX **và** Typst; Source là dữ liệu chuẩn, Visual chỉ là projection.
   Không ép hai ngôn ngữ dùng chung parser hoặc phát sinh LaTeX trong file Typst.
@@ -2249,3 +2250,80 @@ recovery, build, mạng, dependency hay fallback legacy. Trường tác giả di
 chặn thao tác; hủy/đổi project/session bỏ ghim. QA native picker, rename platform,
 bàn phím/AT/DPI còn mở. Copy khác chuỗi và xuất v1 mất dữ liệu rõ từ versioned
 vẫn riêng, không ngầm D3.
+
+
+### 10.17. F07 tải PDF bất đồng bộ có kiểm (R2)
+
+Thay đọc/hash preview đồng bộ trước đây, không thay parser/raster dùng chung.
+Chỉ chọn PDF công bố thành công gần nhất của dự án hiện tại hoặc đường dẫn
+output đã cấu hình; không mở path tùy ý, scan nguồn mới hay fallback artifact
+khác. Ghim tệp thường thực tế và identity project/cha trước khi xếp hàng
+(chỉ metadata, không đọc nội dung trên UI thread). Đọc byte đúng có giới hạn
+theo khối 64 KiB (trần input 256 MiB hiện có), SHA-256 và decode trên renderer
+đơn hiện có. Mailbox chỉ giữ yêu cầu mới nhất, một decode đang chạy và một ứng
+viên chưa chấp nhận, channel lệnh/kết quả giới hạn. Hàng chờ giữ path/handle,
+không giữ toàn bộ buffer PDF. Tải mới/hủy/đổi project/thoát làm generation cũ;
+kiểm lại tệp thực tế và session trước khi nhận trang/text/provenance/fingerprint.
+PDF đã chấp nhận trước đó có thể vẫn hiển thị khi tải/lỗi/hủy trong cùng dự án,
+ghi rõ preview trước đó và không hiện là current; lần tải đầu thiếu/lỗi/hủy
+không giả có PDF. Hủy và Thử lại có tên truy cập; poll kết quả kể cả khi pane
+PDF ẩn. Sửa nguồn vẫn làm freshness cũ, fingerprint lúc bắt đầu build chỉ dùng
+cho build thật thành công. Restore History hủy preview chờ và giữ PDF trước đó
+chưa xác minh. Export/SyncTeX/preflight không đọc path bị thay hoặc coi PDF đang
+tải là current; export cũ rõ ràng kiểm generation chấp nhận và tệp chính xác.
+Save As đọc byte nguồn đã kiểm trước mở đích người dùng chọn, dùng handle đích
+tệp thường no-follow không truncate ban đầu. Mode tạo trên Unix bị giới hạn bởi
+mode nguồn gốc đã ghim và mode hiện tại cùng umask; mode đích có sẵn giao với
+mode nguồn trước ghi, không nới rộng. Từ chối alias tệp nguồn thực tế và kiểm lại
+tên đích; writer đích không mở lại nguồn, không khẳng định CAS đích tuyệt đối.
+Preview cũ vẫn đọc được khi tải nhưng không tạo annotation. Chấp nhận thay thế
+xóa selection/search/caret/drag, input số trang/jump, thao tác annotation và
+identity AccessKit text-run cũ. Dialog annotation cũ giữ text để sao chép/hủy,
+không ghi qua generation khác. Notes/overlay Presenter bị xóa khi tải/hủy/đổi
+project/thoát/freshness cũ; chỉ resolve từ PDF build trong session đã chấp nhận
+còn current và trang trình chiếu thật theo kiểm freshness hiện có. Nạp notes
+trước khi hiển thị, không map PDF trước đó qua SyncTeX mới.
+
+**Giới hạn:** thay đổi read/queue local có giới hạn, không là sandbox parser PDF
+hay trần bộ nhớ chung cho tài liệu đã decode/text/pixel render. Metadata/open
+filesystem vẫn đồng bộ, không đọc/hash cả PDF trên UI; độ trễ filesystem/ổ mạng
+và AT native chưa xác minh. Hủy kiểm giữa khối đọc và sau parse/extract; không
+ngắt bên trong parser hiện có hoặc syscall đọc đang bị kernel chặn. Kết quả hủy
+bị bỏ, một worker không khởi chạy vô hạn parser chồng nhau. Identity + metadata
+quan sát + digest đúng không phải snapshot toàn cục trước sửa cùng inode giữ
+metadata. Pin bắt đầu khi chọn preview, không phải bằng chứng mạnh hơn về
+identity artifact compiler nếu bị thay trước khi ghim. Chi phí scan fingerprint nguồn hiện có vẫn là F03. Analyzer preflight
+riêng hiện có vẫn không ngắt parser và worker đã hủy có thể còn chạy; giới hạn
+lịch analyzer là follow-up riêng. Save As rõ ràng đọc nguồn có giới hạn đã kiểm
+và giữ ngữ nghĩa đích hiện có, không thêm giao thức xuất atomic/no-clobber.
+Đích đã mở vẫn có thể bị process không hợp tác đổi tên; lỗi kiểm tên sau ghi là
+chưa chắc chắn, không cho retry tự động. Có bằng chứng quyền Unix local, hành vi
+đích/ACL native Windows/macOS còn chưa xác minh. Dialog preflight đã mở có thể
+giữ report hiển thị trước đó đến khi mở lại; thao tác phân tích/validate mới vẫn
+cần key PDF hiện tại đã kiểm. Cập nhật state hiển thị liền kề là việc riêng. Không mạng,
+dependency/quyền mới, ghi nguồn/recovery hay tự build. Nghiệm thu: tệp thường/
+quá lớn/symlink/FIFO/thay cha/root/tệp tổng hợp và hủy, AccessKit headless hủy/
+thử lại thật, giữ preview cũ, thay cùng byte, đổi project/tải nhanh và regression
+PDF/Review hiện có. QA tải/resize/bàn phím/AT native Windows/macOS/Linux và
+CPU/RAM parser tình huống xấu nhất còn mở.
+
+
+**Bằng chứng headless local (pop-os, 2026-12-24):** PDF targeted pass 48 /
+fail 0 (4 ignored), preflight 14/0, Review 192/0 (1 ignored), strict Clippy
+engine/UI bị tác động pass. Bốn regression bổ sung kiểm 0600→tệp mới đúng byte
+và ghi đè 0644→0600/không alias nguồn; xóa transient mỗi tài liệu; chọn glyph/AT
+cũ thật khi tải và Save annotation cũ bị chặn; pdflatex/SyncTeX A→B local thật,
+A đang chờ không hiện notes B và B current đã chấp nhận resolve note đúng.
+Chạy riêng bộ W05 ignored hiện có, 3/3 pass với
+PDF 464.077 byte lặp bốn trang từ sample đã kiểm. Fit width/height/page giữ
+trang 3 qua resize 1920→900→1920, splitter 794→650 điểm logical giữ trang 3,
+barrier texture generation cũ và thay bốn thành một trang pass. Xem trực quan
+bốn frame đại diện: trang 3 thật ở narrow/wide/splitter, 1/1 sau thay, banner
+chưa xác minh đúng, không thấy chồng editor/PDF. Texture fit đầu W05 206,71 ms
+gồm tạo/settle harness; bước UI cuộn ấm n=30 median 2,72 ms / p95 3,64 ms,
+raster/đọc trả offscreen median 50,32 ms / p95 59,56 ms. Fixture ignored tổng
+hợp 8.389.307 byte ba trang trống chèn whitespace: yêu cầu đã kiểm 245 µs,
+đọc/hash/decode/accept 26 ms; /usr/bin/time tiến trình test trực tiếp maxRSS
+44.780 KiB gồm fixture, harness và parser (CPU user/system mỗi 0,02 s).
+Đây chỉ là quan sát test trên một máy, không phải độ trễ UI native, độ phức
+tạp PDF xấu nhất, ngân sách bộ nhớ bảo đảm hay lý do nâng trần 256 MiB.

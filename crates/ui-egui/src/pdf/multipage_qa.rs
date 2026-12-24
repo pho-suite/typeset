@@ -225,24 +225,36 @@ fn workspace_multipage_pdf_navigation_raster_and_stale_generation() {
 
     // Replace only the temp PDF with the original one-page fixture. An old
     // worker generation must not repopulate the new file's texture cache.
-    let previous_generation = harness.state().pdf.generation;
-    // Queue a real old-document page before the replacement, leaving its answer
-    // unread by the UI. The worker processes this before the new Load command.
-    harness.state().pdf.tx.send(Command::Render { generation: previous_generation, page: PAGES - 1, scale_milli: 777, thumbnail: false }).unwrap();
+    let previous_generation = harness.state().pdf.display_generation;
+    // Queue an old-document page before replacement. The bounded worker can
+    // coalesce the new load ahead of it, but it may never become a new-generation texture.
+    harness
+        .state()
+        .pdf
+        .tx
+        .try_send(Command::Render { generation: previous_generation, page: PAGES - 1, scale_milli: 777, thumbnail: false })
+        .unwrap();
     fs::write(fixture.project.path().join("main.pdf"), &fixture.single_pdf).unwrap();
     harness.state_mut().load_pdf();
-    assert_eq!(harness.state().pdf.page_count(), 0);
-    assert!(harness.state().pdf.textures.is_empty());
+    // The accepted previous preview stays visible while checking the new file;
+    // it is never authority for current export, analysis or SyncTeX.
+    assert_eq!(harness.state().pdf.page_count(), PAGES);
+    assert!(!harness.state().pdf.textures.is_empty());
+    assert!(harness.state().pending_pdf_load.is_some());
+    assert_eq!(harness.state().pdf_freshness, PdfFreshness::Outdated);
+    assert!(harness.state().current_pdf_key().is_none());
     settle_current(&mut harness, 1);
     let pdf = &harness.state().pdf;
-    assert_ne!(pdf.generation, previous_generation);
+    assert_ne!(pdf.display_generation, previous_generation);
+    assert_eq!(pdf.display_generation, pdf.generation);
     assert_eq!(pdf.current_page, 1);
-    assert!(pdf.textures.keys().all(|(page, _)| *page == 0));
-    // Deliberately queue a render tagged with the previous generation, followed
-    // by a current-generation worker barrier at another scale. Both are real
-    // raster jobs, and FIFO delivery proves the stale reply was passed over.
-    pdf.tx.send(Command::Render { generation: previous_generation, page: 0, scale_milli: 333, thumbnail: false }).unwrap();
-    pdf.tx.send(Command::Render { generation: pdf.generation, page: 0, scale_milli: 444, thumbnail: false }).unwrap();
+    assert_eq!(harness.state().pdf_freshness, PdfFreshness::Unverified);
+    assert!(pdf.textures.keys().all(|(page, scale)| *page == 0 && *scale != 777));
+    // Deliberately queue a stale-generation render followed by a real
+    // current-generation raster barrier. Worker dispatch/drain must never
+    // promote the stale job's texture into the accepted generation.
+    pdf.tx.try_send(Command::Render { generation: previous_generation, page: 0, scale_milli: 333, thumbnail: false }).unwrap();
+    pdf.tx.try_send(Command::Render { generation: pdf.display_generation, page: 0, scale_milli: 444, thumbnail: false }).unwrap();
     wait_for(&mut harness, "current-generation barrier", |app| app.pdf.textures.contains_key(&(0, 444)));
     assert!(!harness.state().pdf.textures.contains_key(&(0, 333)), "a stale worker reply became a current texture");
     fixture.capture(&mut harness, "multipage-replaced-one-page");

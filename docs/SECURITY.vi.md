@@ -328,6 +328,29 @@
   xác nhận, hàng trộn/ẩn, tab active/không active đang mở, preview cũ, lỗi
   giữ/điều chỉnh lựa chọn và footer VI gọn. QA rename/sync native và bàn
   phím/AT vẫn mở.
+- **Tải PDF F07 (R2)**: chỉ PDF công bố dự kiến của dự án hiện tại, identity
+  tệp thường/cha thực tế và root session đã ghim trước đọc nội dung. Từ chối
+  symlink/reparse, FIFO/thư mục, quá lớn (>256 MiB) hay tên tệp bị thay; đọc khối
+  có giới hạn và SHA-256 trên renderer hiện có, mailbox tải mới nhất và channel
+  lệnh/kết quả giới hạn. Inode mới cùng byte vẫn cũ. Chỉ generation/session
+  hiện tại đã kiểm nhận trang/provenance; hủy/tải lại/thoát/đổi project bỏ kết
+  quả cũ, không tạo thêm loader. PDF render trước đó ghi rõ là cũ, không khẳng
+  định freshness; preflight/export cũ rõ ràng dùng bằng chứng tệp hiển thị đã
+  kiểm. Save As kiểm byte nguồn chính xác trước mở handle đích tệp thường
+  no-follow không truncate, từ chối alias nguồn thực tế, giới hạn mode tạo Unix
+  bằng giao mode gốc ghim ∩ mode hiện tại cùng umask, siết mode đích có sẵn theo
+  giao trước ghi. Kiểm lại đích/tên thực tế; không CAS đích tuyệt đối hay khẳng
+  định ACL native. Selection/drag/search/nháp annotation và identity AT cũ không
+  qua lần chấp nhận, Save annotation từ generation cũ bị từ chối. Notes/overlay
+  Presenter cần provenance PDF build trong session đã chấp nhận còn current,
+  không map preview cũ chờ qua SyncTeX mới. Không tự mutation nguồn/recovery,
+  quyền/dependency mới, mạng hay build.
+  Ranh giới còn lại: sửa cùng inode không hợp tác có thể race kiểm metadata;
+  thay artifact trước pin preview ngoài bằng chứng pin. Report preflight đã mở
+  vẫn có thể hiện bằng chứng trước đến khi mở lại (thao tác mới kiểm key hiện tại).
+  Parser bên trong/syscall đọc bị kernel chặn không được ngắt hay sandbox,
+  cap input không là cap bộ nhớ decode. QA guard/picker/AT native
+  Windows/macOS/Linux còn mở.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

@@ -30,7 +30,14 @@ fn pdf_annotations_persist_and_open_the_note_dialog() {
     assert_eq!(app.pdf.annotations().len(), 1);
     assert!(app.add_pdf_annotation(1, [10.0, 20.0, 40.0, 50.0], "  ".into()).is_err());
 
-    app.dialogs.open(dialogs::AppDialog::PdfAnnotation { page: 1, rect: [10.0, 20.0, 40.0, 50.0], text: String::new(), focus: true });
+    app.dialogs.open(dialogs::AppDialog::PdfAnnotation {
+        generation: app.pdf.interaction_generation(),
+        stale: false,
+        page: 1,
+        rect: [10.0, 20.0, 40.0, 50.0],
+        text: String::new(),
+        focus: true,
+    });
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
     let first = step(&mut app, vec![]);
@@ -1435,25 +1442,40 @@ fn writing_preflight_issues_expose_line_ranges_for_opt_in_ai() {
     assert_eq!(line, "in order to test.");
 }
 
+fn wait_pdf_preview(app: &mut PhoTypesetApp) {
+    let ctx = host_context();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.pending_pdf_load.is_some() && Instant::now() < deadline {
+        app.poll_pdf_load(&ctx);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.pending_pdf_load.is_none(), "PDF preview worker did not finish");
+}
+
 #[test]
 fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     use std::sync::atomic::{AtomicBool, AtomicU8};
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("main.pdf");
+    let path = root.path().canonicalize().unwrap().join("main.pdf");
+    std::fs::write(root.path().join("main.tex"), "text").unwrap();
     let original = b"%PDF-1.4\n%%EOF\n";
     std::fs::write(&path, original).unwrap();
+    let mut session = Session::new();
+    session.open_project(root.path()).unwrap();
+    let pin = session.pin_preview_pdf().unwrap().unwrap();
     let fingerprint = crate::editor::pdf_content_fingerprint(original);
     let key = crate::editor::PdfCacheKey { path: path.clone(), fingerprint: fingerprint.clone() };
     let cancel = AtomicBool::new(false);
     let stage = AtomicU8::new(0);
-    let result = crate::editor::analyze_pdf(&key, Some("2b"), &cancel, &stage).expect("analysis result");
+    let result = crate::editor::analyze_pdf(&pin, &key, Some("2b"), &cancel, &stage).expect("analysis result");
     assert!(result.inspection.report.is_none() || result.inspection.report.is_some());
     // Same path with different bytes must not reuse the old key/result.
     std::fs::write(&path, b"%PDF-1.4\nchanged\n%%EOF\n").unwrap();
-    assert!(crate::editor::analyze_pdf(&key, None, &cancel, &stage).is_none());
+    assert!(crate::editor::analyze_pdf(&pin, &key, None, &cancel, &stage).is_none());
     // A cancelled job reports nothing.
     let cancelled = AtomicBool::new(true);
-    assert!(crate::editor::analyze_pdf(&key, None, &cancelled, &stage).is_none());
+    let fresh = session.pin_preview_pdf().unwrap().unwrap();
+    assert!(crate::editor::analyze_pdf(&fresh, &key, None, &cancelled, &stage).is_none());
     assert_ne!(
         crate::editor::PdfCacheKey { path: path.clone(), fingerprint: fingerprint.clone() },
         crate::editor::PdfCacheKey { path: path.clone(), fingerprint: crate::editor::pdf_content_fingerprint(b"other") }
@@ -1482,6 +1504,7 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(project, None, false));
     app.load_pdf();
+    wait_pdf_preview(&mut app);
     assert_eq!(app.loaded_pdf.as_ref(), Some(&copy));
     let loaded_key = crate::editor::PdfCacheKey { path: copy.clone(), fingerprint: app.loaded_pdf_fingerprint.clone().expect("loaded fingerprint") };
     assert!(loaded_key.fingerprint.chars().next().is_some_and(|c| c.is_ascii_digit()));
@@ -1490,7 +1513,9 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     app.load_pdf();
     assert!(app.pdf_inspection.is_none());
     assert!(app.pdf_validation.is_none());
-    assert!(app.loaded_pdf_fingerprint.is_some());
+    assert!(app.current_pdf_key().is_none());
+    wait_pdf_preview(&mut app);
+    assert!(app.current_pdf_key().is_some());
 
     // Replacing the PDF on disk (different bytes/stamp) invalidates cached results before the
     // next submission check reuses them.
@@ -1499,7 +1524,9 @@ fn pdf_analysis_cache_is_content_keyed_and_reload_invalidates_it() {
     app.pdf_validation = Some((loaded_key, "2b".into(), crate::editor::PdfValidation::default()));
     std::fs::write(&copy, b"%PDF-1.4\n%%EOF\n").unwrap();
     app.open_preflight();
-    assert_ne!(app.loaded_pdf_fingerprint.as_deref(), Some(old_fingerprint.as_str()));
+    assert!(app.current_pdf_key().is_none());
+    wait_pdf_preview(&mut app);
+    assert!(app.current_pdf_key().is_none() || app.loaded_pdf_fingerprint.as_deref() != Some(old_fingerprint.as_str()));
     assert!(app.pdf_validation.as_ref().is_none_or(|(key, _, _)| key.fingerprint != old_fingerprint));
     app.cancel_pdf_worker();
 }
@@ -1513,6 +1540,7 @@ fn preflight_analysis_and_validation_run_off_the_ui_thread() {
     app.autosave = false;
     assert!(app.open_project(copy.path().to_path_buf(), None, false));
     app.load_pdf();
+    wait_pdf_preview(&mut app);
     assert!(app.loaded_pdf_fingerprint.is_some());
     let ctx = host_context();
     app.open_preflight();
@@ -4219,10 +4247,11 @@ fn an_adopted_pdf_is_unverified_and_export_asks_first() {
     let mut app = PhoTypesetApp::empty();
     app.open_project(copy.path().into(), None, false);
     app.load_pdf();
+    wait_pdf_preview(&mut app);
     assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
     assert!(!app.host_has_dialog(dialogs::CONFIRMATION));
     app.export_pdf(&ctx);
-    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::ExportStalePdf)));
+    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::ExportStalePdf { .. })));
     app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
     assert!(app.pending.is_none());
 }
@@ -8095,4 +8124,403 @@ fn review_versioned_exchange_accesskit_alternate_cancelled_previews_never_cross_
     assert_eq!(std::fs::read(&store).unwrap(), before);
     assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"text");
     assert!(!app.session.active_document().unwrap().dirty);
+}
+
+/// Minimal deterministic fixture with an actual xref table and N blank pages.
+fn synthetic_preview_pdf(pages: usize) -> Vec<u8> {
+    synthetic_preview_pdf_with_padding(pages, 0)
+}
+
+fn synthetic_preview_pdf_with_padding(pages: usize, padding: usize) -> Vec<u8> {
+    use std::io::Write as _;
+    assert!((1..=5).contains(&pages));
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Count {pages} /Kids [{}] >>", (3..3 + pages).map(|id| format!("{id} 0 R")).collect::<Vec<_>>().join(" ")),
+    ];
+    for _ in 0..pages {
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents {} 0 R >>", 3 + pages));
+    }
+    objects.push("<< /Length 3 >>\nstream\nq Q\nendstream".to_owned());
+    let mut bytes = b"%PDF-1.4\n".to_vec();
+    let mut offsets = vec![0];
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(bytes.len());
+        writeln!(bytes, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    // A PDF whitespace region before the xref; offsets remain exact. The
+    // ignored measurement uses only a small bounded synthetic input.
+    bytes.resize(bytes.len() + padding, b' ');
+    bytes.push(b'\n');
+    let start = bytes.len();
+    writeln!(bytes, "xref\n0 {}\n0000000000 65535 f ", offsets.len()).unwrap();
+    for offset in offsets.iter().skip(1) {
+        writeln!(bytes, "{offset:010} 00000 n ").unwrap();
+    }
+    writeln!(bytes, "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF", offsets.len()).unwrap();
+    bytes
+}
+
+#[test]
+fn pdf_preview_accesskit_cancel_retry_previous_and_project_switch() {
+    let root = tempfile::tempdir().unwrap();
+    let next = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"source one").unwrap();
+    std::fs::write(next.path().join("main.tex"), b"source two").unwrap();
+    let file = root.path().join("main.pdf");
+    std::fs::write(&file, synthetic_preview_pdf(1)).unwrap();
+    std::fs::write(next.path().join("main.pdf"), synthetic_preview_pdf(3)).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    assert!(app.open_project(root.path().into(), None, false));
+    app.pane_layout = PaneLayout::PdfOnly;
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 1, "{:?}", app.pdf_load_notice);
+    assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
+    let old = app.loaded_pdf_fingerprint.clone().unwrap();
+
+    app.pdf.pause_load_for_test(true);
+    std::fs::write(&file, synthetic_preview_pdf(2)).unwrap();
+    app.load_pdf();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.pending_pdf_load.is_some());
+    assert_eq!(app.pdf.page_count(), 1);
+    assert_eq!(app.pdf_freshness, PdfFreshness::Outdated);
+    assert!(app.current_pdf_key().is_none());
+    assert!(!app.command_enabled(crate::palette::Command::ExportPdf));
+    assert!(feedback_tree_contains(&tree, "Reading PDF…"));
+    assert!(feedback_tree_contains(&tree, "Showing the previous PDF preview."));
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel PDF loading"));
+    assert!(app.pending_pdf_load.is_none());
+    assert_eq!(app.pdf.page_count(), 1);
+    assert_eq!(app.loaded_pdf_fingerprint.as_deref(), Some(old.as_str()));
+    app.pdf.pause_load_for_test(false);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Retry PDF preview"));
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 2, "{:?}", app.pdf_load_notice);
+    assert_ne!(app.loaded_pdf_fingerprint.as_deref(), Some(old.as_str()));
+    assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
+    assert!(app.current_pdf_key().is_some());
+
+    // A parse failure preserves the actual old pages, not a fake fresh file.
+    std::fs::write(&file, b"not a PDF").unwrap();
+    app.load_pdf();
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 2);
+    assert!(app.pdf_load_notice.as_ref().is_some_and(|text| text.contains("Could not load PDF")));
+    assert!(app.current_pdf_key().is_none());
+    assert_eq!(app.pdf_freshness, PdfFreshness::Outdated);
+
+    // While a candidate is queued the project switches. Old bytes/results and
+    // old pages cannot publish into the newly opened project, even under rapid reload.
+    app.pdf.pause_load_for_test(true);
+    std::fs::write(&file, synthetic_preview_pdf(1)).unwrap();
+    for _ in 0..20 {
+        app.load_pdf();
+    }
+    assert!(app.pending_pdf_load.is_some());
+    assert!(app.open_project(next.path().into(), None, false));
+    assert_eq!(app.pdf.page_count(), 0);
+    assert!(app.loaded_pdf.is_none());
+    app.pdf.pause_load_for_test(false);
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 3, "{:?}", app.pdf_load_notice);
+    assert_eq!(app.loaded_pdf.as_ref().unwrap(), &next.path().canonicalize().unwrap().join("main.pdf"));
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"source one");
+    assert_eq!(std::fs::read(next.path().join("main.tex")).unwrap(), b"source two");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[cfg(unix)]
+#[test]
+fn pdf_preview_rejects_same_byte_swap_before_worker_publication() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"source").unwrap();
+    let path = root.path().join("main.pdf");
+    let bytes = synthetic_preview_pdf(2);
+    std::fs::write(&path, &bytes).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    app.pdf.pause_load_for_test(true);
+    assert!(app.open_project(root.path().into(), None, false));
+    assert!(app.pending_pdf_load.is_some());
+    std::fs::rename(&path, root.path().join("old.pdf")).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    app.pdf.pause_load_for_test(false);
+    wait_pdf_preview(&mut app);
+    assert!(app.loaded_pdf.is_none());
+    assert_eq!(app.pdf.page_count(), 0);
+    assert!(app.pdf_load_notice.is_some());
+    assert!(app.current_pdf_key().is_none());
+    app.load_pdf();
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 2);
+    assert!(app.current_pdf_key().is_some());
+    assert_eq!(std::fs::read(root.path().join("old.pdf")).unwrap(), bytes);
+
+    // Wait for the actual worker's decoded candidate without publishing it,
+    // then replace its name with equal bytes. UI publication must recheck the
+    // held evidence even after the worker's final identity verification.
+    let ctx = host_context();
+    let three = synthetic_preview_pdf(3);
+    std::fs::write(&path, &three).unwrap();
+    app.load_pdf();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.pdf.file_result_ready_for_test(&ctx) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.pdf.file_result_ready_for_test(&ctx));
+    std::fs::rename(&path, root.path().join("decoded.pdf")).unwrap();
+    std::fs::write(&path, &three).unwrap();
+    app.poll_pdf_load(&ctx);
+    assert!(app.pending_pdf_load.is_none());
+    assert_eq!(app.pdf.page_count(), 2, "unaccepted candidate must not replace old displayed PDF");
+    assert!(app.current_pdf_key().is_none());
+    assert!(app.pdf_load_notice.is_some());
+    assert_eq!(std::fs::read(root.path().join("decoded.pdf")).unwrap(), three);
+}
+
+#[test]
+#[ignore = "local bounded synthetic PDF load timing; run under /usr/bin/time -v"]
+fn pdf_preview_measure_synthetic_eight_mib() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"source").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    let bytes = synthetic_preview_pdf_with_padding(3, 8 * 1024 * 1024);
+    let size = bytes.len();
+    std::fs::write(root.path().join("main.pdf"), bytes).unwrap();
+    let start = Instant::now();
+    app.load_pdf();
+    let request = start.elapsed();
+    wait_pdf_preview(&mut app);
+    let complete = start.elapsed();
+    assert_eq!(app.pdf.page_count(), 3, "{:?}", app.pdf_load_notice);
+    assert!(app.current_pdf_key().is_some());
+    eprintln!("synthetic {size} bytes, checked request {} us, load/decode/accept {} ms", request.as_micros(), complete.as_millis());
+}
+
+/// Deterministic local PDF with a real text run, no external font or fixture.
+fn synthetic_text_preview_pdf(text: &str) -> Vec<u8> {
+    use std::io::Write as _;
+    assert!(text.chars().all(|c| c.is_ascii_alphanumeric() || c == ' '));
+    let stream = format!("BT /F1 14 Tf 24 240 Td ({text}) Tj ET");
+    let cmap = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /SyntheticUCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n1 beginbfrange\n<20> <7E> <0020>\nendbfrange\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend";
+    let widths = (32..=126).map(|_| "600").collect::<Vec<_>>().join(" ");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+        format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [{widths}] /ToUnicode 6 0 R >>"
+        ),
+        format!("<< /Length {} >>\nstream\n{stream}\nendstream", stream.len()),
+        format!("<< /Length {} >>\nstream\n{cmap}\nendstream", cmap.len()),
+    ];
+    let mut bytes = b"%PDF-1.4\n".to_vec();
+    let mut offsets = vec![0];
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(bytes.len());
+        writeln!(bytes, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    let start = bytes.len();
+    writeln!(bytes, "xref\n0 {}\n0000000000 65535 f ", offsets.len()).unwrap();
+    for offset in offsets.iter().skip(1) {
+        writeln!(bytes, "{offset:010} 00000 n ").unwrap();
+    }
+    writeln!(bytes, "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF", offsets.len()).unwrap();
+    let pdf = pho_pdf::open_slice(&bytes, None).expect("valid synthetic text PDF");
+    let extracted = crate::pdf_text::extract(&pdf);
+    let glyphs = extracted[0].glyphs.iter().map(|glyph| glyph.text.as_str()).collect::<String>();
+    assert_eq!(glyphs, text, "fixture must expose the exact real glyph sequence");
+    // Courier geometry can insert spaces between adjacent glyph bounds: the
+    // marker itself has none, so strip only those inferred spaces.
+    assert_eq!(extracted[0].text.replace(' ', ""), text);
+    bytes
+}
+
+#[test]
+fn pdf_preview_accesskit_old_selection_and_annotation_draft_do_not_cross_acceptance() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"source").unwrap();
+    let path = root.path().join("main.pdf");
+    std::fs::write(&path, synthetic_text_preview_pdf("OLDPREVIEWTEXT")).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    app.pane_layout = PaneLayout::PdfOnly;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.page_count(), 1);
+    let old_generation = app.pdf.interaction_generation();
+    let rect = [10.0, 20.0, 70.0, 80.0];
+    // A region draft was already open on A before B was requested. The
+    // existing dialog must retain its text, but its Save must become disabled.
+    app.dialogs.open(dialogs::AppDialog::PdfAnnotation {
+        generation: old_generation,
+        stale: false,
+        page: 1,
+        rect,
+        text: "Old annotation draft".into(),
+        focus: false,
+    });
+    app.pdf.pause_load_for_test(true);
+    std::fs::write(&path, synthetic_text_preview_pdf("NEWPREVIEWTEXT")).unwrap();
+    app.load_pdf();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Save annotation") && node.is_disabled()));
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == "Old annotation draft")
+    );
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+
+    // The actual previous PDF remains readable while B loads. Select text
+    // from the old generation via its real exposed text run.
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.pending_pdf_load.is_some());
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Annotate PDF") && node.is_disabled()));
+    let (old_page, old_run, old_run_len) = {
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Document && node.label() == Some("Page 1 of 1"))
+            .expect("previous PDF page");
+        let run = tree
+            .nodes
+            .iter()
+            .find(|(id, node2)| {
+                node.children().contains(id)
+                    && node2.role() == egui::Role::TextRun
+                    && node2.value().is_some_and(|text| text.replace(' ', "") == "OLDPREVIEWTEXT")
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "old PDF text run, page children {:?}; runs {:?}",
+                    node.children(),
+                    tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::TextRun).map(|(id, node)| (id, node.value())).collect::<Vec<_>>()
+                )
+            });
+        (*id, run.0, run.1.value().unwrap().chars().count())
+    };
+    let set_stale_selection = || {
+        egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::SetTextSelection,
+            target_node: old_page,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: Some(egui::accesskit::ActionData::SetTextSelection(egui::accesskit::TextSelection {
+                anchor: egui::accesskit::TextPosition { node: old_run, character_index: 0 },
+                focus: egui::accesskit::TextPosition { node: old_run, character_index: old_run_len },
+            })),
+        })
+    };
+    frames.step(&mut app, vec![set_stale_selection()]);
+    assert_eq!(app.pdf.selected_text_for_test().expect("actual old glyph selection").replace(' ', ""), "OLDPREVIEWTEXT");
+    assert!(app.pending_pdf_load.is_some());
+
+    app.pdf.pause_load_for_test(false);
+    wait_pdf_preview(&mut app);
+    assert!(app.current_pdf_key().is_some());
+    assert!(app.pdf.selected_text_for_test().is_none());
+    let tree = frames.step(&mut app, vec![]);
+    let new_page = tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Document && node.label() == Some("Page 1 of 1")).unwrap().0;
+    assert_ne!(new_page, old_page);
+    frames.step(&mut app, vec![set_stale_selection()]);
+    assert!(app.pdf.selected_text_for_test().is_none(), "old AT text positions must not select B");
+
+    // A queued Save result for A cannot mutate B annotations; preserve its
+    // user-entered text read-only/stale for copy or cancel.
+    let annotations = app.pdf.annotations().to_vec();
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation {
+            generation: old_generation,
+            page: 1,
+            rect,
+            text: "Old annotation draft".into(),
+        }),
+        None,
+    );
+    assert_eq!(app.pdf.annotations(), annotations);
+    assert!(
+        matches!(app.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == "Old annotation draft")
+    );
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"source");
+}
+
+/// Use a local, synthetic article mimicking frame/note syntax, not a Beamer
+/// package dependency. Real SyncTeX must map an accepted A and B differently.
+#[test]
+fn pdf_preview_presenter_notes_require_the_accepted_built_generation() {
+    use pho_typeset_synctex::SyncResult;
+    if pho_typeset_build::Toolchain::detect().pdflatex.is_none() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap().join("main.tex");
+    let source = |letter: &str| {
+        format!(
+            "\\documentclass{{article}}\n\\renewenvironment{{frame}}{{}}{{}}\n\\newcommand{{\\note}}[1]{{}}\n\\begin{{document}}\n\\begin{{frame}}\nVisible slide {letter}\n\\note{{Private synthetic note {letter}}}\n\\end{{frame}}\n\\end{{document}}\n"
+        )
+    };
+    std::fs::write(&path, source("A")).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    app.build_trusted = true;
+    app.build_retex = false;
+    app.session.set_engine(Some(Engine::PdfLatex));
+    let ctx = host_context();
+    let wait_build = |app: &mut PhoTypesetApp| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while app.session.has_build_worker() && Instant::now() < deadline {
+            app.poll_build(&ctx);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(app.session.status(), BuildStatus::Succeeded, "{}", app.session.log_text());
+    };
+    let anchor = |app: &PhoTypesetApp| {
+        let SyncResult::Found(point) = app.session.sync_forward(&path, 6) else { panic!("synthetic SyncTeX anchor") };
+        (point.page, point.x, point.y)
+    };
+    app.run_build(false);
+    wait_build(&mut app);
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.presenting = true; // only the local notes controller, no native viewport.
+    let a = anchor(&app);
+    app.pdf.set_view_anchor_for_test(a);
+    app.refresh_slide_notes();
+    assert_eq!(app.slide_notes.as_deref(), Some("Private synthetic note A"));
+
+    app.session.apply_transaction(vec![pho_typeset_engine::BufferEdit { path: path.clone(), before: source("A"), after: source("B") }]).unwrap();
+    app.save(&ctx, false);
+    app.pdf.pause_load_for_test(true);
+    app.run_build(false);
+    wait_build(&mut app);
+    let b = anchor(&app);
+    let mapped = app.session.execute("slides.notes", &serde_json::json!({ "page": b.0, "x": b.1, "y": b.2 })).unwrap();
+    assert_eq!(mapped["notes"][0], "Private synthetic note B", "new session has different actual SyncTeX note");
+    assert!(app.pending_pdf_load.is_some());
+    assert_eq!(app.pdf.page_count(), 1);
+    app.pdf.set_view_anchor_for_test(a);
+    app.slide_notes = Some("Cached note".into());
+    app.slide_overlay = Some((1, 2));
+    app.refresh_slide_notes();
+    assert!(app.slide_notes.is_none() && app.slide_overlay.is_none(), "must not map A through B's new SyncTeX");
+
+    app.pdf.pause_load_for_test(false);
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.pdf.set_view_anchor_for_test(b);
+    app.refresh_slide_notes();
+    assert_eq!(app.slide_notes.as_deref(), Some("Private synthetic note B"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source("B"));
 }

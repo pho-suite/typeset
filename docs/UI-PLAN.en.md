@@ -340,8 +340,8 @@ before polish:
    stale-result guard; measure CPU/RAM before setting a budget.
    **Local increment (2026-12-10):** `read_regular_pdf` rejects non-regular (FIFO/device), limit
    256 MiB, reads via handle and verifies exact byte count; thumbnails also accept regular file only.
-   Residual: path can be replaced between metadata check and open (noted in code); parser
-   still runs on UI thread and CPU/RAM not measured, no worker/cancel yet.
+   Historical residual at that increment: path replacement between metadata and open,
+   UI-thread loading and no cancellation. See §10.17 for F07 checked worker implementation.
    **F01 freshness follow-up:** dirty buffer now makes PDF `Outdated` (not just comparing disk file),
    Export warns correctly; bidirectional SyncTeX checks freshness at click time instead of using
    cached state. Regressions for both. Detecting newly added source files outside the app in the
@@ -520,7 +520,8 @@ of this HEAD; remote state was not verified during this update.
 ### Order and boundaries
 
 - **Do not change §1.2 priority:** QA-01/02 P0; F04, F02, ED-01 and QA-03 P1 before F06 P2.
-  F07/F03/F05, workspace identity/bibliography buffer and packaging stay in backlog.
+  F07/F03/F05, workspace identity/bibliography buffer and packaging were backlog at this
+  review; see the later F05 metadata Remove increment in §1.2 and F07 implementation in §10.17.
   WIZ/DASH/TPL/ARCH/ED-02 remain Preview 4 P3; TC labels do not raise their priority.
 - Local-first, LaTeX **and** Typst; Source is canonical data, Visual is only a projection.
   Do not force both languages to share a parser or generate LaTeX in Typst files.
@@ -2294,3 +2295,95 @@ mutation, build, network, dependencies or legacy fallback. Dirty author fields
 block action; cancellation/project/session switch drops pins. Native picker,
 platform rename, keyboard/AT/DPI qualification remains open. Cross-series copy
 and explicit lossy versioned-to-v1 export remain separate, not implied by D3.
+
+
+### 10.17. F07 checked asynchronous PDF load (R2)
+
+The previous synchronous preview read/hash is replaced, not the shared parser
+or raster implementation. The intended current project's last successful
+published PDF or configured output path is selected; no arbitrary path picker,
+new source scan or fallback to an unrelated artifact. Pin the actual regular
+file and project/parent identities before queuing (metadata only, no content
+read on the UI thread). Read exact bounded bytes in 64 KiB chunks (existing
+256 MiB input ceiling), compute SHA-256 and decode on the single existing renderer.
+One latest-only load mailbox, one active decode and one unaccepted candidate
+with a bounded command/result channel. Pending requests carry paths/handles,
+not whole PDF buffers. New load/cancel/project change/quit invalidates the
+generation; check the actual file and session again before accepting pages,
+text, provenance or fingerprint. The prior accepted PDF can stay visible on a
+same-project load/failure/cancel, explicitly labeled as previous and not current;
+an initial missing/failed/cancelled load never pretends to have a PDF.
+Cancel and Retry are named controls; the completion is polled even when the
+PDF pane is hidden. Normal source edits still invalidate freshness; build-start
+fingerprint is consumed only for actual build success. History restore cancels
+the pending preview and leaves prior PDF unverified. Export/SyncTeX/preflight
+must not read a substituted path or claim a pending replacement is current;
+explicit stale export checks the accepted generation and exact file evidence.
+Save As reads the checked source bytes before opening the user-selected target,
+then uses a regular no-follow destination handle with no initial truncation.
+Unix creation mode is limited by the pinned original and live source mode plus
+umask; an existing destination's mode is intersected with the source before
+writing, never widened. Refuse actual source aliases and recheck the target name;
+no source reopening by the destination writer or claim of an absolute
+destination CAS. The previous preview remains readable during loading, but
+annotation creation is disabled. Accepted replacement clears old selection,
+search/caret/drag, page input/jumps, annotation gestures and AccessKit text-run
+identities. A stale annotation dialog retains its typed note for copy/cancel
+and cannot publish to another generation. Presenter notes/overlay clear on
+load/cancel/project/quit/stale freshness; resolve only from accepted current
+session-built PDF and actual presented page using the existing freshness checks.
+Fetch the notes before showing, never map the previous PDF through newly loaded
+SyncTeX.
+
+**Limits:** this is a bounded local read/queue change, not a PDF parser sandbox
+or universal memory cap for decoded documents/text/rendered pixels. Filesystem
+metadata/open calls are still synchronous, but not full PDF reads or hashes;
+native filesystem/remote-volume latency and native AT remain unverified.
+Cancel checks between read chunks and after parsing/extracting; cannot interrupt
+the existing parser internally or a kernel filesystem read already blocked.
+A cancelled result is discarded rather than published; one worker cannot start
+unbounded overlapping parsers. Identity + observed metadata + exact digest
+are not a global snapshot against noncooperating same-inode writes preserving
+metadata. The pin begins at preview selection, not a stronger attestation of
+compiler artifact identity if substituted before that pin. Existing source
+fingerprint scan cost remains F03. The separate existing
+preflight analyzer still cannot interrupt its parser and may leave a cancelled
+analysis worker running; bounded analyzer scheduling is a separate follow-up.
+Explicit Save As uses a checked bounded source read and existing destination
+semantics, not a new atomic/no-clobber export protocol. The opened destination
+can still be renamed by a noncooperating process; a name-check failure after
+writing is uncertain, not permission to retry automatically. Unix permission
+checks have local evidence; Windows/macOS native destination/ACL behavior
+remains unverified. An already-open preflight dialog can retain a previous
+displayed report until reopened; its new analysis/validation actions still
+require the current checked PDF key. Updating that adjacent presentation state
+is separate work. No network,
+new dependency/permission, project-source/recovery write or automatic build.
+Acceptance: synthetic regular/oversized/symlink/FIFO/parent/root/substituted
+file and cancellation cases, actual headless AccessKit cancel/retry, old preview
+retention, same-byte replacement, project switch/rapid reload and existing
+PDF/Review regressions. Native Windows/macOS/Linux load/resize/keyboard/AT and
+worst-case parser CPU/RAM qualification remain open.
+
+
+**Local headless evidence (pop-os, 2026-12-24):** targeted PDF 48 pass /
+0 fail (4 ignored), preflight 14/0, Review 192/0 (1 ignored), affected engine/UI
+strict Clippy pass. Four added regressions verify private 0600→new exact bytes
+and 0644→0600 overwrite/no-source-alias; per-document transient reset; actual
+old glyph/AccessKit selection with pending load and stale annotation Save;
+actual local pdflatex/SyncTeX A→B where pending A never exposes B's notes and
+accepted current B resolves its note. The existing ignored W05 suite explicitly run separately,
+3/3 pass using the 464,077-byte four-page repeat of the checked sample.
+Fit width/height/page keep page 3 through 1920→900→1920 resize, splitter
+794→650 logical points keeps page 3, old-generation texture barrier and
+four-to-one-page replacement pass. Four representative generated frames
+visually inspected: actual page 3 at narrow/wide/splitter sizes, 1/1 on the
+replacement, correct unverified banner and no visible editor/PDF overlap.
+W05 first fitted texture 206.71 ms including harness creation/settling;
+warm wheel UI-step n=30 median 2.72 ms / p95 3.64 ms, offscreen raster/readback
+median 50.32 ms / p95 59.56 ms. The ignored 8,389,307-byte three-blank-page
+synthetic whitespace-padded fixture measured checked request 245 µs, read/
+hash/decode/accept 26 ms; direct test process /usr/bin/time reported maxRSS
+44,780 KiB including fixture, harness and parser (user/system CPU 0.02 s each).
+These are single-machine test observations, not native UI latency, worst-case
+PDF complexity, a guaranteed memory budget or permission to raise 256 MiB.

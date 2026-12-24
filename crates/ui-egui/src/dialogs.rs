@@ -293,6 +293,8 @@ pub(crate) enum AppDialog {
         focus: bool,
     },
     PdfAnnotation {
+        generation: u64,
+        stale: bool,
         page: u32,
         rect: [f32; 4],
         text: String,
@@ -573,6 +575,7 @@ pub(crate) enum AppDialogResult {
         note: String,
     },
     AddPdfAnnotation {
+        generation: u64,
         page: u32,
         rect: [f32; 4],
         text: String,
@@ -1055,7 +1058,7 @@ impl AppDialog {
                     Confirmation::ReviewReconcile { .. }
                     | Confirmation::BuildDirty
                     | Confirmation::BuildTrust { .. }
-                    | Confirmation::ExportStalePdf
+                    | Confirmation::ExportStalePdf { .. }
                     | Confirmation::RenameCitation { .. }
                     | Confirmation::GitFetch
                     | Confirmation::GitPush
@@ -1736,13 +1739,16 @@ impl AppDialog {
                 }
                 *focus = false;
             }
-            AppDialog::PdfAnnotation { page, rect, text, focus } => {
+            AppDialog::PdfAnnotation { generation, stale, page, rect, text, focus } => {
                 ui.set_max_width(460.0);
                 ui.label(crate::i18n::tf("Page {page}", &[("page", &page.to_string())]));
                 ui.label(egui::RichText::new(t("Write a note for this region on the PDF.")).small().weak());
                 ui.label(crate::fonts::semibold(t("Note")).strong());
                 crate::components::multiline_field(ui, t("Note"), text, t("Write a note…"), 3);
-                let ready = !text.trim().is_empty();
+                if *stale {
+                    ui.label(t("The PDF preview changed; load it again."));
+                }
+                let ready = !*stale && !text.trim().is_empty();
                 let (cancel, save) =
                     crate::components::dialog_footer(ui, t("Cancel"), t("Save annotation"), crate::components::Confirm::Primary, ready);
                 if *focus {
@@ -1753,7 +1759,8 @@ impl AppDialog {
                     cancelled = true;
                 }
                 if save.clicked() && ready {
-                    result = Some(AppDialogResult::AddPdfAnnotation { page: *page, rect: *rect, text: text.trim().to_owned() });
+                    result =
+                        Some(AppDialogResult::AddPdfAnnotation { generation: *generation, page: *page, rect: *rect, text: text.trim().to_owned() });
                 }
             }
             AppDialog::SuggestEdit { scope, file, start, end, original, replacement, note, focus } => {

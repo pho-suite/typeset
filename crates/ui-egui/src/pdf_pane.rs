@@ -25,11 +25,6 @@ pub(crate) fn pdf_fingerprint(project: &Project) -> String {
     values.join("|")
 }
 
-/// Where the build publishes its PDF (honours `output_dir`), with the old default as fallback.
-fn published_pdf(project: &Project) -> PathBuf {
-    pho_typeset_build::artifact_paths(project).map(|artifacts| artifacts.pdf_path).unwrap_or_else(|_| project.main().with_extension("pdf"))
-}
-
 fn digest(path: &Path, content: bool) -> String {
     let Ok(meta) = std::fs::metadata(path) else { return format!("{}:missing", path.display()) };
     let modified = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |age| age.as_nanos());
@@ -46,39 +41,95 @@ fn digest(path: &Path, content: bool) -> String {
     format!("{}:{}:{modified}", path.display(), meta.len())
 }
 
-/// Read a PDF only when the path is a regular file within `limit`; a FIFO or device would
-/// otherwise block the UI thread. A file replaced between the path check and open can still
-/// reach the parser; the handle's own metadata bounds what is read.
-fn read_regular_pdf(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
-    use std::io::Read as _;
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
+/// Keep explicit Save As overwrite semantics, but open without truncating
+/// first and verify the actual destination handle before any mutation. New
+/// Unix files start no more permissive than the pinned source and umask;
+/// existing destinations are tightened, never widened, before contents.
+fn write_pdf_export(file: &pho_typeset_engine::pdf_preview::PreviewFile, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::{
+        fs,
+        io::{self, Write as _},
+    };
+    let invalid = || io::Error::other(i18n::t("Choose a different regular PDF file."));
+    let expected = match fs::symlink_metadata(target) {
+        Ok(meta) if meta.is_file() => Some(meta),
+        Ok(_) => return Err(invalid()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let source_permissions = file.permissions()?;
+    #[cfg(unix)]
+    let mut destination = {
+        use rustix::fs::{Mode, OFlags, open};
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        if expected.is_none() {
+            flags |= OFlags::CREATE | OFlags::EXCL;
+        }
+        fs::File::from(open(target, flags, Mode::from_bits_truncate(source_permissions.mode() & 0o777))?)
+    };
+    #[cfg(windows)]
+    let mut destination = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        fs::OpenOptions::new().write(true).create_new(expected.is_none()).share_mode(1 | 2).custom_flags(0x0020_0000).open(target)?
+    };
+    #[cfg(not(any(unix, windows)))]
+    let mut destination: fs::File = return Err(invalid());
+
+    let meta = destination.metadata()?;
+    if !meta.is_file() || file.is_same_open_file(&destination)? || !pdf_export_name_matches(target, &destination)? {
+        return Err(invalid());
     }
-    let file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        if expected.as_ref().is_some_and(|before| before.dev() != meta.dev() || before.ino() != meta.ino()) {
+            return Err(invalid());
+        }
+        // Newly created mode already reflects umask. An existing more private
+        // mode need not be widened merely because its source is wider.
+        let safe_mode = (meta.permissions().mode() & source_permissions.mode()) & 0o777;
+        destination.set_permissions(fs::Permissions::from_mode(safe_mode))?;
     }
-    if metadata.len() > limit {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "file is larger than the preview limit"));
+    destination.set_len(0)?;
+    destination.write_all(bytes)?;
+    destination.flush()?;
+    #[cfg(windows)]
+    if source_permissions.readonly() {
+        destination.set_permissions(source_permissions)?;
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
-    file.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 != metadata.len() {
-        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "file changed while reading"));
+    if !pdf_export_name_matches(target, &destination).unwrap_or(false) {
+        return Err(io::Error::other(i18n::t("The PDF export destination changed; inspect the selected file before retrying.")));
     }
-    Ok(bytes)
+    Ok(())
 }
 
-pub(crate) fn pdf_file_stamp(path: &Path) -> Option<(u64, u128)> {
-    let metadata = std::fs::metadata(path).ok()?;
-    let modified = metadata.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |age| age.as_nanos());
-    Some((metadata.len(), modified))
+fn pdf_export_name_matches(target: &Path, destination: &std::fs::File) -> std::io::Result<bool> {
+    let named = std::fs::symlink_metadata(target)?;
+    let opened = destination.metadata()?;
+    if !named.is_file() || !opened.is_file() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        Ok(named.dev() == opened.dev() && named.ino() == opened.ino())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+        if named.file_attributes() & 0x0400 != 0 || opened.file_attributes() & 0x0400 != 0 {
+            return Ok(false);
+        }
+        let current = std::fs::OpenOptions::new().read(true).share_mode(1 | 2).custom_flags(0x0020_0000).open(target)?;
+        if !current.metadata()?.is_file() || current.metadata()?.file_attributes() & 0x0400 != 0 {
+            return Ok(false);
+        }
+        Ok(same_file::Handle::from_file(current)? == same_file::Handle::from_file(destination.try_clone()?)?)
+    }
+    #[cfg(not(any(unix, windows)))]
+    Ok(false)
 }
-
-/// Files a PDF preview may load; larger PDFs stay on disk until a bounded/worker load exists.
-// ponytail: 256 MiB ceiling; raise only with measured memory/RAM budgets, or move to a worker.
-pub(crate) const PDF_PREVIEW_LIMIT: u64 = 256 * 1024 * 1024;
 
 pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("pho-typeset-presenter")
@@ -213,7 +264,7 @@ impl PhoTypesetApp {
                 }
             }
             if self.right_tab == RightTab::Preview {
-                if icons::icon_button_enabled(ui, icons::EXPORT, i18n::t("Export PDF"), self.loaded_pdf.is_some()).clicked() {
+                if icons::icon_button_enabled(ui, icons::EXPORT, i18n::t("Export PDF"), self.can_export_preview()).clicked() {
                     self.export_pdf(ui.ctx());
                 }
                 let search_escape = !self.dialog_open() && !self.palette.is_open();
@@ -226,6 +277,26 @@ impl PhoTypesetApp {
         if self.right_tab == RightTab::Log {
             self.show_log_cards(ui);
             return;
+        }
+        let loading = self.pending_pdf_load.is_some();
+        if loading || self.pdf_load_notice.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                let status = if loading { i18n::t("Reading PDF…") } else { self.pdf_load_notice.as_deref().unwrap_or_default() };
+                let response = ui.label(RichText::new(status).color(theme::warning(ui)));
+                ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                if loading {
+                    if components::button(ui, i18n::t("Cancel PDF loading"), components::Kind::Secondary).clicked() {
+                        self.cancel_pending_pdf_load();
+                    }
+                } else if components::button(ui, i18n::t("Retry PDF preview"), components::Kind::Secondary).clicked() {
+                    self.load_pdf();
+                }
+            });
+            if self.loaded_pdf.is_some() {
+                ui.label(i18n::t("Showing the previous PDF preview."));
+            } else {
+                return;
+            }
         }
         if self.loaded_pdf.is_none() && self.session.project().is_some() && self.pdf.page_count() == 0 {
             let status = self.session.status();
@@ -245,7 +316,7 @@ impl PhoTypesetApp {
             return;
         }
         match self.pdf_freshness {
-            PdfFreshness::Outdated => {
+            PdfFreshness::Outdated if !loading && self.pdf_load_notice.is_none() => {
                 let response =
                     ui.label(RichText::new(i18n::t("The sources changed after this PDF was built. Compile again.")).color(theme::warning(ui)));
                 ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
@@ -258,18 +329,15 @@ impl PhoTypesetApp {
                 );
                 ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
             }
-            PdfFreshness::UpToDate | PdfFreshness::Unknown => {}
+            PdfFreshness::Outdated | PdfFreshness::UpToDate | PdfFreshness::Unknown => {}
         }
-        if self.presenting
-            && let Some((index, count)) = self.slide_overlay
-        {
+        let notes_allowed = self.presenter_notes_allowed();
+        if notes_allowed && let Some((index, count)) = self.slide_overlay {
             ui.label(
                 RichText::new(i18n::tf("Overlay {index}/{count}", &[("index", &index.to_string()), ("count", &count.to_string())])).small().weak(),
             );
         }
-        if self.presenting
-            && let Some(notes) = self.slide_notes.clone()
-        {
+        if notes_allowed && let Some(notes) = self.slide_notes.clone() {
             Frame::new().fill(theme::tokens(ui).raised).inner_margin(Margin::symmetric(theme::spacing::SM as i8, theme::spacing::XS as i8)).show(
                 ui,
                 |ui| {
@@ -278,8 +346,17 @@ impl PhoTypesetApp {
             );
         }
         self.pdf.body(ui, !self.is_typst());
-        if let Some((page, rect)) = self.pdf.take_annotation_draft() {
-            self.dialogs.open(dialogs::AppDialog::PdfAnnotation { page, rect, text: String::new(), focus: true });
+        if let Some((page, rect)) = self.pdf.take_annotation_draft()
+            && self.current_pdf_key().is_some()
+        {
+            self.dialogs.open(dialogs::AppDialog::PdfAnnotation {
+                generation: self.pdf.interaction_generation(),
+                stale: false,
+                page,
+                rect,
+                text: String::new(),
+                focus: true,
+            });
         }
         if let Some((page, x, y)) = self.pdf.take_click()
             && self.sync_ready()
@@ -444,55 +521,124 @@ impl PhoTypesetApp {
         }
     }
 
+    pub(crate) fn clear_pdf_preview(&mut self) {
+        self.clear_slide_notes();
+        self.cancel_pdf_worker();
+        self.pending_pdf_load = None;
+        self.pdf_load_notice = None;
+        self.pdf.clear();
+        self.loaded_pdf = None;
+        self.loaded_pdf_file = None;
+        self.loaded_pdf_fingerprint = None;
+        self.pdf_freshness = PdfFreshness::Unknown;
+        self.pdf_session_built = false;
+        self.pdf_fingerprint = None;
+        self.pdf_inspection = None;
+        self.pdf_validation = None;
+    }
+
+    pub(crate) fn cancel_pending_pdf_load(&mut self) {
+        if self.pending_pdf_load.take().is_some() {
+            self.pdf.cancel_load();
+            self.pdf_load_notice = Some(i18n::t("PDF loading cancelled.").to_owned());
+            self.refresh_pdf_freshness();
+        }
+    }
+
     pub(crate) fn load_pdf(&mut self) {
-        // Reloading/replacing the PDF invalidates every result tied to the previous file bytes.
+        self.request_pdf_load(false, None);
+    }
+
+    pub(crate) fn load_built_pdf(&mut self) {
+        let fingerprint = self.pdf_build_fingerprint.take();
+        self.request_pdf_load(true, fingerprint);
+    }
+
+    fn request_pdf_load(&mut self, produced_by_build: bool, fingerprint: Option<String>) {
+        if self.session.project().is_none() {
+            self.clear_pdf_preview();
+            return;
+        }
+        // Only a successful build event consumes its build-start fingerprint.
+        // A disk reload must not accidentally claim the running build's provenance.
+        self.clear_slide_notes();
         self.cancel_pdf_worker();
         self.pdf_inspection = None;
         self.pdf_validation = None;
-        self.loaded_pdf_fingerprint = None;
-        self.loaded_pdf_stamp = None;
-        let built = self.session.last_good_pdf().map(Path::to_path_buf);
-        let existing = self.session.project().map(published_pdf).filter(|path| path.is_file());
-        let Some(path) = built.or(existing) else {
-            self.pdf.clear();
-            self.loaded_pdf = None;
-            self.pdf_freshness = PdfFreshness::Unknown;
-            self.pdf_session_built = false;
-            self.pdf_fingerprint = None;
-            return;
-        };
-        let session_built = self.session.last_good_pdf().is_some();
-        let current = self.session.project().map(pdf_fingerprint);
-        // Only a session build consumes the build-start fingerprint; a history restore must not.
-        let fingerprint = if session_built { self.pdf_build_fingerprint.take() } else { None };
-        match read_regular_pdf(&path, PDF_PREVIEW_LIMIT) {
-            Ok(bytes) => {
-                let content_fingerprint = crate::editor::pdf_content_fingerprint(&bytes);
-                self.pdf.load(bytes);
-                self.loaded_pdf = Some(path.clone());
-                self.loaded_pdf_fingerprint = Some(content_fingerprint);
-                self.loaded_pdf_stamp = pdf_file_stamp(&path);
-                self.pdf_session_built = session_built;
-                self.pdf_fingerprint = fingerprint.clone();
-                // A PDF adopted from disk has no provenance: never claim it is current.
-                self.pdf_freshness = if !session_built {
-                    PdfFreshness::Unverified
-                } else if fingerprint.is_some() && fingerprint == current {
-                    PdfFreshness::UpToDate
-                } else {
-                    PdfFreshness::Outdated
-                };
-                self.pdf_freshness_revision = self.session.revision();
+        self.pending_pdf_load = None;
+        self.pdf.cancel_load();
+        self.pdf_load_notice = None;
+        match self.session.pin_preview_pdf() {
+            Ok(Some(file)) => {
+                let produced_by_build = produced_by_build && file.session_built();
+                let file = Arc::new(file);
+                let generation = self.pdf.load_file(file.clone());
+                self.pending_pdf_load = Some(PendingPdfLoad { generation, file, produced_by_build, build_fingerprint: fingerprint });
+            }
+            Ok(None) if self.loaded_pdf.is_none() => {
+                self.clear_pdf_preview();
+                return;
+            }
+            Ok(None) => {
+                self.pdf_load_notice = Some(i18n::t("The PDF is no longer available.").to_owned());
             }
             Err(error) => {
-                self.pdf.clear();
-                self.loaded_pdf = None;
-                self.pdf_freshness = PdfFreshness::Unknown;
-                self.pdf_session_built = false;
-                self.pdf_fingerprint = None;
-                self.notify_error(i18n::tf("Could not read {path}: {error}", &[("path", &path.display().to_string()), ("error", &error.to_string())]))
+                self.pdf_load_notice = Some(i18n::tf("Could not load PDF: {error}", &[("error", &error.to_string())]));
             }
         }
+        self.refresh_pdf_freshness();
+    }
+
+    /// Poll even when the preview pane is hidden; only the exact pending candidate
+    /// can publish the loaded-file authority and accepted raster generation.
+    pub(crate) fn poll_pdf_load(&mut self, ctx: &egui::Context) {
+        let result = self.pdf.take_file_result(ctx);
+        if let Some(result) = result
+            && let Some(pending) = self.pending_pdf_load.take()
+        {
+            let valid = result.generation == pending.generation && result.file.as_ref().is_some_and(|file| Arc::ptr_eq(file, &pending.file));
+            let error = if valid {
+                result.error.clone().or_else(|| pending.file.verify_intended(&self.session).err().map(|error| error.to_string()))
+            } else {
+                Some(i18n::t("The PDF preview changed; load it again.").to_owned())
+            };
+            if let Some(error) = error {
+                self.pdf.cancel_load();
+                self.pdf_load_notice = Some(i18n::tf("Could not load PDF: {error}", &[("error", &error)]));
+            } else {
+                self.loaded_pdf = Some(pending.file.path().to_owned());
+                self.loaded_pdf_fingerprint = Some(result.fingerprint.clone());
+                self.loaded_pdf_file = Some(pending.file);
+                self.pdf_session_built = pending.produced_by_build;
+                self.pdf_fingerprint = pending.build_fingerprint;
+                self.pdf_load_notice = None;
+                self.clear_slide_notes();
+                self.pdf.accept_load(result);
+                self.pdf_freshness_revision = self.session.revision();
+            }
+            self.refresh_pdf_freshness();
+            ctx.request_repaint();
+        }
+        if self.pending_pdf_load.is_some() {
+            if self.pdf.worker_closed() {
+                self.pending_pdf_load = None;
+                self.pdf.cancel_load();
+                self.pdf_load_notice = Some(i18n::t("The PDF preview worker stopped. Reopen the application.").to_owned());
+                self.refresh_pdf_freshness();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(30));
+            }
+        }
+    }
+
+    /// The old rendered preview may remain visible during failure or cancellation.
+    /// Actions reading bytes must independently check its still-current actual file.
+    pub(crate) fn can_export_preview(&self) -> bool {
+        self.pending_pdf_load.is_none() && self.loaded_pdf_file.is_some()
+    }
+
+    pub(crate) fn loaded_pdf_is_current_file(&self) -> bool {
+        self.pending_pdf_load.is_none() && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_ok())
     }
 
     pub(crate) fn cancel_pdf_worker(&mut self) {
@@ -501,21 +647,18 @@ impl PhoTypesetApp {
         }
     }
 
-    pub(crate) fn current_pdf_key(&mut self) -> Option<crate::editor::PdfCacheKey> {
-        let path = self.loaded_pdf.clone()?;
-        let fingerprint = match &self.loaded_pdf_fingerprint {
-            Some(fingerprint) => fingerprint.clone(),
-            None => {
-                let bytes = std::fs::read(&path).ok()?;
-                let fingerprint = crate::editor::pdf_content_fingerprint(&bytes);
-                self.loaded_pdf_fingerprint = Some(fingerprint.clone());
-                fingerprint
-            }
-        };
-        Some(crate::editor::PdfCacheKey { path, fingerprint })
+    pub(crate) fn current_pdf_key(&self) -> Option<crate::editor::PdfCacheKey> {
+        if !self.loaded_pdf_is_current_file() {
+            return None;
+        }
+        Some(crate::editor::PdfCacheKey { path: self.loaded_pdf.clone()?, fingerprint: self.loaded_pdf_fingerprint.clone()? })
     }
 
     pub(crate) fn start_pdf_worker(&mut self, key: crate::editor::PdfCacheKey, profile: Option<String>) {
+        if self.current_pdf_key().as_ref() != Some(&key) {
+            return;
+        }
+        let Some(file) = self.loaded_pdf_file.clone() else { return };
         self.cancel_pdf_worker();
         self.pdf_worker_seq = self.pdf_worker_seq.wrapping_add(1);
         let id = self.pdf_worker_seq;
@@ -527,7 +670,7 @@ impl PhoTypesetApp {
         let worker_stage = stage.clone();
         let worker_profile = profile.clone();
         let spawned = std::thread::Builder::new().name("pdf-analysis".into()).spawn(move || {
-            let result = crate::editor::analyze_pdf(&worker_key, worker_profile.as_deref(), &worker_cancel, &worker_stage);
+            let result = crate::editor::analyze_pdf(&file, &worker_key, worker_profile.as_deref(), &worker_cancel, &worker_stage);
             let _ = tx.send(result);
         });
         if let Err(error) = spawned {
@@ -583,10 +726,8 @@ impl PhoTypesetApp {
                 let key = worker.key.clone();
                 let profile = worker.profile.clone();
                 self.pdf_worker = None;
-                if id != self.pdf_worker_seq
-                    || self.loaded_pdf.as_ref() != Some(&key.path)
-                    || self.loaded_pdf_fingerprint.as_ref() != Some(&key.fingerprint)
-                {
+                if id != self.pdf_worker_seq || self.current_pdf_key().as_ref() != Some(&key) {
+                    self.clear_preflight_pdf_busy();
                     return;
                 }
                 match result {
@@ -619,8 +760,16 @@ impl PhoTypesetApp {
     /// A build this session is current until the sources or config change; an adopted PDF stays
     /// unverified even if its file is newer.
     pub(crate) fn refresh_pdf_freshness(&mut self) {
+        if self.pending_pdf_load.is_none()
+            && self.pdf_load_notice.is_none()
+            && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_err())
+        {
+            self.pdf_load_notice = Some(i18n::t("The PDF preview changed; load it again.").to_owned());
+        }
         if self.loaded_pdf.is_none() {
             self.pdf_freshness = PdfFreshness::Unknown;
+        } else if self.pending_pdf_load.is_some() || self.pdf_load_notice.is_some() {
+            self.pdf_freshness = PdfFreshness::Outdated;
         } else if !self.pdf_session_built {
             self.pdf_freshness = PdfFreshness::Unverified;
         } else {
@@ -629,24 +778,33 @@ impl PhoTypesetApp {
             let current = self.session.project().map(pdf_fingerprint);
             self.pdf_freshness = if !dirty && current == self.pdf_fingerprint { PdfFreshness::UpToDate } else { PdfFreshness::Outdated };
         }
+        if self.pdf_freshness != PdfFreshness::UpToDate {
+            self.clear_slide_notes();
+        }
     }
 
     pub(crate) fn export_pdf(&mut self, ctx: &egui::Context) {
+        if self.current_pdf_key().is_none() {
+            self.notify_error(i18n::t("The PDF preview changed; load it again."));
+            return;
+        }
         // The cached value can be up to a second old; decide on current metadata.
         self.refresh_pdf_freshness();
         if self.pdf_freshness != PdfFreshness::UpToDate {
             // An older PDF may still be exported deliberately, but not silently.
-            self.confirm(ctx, Confirmation::ExportStalePdf);
+            self.confirm(ctx, Confirmation::ExportStalePdf { generation: self.pdf.display_generation() });
             return;
         }
         self.export_pdf_now();
     }
 
     pub(crate) fn export_pdf_now(&mut self) {
-        let Some(source) = self.loaded_pdf.clone() else {
-            self.notify_error(i18n::t("Compile the project before exporting a PDF"));
+        let Some(key) = self.current_pdf_key() else {
+            self.notify_error(i18n::t("The PDF preview changed; load it again."));
             return;
         };
+        let source = key.path.clone();
+        let Some(file) = self.loaded_pdf_file.clone() else { return };
         let name = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "document.pdf".into());
         let Some(target) =
             rfd::FileDialog::new().set_title(i18n::t("Export PDF")).set_file_name(name).add_filter(i18n::t("PDF"), &["pdf"]).save_file()
@@ -656,7 +814,17 @@ impl PhoTypesetApp {
         if target == source {
             return;
         }
-        match std::fs::copy(&source, &target) {
+        let copied = (|| -> std::io::Result<()> {
+            if self.current_pdf_key().as_ref() != Some(&key) {
+                return Err(std::io::Error::other(i18n::t("The PDF preview changed; load it again.")));
+            }
+            let bytes = file.read(|| false)?.ok_or_else(|| std::io::Error::other("PDF read cancelled"))?;
+            if crate::editor::pdf_content_fingerprint(&bytes) != key.fingerprint || self.current_pdf_key().as_ref() != Some(&key) {
+                return Err(std::io::Error::other(i18n::t("The PDF preview changed; load it again.")));
+            }
+            write_pdf_export(&file, &target, &bytes)
+        })();
+        match copied {
             Ok(_) => self.notify(i18n::tf("Exported PDF to {path}", &[("path", &target.display().to_string())])),
             Err(error) => self.notify_error(i18n::tf("Could not export the PDF: {error}", &[("error", &error.to_string())])),
         }
@@ -665,7 +833,7 @@ impl PhoTypesetApp {
     /// SyncTeX only maps a PDF built from the sources on disk, with no unsaved edits.
     fn sync_ready(&mut self) -> bool {
         self.refresh_pdf_freshness();
-        if self.pdf_freshness == PdfFreshness::UpToDate {
+        if self.pdf_freshness == PdfFreshness::UpToDate && self.loaded_pdf_is_current_file() {
             return true;
         }
         self.notify_error(i18n::t("SyncTeX is unavailable for a PDF that is not current"));
@@ -701,8 +869,6 @@ impl PhoTypesetApp {
         if !self.presenting {
             return;
         }
-        let notes = self.slide_notes.clone();
-        let overlay = self.slide_overlay;
         let builder = egui::ViewportBuilder::default().with_title(i18n::t("Presenter")).with_fullscreen(true);
         ctx.show_viewport_immediate(presenter_viewport_id(), builder, |ui, _class| {
             if ui.input(|input| input.viewport().close_requested()) {
@@ -710,7 +876,15 @@ impl PhoTypesetApp {
                 return;
             }
             self.presenter_keys(ui.ctx());
-            self.pdf.present(ui, notes.as_deref(), overlay);
+            if !self.presenting {
+                return;
+            }
+            if self.loaded_pdf.is_some() && (self.pending_pdf_load.is_some() || self.pdf_load_notice.is_some()) {
+                ui.label(i18n::t("Showing the previous PDF preview."));
+            }
+            // presenter_keys refreshed notes/overlay after processing keys,
+            // and only from the same accepted current PDF provenance.
+            self.pdf.present(ui, self.slide_notes.as_deref(), self.slide_overlay);
         });
     }
 
@@ -719,6 +893,7 @@ impl PhoTypesetApp {
         let key = |key: egui::Key| ctx.input(|input| input.key_pressed(key));
         if key(egui::Key::Escape) {
             self.stop_presenting(ctx);
+            return;
         } else if key(egui::Key::ArrowRight) || key(egui::Key::PageDown) || key(egui::Key::Space) {
             self.pdf.next_page();
         } else if key(egui::Key::ArrowLeft) || key(egui::Key::PageUp) {
@@ -732,18 +907,35 @@ impl PhoTypesetApp {
         ctx.request_repaint();
     }
 
-    /// Notes for the frame SyncTeX maps to the visible page, if any.
-    fn refresh_slide_notes(&mut self) {
-        let Some((page, x, y)) = self.pdf.view_anchor() else {
-            self.slide_notes = None;
-            self.slide_overlay = None;
+    pub(crate) fn clear_slide_notes(&mut self) {
+        self.slide_notes = None;
+        self.slide_overlay = None;
+    }
+
+    /// Existing freshness checks already rescan the source at the build/idle
+    /// boundary. Do not map a previous generation, unverified/adopted file,
+    /// pending/failed load, or an edit waiting for that check through the
+    /// session's current SyncTeX index.
+    fn presenter_notes_allowed(&self) -> bool {
+        self.presenting
+            && self.pending_pdf_load.is_none()
+            && self.pdf_load_notice.is_none()
+            && self.pdf_session_built
+            && self.pdf_freshness == PdfFreshness::UpToDate
+            && self.pdf_freshness_due.is_none()
+            && self.pdf_freshness_revision == self.session.revision()
+            && !self.session.documents().iter().any(|document| document.dirty)
+            && self.loaded_pdf_file.as_ref().is_some_and(|file| file.session_built() && file.verify_intended(&self.session).is_ok())
+    }
+
+    /// Notes for the frame SyncTeX maps to the visible accepted page, if any.
+    pub(crate) fn refresh_slide_notes(&mut self) {
+        self.clear_slide_notes();
+        if !self.presenter_notes_allowed() {
             return;
-        };
-        let Ok(value) = self.session.execute("slides.notes", &serde_json::json!({ "page": page, "x": x, "y": y })) else {
-            self.slide_notes = None;
-            self.slide_overlay = None;
-            return;
-        };
+        }
+        let Some((page, x, y)) = self.pdf.presenter_anchor() else { return };
+        let Ok(value) = self.session.execute("slides.notes", &serde_json::json!({ "page": page, "x": x, "y": y })) else { return };
         self.slide_notes = value["notes"]
             .as_array()
             .map(|notes| notes.iter().filter_map(|note| note.as_str()).collect::<Vec<_>>().join("\n"))
@@ -822,17 +1014,27 @@ fn log_line_job(line: &str, query: &str, font: &egui::FontId, color: egui::Color
 fn pdf_reads_refuse_non_regular_and_oversized_paths() {
     let dir = tempfile::tempdir().unwrap();
     let pdf = dir.path().join("main.pdf");
-    std::fs::write(&pdf, b"%PDF-1.7").unwrap();
-    assert_eq!(read_regular_pdf(&pdf, 16).unwrap(), b"%PDF-1.7");
-    std::fs::write(&pdf, b"too large").unwrap();
-    assert!(read_regular_pdf(&pdf, 4).is_err());
-    assert!(read_regular_pdf(&dir.path().join("missing.pdf"), 16).is_err());
+    std::fs::write(dir.path().join("main.tex"), b"source").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(dir.path().into(), None, false));
+    assert!(app.pending_pdf_load.is_none());
+    assert!(app.pdf_load_notice.is_none());
+    std::fs::File::create(&pdf).unwrap().set_len(pho_typeset_engine::pdf_preview::PDF_PREVIEW_LIMIT + 1).unwrap();
+    app.load_pdf();
+    assert!(app.pending_pdf_load.is_none() && app.pdf_load_notice.is_some());
+    assert!(app.loaded_pdf.is_none());
+    std::fs::remove_file(&pdf).unwrap();
+    std::fs::create_dir(&pdf).unwrap();
+    app.load_pdf();
+    assert!(app.pending_pdf_load.is_none() && app.pdf_load_notice.is_some());
+    std::fs::remove_dir(&pdf).unwrap();
     #[cfg(unix)]
     {
-        let fifo = dir.path().join("blocked.pdf");
-        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
-        // Metadata identifies the FIFO before open, so the UI thread never waits for a writer.
-        assert!(read_regular_pdf(&fifo, 16).is_err());
+        rustix::fs::mkfifoat(rustix::fs::CWD, &pdf, rustix::fs::Mode::RUSR).unwrap();
+        app.load_pdf();
+        assert!(app.pending_pdf_load.is_none() && app.pdf_load_notice.is_some());
+        assert!(app.loaded_pdf.is_none());
     }
 }
 
@@ -848,4 +1050,45 @@ fn log_search_marks_every_match_ignoring_case() {
         .collect();
     assert_eq!(marked, vec!["Error", "error"]);
     assert_eq!(job.text, "Error: undefined error here");
+}
+
+#[cfg(unix)]
+#[test]
+fn pdf_export_verified_source_private_permissions_and_no_source_alias() {
+    use std::{fs, os::unix::fs::PermissionsExt as _};
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("main.tex"), b"source").unwrap();
+    let source = root.path().join("main.pdf");
+    let expected = b"%PDF-1.4\nprivate synthetic bytes\n%%EOF\n";
+    fs::write(&source, expected).unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut session = Session::new();
+    session.open_project(root.path()).unwrap();
+    let pin = session.pin_preview_pdf().unwrap().unwrap();
+    let bytes = pin.read(|| false).unwrap().unwrap();
+
+    let fresh = outside.path().join("new.pdf");
+    write_pdf_export(&pin, &fresh, &bytes).unwrap();
+    assert_eq!(fs::read(&fresh).unwrap(), expected);
+    assert_eq!(fs::metadata(&fresh).unwrap().permissions().mode() & 0o777, 0o600);
+    let existing = outside.path().join("existing.pdf");
+    fs::write(&existing, b"older").unwrap();
+    fs::set_permissions(&existing, fs::Permissions::from_mode(0o644)).unwrap();
+    write_pdf_export(&pin, &existing, &bytes).unwrap();
+    assert_eq!(fs::read(&existing).unwrap(), expected);
+    assert_eq!(fs::metadata(&existing).unwrap().permissions().mode() & 0o777, 0o600);
+
+    let alias = outside.path().join("alias.pdf");
+    fs::hard_link(&source, &alias).unwrap();
+    assert!(write_pdf_export(&pin, &alias, b"must not overwrite the source").is_err());
+    let linked = outside.path().join("linked.pdf");
+    std::os::unix::fs::symlink(&existing, &linked).unwrap();
+    assert!(write_pdf_export(&pin, &linked, b"must not follow a link").is_err());
+    let fifo = outside.path().join("pipe.pdf");
+    rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
+    assert!(write_pdf_export(&pin, &fifo, &bytes).is_err());
+    assert_eq!(fs::read(&source).unwrap(), expected);
+    assert_eq!(fs::metadata(&source).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read(&existing).unwrap(), expected);
 }

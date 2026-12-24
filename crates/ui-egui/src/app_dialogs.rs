@@ -189,7 +189,7 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Push"),
             ),
-            Confirmation::ExportStalePdf => (
+            Confirmation::ExportStalePdf { .. } => (
                 i18n::t("Export a PDF that may be outdated?"),
                 i18n::t("The preview did not come from a successful build in this session, or the sources changed after it. Export the file anyway?")
                     .to_string(),
@@ -477,6 +477,8 @@ impl PhoTypesetApp {
                                 // A partial failure may involve a substituted path. Invalidate
                                 // the preview already in memory rather than reopening disk/PDF
                                 // or hashing unverified project inputs in the restore handler.
+                                self.cancel_pending_pdf_load();
+                                self.clear_slide_notes();
                                 self.cancel_pdf_worker();
                                 self.pdf_inspection = None;
                                 self.pdf_validation = None;
@@ -531,7 +533,13 @@ impl PhoTypesetApp {
             Confirmation::GitDeleteRemoteBranch { remote, branch } => {
                 self.run_git_network(ctx, "git.delete_remote_branch", serde_json::json!({ "remote": remote, "branch": branch }))
             }
-            Confirmation::ExportStalePdf => self.export_pdf_now(),
+            Confirmation::ExportStalePdf { generation } => {
+                if self.pdf.display_generation() == generation {
+                    self.export_pdf_now();
+                } else {
+                    self.notify_error(i18n::t("The PDF preview changed; load it again."));
+                }
+            }
             Confirmation::BuildDirty => self.request_build(ctx, choice == dialogs::ConfirmChoice::Save),
             Confirmation::BuildTrust { save } => {
                 self.build_trusted = true;
@@ -682,6 +690,13 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_dialogs(&mut self, ui: &mut Ui) {
+        // Preserve typed stale annotation text for explicit copying/cancel, not
+        // a Save against a new preview generation.
+        if let Some(dialogs::AppDialog::PdfAnnotation { generation, stale, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION))
+        {
+            *stale |= *generation != self.pdf.interaction_generation() || self.pending_pdf_load.is_some();
+        }
         let any_open = !self.dialogs.open_dialogs().is_empty();
         if any_open && crate::widgets::escape_pressed(ui) {
             if matches!(self.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if managed.has_unsaved_fields())
@@ -1512,7 +1527,16 @@ impl PhoTypesetApp {
                     }
                 }
             },
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation { page, rect, text }) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation { generation, page, rect, text }) => {
+                if generation != self.pdf.interaction_generation()
+                    || self.current_pdf_key().is_none()
+                    || page == 0
+                    || page as usize > self.pdf.page_count()
+                {
+                    self.notify_error(i18n::t("The PDF preview changed; load it again."));
+                    self.dialogs.open(dialogs::AppDialog::PdfAnnotation { generation, stale: true, page, rect, text, focus: false });
+                    return;
+                }
                 match self.add_pdf_annotation(page, rect, text) {
                     Ok(()) => self.notify(i18n::t("PDF annotation added")),
                     Err(error) => self.notify_error(error),
