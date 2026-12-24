@@ -398,7 +398,8 @@
 	Project removed from Favorites.	Đã bỏ dự án khỏi mục yêu thích.
 	No favorite projects	Chưa có dự án yêu thích
 	Projects you bookmark appear here.	Các dự án bạn đánh dấu sẽ xuất hiện ở đây.
-	Close the open project before moving it to Trash.	Hãy đóng dự án đang mở trước khi chuyển vào thùng rác.
+	Close any selected open project before moving it to Trash.	Hãy đóng mọi dự án đang mở được chọn trước khi chuyển vào thùng rác.
+	Could not verify an open or selected project path. Close open projects or reopen the library before moving projects to Trash.	Không thể xác minh đường dẫn dự án đang mở hoặc được chọn. Hãy đóng dự án đang mở hoặc mở lại thư viện trước khi chuyển dự án vào thùng rác.
 	Compare file with disk	So sánh tệp với ổ đĩa
 	Read-only snapshot. Nothing is saved or applied.	Bản chụp chỉ đọc. Không lưu hoặc áp dụng thay đổi nào.
 	The file changed on disk. Choose what to keep; a newer disk edit is refused.	Tệp đã thay đổi trên ổ đĩa. Hãy chọn bản cần giữ; chỉnh sửa mới hơn trên ổ đĩa sẽ bị từ chối.
