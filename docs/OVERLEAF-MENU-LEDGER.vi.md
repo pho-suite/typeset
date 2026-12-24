@@ -615,3 +615,69 @@ Inventory phát hiện engine 372, project 37, UI 449 (bốn test mới), không
 phải số full-gate pass. Không dùng GPU/update snapshot hay dữ liệu user.
 Chờ full gate/CI; không khẳng định AT/window-manager native, IME,
 toàn bộ matrix route hay nghiệm thu M2.
+
+
+## 10. M1a-2 — chỉ đích vào từ Dashboard (candidate R1 có phạm vi)
+
+Main `be68925b07f63a3509a45c464208d2134acbc54a` (PR65 đã merge M1a-1,
+gồm menu Tệp/hàng tệp cuộn có giới hạn). Các mục trước ghi base lịch sử
+tương ứng. Owner duyệt lát alias Dashboard này, không duyệt nhóm M1b
+hoặc hành vi mới.
+
+| Đích có tên mới | Gate và handler hiện có |
+|---|---|
+| Dashboard Tệp → Thoát | Cùng request lifecycle luôn khả dụng `DashboardAction::Quit` như Close integrated; app dispatch `request_release(Release::Quit)`, giữ guard dirty/feedback chưa lưu và lifecycle đang pending. Cancel không lưu, bỏ edit hay đóng dự án đang giữ. Giữ Tệp → Thoát ở editor và Close native/integrated. |
+| Dashboard Chỉnh sửa → Thư viện tài liệu tham khảo cục bộ… | Enable **chỉ khi không có session dự án active**, lấy `OpenRoots.active.is_none()`, không suy từ nút Resume khả dụng hay tab editor active. Check lại `session.project().is_none() && !lifecycle_blocked()` khi dispatch, rồi dùng `open_local_references` cũ. Preference và preview tệp/thư mục chọn rõ ràng giữ handler đã kiểm, scope local trên máy. Lần mở đầu với state thư viện mới chỉ hiện vị trí đã nhớ, không tự đọc mẫu tệp; mở lại có thể hiện selection đã đọc mẫu trong bộ nhớ mà không đọc lại. Mục đã chọn khi không có dự án không có đích Add hay Undo reference khả dụng. Nếu Dashboard giữ một dự án (kể cả không tab hoặc record registry không khả dụng), hàng này disable; dùng đường entry editor cũ khi khả dụng. |
+
+Chỉ alias dispatch UI nội bộ. Không ID public/JSON/MCP mới, scan/quyền
+truy cập dự án/provider, ghi source/registry hoặc quyền mới. Menu
+Dashboard ngắn giữ mọi hàng cũ; không lặp menu workflow hay nhóm lại.
+Các đường có tên hiện có **không cần alias lặp**:
+
+- Editor Chỉnh sửa → Thư viện tài liệu tham khảo cục bộ… (A), panel
+  Bibliography và entry Settings đã mở cùng thư viện. Chèn → Tìm tài
+  liệu tham khảo… (discovery), Nhập DOI…, Nhập từ Zotero… và Nhập tệp
+  tài liệu tham khảo… là P, không yêu cầu PDF/tệp active, kể cả Typst
+  như cũ. Picker cuối nhận RIS/CSL-JSON, **không phải tệp .bib**; preview
+  .bib local thuộc thư viện, nhập tệp thường vào dự án thuộc Tệp. Giữ
+  các quyết định Send/Connect/preview/Add riêng cũ; không tạo alias
+  network/ghi source. Giữ gate Citation/Refresh và rail Bibliography
+  của LaTeX.
+- Editor Tệp → Quản lý phiên bản… (P) đã mở trạng thái Git; setup
+  compiler có trong hai menu Help, Open sample trong hai menu Tệp và
+  sidebar Dashboard, editor Dashboard và Dashboard Resume dùng
+  release/navigation cũ. **Hoãn MCP trên Dashboard**: Editor Help →
+  MCP server… đã mở dialog command/audit (A); tail audit cũ có giới
+  hạn byte nhưng mở path chưa có xử lý checked no-follow/special-file
+  cần quyết định hardening R2 riêng. Không thêm đường Dashboard,
+  process, audit scope hay quyền.
+- View → Review comments/Comments… đã mở Review/Manage (P), không
+  phải Insert comment tức thì, Accept/Reject hay proposal; giữ vùng
+  chọn và quyết định Review có guard. View → Symbol info, Go to
+  definition, Find references giữ gate tệp active. Jump PDF to
+  cursor giữ LaTeX/freshness current và check `sync_ready` thật;
+  không thêm SyncTeX trên PDF cũ. Selector Code | Visual thật ở editor,
+  Edit/rail Settings và toggle layout tạm đã có tên. Không đổi mode
+  editor bị ẩn hay thêm setting persistence. Vấn đề reachability
+  compact còn lại của menu cũ cần test/fix viewport riêng, không lặp
+  đường lệnh.
+
+Test local thật (`tests_m1a.rs`): compact EN/VI scale hiệu dụng 125%,
+chuột/AT focus/Enter thật và bounds hit thực; Dashboard giữ dirty Quit
+→ confirm cũ → Cancel/Escape, AT Click stale khi đang quyết định không
+thay hay duyệt nó. Không có dự án, thư viện local hiện vị trí đã nhớ
+và chờ preview rõ ràng; mục chọn thật không thể chọn bibliography
+dự án. Navigation/cancel không đổi bytes dự án/source/registry/
+preference. Dự án giữ lại không tab active và record tổng hợp giả
+lập không khả dụng không dùng được alias kể cả Resume vắng mặt;
+AT stale/disable không làm gì. Restore record fixture, Resume và
+đường Editor Edit cũ vẫn mở thư viện. Test mới không dùng picker
+native, dữ liệu user, model/network, compiler hay công bố source.
+Source được chạy đúng `dc08ec72f0991dee9268c35dd362e7233e9c9dd4` pass
+**6/6 M1a** (hai test Dashboard mới, bốn M1a-1 cũ) và **54/54 regression
+exact liên quan** (1 Bib, 29 engine, 24 UI; 60 test riêng ở hai lượt),
+offline và serial. Clippy nghiêm ngặt workspace all-target
+`--locked --offline -j1 -- -D warnings` pass. Inventory phát hiện
+engine 372, project 37, UI 451 (hai test mới), không phải số full-gate
+pass. Không GPU/update golden; chờ full gate/CI; chưa khẳng định
+nghiệm thu native AT/IME/window-manager hay M2.

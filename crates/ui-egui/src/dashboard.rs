@@ -27,6 +27,7 @@ pub(crate) enum DashboardAction {
     About,
     Shortcuts,
     InstallCompilers,
+    LocalReferenceLibrary,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -181,7 +182,7 @@ impl DashboardState {
             .is_some_and(|root| store.as_ref().and_then(|store| store.list().iter().find(|record| record.root == root)).is_none_or(can_open));
         let mut action = None;
         egui::Panel::top("pho-typeset-dashboard-top").show(ui, |ui| {
-            self.top_bar(ui, &mut action);
+            self.top_bar(ui, open_roots.active.is_none(), &mut action);
         });
         let tokens = theme::tokens(ui);
         egui::Panel::left("pho-typeset-dashboard-nav")
@@ -226,7 +227,7 @@ impl DashboardState {
         }
     }
 
-    fn top_bar(&mut self, ui: &mut Ui, action: &mut Option<DashboardAction>) {
+    fn top_bar(&mut self, ui: &mut Ui, no_active_project: bool, action: &mut Option<DashboardAction>) {
         // The sidebar already carries the brand mark; the menu bar holds only menus.
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(crate::i18n::t("File"), |ui| {
@@ -246,8 +247,24 @@ impl DashboardState {
                     *action = Some(DashboardAction::OpenSample);
                     ui.close();
                 }
+                if components::menu_item(ui, crate::i18n::t("Quit"), true).clicked() {
+                    *action = Some(DashboardAction::Quit);
+                    ui.close();
+                }
             });
             ui.menu_button(crate::i18n::t("Edit"), |ui| {
+                // The Dashboard may retain an active session even if its
+                // Resume button is unavailable. Never offer an Add/Undo flow
+                // against a hidden project through this machine-local alias.
+                let library = components::menu_item(ui, crate::i18n::t("Local reference library…"), no_active_project);
+                if !no_active_project {
+                    library.clone().on_hover_text(crate::i18n::t("Use the library from the editor while a project is open."));
+                }
+                if library.clicked() {
+                    *action = Some(DashboardAction::LocalReferenceLibrary);
+                    ui.close();
+                }
+                components::menu_separator(ui);
                 crate::components::theme_menu(ui);
                 crate::window_chrome::menu_preference(ui);
                 components::menu_separator(ui);

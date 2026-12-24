@@ -1945,6 +1945,13 @@ impl PhoTypesetApp {
                 dashboard::DashboardAction::About => self.about_open = true,
                 dashboard::DashboardAction::Shortcuts => self.shortcuts_open = true,
                 dashboard::DashboardAction::InstallCompilers => self.open_setup(None),
+                dashboard::DashboardAction::LocalReferenceLibrary => {
+                    // Recheck at dispatch, not the Dashboard's can-resume
+                    // flag or the last menu frame's enabled state.
+                    if self.session.project().is_none() && !self.lifecycle_blocked() {
+                        self.open_local_references();
+                    }
+                }
                 dashboard::DashboardAction::Quit => self.request_release(ui.ctx(), Release::Quit),
             }
         }
