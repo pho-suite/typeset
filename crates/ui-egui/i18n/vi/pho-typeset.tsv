@@ -1126,7 +1126,6 @@
 	Preview entry {key}	Xem trước mục {key}
 	Preview file {name}	Xem trước tệp {name}
 	Project sampled for duplicate check	Dự án được kiểm tra khóa trùng
-	Read-only preview. Nothing is added to or saved in the project or library.	Xem trước chỉ đọc. Không thêm hay lưu gì vào dự án hoặc thư viện.
 	Recheck citation key	Kiểm tra lại khóa trích dẫn
 	Remembered locations are not opened automatically.	Vị trí đã nhớ không được mở tự động.
 	Remembered on this machine	Đã nhớ trên máy này
@@ -1137,3 +1136,23 @@
 	Matching citation key in the checked project bibliography.	Có khóa trích dẫn trùng trong tài liệu tham khảo dự án đã kiểm tra.
 	No matching key in the checked indexed project bibliography.	Không thấy khóa trùng trong tài liệu tham khảo dự án có chỉ mục đã kiểm tra.
 	This sample checks only currently indexed project .bib files; it is not a guarantee about unindexed files.	Lần kiểm tra này chỉ xét các tệp .bib trong chỉ mục dự án hiện tại; không bảo đảm với tệp ngoài chỉ mục.
+	Add entry to buffer	Thêm mục vào buffer
+	Add only to the unsaved buffer. Recovery is checked first, no automatic Save or Compile.	Chỉ thêm vào buffer chưa lưu. Kiểm recovery trước, không tự Save hay Compile.
+	Cancel destination	Hủy chọn đích
+	Checked destination (existing project bibliography)	Đích đã kiểm tra (tài liệu tham khảo dự án hiện có)
+	Choose an existing project bibliography	Chọn tài liệu tham khảo dự án hiện có
+	Choose project bibliography…	Chọn tài liệu tham khảo dự án…
+	No existing indexed .bib destination; create one separately.	Không có đích .bib hiện có trong chỉ mục; hãy tạo riêng.
+	Pending reference draft: explicit Save, Undo, or discard is required.	Bản nháp tài liệu tham khảo đang chờ: cần Save, Undo hoặc bỏ bản nháp rõ ràng.
+	Pending reference draft; bibliography and usage samples are not refreshed until explicit Save or Undo.	Bản nháp tài liệu tham khảo đang chờ; không làm mới mẫu thư mục và số lượt trích dẫn đến khi Save hoặc Undo rõ ràng.
+	Read-only preview. Adding requires a separate confirmation; source and library are not saved.	Xem trước chỉ đọc. Thêm mục cần xác nhận riêng; không lưu nguồn hay thư viện.
+	Reference added to the unsaved bibliography buffer. Save explicitly or undo the insertion.	Đã thêm mục vào buffer tài liệu tham khảo chưa lưu. Save rõ ràng hoặc Undo thao tác thêm.
+	Save, undo, or discard the pending reference draft before compiling.	Save, Undo hoặc bỏ bản nháp tài liệu tham khảo đang chờ trước khi biên dịch.
+	Save, undo, or discard the pending reference draft before applying review changes.	Save, Undo hoặc bỏ bản nháp tài liệu tham khảo đang chờ trước khi áp dụng góp ý.
+	Undid reference insertion without saving source.	Đã Undo thao tác thêm tài liệu tham khảo, không lưu nguồn.
+	Undo reference insertion	Undo thêm tài liệu tham khảo
+	Use destination {file}	Dùng đích {file}
+	Reference source verified on disk: {file}. Recovery cleanup is unverified; restart the application and inspect recovery before retrying. Do not re-add. {error}	Nguồn tham khảo đã được xác minh trên đĩa: {file}. Chưa xác minh dọn recovery; khởi động lại ứng dụng và kiểm tra recovery trước khi thử lại. Không thêm mục lần nữa. {error}
+	Reference source verified on disk: {file}. Another requested file was not fully saved: {error}	Nguồn tham khảo đã được xác minh trên đĩa: {file}. Một tệp khác được yêu cầu chưa được lưu đầy đủ: {error}
+	Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.	Nguồn tham khảo đã được xác minh trên đĩa nhưng chưa xác minh dọn recovery. Khởi động lại ứng dụng trước khi biên dịch.
+	Reference source is already saved, but recovery cleanup is unverified. Save all remaining changes and then quit again, or explicitly discard the unsaved changes. The uncertain recovery snapshot will be retained for restart.	Nguồn tham khảo đã lưu nhưng chưa xác minh dọn recovery. Save tất cả thay đổi còn lại rồi thoát lại, hoặc bỏ rõ ràng thay đổi chưa lưu. Snapshot recovery chưa xác minh sẽ được giữ để khởi động lại.

@@ -35,6 +35,8 @@ mod headings;
 mod history;
 mod history_io;
 pub mod local_bib;
+mod local_bib_import;
+pub use local_bib_import::LocalBibImportPlan;
 mod nav;
 mod outline;
 mod preflight;
@@ -65,6 +67,8 @@ pub enum EngineError {
     UnsavedChanges,
     #[error("could not update recovery files: {0}")]
     Recovery(#[source] std::io::Error),
+    #[error("reference source verified on disk at {path}: {detail}")]
+    LocalReferenceSavePartial { path: PathBuf, recovery_unverified: bool, detail: String },
     #[error("{0} changed on disk; the draft was kept. Copy it elsewhere before discarding it.")]
     SourceChanged(PathBuf),
     #[error("restore or discard the saved recovery draft before editing this file")]
@@ -224,6 +228,13 @@ pub struct Session {
     recovery_dirty: bool,
     last_transaction: Option<Transaction>,
     last_review_receipt: Option<u64>,
+    local_reference: Option<local_bib_import::LocalReferencePending>,
+    /// A verified source Save must never be retried as a recovery-state write after an
+    /// uncertain checkpoint. Restart to inspect the retained checked recovery record.
+    reference_cleanup_unverified: Option<PathBuf>,
+    /// After discarding a reference draft, keep its projection on the checked read
+    /// boundary for this project session, including subsequent live .bib edits.
+    checked_reference_bibliography: Option<u64>,
     review_root_pin: Option<fs::File>,
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
@@ -286,6 +297,9 @@ impl Default for Session {
             recovery_dirty: false,
             last_transaction: None,
             last_review_receipt: None,
+            local_reference: None,
+            reference_cleanup_unverified: None,
+            checked_reference_bibliography: None,
             review_root_pin: None,
             last_delta: None,
             search_job: None,
@@ -354,35 +368,62 @@ impl Session {
     }
 
     pub fn needs_recovery_checkpoint(&self) -> bool {
-        self.recovery.is_some() && self.recovery_dirty
+        self.recovery.is_some() && self.recovery_dirty && self.reference_cleanup_unverified.is_none()
     }
 
     pub fn checkpoint_recovery(&mut self) -> Result<()> {
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
         if self.needs_recovery_checkpoint() {
             self.write_recovery(None, true)?;
             self.recovery_dirty = false;
+            if self.local_reference.is_none()
+                && let Some(recovery) = &mut self.recovery
+            {
+                recovery.finish_reference_checkpoint();
+            }
         }
         Ok(())
     }
 
     fn write_recovery(&mut self, exclude: Option<usize>, keep_dirty: bool) -> Result<()> {
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
         let Some(store) = &mut self.recovery else { return Ok(()) };
         let root = store.root.clone();
         let drafts =
             self.documents.iter().enumerate().filter(|(index, doc)| keep_dirty && doc.dirty && Some(*index) != exclude).filter_map(|(_, doc)| {
-                doc.path.strip_prefix(&root).ok().map(|path| Draft { path, original: doc.original.as_str(), text: doc.text.as_str() })
+                doc.path.strip_prefix(&root).ok().map(|path| Draft {
+                    path,
+                    original: doc.original.as_str(),
+                    text: doc.text.as_str(),
+                    local_reference: self.local_reference.as_ref().is_some_and(|pending| pending.path == doc.path),
+                })
             });
         store.write(drafts).map_err(EngineError::Recovery)
     }
 
     fn restore_drafts(&mut self) -> Result<usize> {
-        let Some(store) = &mut self.recovery else { return Ok(0) };
+        let Some(store) = &self.recovery else { return Ok(0) };
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
         let mut docs = Vec::new();
+        let mut reference = None;
         for draft in &store.pending {
             let path = store.root.join(&draft.path);
             if self.documents.iter().any(|open| open.path == path && open.dirty) {
                 return Err(EngineError::PendingRecovery);
+            }
+            if draft.local_reference {
+                if self.local_reference.is_some() {
+                    return Err(local_bib_import::pending_error());
+                }
+                if let Some((pending, document, conflict)) = self.recover_local_reference(draft)? {
+                    reference = Some(pending);
+                    docs.push((conflict, document));
+                }
+                continue;
             }
             let current = (path.canonicalize().ok().as_deref() == Some(path.as_path())).then(|| project.read_text(&path).ok()).flatten();
             if current.as_deref() != Some(draft.text.as_str()) {
@@ -394,7 +435,10 @@ impl Session {
         }
         let conflicts = docs.iter().filter(|(conflict, _)| *conflict).count();
         let changed = !docs.is_empty();
-        store.pending.clear();
+        self.recovery.as_mut().ok_or(EngineError::NoProject)?.pending.clear();
+        if reference.is_some() {
+            self.local_reference = reference;
+        }
         for (_, doc) in docs {
             if let Some(index) = self.documents.iter().position(|open| open.path == doc.path) {
                 self.documents[index] = doc;
@@ -406,9 +450,14 @@ impl Session {
         }
         if changed {
             self.revision += 1;
-            // Restored text adds labels, commands and citations the indexes have not seen.
-            self.refresh_labels();
-            self.refresh_bibliography();
+            // Do not read unrelated source while restoring a manual-only reference draft.
+            if self.local_reference.is_some() {
+                self.refresh_checked_reference_sample();
+            } else {
+                // Restored text adds labels, commands and citations the indexes have not seen.
+                self.refresh_labels();
+                self.refresh_bibliography();
+            }
         }
         self.recovery_dirty = true;
         Ok(conflicts)
@@ -1117,6 +1166,9 @@ impl Session {
         preflight.refresh_files()?;
         let from_path = self.project_file(from, false)?;
         let to_path = self.project_file(to, true)?;
+        if self.reference_path_blocked(&from_path) || self.reference_path_blocked(&to_path) {
+            return Err(local_bib_import::pending_error());
+        }
         if self
             .recovery
             .as_ref()
@@ -1173,6 +1225,9 @@ impl Session {
         let mut preflight = self.project.as_ref().ok_or(EngineError::NoProject)?.clone();
         preflight.refresh_files()?;
         let path = self.project_file(relative, false)?;
+        if self.reference_path_blocked(&path) {
+            return Err(local_bib_import::pending_error());
+        }
         if self.project.as_ref().is_some_and(|project| project.main() == path) || configured_main_matches(preflight.root(), &path)? {
             return Err(EngineError::Io("choose another main file and update pho-typeset.toml before deleting this one".into()));
         }
@@ -1294,6 +1349,9 @@ impl Session {
     }
 
     pub fn update_bib_entry(&mut self, key: &str, updates: &serde_json::Map<String, Value>) -> Result<Value> {
+        if self.local_reference.is_some() {
+            return Err(local_bib_import::pending_error());
+        }
         self.refresh_bibliography();
         let (path, entry_type, fields, start, end) = {
             let (file, entry) = self.bibliography.find(key).ok_or_else(|| EngineError::Io(format!("citation key {key} was not found")))?;
@@ -1437,6 +1495,9 @@ impl Session {
     }
 
     pub fn add_bib_entry(&mut self, entry: &str, key: &str) -> Result<Value> {
+        if self.local_reference.is_some() {
+            return Err(local_bib_import::pending_error());
+        }
         if key.is_empty() || !key.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':')) {
             return Err(EngineError::BadParams { cmd: "bib.add_entry".into(), message: "invalid citation key".into() });
         }
@@ -1684,6 +1745,11 @@ impl Session {
     }
 
     pub fn close_document(&mut self, index: usize) -> bool {
+        // A reference close must go through the explicit command that checkpoints/discards
+        // its manual-only recovery record first, even if the user edited it back to clean.
+        if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+            return false;
+        }
         self.close_document_with_discard(index, false)
     }
 
@@ -1698,6 +1764,17 @@ impl Session {
             self.last_review_receipt = None;
             self.last_transaction = None;
         }
+        let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
+        let refresh_checked_bib = removed_reference
+            || (FileKind::from_path(&document.path) == FileKind::Bib
+                && (self.checked_reference_bibliography.is_some() || self.local_reference.is_some()));
+        if removed_reference {
+            self.local_reference = None;
+            self.last_transaction = None;
+            if let Some(recovery) = &mut self.recovery {
+                recovery.finish_reference_checkpoint();
+            }
+        }
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -1710,6 +1787,9 @@ impl Session {
             Some(active) if active > index => Some(active - 1),
             other => other,
         };
+        if refresh_checked_bib {
+            self.refresh_discarded_reference_projection();
+        }
         true
     }
 
@@ -1722,6 +1802,9 @@ impl Session {
     }
 
     fn open_project_inner(&mut self, root: &Path, main: Option<&Path>, discard: bool) -> Result<()> {
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
         if !discard && self.documents.iter().any(|document| document.dirty) {
             return Err(EngineError::UnsavedChanges);
         }
@@ -1782,6 +1865,8 @@ impl Session {
         self.last_delta = None;
         self.last_transaction = None;
         self.last_review_receipt = None;
+        self.local_reference = None;
+        self.checked_reference_bibliography = None;
         self.refresh_bibliography();
         self.refresh_labels();
         // Do not adopt an existing PDF on open: it may be stale or from a failed build. The
@@ -1871,6 +1956,9 @@ impl Session {
         if self.last_review_receipt.is_some() {
             return Err(EngineError::Io("use Undo acceptance for the active review transaction".into()));
         }
+        if self.can_undo_local_reference() {
+            return Err(EngineError::Io("use Undo reference insertion for the active reference transaction".into()));
+        }
         {
             let Some(transaction) = &self.last_transaction else { return Err(EngineError::Io("no transaction to undo".into())) };
             if transaction.revision != self.revision {
@@ -1935,6 +2023,9 @@ impl Session {
     /// Dirty conflict, take theirs: replace the buffer with disk content the user saw.
     /// `theirs` is the snapshot from `file.compare_disk`; a newer disk edit invalidates it.
     pub fn take_disk(&mut self, index: usize, theirs: &str) -> Result<bool> {
+        if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+            return Err(local_bib_import::pending_error());
+        }
         let document = self.documents.get(index).ok_or(EngineError::NoProject)?;
         if !document.dirty {
             return Ok(false);
@@ -1960,6 +2051,9 @@ impl Session {
     /// Dirty conflict, keep mine: write the buffer over the disk only after the user chose it,
     /// and only while disk still matches the snapshot they chose against.
     pub fn keep_mine(&mut self, index: usize, theirs: &str) -> Result<bool> {
+        if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+            return Err(local_bib_import::pending_error());
+        }
         let document = self.documents.get(index).ok_or(EngineError::NoProject)?;
         if !document.dirty {
             return Ok(false);
@@ -1979,6 +2073,9 @@ impl Session {
     /// Dirty conflict, save copy: write the buffer beside the file without touching either side.
     /// The `.conflict` suffix keeps the copy out of project scans and builds.
     pub fn save_conflict_copy(&self, index: usize) -> Result<PathBuf> {
+        if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+            return Err(local_bib_import::pending_error());
+        }
         use std::io::Write as _;
         let document = self.documents.get(index).ok_or(EngineError::NoProject)?;
         let name = document.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1999,16 +2096,24 @@ impl Session {
 
     /// Saves one document and takes a history snapshot (an explicit save, as Ctrl+S).
     pub fn save_document(&mut self, index: usize) -> Result<()> {
+        let reference =
+            self.local_reference_pending_path().filter(|path| self.documents.get(index).is_some_and(|doc| doc.path == *path)).map(Path::to_path_buf);
         if self.write_dirty_document(index, None)? {
             self.capture_history();
         }
-        self.checkpoint_recovery()
+        match (reference, self.checkpoint_recovery()) {
+            (Some(path), Err(error)) if self.local_reference.is_none() => Err(self.reference_save_partial(path, Some(error), None)),
+            (_, result) => result,
+        }
     }
 
     /// Writes document `index` if it has unsaved changes. Returns whether it did; the history
     /// snapshot is the caller's. `expected` accepts a disk snapshot the caller already verified
     /// (conflict resolution), even when it differs from both the buffer and its original.
     fn write_dirty_document(&mut self, index: usize, expected: Option<&str>) -> Result<bool> {
+        if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+            return self.write_local_reference_document(index, expected);
+        }
         let refresh_bib =
             self.documents.get(index).is_some_and(|document| document.path.extension().and_then(|extension| extension.to_str()) == Some("bib"));
         let document = self.documents.get_mut(index).ok_or(EngineError::NoProject)?;
@@ -2170,6 +2275,12 @@ impl Session {
     }
 
     pub fn restore_history(&mut self, id: &str) -> Result<Value> {
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
+        if self.local_reference.is_some() {
+            return Err(local_bib_import::pending_error());
+        }
         if self.pending_recovery_count() > 0 {
             return Err(EngineError::PendingRecovery);
         }
@@ -2317,14 +2428,17 @@ impl Session {
     /// Returns how many were written even when one failed, so the caller still snapshots those
     /// before it reports the error.
     fn write_all_dirty(&mut self) -> (usize, Result<()>) {
-        self.write_dirty_except(&[])
+        self.write_dirty_except(&[], false)
     }
 
-    fn write_dirty_except(&mut self, excluded: &[PathBuf]) -> (usize, Result<()>) {
+    fn write_dirty_except(&mut self, excluded: &[PathBuf], autosave: bool) -> (usize, Result<()>) {
         let mut saved = 0;
         let mut result = Ok(());
+        let reference = self.local_reference_pending_path().map(Path::to_path_buf);
         for index in 0..self.documents.len() {
-            if excluded.contains(&self.documents[index].path) {
+            if excluded.contains(&self.documents[index].path)
+                || (autosave && self.local_reference_pending_path() == Some(self.documents[index].path.as_path()))
+            {
                 continue;
             }
             match self.write_dirty_document(index, None) {
@@ -2335,8 +2449,15 @@ impl Session {
                 }
             }
         }
-        if saved > 0
-            && let Err(error) = self.checkpoint_recovery()
+        let verified_reference = reference.filter(|_| self.local_reference.is_none());
+        let checkpoint = if saved > 0 || verified_reference.is_some() { self.checkpoint_recovery() } else { Ok(()) };
+        // Save All can commit the reference and still fail on a later document or on recovery
+        // cleanup. Report both outcomes rather than suggesting the reference was not saved.
+        if let Some(path) = verified_reference {
+            let recovery = checkpoint.err();
+            let other = result.err();
+            result = if recovery.is_some() || other.is_some() { Err(self.reference_save_partial(path, recovery, other)) } else { Ok(()) };
+        } else if let Err(error) = checkpoint
             && result.is_ok()
         {
             result = Err(error);
@@ -2366,7 +2487,10 @@ impl Session {
 
     /// Autosave ordinary edits without publishing recovered buffers before explicit Save.
     pub fn autosave_except(&mut self, excluded: &[PathBuf]) -> Result<usize> {
-        let (saved, result) = self.write_dirty_except(excluded);
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
+        let (saved, result) = self.write_dirty_except(excluded, true);
         let due = self.last_history_capture.is_none_or(|last| last.elapsed() >= AUTOSAVE_HISTORY_INTERVAL);
         if saved > 0 && due {
             self.capture_history();
@@ -2376,6 +2500,13 @@ impl Session {
 
     /// Re-read every `.bib` file in the project.
     pub fn refresh_bibliography(&mut self) {
+        if self.local_reference.is_some() {
+            return;
+        }
+        if self.checked_reference_bibliography.is_some() {
+            self.refresh_discarded_reference_projection();
+            return;
+        }
         let paths: Vec<PathBuf> = self
             .project
             .as_ref()
@@ -2398,6 +2529,16 @@ impl Session {
     /// The cached bibliography, or a fresh one when an open `.bib` buffer has unsaved edits.
     /// Cached bibliography, or disk plus open `.bib` buffers when one has unsaved edits.
     pub fn live_bibliography(&self) -> std::borrow::Cow<'_, Bibliography> {
+        if self.local_reference.is_some() {
+            return std::borrow::Cow::Borrowed(&self.bibliography);
+        }
+        if let Some(revision) = self.checked_reference_bibliography {
+            return if revision == self.revision {
+                std::borrow::Cow::Borrowed(&self.bibliography)
+            } else {
+                std::borrow::Cow::Owned(self.checked_reference_projection())
+            };
+        }
         let dirty: Vec<(PathBuf, String)> = self
             .documents
             .iter()
@@ -2533,6 +2674,12 @@ impl Session {
     /// Like [`Session::start_build_with_timeout`], plus `allow_unconfined` for an explicit,
     /// confirmed build on a machine where the retex worker has no OS sandbox (`none`).
     pub fn start_build_with_policy(&mut self, trusted: bool, backend: Backend, timeout: Option<Duration>, allow_unconfined: bool) -> Result<u64> {
+        if let Some(error) = self.reference_cleanup_error() {
+            return Err(error);
+        }
+        if self.has_pending_local_reference() {
+            return Err(EngineError::Io("save, undo, or discard the pending reference draft before compiling".into()));
+        }
         if !self.setup_stopped() {
             return Err(EngineError::Io("wait until the cancelled compiler install finishes stopping".into()));
         }
@@ -2713,6 +2860,9 @@ impl Session {
     }
 
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
+        if self.local_reference.is_some() && matches!(id, "bib.rename.preview" | "bib.rename.apply" | "bib.usage" | "bib.refresh") {
+            return Err(local_bib_import::pending_error());
+        }
         match id {
             "project.open" => {
                 let path = string_param(params, "path")?;
@@ -2754,6 +2904,16 @@ impl Session {
                 self.write_recovery(None, !discard)?;
                 self.documents.clear();
                 self.active = None;
+                let removed_reference = self.local_reference.take().is_some();
+                if removed_reference {
+                    self.last_transaction = None;
+                    if let Some(recovery) = &mut self.recovery {
+                        recovery.finish_reference_checkpoint();
+                    }
+                }
+                if removed_reference || self.checked_reference_bibliography.is_some() {
+                    self.refresh_discarded_reference_projection();
+                }
                 Ok(json!({ "closed": true }))
             }
             "file.close" => {
@@ -2774,7 +2934,11 @@ impl Session {
                 if document.path.canonicalize().ok().as_deref() != Some(document.path.as_path()) {
                     return Err(EngineError::SourceChanged(document.path.clone()));
                 }
-                let disk = self.project.as_ref().ok_or(EngineError::NoProject)?.read_text(&document.path)?;
+                let disk = if self.local_reference_pending_path() == Some(document.path.as_path()) {
+                    self.checked_local_reference_disk()?
+                } else {
+                    self.project.as_ref().ok_or(EngineError::NoProject)?.read_text(&document.path)?
+                };
                 Ok(json!({
                     "path": document.path, "revision": self.revision,
                     "base": document.original, "ours": document.text, "theirs": disk,
@@ -2792,6 +2956,9 @@ impl Session {
                 Ok(json!({ "path": self.save_conflict_copy(index)? }))
             }
             "file.merge_preview" | "file.merge_apply" => {
+                if self.active_document().is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
+                    return Err(local_bib_import::pending_error());
+                }
                 let (path, base, ours) = {
                     let document = self.active_document().ok_or(EngineError::NoProject)?;
                     (document.path.clone(), document.original.clone(), document.text.clone())
@@ -4017,6 +4184,11 @@ impl Session {
                     }
                     return Err(error);
                 }
+                if self.local_reference.is_none()
+                    && let Some(recovery) = &mut self.recovery
+                {
+                    recovery.finish_reference_checkpoint();
+                }
                 Ok(json!({ "discarded": pending.len() }))
             }
             "recovery.checkpoint" => {
@@ -4026,6 +4198,11 @@ impl Session {
             "recovery.finish" => {
                 if params.get("discard").and_then(Value::as_bool) != Some(true) && self.documents.iter().any(|doc| doc.dirty) {
                     return Err(EngineError::UnsavedChanges);
+                }
+                if self.reference_cleanup_unverified.is_some() {
+                    // Allow a clean/explicitly discarded quit so the application can restart,
+                    // preserving the uncertain snapshot exactly as it stands.
+                    return Ok(json!({ "reference_recovery_unverified": true }));
                 }
                 self.write_recovery(None, false)?;
                 self.recovery_dirty = false;
@@ -7256,7 +7433,12 @@ mod tests {
             session.open_project(root.path()).unwrap();
             let canonical_root = session.project().unwrap().root().to_path_buf();
             if pending {
-                session.recovery.as_mut().unwrap().pending.push(Draft { path: "b.tex".into(), original: "".into(), text: "draft".into() });
+                session.recovery.as_mut().unwrap().pending.push(Draft {
+                    path: "b.tex".into(),
+                    original: "".into(),
+                    text: "draft".into(),
+                    local_reference: false,
+                });
             } else {
                 session.documents.push(Document {
                     path: canonical_root.join("b.tex"),
@@ -7310,7 +7492,12 @@ mod tests {
         assert!(macos_paths_conflict(&root.path().join("old/b.tex"), &root.path().join("real/b.tex")).unwrap());
         let mut session = Session::with_recovery(recovery.path().to_path_buf());
         session.open_project(root.path()).unwrap();
-        session.recovery.as_mut().unwrap().pending.push(Draft { path: "old/b.tex".into(), original: "".into(), text: "draft".into() });
+        session.recovery.as_mut().unwrap().pending.push(Draft {
+            path: "old/b.tex".into(),
+            original: "".into(),
+            text: "draft".into(),
+            local_reference: false,
+        });
         assert!(session.rename_file("a.tex", "real/b.tex").is_err());
         assert_eq!(fs::read_to_string(root.path().join("a.tex")).unwrap(), "source");
         assert!(!root.path().join("real/b.tex").exists());

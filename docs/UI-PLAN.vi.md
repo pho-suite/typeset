@@ -2038,8 +2038,73 @@ hiện có. Không ghi thư viện hay nguồn, đổi state recovery, biên d�
 hay quyền mới. R2-B phải kiểm lại riêng định danh tệp/nguồn/dự án, định danh mẫu tệp và byte thô đã chọn (không chỉ đường dẫn), chỉ mục
 mới và trạng thái trùng, đích (không phải thư viện hay bí danh của nó) cùng xung đột recovery/dirty; chỉ thêm vào buffer .bib hiện có
 đã kiểm với checkpoint bền vững và loại trừ autosave đến khi Save rõ ràng, giữ nguyên nguồn
-thư viện và không viết lại macro. Coi văn bản BibTeX thô (gồm lệnh TeX) là literal không tin cậy; Add không được biên dịch hay cấp quyền build. R2-B chưa triển khai ở đây. Acceptance tối thiểu gồm cha/cuối
+thư viện và không viết lại macro. Coi văn bản BibTeX thô (gồm lệnh TeX) là literal không tin cậy; Add không được biên dịch hay cấp quyền build. R2-B tách riêng khỏi A; xem §10.12. Acceptance tối thiểu gồm cha/cuối
 được chọn không an toàn, FIFO, root/tệp bị thay, bí danh ADS/thiết bị, mục quá cỡ/UTF-8 lỗi/
 malformed/trùng, preview UTF-8 thô chính xác, đĩa/buffer dự án cũ, thiết lập hỏng/bị đổi đồng
 thời, AccessKit headless thực sự xem trước/quay lại Settings không thay nguồn/revision/dirty.
 QA picker, screen reader và DPI Windows/macOS/Linux native còn mở.
+
+### 10.12. Thêm tài liệu tham khảo cục bộ (R2-B, buffer chỉ Save rõ ràng)
+
+Sau preview từng mục chỉ đọc, người dùng chọn đích **.bib hiện có trong chỉ mục dự án**, xem
+đích đã kiểm và mục gốc, xác nhận riêng Add entry to buffer. Add không tạo tệp mới, nhập toàn
+thư viện, gọi DOI/Zotero/API, lưu nguồn hay gọi compiler. Tên tệp từ thư mục đã chọn lấy mẫu
+trong thư mục ghim tại lúc bấm; giữ định danh tệp mẫu chính xác cùng toàn bộ byte có giới hạn.
+Kiểm lại chúng, định danh dự án, revision editor và định danh/byte đích đã chọn ở lúc xác nhận,
+rồi kiểm lại sau checkpoint recovery trước khi sửa editor. Nối đúng khoảng mục thô nguyên
+vẹn, chỉ thêm dấu xuống dòng bên ngoài khoảng đó. Vẫn giới hạn 2 MiB/tệp, 500 mục literal;
+không mở rộng/viết lại macro, trường TeX, trường literal không biết hay thư viện nguồn. Từ chối
+bí danh cùng tệp (gồm hardlink), chỉ mục thiếu/cũ và đích chưa xác minh.
+
+Preflight B làm mới metadata tệp trên bản sao dự án hiện tại, yêu cầu tập .bib có chỉ mục mới
+bằng chỉ mục đang dùng; nếu đổi, mở lại dự án trước khi thử. Chỉ đọc nội dung .bib này dưới
+descriptor dự án đã ghim (128 tệp, tổng 16 MiB; gồm buffer mở đã đổi), kiểm đĩa với văn bản
+gốc và từ chối input lỗi/không hỗ trợ, recovery chờ, dirty xung đột đĩa, tệp bí danh hay khóa
+trùng. Kiểm khóa chính xác và không phân biệt hoa thường ASCII. Không dựa mẫu A trước đó hay
+bibliography cache. Add cần storage recovery thật và mỗi lúc chỉ một bản nháp tham khảo
+manual-only.
+
+**Recovery và Undo:** bản ghi recovery riêng tư hiện có thêm cờ `local_reference` tương thích
+ngược chỉ cho bản nháp này. Xác minh snapshot recovery đã công bố trước đó với buffer dirty/
+pending hiện biết; nếu cũ, đợi recovery hoặc mở lại rồi thử. Ghim thư mục recovery lúc mở phiên;
+writer đã kiểm stage candidate recovery đầy đủ có giới hạn, flush, công bố và đọc lại trước
+khi sửa editor. Lỗi preflight/checkpoint không đổi nguồn/editor; nếu công bố/dọn không chắc
+chắn, giữ bản nháp có thể đã lưu để recovery rõ ràng và báo không chắc chắn, không báo Add thành
+công. Bản nháp dirty khác giữ trong checkpoint. Undo đúng một giao dịch còn sống khôi phục văn
+bản/trạng thái dirty trước đó, checkpoint bền vững trước; chỉnh sửa/lưu hoặc đổi revision sau đó, hay đóng tab làm receipt
+mất hiệu lực. Recovery sau crash giữ cờ manual-save, không giữ receipt Undo tạm; kiểm lại đích
+có chỉ mục trong dự án mở lại, không tự mở thư viện ngoài hay khẳng định định danh tệp lịch sử
+qua khởi động lại. Giải quyết bản nháp trước khi hạ xuống bản app cũ không có guard này. Nếu đĩa khác bản gốc, giữ xung đột để người dùng kiểm, không ghi đè. Bản nháp
+recovery khớp chính xác đĩa đã đọc an toàn là đã lưu, không thêm lần nữa.
+
+**Ranh giới Save:** autosave engine và UI loại trừ bản nháp này; buffer thường khác vẫn
+autosave. Save/Save All rõ ràng dùng định danh root dự án, thư mục cha đích và tệp thường đã
+kiểm, byte đĩa gốc chính xác và kiểm trùng mọi .bib mới, đếm khóa buffer đích hiện tại đúng
+một lần (gồm mục thêm và chỉnh sửa hợp lệ sau). Kiểm định danh thư viện đã chọn với đích khi
+pin còn sống. Dùng stage thay thế từng tệp đã bảo vệ, giữ quyền tệp và các tên hardlink khác,
+không ghi đè theo path trực tiếp. Báo không chắc chắn và giữ bản nháp nếu chưa xác minh công
+bố nguồn. Phân biệt Save nguồn đã xác minh với dọn recovery sau đó chưa xác minh: giữ buffer
+đã lưu sạch, cảnh báo rõ (kể cả Save All một phần), tạm ngừng checkpoint/autosave/Compile tự
+động thay vì thử lại recovery không chắc chắn và khởi động lại để kiểm snapshot được giữ.
+Tệp khác đã Save rõ ràng vẫn đã lưu; thoát sau khi lưu hay bỏ buffer còn lại rõ ràng không
+ghi đè state không chắc chắn. Không có bảo đảm nguyên tử toàn dự án hay compare-and-swap toàn cục; stage tương đối
+descriptor, handle thư mục Windows được giữ và kiểm exchange nơi hỗ trợ giảm race, rename
+thường fallback vẫn có cửa sổ kiểm-cuối-đến-rename. Chưa chứng nhận share/rename Windows/macOS
+native. Save tham khảo rõ ràng không auto-build kể cả bật Build on Save; yêu cầu Compile khi
+bản nháp live hoặc recovery chờ (kể cả engine/MCP trực tiếp) phải giải thích cần Save, Undo hoặc bỏ bản nháp trước. Không cấp trust build
+mới. Chặn đổi tên/xóa tệp chờ, ghi đè/merge xung đột và mutation bibliography legacy, áp dụng
+góp ý và restore lịch sử đến khi giải quyết. Giữ projection bibliography đã kiểm khi bản nháp
+chờ, tránh tự đọc .bib không liên quan trên đĩa; mẫu số lần dùng có thể cũ đến Save/Undo rõ
+ràng. Bỏ tab tham khảo hay toàn bộ tab dựng lại bibliography sau khi bỏ buffer, gồm buffer .bib dirty
+còn lại qua đọc đã kiểm. Nếu không khả dụng, hiện lỗi rõ và không giữ khóa cũ, không fallback
+chưa kiểm. Giữ projection đã kiểm trong phiên dự án này (mở lại để reset). Chỉnh sửa nguồn
+thường và autosave ngoài bản nháp được bảo vệ/không chắc chắn không đổi.
+
+Acceptance tối thiểu: nối mục thô Unicode/CRLF chính xác; Add không ghi nguồn/thư viện; duplicate
+buffer live/hoa thường/chỉ mục cũ, bí danh/thay nguồn/đích, kiểm trùng Save mới; lỗi checkpoint
+trước công bố và recovery không chắc chắn sau công bố mà editor không đổi; giữ autosave và draft
+khác; Undo đúng đích dirty từ trước; crash/mở lại recovery vẫn manual-only đến Save rõ ràng,
+không mở lại thư viện ngoài gốc; chặn Compile/auto-build ở Save tham khảo; AccessKit thật dùng
+preview, chọn đích, Add/Undo/Save rõ ràng; không dependency/manifest/quyền mới. Không thiết kế lại
+lock/quarantine recovery cũ và writer checkpoint thường; đọc/checkpoint cờ B dùng ranh giới thư
+mục đã kiểm. QA picker, bàn phím/AT và recovery/rename native còn mở.

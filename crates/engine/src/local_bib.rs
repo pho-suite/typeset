@@ -159,7 +159,13 @@ impl LocalBibLibrary {
         }
         let dir = Directory::open(&self.directory)?;
         dir.verify_identity(&self.pin)?;
-        let checked = dir.read_pinned(OsStr::new(name), LOCAL_BIB_MAX_BYTES as u64, self.file_pin.as_ref())?;
+        // A folder listing authorized no file contents. Pin the exact regular file at the
+        // user's explicit click, before bytes are sampled. The direct picker already pinned it.
+        let sample_pin = match &self.file_pin {
+            Some(pin) => pin.try_clone()?,
+            None => dir.pin_regular(OsStr::new(name))?,
+        };
+        let checked = dir.read_pinned(OsStr::new(name), LOCAL_BIB_MAX_BYTES as u64, Some(&sample_pin))?;
         dir.verify_identity(&self.pin)?;
         let text = String::from_utf8(checked.bytes).map_err(|_| io::Error::other("local bibliography must contain valid UTF-8"))?;
         let entries = parse_local_entries(&text).map_err(|issue| io::Error::other(format!("line {}: {}", issue.line, issue.message)))?;
@@ -167,12 +173,39 @@ impl LocalBibLibrary {
             LocalBibKind::Folder => self.choice.path.join(name),
             LocalBibKind::File => self.choice.path.clone(),
         };
-        Ok(LocalBibPreview { path, text, entries })
+        Ok(LocalBibPreview { path, name: name.to_owned(), sample_pin, text, entries })
+    }
+
+    /// Before a separate buffer-add confirmation, prove the sampled file is still the exact
+    /// picked regular file, under the same directory, with the same complete bounded bytes.
+    pub(crate) fn recheck_sample(&self, preview: &LocalBibPreview) -> io::Result<()> {
+        let expected = match self.choice.kind {
+            LocalBibKind::Folder => self.choice.path.join(&preview.name),
+            LocalBibKind::File => self.choice.path.clone(),
+        };
+        if expected != preview.path || !self.names.iter().any(|name| name == &preview.name) || !bib_name(&preview.name) {
+            return Err(invalid());
+        }
+        if let Some(pin) = &self.file_pin
+            && !pin.same(&preview.sample_pin)?
+        {
+            return Err(invalid());
+        }
+        let dir = Directory::open(&self.directory)?;
+        dir.verify_identity(&self.pin)?;
+        let checked = dir.read_pinned(OsStr::new(&preview.name), LOCAL_BIB_MAX_BYTES as u64, Some(&preview.sample_pin))?;
+        dir.verify_identity(&self.pin)?;
+        if checked.bytes != preview.text.as_bytes() {
+            return Err(io::Error::other("the sampled local bibliography changed; preview the file again"));
+        }
+        Ok(())
     }
 }
 
 pub struct LocalBibPreview {
     path: PathBuf,
+    name: String,
+    pub(crate) sample_pin: RootIdentity,
     text: String,
     entries: Vec<BibEntry>,
 }

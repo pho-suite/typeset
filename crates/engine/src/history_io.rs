@@ -89,6 +89,16 @@ fn open_directory(path: &Path, share_mode: u32) -> io::Result<File> {
 /// A Unix handle prevents inode reuse; Windows opens a separate share-delete handle.
 pub(crate) struct RootIdentity(File);
 
+impl RootIdentity {
+    pub(crate) fn try_clone(&self) -> io::Result<Self> {
+        self.0.try_clone().map(Self)
+    }
+
+    pub(crate) fn same(&self, other: &Self) -> io::Result<bool> {
+        Ok(identity(&self.0)? == identity(&other.0)?)
+    }
+}
+
 pub(crate) struct Directory {
     path: PathBuf,
     handle: File,
@@ -127,6 +137,48 @@ impl Directory {
         };
         #[cfg(not(any(unix, windows)))]
         let directory: Self = return Err(invalid());
+        directory.verify()?;
+        Ok(directory)
+    }
+
+    /// Verify an opened directory against the session's already-pinned root descriptor.
+    pub(crate) fn verify_file_identity(&self, pin: &File) -> io::Result<()> {
+        self.verify()?;
+        if !pin.metadata()?.is_dir() || identity(pin)? != identity(&self.handle)? {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    /// Descend from the checked root handle. Unlike opening a parent by its full pathname,
+    /// Unix traversal stays beneath the pinned directory even during ancestor substitution.
+    pub(crate) fn subdirectory(&self, relative: &Path) -> io::Result<Self> {
+        self.verify()?;
+        let mut directory = self.try_clone()?;
+        for part in relative.components() {
+            let Component::Normal(name) = part else { return Err(invalid()) };
+            let path = directory.path.join(name);
+            #[cfg(unix)]
+            {
+                use rustix::fs::{Mode, OFlags, openat};
+                directory.handle = File::from(openat(
+                    &directory.handle,
+                    name,
+                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                    Mode::empty(),
+                )?);
+            }
+            #[cfg(windows)]
+            {
+                let next = open_directory(&path, 1 | 2)?;
+                directory.ancestors.push(directory.handle);
+                directory.handle = next;
+            }
+            #[cfg(not(any(unix, windows)))]
+            return Err(invalid());
+            directory.path = path;
+        }
+        self.verify()?;
         directory.verify()?;
         Ok(directory)
     }

@@ -140,6 +140,32 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   legacy parent/status/reply identity, Unicode and overlapping quotes. No file or project
   access, merge, store upgrade, source edit, user-facing API or UI action in this slice;
   the later guarded store/planner and preview/confirmation remain separate R2 work.
+- **Local reference buffer insertion (R2-B)**: only a confirmed exact previously sampled entry
+  and an existing indexed .bib target, fresh metadata set/checked disk and unsaved buffer
+  sample, reject duplicate ASCII-case-insensitive keys, same-file library/destination alias,
+  substituted root/parent/file, malformed/overlimit input or pending/dirty recovery conflict.
+  No automatic source write/build or network. Publish the full bounded private recovery draft
+  with a manual-reference flag before altering the editor (including exact prior other drafts
+  and checked state directory/expected bytes); on uncertainty no editor mutation and possible
+  draft preserved for explicit recovery. Engine/UI autosave must skip that draft, including
+  after reopening; unrelated ordinary autosaves continue. Undo is available only with an exact
+  live unchanged receipt and verified rollback checkpoint, never a reconstructed receipt.
+  Explicit Save counts each current .bib buffer once, checks the root, target parent/file pin,
+  original bytes and library sample identity, and replaces only that regular existing file
+  through a checked staged publication. Verified source publication and later uncertain recovery
+  cleanup are distinct; preserve clean source and user warning, pause automatic retries/build
+  and retain recovery for restart. On discard, rebuild a checked projection after buffer removal
+  or fail closed with an issue and no stale keys/unchecked live fallback. A recovered draft has no surviving external-library
+  file handle: do not reopen it automatically, recheck the current project/destination and
+  original bytes, keep external hardlink names unchanged through atomic per-file replacement.
+  No cross-restart identity claim, project-wide atomicity or absolute protection against a
+  noncooperating writer. Block implicit build/save (including Build on Save for the reference),
+  pending-file rename/delete, conflict overwrite and unsafe interleavings until explicit
+  resolution. Tests should force recovery substitution/uncertain post-publication failure,
+  crash recovery and exact dirty Undo, stale/aliased destination/source/index and duplicate
+  Save, related and unrelated autosave, and real headless confirmation. Existing ordinary
+  recovery lock/quarantine/legacy writer behavior is outside this targeted read/checkpoint
+  hardening; native recovery/rename acceptance remains pending.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

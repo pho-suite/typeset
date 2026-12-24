@@ -55,6 +55,9 @@ impl PhoTypesetApp {
                 let message = match release {
                     Release::Open { .. } | Release::NewProject(..) => i18n::t("Save your changes before switching projects?").to_string(),
                     Release::Dashboard => i18n::t("Save your changes before going to the Dashboard?").to_string(),
+                    Release::Quit if self.session.reference_cleanup_unverified_path().is_some() => i18n::t(
+                        "Reference source is already saved, but recovery cleanup is unverified. Save all remaining changes and then quit again, or explicitly discard the unsaved changes. The uncertain recovery snapshot will be retained for restart."
+                    ).to_string(),
                     Release::Quit => i18n::t("Save your changes before quitting?").to_string(),
                     Release::CloseTab(index) => {
                         let file = self.session.document(*index).map_or(i18n::t("this file"), |document| document.relative.as_str());
@@ -871,7 +874,7 @@ impl PhoTypesetApp {
                 self.insert_citation(&key);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::BibImport(index)) => self.add_bib_import_item(index),
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::LocalReference(action)) => self.apply_local_reference(action),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::LocalReference(action)) => self.apply_local_reference(ctx, action),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenReferenceSettings(prefs)) => {
                 self.settings_dialog = None;
                 self.local_references.return_settings = Some(*prefs);
