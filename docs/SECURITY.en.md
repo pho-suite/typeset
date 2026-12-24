@@ -106,6 +106,13 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   change between the last check and rename remains possible. Post-replacement verification reports
   uncertainty, not a guarantee against concurrent writers. Do not claim a project-wide atomic
   restore. Invalid or changed label metadata must not authorize pruning or overwriting other labels.
+  Read-only comparison of selected History IDs or a Current sample uses the same guarded
+  root and complete bounded source reader, including checked unsaved source buffers.
+  An unavailable side or unchecked draft is an error, not an empty snapshot; absent paths
+  in legacy snapshots are not evidence of addition/deletion. Compare does not write source
+  or history/recovery state or trigger restore: restore the exact selected snapshot only
+  after its separate confirmation. Negative tests include same-path root replacement,
+  symlink/FIFO, recovery and dirty conflict, unavailable snapshot, and display-size bounds.
 - **UI stores**: `ui.json`/`comments-*.json`/`snippets.json` being a FIFO/symlink/corrupt/too big.
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)

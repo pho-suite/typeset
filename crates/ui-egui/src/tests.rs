@@ -4838,11 +4838,16 @@ fn spelling_window_lists_issues_and_suggestions() {
 
 #[test]
 fn history_view_restore_asks_for_confirmation() {
-    let ctx = crate::fonts::test_context();
-    ctx.enable_accesskit();
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "source").unwrap();
     let mut app = PhoTypesetApp::empty();
-    app.screen = Screen::Editor;
-    app.history_view = Some(history_view::HistoryView::new(vec![HistoryEntry { id: "1-abc".into(), created: 0, files: 2, label: None }]));
+    app.session = Session::with_recovery(state.path().join("recovery"));
+    assert!(app.open_project(root.path().into(), None, false));
+    app.autosave = false;
+    let id = app.session.capture_history_now().unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+    app.open_history();
     let mut frames = Frames::new(&ctx);
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
     step(&mut app, vec![]);
@@ -4853,7 +4858,7 @@ fn history_view_restore_asks_for_confirmation() {
         .nodes
         .iter()
         .find_map(|(id, node)| {
-            (node.role() == egui::Role::Button && node.label().is_some_and(|label| label.starts_with("Restore snapshot from"))).then_some(*id)
+            (node.role() == egui::Role::Button && node.label().is_some_and(|label| label.starts_with("Restore To snapshot:"))).then_some(*id)
         })
         .unwrap();
     let click = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
@@ -4864,7 +4869,7 @@ fn history_view_restore_asks_for_confirmation() {
     });
     step(&mut app, vec![click]);
     assert!(app.history_view.is_some());
-    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::RestoreHistory(id)) if id == "1-abc"));
+    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::RestoreHistory(selected)) if selected == &id));
     let tree = step(&mut app, vec![]);
     assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some("Restore history snapshot?")));
     assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some("Restore")));
@@ -4893,6 +4898,111 @@ fn history_restore_abandons_live_review_acceptance_without_clearing_pending_prop
     assert!(app.write_files(false));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "replacement");
     assert_eq!(crate::comments_store::load(&store).unwrap(), pending);
+}
+
+#[test]
+fn history_compare_two_versions_label_filter_and_current_source_using_accesskit() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    std::fs::write(&main, "first").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(state.path().join("recovery"));
+    assert!(app.open_project(root.path().into(), None, false));
+    app.autosave = false;
+    app.session.capture_history_now().unwrap();
+    std::fs::write(&main, "second").unwrap();
+    let middle = app.session.capture_history_now().unwrap()["entry"]["id"].as_str().unwrap().to_owned();
+    app.session.execute("history.label", &serde_json::json!({"id":middle.clone(),"label":"Milestone"})).unwrap();
+    std::fs::write(&main, "third").unwrap();
+    app.session.capture_history_now().unwrap();
+    app.session.reload_clean_document(0).unwrap();
+    app.session.execute("file.insert", &serde_json::json!({"text":"unsaved "})).unwrap();
+    app.cursor_char = 3;
+    let revision = app.session.revision();
+    let before_entries = app.session.history_entries().unwrap();
+    app.open_history();
+
+    let mut frames = Frames::new(&ctx);
+    let node = |tree: &egui::accesskit::TreeUpdate, role, label: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, n)| n.role() == role && n.label().is_some_and(|name| name.contains(label)) && !n.is_disabled())
+            .unwrap_or_else(|| panic!("no enabled {label:?}"))
+            .0
+    };
+    let click = |target_node| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let has = |tree: &egui::accesskit::TreeUpdate, text: &str| {
+        tree.nodes.iter().any(|(_, n)| n.label().or(n.value()).is_some_and(|name| name.contains(text)))
+    };
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::RadioButton, "From")));
+    let tree = frames.step(&mut app, vec![]);
+    let oldest = node(&tree, egui::Role::ListItem, "Version 1");
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: oldest,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    assert_eq!(ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())), Some(oldest));
+    let key = |pressed| egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![key(true), egui::Event::Text("\n".into())]);
+    frames.step(&mut app, vec![key(false)]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(has(&tree, "From: Version 1"));
+    assert!(has(&tree, "To: Version 3"));
+    assert!(has(&tree, "first") && has(&tree, "third"));
+    frames.step(&mut app, click(node(&tree, egui::Role::RadioButton, "Labels")));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(has(&tree, "From: Version 1") && has(&tree, "To: Version 3"));
+    node(&tree, egui::Role::ListItem, "Milestone");
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, n)| n.role() == egui::Role::ListItem && n.label().is_some_and(|name| name.contains("Version 1") || name.contains("Version 3")))
+    );
+
+    // The restore button is explicitly tied to To, not the focused From or filtered list.
+    frames.step(&mut app, click(node(&tree, egui::Role::RadioButton, "To")));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::ListItem, "Milestone")));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Restore To snapshot: Version 2")));
+    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::RestoreHistory(id)) if id == &middle));
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Cancel")));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(app.pending.is_none());
+
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Compare current source")));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(has(&tree, "To: Current source"));
+    assert!(has(&tree, "Current sample: 1 unsaved source files"));
+    assert!(has(&tree, "unsaved third"));
+    assert!(!tree.nodes.iter().any(|(_, n)| n.label().is_some_and(|name| name.starts_with("Restore To snapshot:"))));
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.history_entries().unwrap(), before_entries);
+    assert_eq!(app.session.active_document().unwrap().text, "unsaved third");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "third");
+    frames.step(&mut app, click(node(&tree, egui::Role::Button, "Back to editor")));
+    assert!(app.history_view.is_none());
+    assert_eq!(app.cursor_char, 3);
+    assert!(app.session.active_document().unwrap().dirty);
 }
 
 #[test]

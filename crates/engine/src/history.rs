@@ -191,7 +191,10 @@ impl History {
             let disk_text = std::str::from_utf8(&checked.bytes).map_err(io::Error::other)?;
             let text = if let Some(doc) = overrides.get(relative) {
                 if disk_text != doc.original && disk_text != doc.text {
-                    return Err(invalid(format!("{} changed on disk; save or resolve the conflict before restoring history", relative.display())));
+                    return Err(invalid(format!(
+                        "{} changed on disk; save or resolve the conflict before comparing or restoring history",
+                        relative.display()
+                    )));
                 }
                 doc.text
             } else {
@@ -277,6 +280,14 @@ impl History {
             }
         }
         Ok(Entry { id, created, files: snapshot.files.len(), label: None })
+    }
+
+    /// Sample the checked current source inventory without creating a snapshot, replacing
+    /// a source, refreshing the live project index or publishing recovery.
+    pub(crate) fn current_files(&self, project: &Project, dirty: &[DirtyText<'_>]) -> io::Result<crate::HistoryCurrentFiles> {
+        let current = self.current(project, dirty)?;
+        let dirty_files = dirty.iter().filter(|doc| source(FileKind::from_path(doc.path))).count();
+        Ok(crate::HistoryCurrentFiles { files: current.files.into_iter().map(|file| (file.path, file.text)).collect(), dirty_files })
     }
 
     /// The complete project-relative paths and texts a validated snapshot holds.
@@ -511,6 +522,7 @@ mod tests {
         history.limit = 512;
         fs::write(root.path().join("main.tex"), "x".repeat(400)).unwrap();
         fs::write(root.path().join("other.tex"), "y".repeat(200)).unwrap();
+        assert!(history.current_files(&project, &[]).is_err());
         assert!(history.capture(&project).is_err());
         assert!(history.entries().unwrap().is_empty());
         // Raw bytes are comfortably below 512; escaping NUL to JSON is six bytes each.
@@ -524,6 +536,7 @@ mod tests {
     fn history_capture_includes_new_sources_and_refuses_failed_or_omitted_indexed_reads() {
         let (root, _state, project, history) = fixture();
         fs::write(root.path().join("other.tex"), [0xff]).unwrap();
+        assert!(history.current_files(&project, &[]).is_err());
         assert!(history.capture(&project).is_err());
         assert!(history.entries().unwrap().is_empty());
         fs::write(root.path().join("other.tex"), "other").unwrap();
@@ -647,6 +660,7 @@ mod tests {
         fs::create_dir(&root).unwrap();
         fs::write(root.join("main.tex"), "unrelated new project").unwrap();
         assert!(history.capture(&project).is_err());
+        assert!(history.current_files(&project, &[]).is_err());
         assert!(history.restore(&old.id, &project, &[]).is_err());
         assert!(history.entries().is_err());
         assert!(history.files(&old.id).is_err());
@@ -692,11 +706,13 @@ mod tests {
         fs::remove_file(&other).unwrap();
         std::os::unix::fs::symlink(outside.path().join("dummy.tex"), &other).unwrap();
         assert!(history.capture(&project).is_err());
+        assert!(history.current_files(&project, &[]).is_err());
         assert!(history.restore(&entry.id, &project, &[]).is_err());
         assert_eq!(fs::read_to_string(outside.path().join("dummy.tex")).unwrap(), "outside dummy");
         fs::remove_file(&other).unwrap();
         assert!(std::process::Command::new("mkfifo").arg(&other).status().unwrap().success());
         assert!(history.capture(&project).is_err());
+        assert!(history.current_files(&project, &[]).is_err());
         assert!(history.restore(&entry.id, &project, &[]).is_err());
         project.refresh_files().unwrap();
         // Even a fresh index without that target cannot restore it, recreate it or use a partial backup.

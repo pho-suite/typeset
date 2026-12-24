@@ -85,6 +85,52 @@ fn middle<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<(Change, &'a str)> {
     out
 }
 
+// History can load sources up to the engine's file cap. Bound the display before
+// building vectors, copying lines or laying out a huge single line. Keep the existing
+// suggestion diff's API and limits separate.
+const HISTORY_MAX_BYTES: usize = 2 * 1024 * 1024;
+const HISTORY_MAX_ROWS: usize = 32_000;
+const HISTORY_MAX_LINE_BYTES: usize = 16 * 1024;
+
+pub(crate) struct HistoryRows {
+    pub lines: Vec<Line>,
+    pub approximate: bool,
+    pub endings_only: bool,
+}
+
+/// A missing side is not an empty file; show only the side that actually exists.
+pub(crate) fn history_rows(before: Option<&str>, after: Option<&str>) -> Option<HistoryRows> {
+    let mut bytes = 0;
+    let mut rows = 0;
+    for text in before.into_iter().chain(after) {
+        bytes += text.len();
+        if bytes > HISTORY_MAX_BYTES {
+            return None;
+        }
+        for line in text.lines() {
+            rows += 1;
+            if rows > HISTORY_MAX_ROWS || line.len() > HISTORY_MAX_LINE_BYTES {
+                return None;
+            }
+        }
+    }
+    if let (Some(before), Some(after)) = (before, after) {
+        let old = before.lines().collect::<Vec<_>>();
+        let new = after.lines().collect::<Vec<_>>();
+        let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a == b).count();
+        let n = old.len() - prefix - suffix;
+        let m = new.len() - prefix - suffix;
+        let approximate = n > 0 && m > 0 && (n + 1).saturating_mul(m + 1) > MAX_CELLS;
+        Some(HistoryRows { lines: lines(before, after), approximate, endings_only: before != after && old == new })
+    } else {
+        let text = before.or(after).unwrap_or_default();
+        let lines =
+            text.lines().enumerate().map(|(index, line)| Line { change: Change::Same, text: line.to_owned(), number: Some(index + 1) }).collect();
+        Some(HistoryRows { lines, approximate: false, endings_only: false })
+    }
+}
+
 /// How many lines a diff adds and removes.
 pub(crate) fn counts(lines: &[Line]) -> (usize, usize) {
     lines.iter().fold((0, 0), |(added, removed), line| match line.change {
@@ -119,6 +165,24 @@ mod tests {
         assert_eq!(counts(&lines("", "x\ny")), (2, 0));
         assert_eq!(counts(&lines("x\ny", "")), (0, 2));
         assert_eq!(counts(&lines("same\ntext", "same\ntext")), (0, 0));
+    }
+
+    #[test]
+    fn history_diff_has_explicit_bounds_and_no_missing_side_edits() {
+        assert!(history_rows(Some(&"x".repeat(HISTORY_MAX_LINE_BYTES + 1)), None).is_none());
+        assert!(history_rows(None, Some(&"\n".repeat(HISTORY_MAX_ROWS + 1))).is_none());
+        assert!(history_rows(Some(&"a".repeat(HISTORY_MAX_BYTES + 1)), None).is_none());
+        let plain = history_rows(Some("a\nb"), None).unwrap();
+        assert_eq!(counts(&plain.lines), (0, 0));
+        assert_eq!(plain.lines.len(), 2);
+        let ending = history_rows(Some("a\r\n"), Some("a")).unwrap();
+        assert!(ending.endings_only);
+        assert_eq!(counts(&ending.lines), (0, 0));
+        let old = "old\n".repeat(2_001);
+        let new = "new\n".repeat(2_001);
+        let large = history_rows(Some(&old), Some(&new)).unwrap();
+        assert!(large.approximate);
+        assert_eq!(large.lines.len(), 4_002);
     }
 
     #[test]

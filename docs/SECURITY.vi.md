@@ -97,6 +97,13 @@
   thay đổi tên tệp/nội dung giữa lần kiểm cuối và rename. Kiểm sau thay báo trạng thái chưa chắc
   chắn, không bảo đảm chống tiến trình ghi đồng thời. Không coi khôi phục cả dự án là atomic.
   Store nhãn lỗi hoặc đã đổi không được dùng làm quyền prune hay ghi đè nhãn khác.
+  So sánh chỉ đọc theo ID History hoặc mẫu Nguồn hiện tại dùng cùng gốc đã kiểm tra và
+  bộ đọc nguồn đầy đủ có giới hạn, gồm bộ đệm nguồn chưa lưu đã kiểm tra. Bên không khả
+  dụng hoặc nháp chưa xử lý là lỗi, không phải bản chụp rỗng; đường dẫn vắng trong snapshot
+  cũ không chứng minh thêm/xóa tệp. So sánh không ghi nguồn, history hay recovery và không
+  tự restore: chỉ restore đúng bản chụp đã chọn sau xác nhận riêng. Test âm gồm thay thư
+  mục thật cùng đường dẫn, symlink/FIFO, nháp/xung đột chưa lưu, snapshot không khả dụng
+  và giới hạn hiển thị.
 - **Store UI**: `ui.json`/`comments-*.json`/`snippets.json` là FIFO/symlink/hỏng/quá lớn.
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)

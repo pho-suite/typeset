@@ -489,14 +489,10 @@
 	Added	Đã thêm
 	All history	Toàn bộ lịch sử
 	Changes	Thay đổi
-	Choose a snapshot on the right to see what it changed.	Chọn một bản chụp ở bên phải để xem nó đã thay đổi gì.
 	Deleted	Đã xoá
 	Edited	Đã sửa
 	Label name	Tên nhãn
-	No file changed in this snapshot.	Bản chụp này không đổi tệp nào.
 	Rename label	Đổi tên nhãn
-	Restore snapshot from {time}	Khôi phục bản chụp lúc {time}
-	Viewing {time}	Đang xem {time}
 	{added} added, {removed} removed in {file}	{added} dòng thêm, {removed} dòng bỏ trong {file}
 	{count} files	{count} tệp
 	Characters	Ký tự
@@ -587,7 +583,6 @@
 	Letter with sender and recipient blocks	Thư có khối người gửi và người nhận
 	main	chính
 	Main file: compiling starts here	Tệp chính: biên dịch bắt đầu từ đây
-	First snapshot: nothing earlier to compare with	Bản chụp đầu tiên: chưa có bản nào trước đó để so sánh
 	Compiling failed	Biên dịch thất bại
 	Log view	Chế độ xem log
 	Copy log	Sao chép log
@@ -942,7 +937,6 @@
 	Typst letter	Thư Typst
 	Latexmk (recommended)	Latexmk (khuyên dùng)
 	Close PDF search	Đóng tìm trong PDF
-	Select snapshot from {time}	Chọn bản chụp lúc {time}
 	Typst	Typst
 	No matches in this file	Không có kết quả trong tệp này
 	{count} matches in this file	{count} kết quả trong tệp này
@@ -1056,3 +1050,43 @@
 	PDF preview	Xem trước PDF
 	Open the log to find the first error.	Mở nhật ký để tìm lỗi đầu tiên.
 	The preview will appear when compilation finishes.	Bản xem trước sẽ hiện khi biên dịch xong.
+	From only	Chỉ bên nguồn
+	To only	Chỉ bên đích
+	A selected snapshot is no longer available. Choose another.	Một bản chụp đã chọn không còn khả dụng. Chọn bản khác.
+	Choose a file to view its comparison.	Chọn tệp để xem so sánh.
+	Choose snapshot for	Chọn bản chụp cho
+	Compare current source	So sánh mã nguồn hiện tại
+	Compared files	Tệp được so sánh
+	Comparison unavailable.	Không thể so sánh.
+	Comparison unavailable. Refresh or select a different version.	Không thể so sánh. Tải lại hoặc chọn phiên bản khác.
+	Current sample: {count} unsaved source files	Mẫu hiện tại: {count} tệp nguồn chưa lưu
+	Current source	Mã nguồn hiện tại
+	Diff too large to display safely (2 MiB, 32,000 lines or 16 KiB per line).	Diff quá lớn để hiển thị an toàn (2 MiB, 32.000 dòng hoặc 16 KiB mỗi dòng).
+	Empty file	Tệp rỗng
+	From: {version}	Nguồn: {version}
+	History file	Tệp trong lịch sử
+	History filter	Lọc lịch sử
+	History source paths are unavailable or ambiguous.	Đường dẫn nguồn trong lịch sử không khả dụng hoặc mơ hồ.
+	Labels	Có nhãn
+	Large rewrite: approximate line matching.	Thay đổi lớn: đối chiếu dòng gần đúng.
+	Line endings or the final newline changed; line text is identical.	Kiểu xuống dòng hoặc dấu xuống dòng cuối đã đổi; nội dung dòng không đổi.
+	No snapshot selected	Chưa chọn bản chụp
+	Only files present in a version are compared.	Chỉ so sánh tệp hiện diện trong phiên bản.
+	Only the From version contains this file. Its absence in To is not proof of deletion.	Chỉ phiên bản nguồn chứa tệp này. Không thấy trong phiên bản đích không chứng minh tệp đã bị xóa.
+	Only the To version contains this file. Its absence in From is not proof of creation.	Chỉ phiên bản đích chứa tệp này. Không thấy trong phiên bản nguồn không chứng minh tệp mới được tạo.
+	Page {page} of {total}	Trang {page}/{total}
+	Refresh current source	Tải lại nguồn hiện tại
+	Snapshot saved files only.	Chỉ chụp các tệp đã lưu.
+	The current sample is older than the editor. Refresh current source to update.	Mẫu hiện tại cũ hơn trình soạn thảo. Tải lại nguồn hiện tại để cập nhật.
+	To	Đích
+	To: {version}	Đích: {version}
+	Unavailable snapshot	Bản chụp không khả dụng
+	Version {number} · {time}	Phiên bản {number} · {time}
+	The selected versions contain identical source text.	Các phiên bản đã chọn chứa mã nguồn giống nhau.
+	Choose a snapshot to view its source files.	Chọn bản chụp để xem tệp nguồn.
+	No labelled snapshots.	Không có bản chụp nào được gắn nhãn.
+	Too many files to compare safely (limit 4,000).	Quá nhiều tệp để so sánh an toàn (giới hạn 4.000).
+	A history path is too long to compare safely (limit 32 KiB).	Đường dẫn lịch sử quá dài để so sánh an toàn (giới hạn 32 KiB).
+	Stored label exceeds 120 characters; it is read-only.	Nhãn đã lưu vượt 120 ký tự; chỉ có thể đọc.
+	Restore To snapshot	Khôi phục bản chụp đích
+	Restore To snapshot: {version}	Khôi phục bản chụp đích: {version}
