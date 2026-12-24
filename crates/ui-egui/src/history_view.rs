@@ -630,19 +630,22 @@ impl HistoryView {
     }
 
     /// Modal Escape belongs to its dialog; otherwise cancel a label edit before leaving History.
-    pub(crate) fn show(&mut self, ui: &mut Ui, session: &mut Session, modal: bool) -> Option<HistoryAction> {
+    /// Some(clicked) means integrated chrome already drew Back. Native chrome keeps it inline.
+    pub(crate) fn show(&mut self, ui: &mut Ui, session: &mut Session, modal: bool, integrated_back: Option<bool>) -> Option<HistoryAction> {
         self.load(session);
-        let mut action = None;
         let escape = !modal && crate::widgets::escape_pressed(ui);
         let escape_back = escape && self.label_edit.take().is_none();
+        let mut action = (!modal && (escape_back || integrated_back == Some(true))).then_some(HistoryAction::Back);
         egui::Panel::top("pho-typeset-history-top").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if crate::components::button_icon(ui, t("Back to editor"), crate::components::Kind::Ghost, icons::CHEVRON_LEFT).clicked()
-                    || escape_back
-                {
-                    action = Some(HistoryAction::Back);
+                if integrated_back.is_none() {
+                    if crate::components::button_icon(ui, t("Back to editor"), crate::components::Kind::Ghost, icons::CHEVRON_LEFT).clicked()
+                        && !modal
+                    {
+                        action = Some(HistoryAction::Back);
+                    }
+                    theme::vrule(ui);
                 }
-                theme::vrule(ui);
                 ui.label(RichText::new(tf("From: {version}", &[("version", &self.selected_from_name())])).strong());
                 ui.label(RichText::new(tf("To: {version}", &[("version", &self.to_name())])).strong());
             });
@@ -748,12 +751,18 @@ mod tests {
     }
 
     /// A complete Escape press and release, as the desktop sends them.
-    fn escape_frame(view: &mut HistoryView, session: &mut Session, ctx: &egui::Context, modal: bool) -> Option<HistoryAction> {
+    fn escape_frame(
+        view: &mut HistoryView,
+        session: &mut Session,
+        ctx: &egui::Context,
+        modal: bool,
+        integrated_back: Option<bool>,
+    ) -> Option<HistoryAction> {
         let key = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: Default::default() };
         let mut action = None;
         crate::fonts::pho_input(ctx);
         let mut output = ctx.run_ui(egui::RawInput { events: vec![key(true), key(false)], ..Default::default() }, |ui| {
-            action = view.show(ui, session, modal);
+            action = view.show(ui, session, modal, integrated_back);
         });
         output.textures_delta.clear();
         action
@@ -766,11 +775,13 @@ mod tests {
         ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         let mut session = Session::new();
         let mut view = HistoryView::new(Vec::new());
-        assert!(escape_frame(&mut view, &mut session, &ctx, true).is_none());
-        view.label_edit = Some(("1-abc".into(), "Draft".into()));
-        assert!(escape_frame(&mut view, &mut session, &ctx, false).is_none());
-        assert!(view.label_edit.is_none());
-        assert!(matches!(escape_frame(&mut view, &mut session, &ctx, false), Some(HistoryAction::Back)));
+        for integrated_back in [None, Some(false)] {
+            assert!(escape_frame(&mut view, &mut session, &ctx, true, integrated_back).is_none());
+            view.label_edit = Some(("1-abc".into(), "Draft".into()));
+            assert!(escape_frame(&mut view, &mut session, &ctx, false, integrated_back).is_none());
+            assert!(view.label_edit.is_none());
+            assert!(matches!(escape_frame(&mut view, &mut session, &ctx, false, integrated_back), Some(HistoryAction::Back)));
+        }
     }
 
     #[test]
@@ -872,7 +883,7 @@ mod tests {
         let mut session = Session::new();
         crate::fonts::pho_input(&ctx);
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            view.show(ui, &mut session, false);
+            view.show(ui, &mut session, false, None);
         });
         output.textures_delta.clear();
         let tree = output.platform_output.accesskit_update.unwrap();

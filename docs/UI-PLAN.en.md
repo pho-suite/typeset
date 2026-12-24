@@ -2218,10 +2218,16 @@ desktop-policy override is also respected. Caption actions use existing
 keyboard/AccessKit-capable theme buttons, and Close invokes the same guarded Quit
 lifecycle directly. Compact widths keep Layout/History as named icon buttons;
 an oversized project title is elided or becomes its named project icon. Focus
-mode keeps the editor top bar; full-window History/Gallery have a compact
-caption strip; the separate Presenter is unchanged. In normal windows an
+mode keeps the editor top bar. Integrated full-window History places its
+Back to editor button on the same caption row as Minimize, Maximize/Restore and
+Close, leaving the centre free to drag. From/To comparison labels (and current
+sample status) remain below in a separate row; native-decoration History keeps
+the original inline Back/From/To arrangement. Gallery keeps its standalone
+caption strip and the separate Presenter is unchanged. In normal windows an
 eight-point logical gutter reserves all eight resize zones outside content;
-maximized and fullscreen windows do not expose resize grips. Primary drag and
+paint those exact reserved areas with the active theme frame token rather than
+leaving a thick black unpainted rim. No visible extra border or new resize
+geometry; maximized and fullscreen windows do not expose resize grips. Primary drag and
 double-click only in free top-bar regions send viewport commands; native window
 placement/snap behavior is delegated to the OS, not reimplemented (no promise
 of Windows 11 maximize-hover snap flyouts).
@@ -2232,7 +2238,21 @@ Cancel and separately approved Discard (source unchanged), 900/1024 logical px
 in both themes at 125/150% (including Vietnamese 900/150%), native fallback and
 old preference compatibility, actual edge/corner commands, disjoint gutter
 geometry, Dashboard blank drag/double-click and menu exclusion, and controls
-remaining available in alternate screens. **Still outstanding:** actual native
+remaining available in alternate screens. The 2026-12-24 History and gutter
+follow-up adds headless checks for the same Back/caption row in EN/VI, both themes
+and 900×600 at 100/125/150%, From/To below it, native fallback, blank drag and
+double-click, guarded dirty Close/Cancel, Back with stale editor-only flags
+but not a queued/visible host modal, and actual emitted
+theme-frame paint shapes on the eight reserved zones (absent in
+maximized/fullscreen/native windows). Focused Linux evidence: all **11/11 titlebar
+tests** (including the five new regressions) and **16/16 History-filtered tests**
+(including the extended modal/label Escape and long-label native-layout tests)
+passed. The two filters overlap and each identifies exactly 415 UI tests in
+the executable (matching plus filtered-out); that count is not a full-suite
+pass. Strict UI Clippy (all targets, `-D warnings`) passed. No build or
+permission changes. Native compositor decoration/shadow is outside this paint
+and remains unverified.
+**Still outstanding:** actual native
 pop-os Linux/X11/Wayland, Windows, and macOS smoke; real drag, resize, minimize,
 maximize/restore, OS snapping and monitor/DPI transitions, native keyboard/
 assistive technology and dirty close lifecycle. No native desktop launch or

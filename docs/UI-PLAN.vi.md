@@ -2181,9 +2181,14 @@ dependency hay quyền OS. Tôn trọng override policy desktop
 `PHO_TYPESET_TITLEBAR=system` hiện có. Nút caption dùng nút theme có bàn phím/
 AccessKit hiện có; Đóng gọi trực tiếp cùng lifecycle Quit có bảo vệ.
 Kích thước gọn giữ Layout/History dạng icon có tên; tên project quá dài được
-rút gọn hoặc thành icon project có tên. Focus mode giữ hàng trên editor;
-History/Gallery toàn cửa sổ có dải caption gọn; Presenter riêng không đổi.
-Cửa sổ thường dành gutter tám point logic chia tám vùng resize ngoài content;
+rút gọn hoặc thành icon project có tên. Focus mode giữ hàng trên editor.
+History toàn cửa sổ khi dùng chrome tích hợp đặt Back to editor cùng hàng với
+Thu nhỏ, Phóng to/Khôi phục và Đóng, để khoảng giữa kéo cửa sổ; nhãn Nguồn/Đích và
+trạng thái mẫu hiện tại ở hàng riêng bên dưới. Khi dùng decoration native,
+History giữ hàng Back/Nguồn/Đích ban đầu. Gallery giữ dải caption riêng và
+Presenter không đổi. Cửa sổ thường dành gutter tám point logic chia tám vùng
+resize ngoài content; tô chính vùng dự trữ bằng token frame của theme thay vì
+để viền đen dày chưa tô. Không thêm viền hiện rõ hay đổi geometry resize;
 phóng to và fullscreen không có grip resize. Kéo/double-click primary chỉ trong
 vùng trống hàng trên gửi command viewport; giao placement/snap native cho OS,
 không tự làm lại (không hứa flyout snap khi hover maximize Windows 11).
@@ -2193,7 +2198,19 @@ Enter/Space thực tế (gồm Space có text không chèn nguồn), đóng dirt
 Discard duyệt riêng (nguồn đĩa giữ nguyên), 900/1024 px logic cả hai theme ở
 125/150% (gồm tiếng Việt 900/150%), fallback native và tương thích preference
 cũ, command mép/góc thực tế, geometry gutter rời nhau, kéo/double-click vùng
-trống Dashboard và loại trừ menu, giữ nút trên màn hình khác. **Còn thiếu:**
+trống Dashboard và loại trừ menu, giữ nút trên màn hình khác. Follow-up History
+và gutter ngày 24/12/2026 thêm kiểm headless Back cùng hàng caption EN/VI,
+hai theme, 900×600 ở 100/125/150%, Nguồn/Đích bên dưới, fallback native,
+kéo/double-click vùng trống, Close/Cancel có dirty, Back dùng được khi cờ
+editor-only cũ còn sót nhưng bị chặn khi host modal đang mở/chờ mở, và
+shape tô màu frame thực phát ra tại tám vùng dự trữ (không tô khi phóng to,
+fullscreen/native). Bằng chứng Linux tập trung: đạt **11/11 test titlebar**
+(gồm cả năm test hồi quy mới) và **16/16 test theo filter History** (gồm test
+Escape modal/nhãn được mở rộng và test nhãn dài của layout native). Hai filter
+có phần giao nhau, từng filter xác nhận đúng 415 test UI trong executable
+(test khớp cộng số bị filter); đây không phải kết quả pass toàn bộ suite.
+Clippy UI strict (all-targets, `-D warnings`) đạt. Không đổi build hay quyền.
+Viền/bóng compositor OS native nằm ngoài vùng tô, chưa kiểm chứng. **Còn thiếu:**
 smoke native pop-os Linux/X11/Wayland, Windows và macOS thực tế; kéo, resize,
 thu nhỏ, phóng to/khôi phục, snap OS và đổi màn hình/DPI, bàn phím/trợ năng native
 và lifecycle đóng dirty. Đợt này chưa mở app desktop native hay kiểm chứng
