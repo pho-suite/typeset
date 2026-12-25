@@ -365,3 +365,6 @@ mod dashboard_states;
 
 #[path = "vux4_review_qa.rs"]
 mod review_states;
+
+#[path = "vux4_history_qa.rs"]
+mod history_r0;
