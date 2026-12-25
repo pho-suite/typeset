@@ -6631,7 +6631,7 @@ mod tests {
         fs::write(&main, b"main").unwrap();
         fs::write(&other, b"old result").unwrap();
         let mut session = Session::new();
-        session.open_project(tmp.path()).unwrap();
+        session.open_project_with_main(tmp.path(), Some(Path::new("main.typ"))).unwrap();
         let hit = dispatched_result(&mut session, "^old");
         let revision = session.revision();
         fs::write(&other, b"new bytes!").unwrap();
@@ -6668,7 +6668,7 @@ mod tests {
         fs::write(root.join("main.typ"), "main").unwrap();
         fs::write(root.join("part/other.tex"), "original").unwrap();
         let mut session = Session::new();
-        session.open_project(&root).unwrap();
+        session.open_project_with_main(&root, Some(Path::new("main.typ"))).unwrap();
         let hit = dispatched_result(&mut session, "original");
         let outside = tmp.path().join("outside");
         fs::create_dir(&outside).unwrap();
