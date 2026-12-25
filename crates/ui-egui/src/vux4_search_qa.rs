@@ -358,10 +358,22 @@ impl SearchHarness {
         assert!(target.hit(self.h.ctx.content_rect()), "actual pointer target clipped: {} {:?}", target.label, w.interact_rect);
         let pos = w.rect.center();
         self.event(egui::Event::PointerMoved(pos));
+        // Native egui rows own their response; a Craft field may delegate
+        // pointer input to its real text part. Check the Craft winner's
+        // component owner as well as the legacy egui response, never a
+        // geometry-only claim of a hit.
+        let egui_hover = self.h.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos));
+        let craft_hover = pho_ui::runtime::pointer::hovers(&self.h.ctx, w.id);
         assert!(
-            self.h.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos)),
-            "actual pointer hover {}",
-            target.label
+            egui_hover || craft_hover,
+            "actual pointer hover {}: egui={egui_hover}, craft={craft_hover}, at {:?}, widget {:?}",
+            target.label,
+            target.at_rect,
+            w
+        );
+        eprintln!(
+            "VUX4_SEARCH_POINTER {}",
+            json!({"label":target.label,"pos":[pos.x,pos.y],"egui_hover":egui_hover,"craft_owner_hover":craft_hover})
         );
         for pressed in [true, false] {
             self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
