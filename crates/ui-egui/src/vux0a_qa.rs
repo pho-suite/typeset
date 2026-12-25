@@ -362,3 +362,6 @@ mod root_menu;
 
 #[path = "vux0b4_dashboard_qa.rs"]
 mod dashboard_states;
+
+#[path = "vux4_review_qa.rs"]
+mod review_states;
