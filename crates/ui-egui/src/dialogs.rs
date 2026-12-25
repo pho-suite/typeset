@@ -801,7 +801,18 @@ impl StackDialog for AppDialog {
         let title = self.title();
         // A compact frame balances every dialog's title and close action with the title row; the
         // roomy frame left the header twice as padded above the title as below it.
-        let shown = Dialog::new(title).pad(pho_ui::contract::Pad::Control).opened(Bind::bound(&mut open)).show(ui, |ui, _cx| {
+        let dialog = Dialog::new(title).pad(pho_ui::contract::Pad::Control).opened(Bind::bound(&mut open));
+        // Settings has a measured two-column natural width up to 806.625pt
+        // in Vietnamese. The default 80% cap clips its controls and Save
+        // at the 900pt workspace minimum. Give only this dialog up to 90% of
+        // the viewport width; keep the existing height cap and natural fit.
+        let dialog = if matches!(self, AppDialog::Settings { .. }) {
+            use pho_ui::contract::overlay::{OverlayFit, ViewportShare};
+            dialog.overlay(|overlay| overlay.fit(OverlayFit::ContentCapped(ViewportShare::new(0.9, 0.9))))
+        } else {
+            dialog
+        };
+        let shown = dialog.show(ui, |ui, _cx| {
             // The first frame a dialog shows, craft-ui lays its body out twice in one pass: a
             // measuring run off-screen for its size, then the real run. Run with the same widget
             // IDs, every widget of the body was used twice (egui's debug build drew a red "ID

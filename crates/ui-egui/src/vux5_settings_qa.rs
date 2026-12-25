@@ -318,9 +318,10 @@ struct H {
     raw: Harness<'static, PhoTypesetApp>,
     capture: Rc<Cell<bool>>,
     ids: Rc<RefCell<Vec<egui::Id>>>,
+    strict_fit: bool,
 }
 impl H {
-    fn new(case: Case, f: &SettingsFixture, tab: SettingsTab, raster: bool) -> (Self, Proof) {
+    fn new(case: Case, f: &SettingsFixture, tab: SettingsTab, raster: bool, strict_fit: bool) -> (Self, Proof) {
         assert!(i18n::set_language(case.language));
         let ctx = crate::snapshots::context();
         ctx.set_theme(case.theme);
@@ -360,7 +361,7 @@ impl H {
         v.monitor_size = Some(vec2(2560., 1440.));
         settled(&mut raw, case);
         proof.accepted_pdf(raw.state());
-        let h = Self { raw, capture, ids };
+        let h = Self { raw, capture, ids, strict_fit };
         assert!(h.is_open() && h.draft().tab == tab);
         proof.unchanged(&h, f);
         (h, proof)
@@ -460,6 +461,9 @@ impl H {
         assert!(w.enabled && w.sense.senses_click() && visible.is_positive());
         let pos = visible.center();
         let full_geometry = screen.expand(0.5).contains_rect(w.rect) && w.interact_rect.expand(0.5).contains_rect(w.rect);
+        if self.strict_fit {
+            assert!(full_geometry && visible.contains(w.rect.center()), "R1 actual pointer must have full control geometry: {label:?}");
+        }
         assert!(visible.contains(pos));
         self.event(egui::Event::PointerMoved(pos));
         let egui_hover = self.raw.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos));
@@ -496,6 +500,7 @@ impl H {
         } else {
             Some("no-registered-widget")
         };
+        assert!(!self.strict_fit, "R1 actual pointer may not use R0 no-hit recovery: {}", t.record(&self.raw.ctx));
         // A measured baseline may have no physical hit (VI Compiler's
         // right-column switch at 900pt, for example). Do not send a click
         // somewhere else or claim pointer activation; preserve the actual
@@ -623,6 +628,9 @@ impl H {
         assert!(self.is_open());
         self.key(egui::Key::Escape);
         let first = !self.is_open();
+        if self.strict_fit {
+            assert!(first, "R1 preserves first-Escape dismissal from actual focused draft field");
+        }
         let second = if first {
             None
         } else {
@@ -685,6 +693,79 @@ fn paint(h: &H, t: &Target, display: &str) -> Value {
     }
     json!({"display":display,"region_source":region.map(|(_,kind)|kind),"matching_text_paint_observed":region.map(|_|!out.is_empty()),"matches":out})
 }
+/// Non-text ink for Settings controls whose clipping is visible in R0.
+/// The pinned Craft Switch paints separate rounded Rect surfaces for its
+/// track and square thumb. SelectFace's disclosure chevron is a three-point
+/// Path at the field's trailing edge. Button/field faces are actual Rects.
+/// Observe only matching real shapes in the control region, including the
+/// actual painter clip, and do not count an unrelated background as a face.
+fn control_ink(h: &H, t: &Target) -> Value {
+    fn visit(shape: &egui::Shape, clip: egui::Rect, region: egui::Rect, role: Role, out: &mut Vec<Value>) {
+        let kind = match shape {
+            egui::Shape::Vec(shapes) => {
+                for s in shapes {
+                    visit(s, clip, region, role, out);
+                }
+                return;
+            }
+            egui::Shape::Rect(s) => {
+                let r = s.rect;
+                if s.fill == egui::Color32::TRANSPARENT && s.stroke.width <= 0. {
+                    return;
+                }
+                if !region.expand(1.0).contains_rect(r) || !r.is_positive() {
+                    return;
+                }
+                let near_y = (r.center().y - region.center().y).abs() <= 1.0;
+                if role == Role::Switch
+                    && near_y
+                    && (r.width() - region.width()).abs() <= 1.0
+                    && (r.width() - 2. * r.height()).abs() <= 1.5
+                    && (r.center().x - region.center().x).abs() <= 1.0
+                {
+                    "switch-track"
+                } else if role == Role::Switch && near_y && (r.width() - r.height()).abs() <= 1.0 && r.width() > 2. && r.width() < region.width() / 2.
+                {
+                    "switch-thumb"
+                } else if matches!(role, Role::Button | Role::ComboBox | Role::TextInput)
+                    && (r.width() - region.width()).abs() <= 1.0
+                    && (r.height() - region.height()).abs() <= 1.0
+                    && r.center().distance(region.center()) <= 1.0
+                {
+                    "control-face"
+                } else {
+                    return;
+                }
+            }
+            egui::Shape::Path(path) if role == Role::ComboBox && path.points.len() == 3 => {
+                let r = path.visual_bounding_rect();
+                if !r.is_positive()
+                    || !region.expand(1.0).contains_rect(r)
+                    || r.center().x < region.right() - region.height()
+                    || (r.center().y - region.center().y).abs() > region.height() / 4.
+                    || r.width() > region.height()
+                    || r.height() > region.height()
+                {
+                    return;
+                }
+                "select-trailing-arrow"
+            }
+            _ => return,
+        };
+        let ink = shape.visual_bounding_rect();
+        if ink.is_positive() && ink.is_finite() {
+            out.push(json!({"kind":kind,"ink":rect(ink),"clip":rect(clip),"inside_clip":clip.expand(0.5).contains_rect(ink)}));
+        }
+    }
+    let mut observed = Vec::new();
+    if let Some(w) = t.widget {
+        for s in &h.raw.output().shapes {
+            visit(&s.shape, s.clip_rect, w.rect, t.role, &mut observed);
+        }
+    }
+    json!(observed)
+}
+
 fn observation(h: &H, all: &[Target], role: Role, label: &str, display: Option<&str>, expected_disabled: Option<bool>) -> Value {
     let nodes = all.iter().filter(|t| t.role == role && t.label.as_deref() == Some(label)).collect::<Vec<_>>();
     let matches = nodes
@@ -692,6 +773,9 @@ fn observation(h: &H, all: &[Target], role: Role, label: &str, display: Option<&
         .map(|t| {
             let mut r = t.record(&h.raw.ctx);
             r["paint"] = display.map_or(Value::Null, |display| paint(h, t, display));
+            if h.strict_fit && matches!(role, Role::Switch | Role::ComboBox | Role::TextInput | Role::Button) {
+                r["control_ink"] = control_ink(h, t);
+            }
             r
         })
         .collect::<Vec<_>>();
@@ -842,6 +926,98 @@ fn geometry(h: &mut H, case: Case, variant: Variant) -> Value {
         "page_controls":controls,"page_display":displays,"scroll_at":scroll,
         "configured_pane_radius_token":theme::radius::PANE,"configured_pane_gap_token":theme::size::UNIT})
 }
+fn require_full_fit(record: &Value) {
+    let context = || format!("{}/{}", record["case"]["case"], record["page"]);
+    for category in ["navigation", "footer", "page_controls"] {
+        for observation in record[category].as_array().unwrap() {
+            let label = &observation["expected_label"];
+            assert_eq!(observation["modal_at_matches"], 1, "{} {label}: unique actual modal AT", context());
+            assert_eq!(observation["outside_modal_at_matches"], 0, "{} {label}: not a background match", context());
+            let matches = observation["matches"].as_array().unwrap();
+            assert_eq!(matches.len(), 1);
+            let m = &matches[0];
+            assert_eq!(m["full_geometry"], true, "{} {label}: full interaction geometry required: {m}", context());
+            assert_eq!(m["center_layer_matches"], true, "{} {label}: actual control layer", context());
+            assert_eq!(m["disabled"], observation["expected_disabled"], "{} {label}: unchanged disabled meaning", context());
+            assert_eq!(m["hit_bounds"], !m["disabled"].as_bool().unwrap(), "{} {label}: actual enabled/disabled hit bounds", context());
+            if category == "navigation" {
+                assert_eq!(m["selected"], observation["expected_selected"], "{} {label}: actual selected tab", context());
+            }
+            // Require measured, actually painted switch surfaces and select
+            // arrows, not merely a retained AT label or a full WidgetRect.
+            let kinds: &[&str] = match observation["expected_role"].as_str().unwrap() {
+                "Switch" => &["switch-track", "switch-thumb"],
+                "ComboBox" => &["control-face", "select-trailing-arrow"],
+                "TextInput" => &["control-face"],
+                "Button" if category == "footer" => &["control-face"],
+                _ => &[],
+            };
+            for kind in kinds {
+                let ink = m["control_ink"].as_array().unwrap().iter().filter(|r| r["kind"] == *kind).collect::<Vec<_>>();
+                assert!(!ink.is_empty(), "{} {label}: no actual {kind} paint in {:?}", context(), m["control_ink"]);
+                assert!(ink.iter().all(|r| r["inside_clip"] == true), "{} {label}: actual {kind} ink clipped {ink:?}", context());
+            }
+        }
+    }
+    let dialog = record["dialog"]["matches"].as_array().unwrap();
+    assert_eq!(dialog.len(), 1);
+    assert_eq!(dialog[0]["full_geometry"], true, "{}: modal fits viewport", context());
+    let close = record["close_at"].as_array().unwrap();
+    assert_eq!(close.len(), 1);
+    assert_eq!(close[0]["in_settings_subtree"], true);
+    let overlay = record["close_overlay"].as_array().unwrap().iter().filter(|e| e["role"] == "close-child").collect::<Vec<_>>();
+    assert_eq!(overlay.len(), 1);
+    assert_eq!(overlay[0]["center_layer_matches"], true);
+    assert_eq!(overlay[0]["widget"], overlay[0]["clip"], "{} actual Close child fully visible", context());
+
+    for category in ["page_display", "page_controls", "navigation", "footer", "dialog"] {
+        let one;
+        let observations = if category == "dialog" {
+            one = vec![record["dialog"].clone()];
+            &one
+        } else {
+            record[category].as_array().unwrap()
+        };
+        for observation in observations {
+            let label = &observation["expected_label"];
+            let matches = observation["matches"].as_array().unwrap();
+            assert!(!matches.is_empty(), "{} {label}: expected actual retained text/control", context());
+            // The Typst fixture also has an unrelated background status-bar
+            // "Typst" label. Retain/report that match, but never count its
+            // paint as the real modal's paint. Other matches must be modal.
+            let modal = matches.iter().filter(|m| m["in_settings_subtree"] == true).collect::<Vec<_>>();
+            assert!(!modal.is_empty(), "{} {label}: actual modal text", context());
+            if modal.len() != matches.len() {
+                assert!(
+                    category == "page_display" && record["variant"] == "typst" && label.as_str() == Some(i18n::t("Typst")),
+                    "{} {label}: unexpected background match",
+                    context()
+                );
+            }
+            for m in modal {
+                if m["paint"].is_null() {
+                    // A switch's visible name is measured as a separate
+                    // passive label; its track/thumb are asserted above.
+                    assert_eq!(observation["expected_role"], "Switch");
+                    continue;
+                }
+                let paint = &m["paint"];
+                assert_eq!(paint["matching_text_paint_observed"], true, "{} {label}: real text paint required", context());
+                let text = paint["matches"].as_array().unwrap();
+                assert!(!text.is_empty());
+                for g in text {
+                    assert_eq!(g["inside_clip"], true, "{} {label}: actual text paint clipped: {g}", context());
+                    // The existing VI Reference nav caption intentionally
+                    // elides within its 200pt rail. No new elision allowed.
+                    let allowed =
+                        category == "navigation" && record["case"]["locale"] == "vi" && label.as_str() == Some(i18n::t("Local reference library"));
+                    assert!(!g["elided"].as_bool().unwrap() || allowed, "{} {label}: unexpected text elision", context());
+                }
+            }
+        }
+    }
+}
+
 fn wheel_page(h: &mut H) -> Value {
     // The Model field lives inside the actual Settings page ScrollArea. A
     // physical wheel there exercises scrolling without activating anything.
@@ -878,13 +1054,13 @@ fn wheel_page(h: &mut H) -> Value {
         "model_widget_before":rect(w.rect),"model_widget_after":after.map(|a|rect(a.rect)),
         "model_displacement_y":after.map(|a|a.rect.top()-w.rect.top())})
 }
-fn geometry_matrix() {
+fn geometry_matrix(strict_fit: bool) {
     let mut matrix = cases(&COMPACT, &[100, 125, 150]);
     matrix.extend(cases(&[(1920, 1080)], &[100]));
     assert_eq!(matrix.len(), 28);
     for case in matrix {
         let f = SettingsFixture::new(Variant::Normal);
-        let (mut h, proof) = H::new(case, &f, SettingsTab::Editor, false);
+        let (mut h, proof) = H::new(case, &f, SettingsTab::Editor, false, strict_fit);
         for (tab, _) in TABS {
             let action = if h.draft().tab != tab { h.select_tab(tab, Route::At) } else { json!("synthetic setup tab") };
             let mut record = geometry(&mut h, case, f.variant);
@@ -894,7 +1070,15 @@ fn geometry_matrix() {
                 record["after_scroll"] = geometry(&mut h, case, f.variant);
             }
             proof.unchanged(&h, &f);
-            eprintln!("VUX5_SETTINGS_GEOMETRY {}", record);
+            if strict_fit {
+                eprintln!("VUX5_SETTINGS_FIT_GEOMETRY {}", record);
+                require_full_fit(&record);
+                if tab == SettingsTab::Ai {
+                    require_full_fit(&record["after_scroll"]);
+                }
+            } else {
+                eprintln!("VUX5_SETTINGS_GEOMETRY {}", record);
+            }
         }
         h.cancel();
         proof.unchanged(&h, &f);
@@ -902,7 +1086,7 @@ fn geometry_matrix() {
     assert!(i18n::set_language("en"));
 }
 
-fn disabled_variants() {
+fn disabled_variants(strict_fit: bool) {
     let matrix = cases(&[(900, 600)], &[100]);
     for case in matrix {
         for (variant, tab) in [
@@ -912,7 +1096,7 @@ fn disabled_variants() {
             (Variant::LatexNonDraft, SettingsTab::Compiler),
         ] {
             let f = SettingsFixture::new(variant);
-            let (mut h, proof) = H::new(case, &f, tab, false);
+            let (mut h, proof) = H::new(case, &f, tab, false, strict_fit);
             let all = h.collect();
             if matches!(variant, Variant::Typst | Variant::LatexNonDraft) {
                 for (key, disabled) in [("Draft mode (skip images)", true), ("Stop on first error", variant == Variant::Typst)] {
@@ -931,18 +1115,23 @@ fn disabled_variants() {
             let record = geometry(&mut h, case, variant);
             h.cancel();
             proof.unchanged(&h, &f);
-            eprintln!("VUX5_SETTINGS_VARIANT {}", record);
+            if strict_fit {
+                eprintln!("VUX5_SETTINGS_FIT_VARIANT {}", record);
+                require_full_fit(&record);
+            } else {
+                eprintln!("VUX5_SETTINGS_VARIANT {}", record);
+            }
         }
     }
     assert!(i18n::set_language("en"));
 }
 
-fn real_draft_controls_and_cancel_routes() {
+fn real_draft_controls_and_cancel_routes(strict_fit: bool) {
     let cases = cases(&[(900, 600), (1920, 1080)], &[100]);
     assert_eq!(cases.len(), 8);
     for case in cases {
         let f = SettingsFixture::new(Variant::Normal);
-        let (mut h, proof) = H::new(case, &f, SettingsTab::Editor, false);
+        let (mut h, proof) = H::new(case, &f, SettingsTab::Editor, false, strict_fit);
         let mut actions = Vec::new();
         actions.push(h.toggle("Autosave", Route::Pointer));
         assert!(h.draft().autosave);
@@ -1008,7 +1197,8 @@ fn real_draft_controls_and_cancel_routes() {
         h.cancel();
         proof.unchanged(&h, &f);
         eprintln!(
-            "VUX5_SETTINGS_FLOW {}",
+            "{} {}",
+            if strict_fit { "VUX5_SETTINGS_FIT_FLOW" } else { "VUX5_SETTINGS_FLOW" },
             json!({"case":case.metadata(),"actions":actions,"dismissal":dismissal,
             "live_preferences_source_and_private_state_unchanged":true,"synthetic_reopen_discarded_draft":true})
         );
@@ -1021,11 +1211,18 @@ fn real_draft_controls_and_cancel_routes() {
 /// writes: run this exact ignored child in its own process and fresh TempDir.
 #[test]
 fn vux5_settings_r0_actual_controls_isolated() {
+    isolated_controls("vux5_settings_r0_control_child");
+}
+#[test]
+fn vux5_settings_fit_r1_actual_controls_isolated() {
+    isolated_controls("vux5_settings_fit_r1_control_child");
+}
+fn isolated_controls(child_name: &str) {
     let root = tempfile::tempdir().unwrap();
     for dir in ["tmp", "home", "cache", "config", "state", "data", "runtime"] {
         fs::create_dir(root.path().join(dir)).unwrap();
     }
-    let child = format!("{}::vux5_settings_r0_control_child", module_path!().split_once("::").unwrap().1);
+    let child = format!("{}::{child_name}", module_path!().split_once("::").unwrap().1);
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
     cmd.env_clear()
         .args(["--ignored", "--exact", &child, "--test-threads=1", "--nocapture"])
@@ -1058,9 +1255,18 @@ fn vux5_settings_r0_actual_controls_isolated() {
 fn vux5_settings_r0_control_child() {
     let library = crate::library_directory().unwrap();
     assert!(library.starts_with(std::env::temp_dir()) && !library.exists(), "fresh test-private library root");
-    geometry_matrix();
-    disabled_variants();
-    real_draft_controls_and_cancel_routes();
+    geometry_matrix(false);
+    disabled_variants(false);
+    real_draft_controls_and_cancel_routes(false);
+}
+#[test]
+#[ignore = "internal exact child for isolated strict Settings R1 fit, invoked by parent test"]
+fn vux5_settings_fit_r1_control_child() {
+    let library = crate::library_directory().unwrap();
+    assert!(library.starts_with(std::env::temp_dir()) && !library.exists(), "fresh test-private library root");
+    geometry_matrix(true);
+    disabled_variants(true);
+    real_draft_controls_and_cancel_routes(true);
 }
 
 fn private_settings_output() -> PathBuf {
@@ -1129,7 +1335,7 @@ fn vux5_settings_r0_pictures() {
     for (case, variant, tab, scrolled) in plan {
         let start = Instant::now();
         let f = SettingsFixture::new(variant);
-        let (mut h, proof) = H::new(case, &f, tab, true);
+        let (mut h, proof) = H::new(case, &f, tab, true, false);
         let mut scroll = None;
         if scrolled {
             scroll = Some(wheel_page(&mut h));
