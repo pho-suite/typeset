@@ -65,7 +65,7 @@ impl Proof {
         let digest = |bytes: &[u8]| json!({"sha256":pho_typeset_engine::review_exchange::source_digest(bytes),"bytes":bytes.len()});
         json!({"disk":fixture.before.iter().map(|(name, bytes)|json!({"relative":name,"content":digest(bytes)})).collect::<Vec<_>>(),
             "buffer":digest(self.text.as_bytes()),"dirty":self.dirty,"revision":self.revision,"caret":self.caret,"cursor":self.cursor,
-            "pdf_fingerprint":self.pdf_key.fingerprint,"pdf_generation":self.generation,"freshness":"Unverified","runtime_log_bytes":0,"runtime_diagnostics":0})
+            "pdf_fingerprint":self.pdf_key.fingerprint,"pdf_generation":self.generation,"freshness":"Unverified","runtime_log_bytes":0,"runtime_diagnostics":0,"build_worker_absent":true})
     }
     fn unchanged(&self, h: &LogHarness, fixture: &Fixture) {
         let app = h.raw.state();
@@ -79,6 +79,7 @@ impl Proof {
         assert_eq!(app.engine_choice, self.engine);
         assert_eq!((app.halt_on_error, app.draft_mode, app.build_retex), (self.halt_on_error, self.draft_mode, self.build_retex));
         assert_eq!(app.session.status(), BuildStatus::Idle);
+        assert!(!app.session.has_build_worker());
         assert!(app.session.diagnostics().is_empty() && app.session.log_text().is_empty());
         assert!(app.session.build_progress().is_none() && app.session.retex_confinement().is_none() && !app.session.build_timed_out());
         assert!(app.session.synctex().is_none() && !app.pdf_session_built && app.pdf_fingerprint.is_none() && app.pdf_build_fingerprint.is_none());
@@ -354,12 +355,12 @@ impl LogHarness {
         }
         copied
     }
-    fn click(&mut self, role: egui::Role, source: &str, pointer: bool) -> Vec<String> {
+    fn click(&mut self, role: egui::Role, source: &'static str, pointer: bool) -> Vec<String> {
         let target = self.target(role, i18n::t(source));
         assert!(!target.disabled);
         if pointer { self.pointer(&target) } else { self.access(&target, egui::accesskit::Action::Click) }
     }
-    fn button(&mut self, source: &str, pointer: bool) {
+    fn button(&mut self, source: &'static str, pointer: bool) {
         assert!(self.click(egui::Role::Button, source, pointer).is_empty());
     }
     fn record(&mut self, role: Option<egui::Role>, label: &str, text: Option<&str>) -> Value {
@@ -375,15 +376,15 @@ impl LogHarness {
         }).collect::<Vec<_>>();
         json!({"label":label,"expected_role":role.map(|r|format!("{r:?}")),"matches":matches})
     }
-    fn record_text(&mut self, source: &str) -> Value {
+    fn record_text(&mut self, source: &'static str) -> Value {
         let label = i18n::t(source);
         self.record(None, label, Some(label))
     }
-    fn record_button(&mut self, source: &str, text: bool) -> Value {
+    fn record_button(&mut self, source: &'static str, text: bool) -> Value {
         let label = i18n::t(source);
         self.record(Some(egui::Role::Button), label, text.then_some(label))
     }
-    fn record_radio(&mut self, source: &str) -> Value {
+    fn record_radio(&mut self, source: &'static str) -> Value {
         let label = i18n::t(source);
         self.record(Some(egui::Role::RadioButton), label, Some(label))
     }
@@ -429,6 +430,7 @@ impl LogHarness {
     }
     fn trust_guard(&mut self, pointer: bool) {
         let app = self.raw.state();
+        assert!(!app.session.has_build_worker());
         assert!(!app.any_dirty() && !app.build_trusted && app.session.status() == BuildStatus::Idle && app.pending.is_none());
         self.button("Recompile", pointer);
         assert!(matches!(self.raw.state().pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::BuildTrust { save: false })));
@@ -440,6 +442,7 @@ impl LogHarness {
     }
     fn dirty_guard(&mut self, pointer: bool) {
         let app = self.raw.state();
+        assert!(!app.session.has_build_worker());
         assert!(app.any_dirty() && !app.build_trusted && app.session.status() == BuildStatus::Idle && app.pending.is_none());
         self.button("Recompile", pointer);
         assert!(matches!(self.raw.state().pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::BuildDirty)));
@@ -452,6 +455,8 @@ impl LogHarness {
     }
     fn export_guard(&mut self, pointer: bool) {
         let app = self.raw.state();
+        assert!(app.session.status() == BuildStatus::Idle && !app.session.has_build_worker());
+        assert!(!app.pdf_session_built && app.pdf_fingerprint.is_none() && app.pdf_build_fingerprint.is_none());
         assert!(app.current_pdf_key().is_some() && app.pdf_freshness == PdfFreshness::Unverified && app.pending.is_none());
         let generation = app.pdf.display_generation();
         self.button("Export PDF", pointer);
@@ -468,7 +473,9 @@ impl LogHarness {
             self.key(egui::Key::Escape);
         }
         assert!(self.raw.state().pending.is_none() && !self.raw.state().host_has_dialog(dialogs::CONFIRMATION));
-        assert!(self.raw.state().session.status() == BuildStatus::Idle && !self.raw.state().build_trusted);
+        assert!(
+            self.raw.state().session.status() == BuildStatus::Idle && !self.raw.state().build_trusted && !self.raw.state().session.has_build_worker()
+        );
     }
     fn menu_inventory(&mut self) -> Value {
         self.button("Compile options", true);
@@ -486,7 +493,7 @@ impl LogHarness {
         assert!(self.raw.state().pending.is_none());
         json!({"controls":controls,"escape_closed":true,"no_entry_activated":true})
     }
-    fn modal_geometry(&mut self, title: &str, message: Option<&str>, choices: &[&str]) -> Value {
+    fn modal_geometry(&mut self, title: &'static str, message: Option<&'static str>, choices: &[&'static str]) -> Value {
         let mut controls = vec![self.record_text(title), self.record_button("Cancel", true)];
         if let Some(message) = message {
             controls.push(self.record_text(message));
@@ -494,7 +501,7 @@ impl LogHarness {
         for choice in choices {
             controls.push(self.record_button(choice, true));
         }
-        json!({"controls":controls,"warning_present":true,"confirmation_only":true})
+        json!({"controls":controls,"warning_present_in_retained_at":true,"confirmation_only":true,"warning_body_paint_measured":message.is_some()})
     }
 }
 
@@ -537,6 +544,17 @@ fn vux5_log_pdf_r0_real_cancel_only_routes() {
         assert!(h.access(&radio, egui::accesskit::Action::Focus).is_empty());
         let focused = h.target(egui::Role::RadioButton, i18n::t("Raw log"));
         assert!(focused.focused);
+        let widget = focused.widget.expect("actual radio sensing owner");
+        let egui_focus = h.raw.ctx.memory(|memory| memory.focused());
+        let focus_proof = if let Some((part, _)) = focused.part {
+            let live = pho_ui::runtime::focus::focused_rec(&h.raw.ctx).expect("live Craft radio focus stop");
+            assert_eq!((live.stop.id, live.stop.part), (widget.id, Some(part)));
+            assert_eq!(egui_focus, Some(live.stop.root));
+            json!({"at_focused":true,"craft_stop_owner":live.stop.id.accesskit_id().0,"part":format!("{part:?}"),"craft_root":live.stop.root.accesskit_id().0,"egui_root_matched":true})
+        } else {
+            assert_eq!(egui_focus, Some(widget.id));
+            json!({"at_focused":true,"native_widget":widget.id.accesskit_id().0,"native_egui_focus_matched":true})
+        };
         h.key(egui::Key::Space);
         h.assert_idle_log(true);
         let copied = h.click(egui::Role::Button, "Copy log", true);
@@ -563,7 +581,7 @@ fn vux5_log_pdf_r0_real_cancel_only_routes() {
         dirty_proof.unchanged(&h, &fixture);
         eprintln!(
             "VUX5 LOG PDF FLOW {}",
-            json!({"case":case.metadata(),"compile_options":menu,"raw_keyboard_focus_space":true,"copied_empty_local_output":true,"back_pointer":true,
+            json!({"case":case.metadata(),"compile_options":menu,"raw_keyboard_focus_space":true,"actual_live_radio_focus":focus_proof,"copied_empty_local_output":true,"back_pointer":true,
             "trust_confirm_cancel":trust,"export_confirm_cancel":export,"dirty_confirm_cancel":dirty,"clean_fixture":clean_fixture,"dirty_fixture":dirty_proof.metadata(&fixture),"source_disk_pdf_unchanged":true,"runtime_build_idle":true})
         );
     }
@@ -723,7 +741,9 @@ impl Picture {
 }
 fn private_output() -> PathBuf {
     let out = PathBuf::from(std::env::var_os("VUX5_LOG_PDF_PICTURES").expect("fresh private target/vux5-log-pdf-* output"));
-    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target").canonicalize().unwrap();
+    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    assert!(fs::symlink_metadata(&parent).unwrap().is_dir());
+    let parent = parent.canonicalize().unwrap();
     let metadata = fs::symlink_metadata(&out).unwrap();
     assert!(metadata.is_dir());
     let canonical = out.canonicalize().unwrap();
