@@ -380,3 +380,6 @@ mod log_pdf_r0;
 
 #[path = "vux6_final_qa.rs"]
 mod final_vux6;
+
+#[path = "fac0_qa.rs"]
+mod fac0;
