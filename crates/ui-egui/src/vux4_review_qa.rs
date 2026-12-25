@@ -231,7 +231,7 @@ fn by_label(h: &ReviewHarness, role: egui::Role, label: &str) -> Vec<Probe> {
         let enabled = !data.is_disabled();
         let id = h
             .ctx
-            .data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::new("vux4-review-pass-ids")))
+            .data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::unique("vux4-review-pass-ids")))
             .and_then(|ids| ids.into_iter().find(|id| id.accesskit_id() == identity.0));
         let widget = id.and_then(|id| h.ctx.widget_rect_last_pass(id));
         let widget = widget.map(|w| h.ctx.layer_transform_to_global(w.layer_id).map_or(w, |transform| w.transform(transform)));
@@ -409,7 +409,7 @@ fn harness_for(case: Case, state: ReviewState, raster: bool) -> (ReviewFixture, 
             app.logic(ui.ctx(), &mut frame);
             app.ui(ui, &mut frame);
             let ids = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect::<Vec<_>>();
-            ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new("vux4-review-pass-ids"), ids));
+            ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("vux4-review-pass-ids"), ids));
         },
         app,
     );
