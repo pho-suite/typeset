@@ -2,7 +2,7 @@
 
 **English:** [SECURITY.en.md](SECURITY.en.md)
 
-**Cập nhật:** 2026-12-17. Threat model của PHO Typeset, các bất biến phải giữ và nhóm abuse case
+**Cập nhật:** 2026-12-25. Threat model của PHO Typeset, các bất biến phải giữ và nhóm abuse case
 để test. Quy trình làm việc ở [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md); báo lỗi bảo mật ở
 [`SECURITY.md`](../SECURITY.md) (tiếng Anh). Kiến trúc và luồng dữ liệu ở
 [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
@@ -36,6 +36,9 @@
 2. Không lưu/log bí mật trong project, file cài đặt hay log; key AI lấy từ biến môi trường hoặc OS keychain khi người dùng bật opt-in.
 3. Không tự xoá dữ liệu người dùng: archive/trash là metadata; xoá/ghi đè phải xác nhận; mọi ghi
    file atomic; file đĩa đổi từ bên ngoài thì từ chối ghi đè (`SourceChanged`).
+   Status external chỉ đọc/dedup không cấp quyền ghi, đánh dấu buffer dirty sạch hoặc thay
+   baseline original. Không có cảnh báo không chứng minh disk đọc được hay an toàn ghi đè;
+   guard Save/recovery/merge có kiểm hiện tại vẫn bắt buộc.
 4. Mọi đường dẫn từ dữ liệu không tin cậy phải nằm trong project root sau canonicalize, và file
    symlink không được coi là file trong project.
 5. Mạng chỉ khi người dùng yêu cầu và đã xem request (DOI, Zotero, AI, Git, tải compiler).
@@ -50,6 +53,35 @@
 - **Project/IO**: tên có `..`/đường dẫn tuyệt đối; symlink trỏ ra ngoài; file bị thay bằng symlink
   hoặc FIFO sau scan; file lớn lên giữa metadata và đọc; `pho-typeset.toml` là symlink; main bị
   xoá/đổi tên; ZIP có entry `../`, trùng tên khác hoa/thường, tên thiết bị Windows.
+- **Cảnh báo external-change khi dirty (R2, 25/12/2026)**: phân biệt edit trong bộ nhớ
+  với xung đột disk đọc được thật, không đổi Save hay nghĩa công khai
+  `file.external_status.changed`. Không đọc file thêm, command, dependency hoặc quyền mới.
+  Threat-check bốn câu hỏi:
+  1. **Input:** source hiện tại, original đã lưu, buffer dirty, mẫu disk đã kiểm và
+     flag JSON/identity thông báo là input không tin cậy. Edit local thường không được
+     sinh hoặc chiếm thông báo xung đột external về sau.
+  2. **Ranh giới:** dùng đúng một mẫu đọc bounded hiện có (kiểm file, canonical path
+     khớp chính xác, giới hạn 8 MiB, UTF-8), `dirty_conflict` chỉ true khi dirty và
+     cùng mẫu khác cả original lẫn buffer. Giữ `changed`, `deleted`, `unreadable`;
+     path thiếu/không regular giữ phân loại deleted cũ; path là file nhưng canonical
+     không khớp, lỗi đọc/UTF-8/quá lớn vẫn unreadable. Chỉ row dirty/changed đọc được với
+     đủ flag bool hợp lệ và conflict false tường minh mới bỏ cảnh báo cũ; flag thiếu/hỏng/
+     mâu thuẫn giữ fallback thận trọng. Giới hạn race canonical check-to-read, nhịp poll và
+     reload có kiểm tab sạch giữ nguyên.
+  3. **Dữ liệu:** xử lý status dirty chỉ đổi thông báo/dedup, không chỉnh source,
+     original, revision hay trạng thái dirty; disk về baseline/converged xóa dedup
+     không tự Save. Xung đột mới báo một lần, xóa dirty vẫn nhánh đầu độc lập,
+     status lỗi/thiếu không xóa dedup đang có. Không cấp quyền Save/merge/recovery.
+     Giữ Save chủ động có kiểm, xử lý snapshot stale và recovery hiện có.
+  4. **Test:** regression-first red và engine/UI poll synthetic thật green gồm
+     original vs edit dirty vs disk divergent/converged, toast vẽ thật và thông báo AT
+     synthetic quan sát được, dedup/error status, reload tab sạch ẩn, xóa/lỗi UTF-8/
+     quá lớn, thư mục/FIFO (Linux)/link gãy và symlink ra ngoài (Unix), Save stale,
+     base recovery/merge. So buffer, dirty, revision, baseline và byte disk/sentinel
+     chính xác theo từng ca. Regression safety và Search R0/R1 cũ giữ nguyên;
+     fixture Search dirty disk không đổi không còn cảnh báo sai. Gate tích hợp
+     local, review độc lập, duyệt maintainer và QA nền tảng native vẫn tách riêng.
+     Xem [bằng chứng R2 external-warning](R2-EXTERNAL-WARNING.vi.md).
 - **Build/cancel**: cancel/timeout khi tiến trình con (latexmk → pdflatex, tlmgr → perl) đang chạy;
   đường dẫn không có `/bin/kill`; publish thất bại khi PDF đang mở; SyncTeX/PDF không khớp phiên bản.
 - **Setup**: thư mục đích bị người khác tạo trong lúc tải; checksum/size sai; archive có entry
