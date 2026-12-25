@@ -124,6 +124,15 @@ impl RootIdentity {
         }
         Ok(())
     }
+
+    pub(crate) fn copy_private_file(&self, owner: u32) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        let meta = self.0.metadata()?;
+        if !meta.is_file() || meta.uid() != owner || meta.mode() & 0o7777 != 0o600 {
+            return Err(io::Error::other("project copy requires a private owned regular file"));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -576,12 +585,36 @@ impl Directory {
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn copy_mkdir(&self, name: &OsStr) -> io::Result<Self> {
+    pub(crate) fn copy_owned_parent(&self, owner: u32) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        self.verify()?;
+        let meta = self.handle.metadata()?;
+        if meta.uid() != owner || meta.mode() & 0o700 != 0o700 || meta.mode() & 0o022 != 0 {
+            return Err(io::Error::other("choose a folder you own without group or world write access"));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_private_directory(&self, owner: u32) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        self.verify()?;
+        let meta = self.handle.metadata()?;
+        if meta.uid() != owner || meta.mode() & 0o7777 != 0o700 {
+            return Err(io::Error::other("project copy staging directory is not private and owned"));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_mkdir(&self, name: &OsStr, owner: u32) -> io::Result<Self> {
         use rustix::fs::{Mode, mkdirat};
+        self.copy_owned_parent(owner)?;
         self.require_absent(name)?;
         mkdirat(&self.handle, name, Mode::RUSR | Mode::WUSR | Mode::XUSR)?;
         let dir = self.subdirectory(Path::new(name))?;
-        if copy_mount(&dir.handle)? != copy_mount(&self.handle)? {
+        dir.copy_private_directory(owner)?;
+        if copy_mount(&dir.handle)? != copy_mount(&self.handle)? || !dir.copy_entries(1)?.is_empty() {
             return Err(invalid());
         }
         self.sync()?;
@@ -589,29 +622,34 @@ impl Directory {
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn copy_create_file(&self, name: &OsStr, bytes: &[u8]) -> io::Result<()> {
+    pub(crate) fn copy_create_file(&self, name: &OsStr, bytes: &[u8], owner: u32) -> io::Result<()> {
         use rustix::fs::{Mode, OFlags, openat};
         use std::io::Write as _;
         let _ = self.checked_name(name)?;
-        self.verify()?;
+        self.copy_private_directory(owner)?;
         let mut file = File::from(openat(
             &self.handle,
             name,
             OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         )?);
+        let guard = RootIdentity(file.try_clone()?);
         self.verify_regular_handle(name, &file)?;
-        RootIdentity(file.try_clone()?).copy_single_link(copy_mount(&self.handle)?)?;
+        guard.copy_single_link(copy_mount(&self.handle)?)?;
+        guard.copy_private_file(owner)?;
+        self.copy_private_directory(owner)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         self.verify_regular_handle(name, &file)?;
-        RootIdentity(file.try_clone()?).copy_single_link(copy_mount(&self.handle)?)?;
+        guard.copy_single_link(copy_mount(&self.handle)?)?;
+        guard.copy_private_file(owner)?;
+        self.copy_private_directory(owner)?;
         self.sync()
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn copy_publish_directory(&self, stage: &OsStr, target: &OsStr, pin: &RootIdentity) -> io::Result<()> {
-        self.copy_publish_directory_inner(stage, target, pin, || Ok(()))
+    pub(crate) fn copy_publish_directory(&self, stage: &OsStr, target: &OsStr, pin: &RootIdentity, owner: u32) -> io::Result<()> {
+        self.copy_publish_directory_inner(stage, target, pin, owner, || Ok(()), || Ok(()))
     }
 
     #[cfg(target_os = "linux")]
@@ -620,16 +658,31 @@ impl Directory {
         stage: &OsStr,
         target: &OsStr,
         pin: &RootIdentity,
-        before_rename: impl FnOnce() -> io::Result<()>,
+        owner: u32,
+        before_recheck: impl FnOnce() -> io::Result<()>,
+        after_recheck: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<()> {
         use rustix::fs::{RenameFlags, renameat_with};
-        self.subdirectory(Path::new(stage))?.verify_identity(pin)?;
+        self.copy_owned_parent(owner)?;
+        let staged = self.subdirectory(Path::new(stage))?;
+        staged.verify_identity(pin)?;
+        staged.copy_private_directory(owner)?;
         self.require_absent(target)?;
-        before_rename()?;
+        before_recheck()?;
+        self.copy_owned_parent(owner)?;
+        self.require_absent(target)?;
+        staged.verify_identity(pin)?;
+        staged.copy_private_directory(owner)?;
+        // NOREPLACE protects the target, not the source name. The retained
+        // descriptor is checked immediately before the rename and after it;
+        // same-UID final-name substitution can still race the system call.
+        after_recheck()?;
         renameat_with(&self.handle, stage, &self.handle, target, RenameFlags::NOREPLACE)?;
         self.sync()?;
-        self.subdirectory(Path::new(target))?.verify_identity(pin)?;
-        self.verify()
+        let published = self.subdirectory(Path::new(target))?;
+        published.verify_identity(pin)?;
+        published.copy_private_directory(owner)?;
+        self.copy_owned_parent(owner)
     }
 
     /// Refuse any existing directory entry without opening its contents.
@@ -1115,23 +1168,97 @@ mod tests {
 #[cfg(all(test, target_os = "linux"))]
 mod project_copy_publication_tests {
     use super::*;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     #[test]
-    fn project_copy_noreplace_rejects_directory_created_after_absence_check() {
+    fn project_copy_noreplace_rejects_directory_created_after_final_absence_check() {
+        for nonempty in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let owner = fs::metadata(&root).unwrap().uid();
+            let parent = Directory::open(&root).unwrap();
+            let stage = parent.copy_mkdir(OsStr::new("stage"), owner).unwrap();
+            stage.copy_create_file(OsStr::new("main.tex"), b"verified", owner).unwrap();
+            let pin = stage.pin_identity().unwrap();
+            let error = parent
+                .copy_publish_directory_inner(
+                    OsStr::new("stage"),
+                    OsStr::new("copy"),
+                    &pin,
+                    owner,
+                    || Ok(()),
+                    || {
+                        fs::create_dir(root.join("copy"))?;
+                        if nonempty {
+                            fs::write(root.join("copy/user.txt"), b"keep")?;
+                        }
+                        Ok(())
+                    },
+                )
+                .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+            if nonempty {
+                assert_eq!(fs::read(root.join("copy/user.txt")).unwrap(), b"keep");
+            } else {
+                assert_eq!(fs::read_dir(root.join("copy")).unwrap().count(), 0);
+            }
+            assert_eq!(fs::read(root.join("stage/main.tex")).unwrap(), b"verified");
+        }
+    }
+
+    #[test]
+    fn project_copy_rechecks_stage_identity_and_mode_before_noreplace() {
+        for replace in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let owner = fs::metadata(&root).unwrap().uid();
+            let parent = Directory::open(&root).unwrap();
+            let stage = parent.copy_mkdir(OsStr::new("stage"), owner).unwrap();
+            stage.copy_create_file(OsStr::new("main.tex"), b"verified", owner).unwrap();
+            let pin = stage.pin_identity().unwrap();
+            let result = parent.copy_publish_directory_inner(
+                OsStr::new("stage"),
+                OsStr::new("copy"),
+                &pin,
+                owner,
+                || {
+                    if replace {
+                        fs::rename(root.join("stage"), root.join("original"))?;
+                        fs::create_dir(root.join("stage"))?;
+                        fs::set_permissions(root.join("stage"), fs::Permissions::from_mode(0o700))?;
+                        fs::write(root.join("stage/foreign"), b"keep")?;
+                    } else {
+                        fs::set_permissions(root.join("stage"), fs::Permissions::from_mode(0o755))?;
+                    }
+                    Ok(())
+                },
+                || Ok(()),
+            );
+            assert!(result.is_err());
+            assert!(!root.join("copy").exists());
+            if replace {
+                assert_eq!(fs::read(root.join("stage/foreign")).unwrap(), b"keep");
+                assert_eq!(fs::read(root.join("original/main.tex")).unwrap(), b"verified");
+            } else {
+                assert_eq!(fs::read(root.join("stage/main.tex")).unwrap(), b"verified");
+            }
+        }
+    }
+
+    #[test]
+    fn project_copy_private_writes_refuse_wrong_owner_or_writable_parent() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
+        let owner = fs::metadata(&root).unwrap().uid();
         let parent = Directory::open(&root).unwrap();
-        let stage = parent.copy_mkdir(OsStr::new("stage")).unwrap();
-        stage.copy_create_file(OsStr::new("main.tex"), b"verified").unwrap();
-        let pin = stage.pin_identity().unwrap();
-        let error = parent
-            .copy_publish_directory_inner(OsStr::new("stage"), OsStr::new("copy"), &pin, || {
-                fs::create_dir(root.join("copy"))?;
-                fs::write(root.join("copy/user.txt"), b"keep")
-            })
-            .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(fs::read(root.join("copy/user.txt")).unwrap(), b"keep");
-        assert_eq!(fs::read(root.join("stage/main.tex")).unwrap(), b"verified");
+        assert!(parent.copy_owned_parent(owner.wrapping_add(1)).is_err());
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o770)).unwrap();
+        assert!(parent.copy_mkdir(OsStr::new("stage"), owner).is_err());
+        assert!(!root.join("stage").exists());
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let stage = parent.copy_mkdir(OsStr::new("stage"), owner).unwrap();
+        fs::set_permissions(root.join("stage"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(stage.copy_create_file(OsStr::new("main.tex"), b"test", owner).is_err());
+        assert!(!root.join("stage/main.tex").exists());
     }
 }
