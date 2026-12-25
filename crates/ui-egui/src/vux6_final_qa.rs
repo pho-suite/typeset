@@ -1096,6 +1096,7 @@ fn vux6_raster_child() {
             Scene::Visual => {
                 h.click(egui::Role::RadioButton, i18n::t("Visual"), false);
                 assert!(h.raw.state().editor_mode.is_visual());
+                h.settle(case, pages);
                 (geometry(&mut h, egui::Role::RadioButton, i18n::t("Visual"), true), true)
             }
             Scene::Focus => {
@@ -1107,6 +1108,7 @@ fn vux6_raster_child() {
             Scene::Hidden => {
                 h.button("Hide panel", true);
                 assert!(!h.raw.state().show_left);
+                h.settle(case, pages);
                 (geometry(&mut h, egui::Role::Tab, i18n::t("File tree"), false), true)
             }
             Scene::MultiBefore | Scene::MultiCompact => {
