@@ -2,7 +2,7 @@
 
 [Tiếng Việt](VUX4-SEARCH-R0.vi.md) · [Visual roadmap](OVERLEAF-UX-ROADMAP.en.md) · [Current status](ROADMAP-STATUS.en.md)
 
-**R0 test/evidence only, execution pending.** Use the actual project Search panel on main `bc7ec55fd465d6fea681c3c4f3425e0be4f24b99` (PR81), not a painted mock, test-injected report, or alternate editor. Preserve rounded separated panes (6 pt radius, 4 pt gap) and violet/lavender logo palette; no runtime changes. The fixture is a private synthetic project with a generated text PDF, dirty main buffer `🦀 K k kk`, one other source hit, and a bounded 64-row long-list fixture. No user project, provider, compiler, native picker, regex Find/Replace or source write.
+**R0 test/evidence only, execution pending.** Use the actual project Search panel on main `bc7ec55fd465d6fea681c3c4f3425e0be4f24b99` (PR81), not a painted mock, test-injected report, or alternate editor. Preserve rounded separated panes (6 pt radius, 4 pt gap) and violet/lavender logo palette; no runtime changes. The fixture is a private synthetic project with a generated text PDF, dirty main buffer `đ K k kk`, one other source hit, and a bounded 64-row long-list fixture. No user project, provider, compiler, native picker, regex Find/Replace or source write. The initial strict-shell fixture with 🦀 U+1F980 failed because the installed monospace font set lacks that glyph. Only this new fixture uses the supported single-scalar multibyte `đ` prefix; character offsets and Kelvin-sign/word/case tests are identical. Existing UI and engine 🦀 Unicode tests are unchanged; no tofu or font-policy override.
 
 ## Planned evidence
 

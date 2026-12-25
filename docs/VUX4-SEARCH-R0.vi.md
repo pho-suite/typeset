@@ -2,7 +2,7 @@
 
 [English](VUX4-SEARCH-R0.en.md) · [Roadmap visual](OVERLEAF-UX-ROADMAP.vi.md) · [Trạng thái](ROADMAP-STATUS.vi.md)
 
-**Chỉ test/bằng chứng R0, chưa chạy.** Dùng panel Project Search thật trên main `bc7ec55fd465d6fea681c3c4f3425e0be4f24b99` (PR81), không mock hình, không gán report hay dùng editor khác. Giữ pane bo góc tách biệt (radius 6 pt, gap 4 pt) và palette tím/lavender logo; không đổi runtime. Fixture dự án synthetic riêng: PDF text tự sinh, buffer main dirty `🦀 K k kk`, một hit file khác và fixture danh sách dài giới hạn 64 dòng. Không dự án thật, provider, compiler, picker native, Find regex/Replace hay ghi source.
+**Chỉ test/bằng chứng R0, chưa chạy.** Dùng panel Project Search thật trên main `bc7ec55fd465d6fea681c3c4f3425e0be4f24b99` (PR81), không mock hình, không gán report hay dùng editor khác. Giữ pane bo góc tách biệt (radius 6 pt, gap 4 pt) và palette tím/lavender logo; không đổi runtime. Fixture dự án synthetic riêng: PDF text tự sinh, buffer main dirty `đ K k kk`, một hit file khác và fixture danh sách dài giới hạn 64 dòng. Không dự án thật, provider, compiler, picker native, Find regex/Replace hay ghi source. Fixture strict shell ban đầu với 🦀 U+1F980 lỗi vì bộ font monospace cài đặt thiếu glyph này. Chỉ fixture mới dùng tiền tố đa byte một ký tự `đ` được hỗ trợ; offset ký tự và kiểm tra Kelvin/word/case giữ nguyên. Test Unicode 🦀 UI và engine cũ không đổi; không override tofu/chính sách font.
 
 ## Bằng chứng dự kiến
 

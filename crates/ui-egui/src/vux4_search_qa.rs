@@ -8,7 +8,10 @@ use std::{
 };
 
 const DISK_MAIN: &str = "Original source text.\n";
-const DIRTY_INSERT: &str = "🦀 K k kk\n";
+// Strict shell fonts lack U+1F980. The supported multibyte Vietnamese
+// scalar keeps exactly the same character offsets; existing 🦀 regression
+// tests continue to cover the wider-UCS source semantics.
+const DIRTY_INSERT: &str = "đ K k kk\n";
 const OTHER: &str = "k\n";
 const TAIL_COUNT: usize = 64;
 const NEEDLE: &str = "tailneedle";
@@ -587,7 +590,7 @@ fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: Value, 
             let display = format!("{} ({count})", path.display());
             items.push(measured(h, None, &label, Some(&display), None));
         }
-        for (label, display) in unicode_hits().into_iter().zip(["1:3  🦀 K k kk", "1:5  🦀 K k kk", "1:1  k"]) {
+        for (label, display) in unicode_hits().into_iter().zip(["1:3  đ K k kk", "1:5  đ K k kk", "1:1  k"]) {
             items.push(measured(h, Some(egui::Role::ListItem), &label, Some(display), Some(false)));
         }
     } else if view == View::LongTail {
