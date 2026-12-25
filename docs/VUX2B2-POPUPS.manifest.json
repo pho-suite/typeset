@@ -1,0 +1,2986 @@
+{
+  "schema": 1,
+  "evidence": "VUX-2b2, actual headless egui/wgpu editor popup runs, 24 December 2026. No native acceptance.",
+  "tested_source": "4e997dc427952cdd53edc49c7af4bb4a9da9211e",
+  "tested_base": "6b2e7d03a0ead5afd679425442ec93df3191de9c",
+  "rebased_source": "90c3af4c1224bcb0d2d5466f6e9054d35922b69d",
+  "rebased_base": "ed282ebe8b3b51252edf4578e6d5c5fcfeb5513c",
+  "identical_source_tree": "838a8eb5c5d7d602572d6111f1c1d10e6cdf1ebf",
+  "before_manifest": {
+    "file": "VUX2B1-TOOLBAR.manifest.json",
+    "sha256": "ca116acd6119e1837beed77e2265ef89024510e8bcf081bd2b2c8da88048ba85",
+    "tested_source": "dc4b4fafb186836629d7317e91986698de7c847c"
+  },
+  "fixture_hashes": {
+    "fixture-action-source.txt": {
+      "sha256": "52a0f9b65b278850b53aad23136b5d574299e8fb92311304346d19736b7e9cce",
+      "bytes": 6
+    },
+    "fixture-main.pdf": {
+      "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+      "bytes": 1455
+    },
+    "fixture-visual-main.tex": {
+      "sha256": "32432c1aee7e852306542411ca31c7d29ddbe88c44a6c11adfce8d960bd5fffb",
+      "bytes": 343
+    }
+  },
+  "matched_plan_sha256": "2e59082d6a78b745287954e6a3d4e0933417b3d64ed2808fcf536bcb6cd212e2",
+  "private_run_log_sha256": {
+    "focused.log": "08148e23ace3e13d48c863ad10b02887ef8ec9a93092e26dede00b07fdd38388",
+    "candidate.log": "d3124eda79d22b85d0f7248c519e4b3ab2da74c2f1922f36986e864e1040c054",
+    "clippy.log": "72ed24bf9b86eb42ec8b79ce1e36c7a5ac45c1c144fa3f5dee0d3af345867ffd",
+    "list.log": "96eb1296c25ed28faece8db27e19d84bab253c03c90a83786b76f97a9fcdbca6",
+    "matched.log": "349d13125ff557310fedba4a6f2abc480fa4851ce0196ab146b852a412484ad2",
+    "vux0a.log": "1833a44394afaf237a5fff31343da42e22b36f6360ea5e503b42f458ed265e12",
+    "vux0b1.log": "0d729278cec9adfc0b5537d7c15f0dbafc7d414cab74b20e9441ceee55a69503",
+    "raster.log": "856f5a7f2aea2fa235c09c05537f96c330c7bb2203149024f6968f9128a3d2a1",
+    "snapshot.log": "6758ae2dda2fbc4729198d6ad0e6cb097c032ba992700d5cdc528199d3cdb81a"
+  },
+  "scope": "Only Heading and More. Focus target is checked in AccessKit/Craft, not a native screen reader. Actual fixture/plan and direct-control geometry match across all 32 image pairs.",
+  "focused": {
+    "fixtures": 8,
+    "popup_variants": [
+      {
+        "case": "workspace-900x600-en-light-100",
+        "popup": "More",
+        "outer_width_pt": 294
+      },
+      {
+        "case": "workspace-900x600-en-light-150",
+        "popup": "More",
+        "outer_width_pt": 294
+      },
+      {
+        "case": "workspace-1024x768-en-light-125",
+        "popup": "More",
+        "outer_width_pt": 262
+      },
+      {
+        "case": "workspace-1024x768-en-light-125",
+        "popup": "Heading",
+        "outer_width_pt": 214
+      },
+      {
+        "case": "workspace-1920x1080-en-light-100",
+        "popup": "More",
+        "outer_width_pt": 230
+      },
+      {
+        "case": "workspace-1920x1080-en-light-100",
+        "popup": "Heading",
+        "outer_width_pt": 214
+      },
+      {
+        "case": "workspace-900x600-vi-light-100",
+        "popup": "More",
+        "outer_width_pt": 294
+      },
+      {
+        "case": "workspace-900x600-vi-light-150",
+        "popup": "More",
+        "outer_width_pt": 294
+      },
+      {
+        "case": "workspace-1024x768-vi-light-125",
+        "popup": "More",
+        "outer_width_pt": 262
+      },
+      {
+        "case": "workspace-1920x1080-vi-light-100",
+        "popup": "More",
+        "outer_width_pt": 230
+      },
+      {
+        "case": "workspace-1920x1080-vi-light-100",
+        "popup": "Heading",
+        "outer_width_pt": 214
+      }
+    ],
+    "ordinary_regression_tests": 4,
+    "matched_geometry_cases": 80,
+    "esc_focus_restored": 160,
+    "explicit_edits_and_undo": 20,
+    "numbered_physical_edits_included": 4,
+    "prior_compact_geometry": [
+      24,
+      120
+    ],
+    "strict_clippy": "pass",
+    "ui_tests_discovered": 463,
+    "snapshot_filtered_workspace_passed": 22
+  },
+  "offscreen_images": [
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-light-100",
+      "popup": "More",
+      "before_png_sha256": "b72356f0592f43c2c6ec045c7840cc3e95660723a1d08ed7cbc05c540162fac0",
+      "after_png_sha256": "90d5e4e6b1fef782ad42aae9e3b170e166f332a7fcc96773b1987d09d52022bf",
+      "after_metadata_sha256": "a8f173fc99d9945498b83a59cc215ee85d42b1964243f9ae71262ec5fbe2ebb1",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 45706,
+      "changed_pixels_max_channel_over_40": 11514,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Citation": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Cross reference": [
+          423.0,
+          446.0,
+          447.0,
+          470.0
+        ],
+        "Figure": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "Link": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          607.0,
+          190.0
+        ],
+        "Numbered list": [
+          583.0,
+          446.0,
+          607.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          607.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          607.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          607.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          607.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          607.0,
+          286.0
+        ],
+        "Symbol": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Table": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          607.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          607.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-dark-100",
+      "popup": "More",
+      "before_png_sha256": "abe253fe8dd62e80025674a83eb24fbe7a29f3932218635e03f1e181cc3434e1",
+      "after_png_sha256": "dff5ea89d9acc056c1ea6ade0ad1149e2868c4a1b8b5024afffc16fd895589df",
+      "after_metadata_sha256": "2cc98487525625668549cec28f66c2d5d4f297f9e7ff4b1b8f4f58d92c4aa5a6",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 124106,
+      "changed_pixels_max_channel_over_40": 17809,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Citation": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Cross reference": [
+          423.0,
+          446.0,
+          447.0,
+          470.0
+        ],
+        "Figure": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "Link": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          607.0,
+          190.0
+        ],
+        "Numbered list": [
+          583.0,
+          446.0,
+          607.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          607.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          607.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          607.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          607.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          607.0,
+          286.0
+        ],
+        "Symbol": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Table": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          607.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          607.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-light-100",
+      "popup": "More",
+      "before_png_sha256": "ff5b5fc01d18ca5823f35f809f657250f6fb11fe689bbe5a97c91000a2af037a",
+      "after_png_sha256": "9aaf526eef2b1c7e037bdf2120a097d0c7166e908d05c27f64bacd66d44db8b8",
+      "after_metadata_sha256": "2dad403ebde8024276a38b48bfa3937bf3f8fce4ef754ea4e217ead6df8da3b9",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 45831,
+      "changed_pixels_max_channel_over_40": 11689,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Citation": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Cross reference": [
+          423.0,
+          446.0,
+          447.0,
+          470.0
+        ],
+        "Figure": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "Link": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          607.0,
+          190.0
+        ],
+        "Numbered list": [
+          583.0,
+          446.0,
+          607.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          607.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          607.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          607.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          607.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          607.0,
+          286.0
+        ],
+        "Symbol": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Table": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          607.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          607.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-dark-100",
+      "popup": "More",
+      "before_png_sha256": "bc4c2aa4babdf1478652aea68db7883a7fe7097063999421c05d4e47dab96631",
+      "after_png_sha256": "2d5970785ed4167a51edbd2d814dc955a53f59b201cc3287c8d828ecb1b98ec8",
+      "after_metadata_sha256": "3011ca203cac75219d2707e310be0e87e9e12f607bc93b4819a0c1b632d7dbe1",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 124162,
+      "changed_pixels_max_channel_over_40": 17998,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Citation": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Cross reference": [
+          423.0,
+          446.0,
+          447.0,
+          470.0
+        ],
+        "Figure": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "Link": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          607.0,
+          190.0
+        ],
+        "Numbered list": [
+          583.0,
+          446.0,
+          607.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          607.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          607.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          607.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          607.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          607.0,
+          286.0
+        ],
+        "Symbol": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Table": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          607.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          607.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-heading-workspace-1920x1080-en-light-100",
+      "popup": "Heading",
+      "before_png_sha256": "8a20e84bcc45d24fbe4d4cd966d9a56f486f46c0c64a3e7125576877ed773747",
+      "after_png_sha256": "ab545a307a58c16f3ccb3f14091c1f03a4476a5be78ecf06c9b8c233fc1e73d3",
+      "after_metadata_sha256": "274ba254482e2350cab4e87dc575cc7b87ce8041e4ccf8a78e07a61f7302c216",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 26102,
+      "changed_pixels_max_channel_over_40": 219,
+      "changed_bbox_inclusive": [
+        613,
+        115,
+        1018,
+        328
+      ],
+      "tail_hover": "Subparagraph",
+      "after_popup_geometry": {
+        "Normal": [
+          420.0,
+          124.0,
+          620.0,
+          152.0
+        ],
+        "Paragraph": [
+          420.0,
+          252.0,
+          620.0,
+          280.0
+        ],
+        "Section": [
+          420.0,
+          156.0,
+          620.0,
+          184.0
+        ],
+        "Subparagraph": [
+          420.0,
+          284.0,
+          620.0,
+          312.0
+        ],
+        "Subsection": [
+          420.0,
+          188.0,
+          620.0,
+          216.0
+        ],
+        "Subsubsection": [
+          420.0,
+          220.0,
+          620.0,
+          248.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-heading-workspace-1920x1080-en-dark-100",
+      "popup": "Heading",
+      "before_png_sha256": "3ff15a8c34530b08fe1be8c981bee9e424b342dd007a3066a9d2513f070a55bb",
+      "after_png_sha256": "3827fa94efa724d8d641caeeb83b241d7a031560053ddceb635a7e323ab559bd",
+      "after_metadata_sha256": "03897cd93fe2df8259d0f765fb3fcfca7a3b29cb44217e2f290768895a3fe255",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 84314,
+      "changed_pixels_max_channel_over_40": 234,
+      "changed_bbox_inclusive": [
+        403,
+        115,
+        1018,
+        534
+      ],
+      "tail_hover": "Subparagraph",
+      "after_popup_geometry": {
+        "Normal": [
+          420.0,
+          124.0,
+          620.0,
+          152.0
+        ],
+        "Paragraph": [
+          420.0,
+          252.0,
+          620.0,
+          280.0
+        ],
+        "Section": [
+          420.0,
+          156.0,
+          620.0,
+          184.0
+        ],
+        "Subparagraph": [
+          420.0,
+          284.0,
+          620.0,
+          312.0
+        ],
+        "Subsection": [
+          420.0,
+          188.0,
+          620.0,
+          216.0
+        ],
+        "Subsubsection": [
+          420.0,
+          220.0,
+          620.0,
+          248.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-heading-workspace-1920x1080-vi-light-100",
+      "popup": "Heading",
+      "before_png_sha256": "76c5c33aa33d1203fc6041a440d94b75cee5a5f8b1f2d3f96b2e58bc3419e724",
+      "after_png_sha256": "1fe71cd03af82d575cc7bbec76c6aac8dd40ba348fe8b4c8dd7282413a16067f",
+      "after_metadata_sha256": "a9729a68198e9f875ce32597155c7ee091f65b266859ba8696d9fac03b76bc57",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 26152,
+      "changed_pixels_max_channel_over_40": 219,
+      "changed_bbox_inclusive": [
+        613,
+        115,
+        1018,
+        328
+      ],
+      "tail_hover": "Subparagraph",
+      "after_popup_geometry": {
+        "Normal": [
+          420.0,
+          124.0,
+          620.0,
+          152.0
+        ],
+        "Paragraph": [
+          420.0,
+          252.0,
+          620.0,
+          280.0
+        ],
+        "Section": [
+          420.0,
+          156.0,
+          620.0,
+          184.0
+        ],
+        "Subparagraph": [
+          420.0,
+          284.0,
+          620.0,
+          312.0
+        ],
+        "Subsection": [
+          420.0,
+          188.0,
+          620.0,
+          216.0
+        ],
+        "Subsubsection": [
+          420.0,
+          220.0,
+          620.0,
+          248.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-heading-workspace-1920x1080-vi-dark-100",
+      "popup": "Heading",
+      "before_png_sha256": "3abbe155ce6858e72886f45a7e5481ae15d99d48e2bd63ee7faaccf467afa802",
+      "after_png_sha256": "e8fce04a64268c9e3c295735b31ac0b71a85674ae737c5d6ecbe7dd8d3cb87a4",
+      "after_metadata_sha256": "7d70f58ea6bd840303d49d6e2f8134730155c484fd41d1602b7545067a5dccd4",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 84291,
+      "changed_pixels_max_channel_over_40": 234,
+      "changed_bbox_inclusive": [
+        408,
+        115,
+        1018,
+        512
+      ],
+      "tail_hover": "Subparagraph",
+      "after_popup_geometry": {
+        "Normal": [
+          420.0,
+          124.0,
+          620.0,
+          152.0
+        ],
+        "Paragraph": [
+          420.0,
+          252.0,
+          620.0,
+          280.0
+        ],
+        "Section": [
+          420.0,
+          156.0,
+          620.0,
+          184.0
+        ],
+        "Subparagraph": [
+          420.0,
+          284.0,
+          620.0,
+          312.0
+        ],
+        "Subsection": [
+          420.0,
+          188.0,
+          620.0,
+          216.0
+        ],
+        "Subsubsection": [
+          420.0,
+          220.0,
+          620.0,
+          248.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-more-workspace-1920x1080-en-light-100",
+      "popup": "More",
+      "before_png_sha256": "7f1d5f5d6c5c15ce9757c0b635eadd0218beddf6484560bef64f952053a94ee4",
+      "after_png_sha256": "7f1d5f5d6c5c15ce9757c0b635eadd0218beddf6484560bef64f952053a94ee4",
+      "after_metadata_sha256": "2724287c6fb8cae7c5fced219ccf83569404f5fdaa2e8d03ddb541e8d0b9e000",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 0,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": null,
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-more-workspace-1920x1080-en-dark-100",
+      "popup": "More",
+      "before_png_sha256": "2d30703ed3f1e8b73007b7a4e72b3b1d240cf72e88321f9b28258b1b38efb4a8",
+      "after_png_sha256": "0d0214a4a31e91dff6cdf4f739fdf866d217058c5e87382e00a10be4453c1ed9",
+      "after_metadata_sha256": "149eb6287ae8e351e5f9ef2cf42977bf4c5a5cda7c3f901f1e382a6c37305e38",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 32,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": [
+        403,
+        237,
+        991,
+        534
+      ],
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-more-workspace-1920x1080-vi-light-100",
+      "popup": "More",
+      "before_png_sha256": "f96b29d586bff242ffc1a2c8d7d3e9d96b7b8721d8575826c668131462002177",
+      "after_png_sha256": "f96b29d586bff242ffc1a2c8d7d3e9d96b7b8721d8575826c668131462002177",
+      "after_metadata_sha256": "f365e0e6c5ab7d04e425fc6b3171f628c3f7f70c159fe9342b6cbdadef969964",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 0,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": null,
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-wide-more-workspace-1920x1080-vi-dark-100",
+      "popup": "More",
+      "before_png_sha256": "39c69a6563d219e692c321be345d9093491e9d5968a92da8c020ae9aac3d69c0",
+      "after_png_sha256": "54be7043eac7d3c115e3dc628f73e7196c57d67e770fc1a4afeecd1fb9ba4a99",
+      "after_metadata_sha256": "e92b7fa58c455a93290d351bbc4aab5c6eb7742767e502dd3f05c305e5f59925",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 12,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": [
+        408,
+        166,
+        991,
+        512
+      ],
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "typst-narrow-more-workspace-900x600-en-light-100",
+      "popup": "More",
+      "before_png_sha256": "fd8c02973d086855ed341f6738ce693d8c1ff6a2c1c8807d177bbe4c433a8219",
+      "after_png_sha256": "93deacb57ecea873ef87f41f4ab15ee49b1979d0f36166161d0ff2cae334fb4a",
+      "after_metadata_sha256": "f88ce281dc24de9b27574f692663ddbdfe34443a67a306cc59f94e7a4c329514",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 46207,
+      "changed_pixels_max_channel_over_40": 9543,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "Citation": null,
+        "Cross reference": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Figure": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Link": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          575.0,
+          190.0
+        ],
+        "Numbered list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          575.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          575.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          575.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          575.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          575.0,
+          286.0
+        ],
+        "Table": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          575.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          575.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "typst-narrow-more-workspace-900x600-en-dark-100",
+      "popup": "More",
+      "before_png_sha256": "5ae4ffa798eb7fc3dea3afb50e4658922b1c50229f46029cc5a5d34246c15ccb",
+      "after_png_sha256": "1fa7f69ce623e5f9a9f8971f42d7e16305ba4ae0a4f5af8e20c723b9f1caa21e",
+      "after_metadata_sha256": "573b36d5764a2ebfea2f0e4ad996729f4bb8923d6b789e4fbb71887f15aa62d8",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 135707,
+      "changed_pixels_max_channel_over_40": 23177,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "Citation": null,
+        "Cross reference": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Figure": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Link": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          575.0,
+          190.0
+        ],
+        "Numbered list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          575.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          575.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          575.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          575.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          575.0,
+          286.0
+        ],
+        "Table": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          575.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          575.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "typst-narrow-more-workspace-900x600-vi-light-100",
+      "popup": "More",
+      "before_png_sha256": "29960ad7218ad18bffeb48dfa7d904d4a6960998bfc9fdfe6e1f5bba7c56b4fe",
+      "after_png_sha256": "76381b24e8ede0becac8d093ec02a609bf4449fe8d007db5d74591b7e4b8af40",
+      "after_metadata_sha256": "fbabd3eb7975f7feb9fcd8e54425eff4a2c7053aeb834c0c34a1e2349bb3c281",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 46335,
+      "changed_pixels_max_channel_over_40": 9733,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "Citation": null,
+        "Cross reference": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Figure": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Link": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          575.0,
+          190.0
+        ],
+        "Numbered list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          575.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          575.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          575.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          575.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          575.0,
+          286.0
+        ],
+        "Table": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          575.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          575.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "typst-narrow-more-workspace-900x600-vi-dark-100",
+      "popup": "More",
+      "before_png_sha256": "0d4bd99e3b6497c082c3dfcd4fa9ed642afce0bfde18c2cd34f57d1f658b6421",
+      "after_png_sha256": "e186434ca0030464ee44bc9131aaa5c7c6533d4461419aea5ee4f8b35e145e1c",
+      "after_metadata_sha256": "a890bdf8c5e1744e7a0a5ca82194508147b7a17acbfd22b04369ba11aa464d55",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 135764,
+      "changed_pixels_max_channel_over_40": 23373,
+      "changed_bbox_inclusive": [
+        26,
+        117,
+        637,
+        488
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          519.0,
+          446.0,
+          543.0,
+          470.0
+        ],
+        "Citation": null,
+        "Cross reference": [
+          391.0,
+          446.0,
+          415.0,
+          470.0
+        ],
+        "Figure": [
+          455.0,
+          446.0,
+          479.0,
+          470.0
+        ],
+        "Link": [
+          359.0,
+          446.0,
+          383.0,
+          470.0
+        ],
+        "Math": [
+          327.0,
+          446.0,
+          351.0,
+          470.0
+        ],
+        "Normal": [
+          327.0,
+          162.0,
+          575.0,
+          190.0
+        ],
+        "Numbered list": [
+          551.0,
+          446.0,
+          575.0,
+          470.0
+        ],
+        "Paragraph": [
+          327.0,
+          290.0,
+          575.0,
+          318.0
+        ],
+        "Section": [
+          327.0,
+          194.0,
+          575.0,
+          222.0
+        ],
+        "Subparagraph": [
+          327.0,
+          322.0,
+          575.0,
+          350.0
+        ],
+        "Subsection": [
+          327.0,
+          226.0,
+          575.0,
+          254.0
+        ],
+        "Subsubsection": [
+          327.0,
+          258.0,
+          575.0,
+          286.0
+        ],
+        "Table": [
+          487.0,
+          446.0,
+          511.0,
+          470.0
+        ],
+        "overflow_bold": [
+          327.0,
+          367.0,
+          575.0,
+          395.0
+        ],
+        "overflow_italic": [
+          327.0,
+          399.0,
+          575.0,
+          427.0
+        ]
+      }
+    },
+    {
+      "case": "typst-wide-more-workspace-1920x1080-en-light-100",
+      "popup": "More",
+      "before_png_sha256": "4d87bafb7001e5be00e435aac02759b76240d282c2b3368ed609bf2512910a17",
+      "after_png_sha256": "df41010353c4a72aff604ba6eec6923b1884bb8da0e371282a761988574d3d2b",
+      "after_metadata_sha256": "4d691e15fd89b3a2f19180cc696bf5e762bf8b7b49f868c1af19a1a5a961f8b9",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 1009,
+      "changed_pixels_max_channel_over_40": 4,
+      "changed_bbox_inclusive": [
+        674,
+        117,
+        815,
+        170
+      ],
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": null,
+        "Cross reference": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Figure": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Link": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Table": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "typst-wide-more-workspace-1920x1080-en-dark-100",
+      "popup": "More",
+      "before_png_sha256": "80c860c7f7c7a30e84e1ae970b3afde93b2afe98eaa78f7741c0dc8669afbd7d",
+      "after_png_sha256": "b3bf0eaec3c1f0dde18201e4962c05f5f3b4ccada782fd379c25ee911288f73b",
+      "after_metadata_sha256": "82838e15dc42e4a2cdb57253a53c048a6077dc1be63ab80fb09b9bea43ef0d26",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 1244,
+      "changed_pixels_max_channel_over_40": 2,
+      "changed_bbox_inclusive": [
+        780,
+        117,
+        815,
+        170
+      ],
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": null,
+        "Cross reference": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Figure": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Link": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Table": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "typst-wide-more-workspace-1920x1080-vi-light-100",
+      "popup": "More",
+      "before_png_sha256": "b6435b0c65105124c1bfbb216b1fbfd4a2743563a899f8a2068124274f8432a3",
+      "after_png_sha256": "2b41248fef56ed390d1eea40acd92b874151ec72118b9cec76bc1303712a7b05",
+      "after_metadata_sha256": "c7d256c4bfde436ac5c583a661f9f27ee33f957384e8a4d9a801b25baeb2c65c",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 1009,
+      "changed_pixels_max_channel_over_40": 4,
+      "changed_bbox_inclusive": [
+        674,
+        117,
+        815,
+        170
+      ],
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": null,
+        "Cross reference": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Figure": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Link": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Table": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "typst-wide-more-workspace-1920x1080-vi-dark-100",
+      "popup": "More",
+      "before_png_sha256": "7a40a1a7ba29ce3ee7253fba8915d044ed4b0aad29823a1ded92f26edf9fc40b",
+      "after_png_sha256": "5b7357bb3d57b8eab5bf7bd441fdb5b8f236861bc749262de87e7decea164963",
+      "after_metadata_sha256": "a84a510bf1a26431f5d378ae731a38172acb9f0380b9c2ea43be7b8067289059",
+      "physical": [
+        1920,
+        1080
+      ],
+      "changed_rgba_pixels": 1244,
+      "changed_pixels_max_channel_over_40": 2,
+      "changed_bbox_inclusive": [
+        780,
+        117,
+        815,
+        170
+      ],
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": null,
+        "Cross reference": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Figure": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Link": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Table": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-visual-more-workspace-900x600-en-light-100",
+      "popup": "More",
+      "before_png_sha256": "3e9df74a207fe23c007d23a6a84d9ef0f89b3e3f404c4225ef82d1c6918da795",
+      "after_png_sha256": "3e9df74a207fe23c007d23a6a84d9ef0f89b3e3f404c4225ef82d1c6918da795",
+      "after_metadata_sha256": "c16853c7c28a6bc481a184c6f60ff16892b17521de1ec4f311a50d7b4cf34f88",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 0,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": null,
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-visual-more-workspace-900x600-en-dark-100",
+      "popup": "More",
+      "before_png_sha256": "aa5b1cc612deb0652089953a39a6dbcedcbabad466a3786a9bdf2da1bb34ba56",
+      "after_png_sha256": "aa5b1cc612deb0652089953a39a6dbcedcbabad466a3786a9bdf2da1bb34ba56",
+      "after_metadata_sha256": "3a080f160a656f7763ac17a12b10c58d0cd02485df102ccc3f6e1da3cab69836",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 0,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": null,
+      "tail_hover": "Table",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-visual-more-workspace-900x600-vi-light-100",
+      "popup": "More",
+      "before_png_sha256": "5cea674afb2ca8036472b66b24ddfbb31f30b65a82316f2463167e729277a897",
+      "after_png_sha256": "814582cf28381a20fc67d09dd534af6f92b0eafffa02b08ceb0d98825ce57308",
+      "after_metadata_sha256": "b08a04d5280ed0309ebe349af70f2b7d0e2eca875ef1cacfe82c357c7bffc92a",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 1,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": [
+        367,
+        157,
+        367,
+        157
+      ],
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-visual-more-workspace-900x600-vi-dark-100",
+      "popup": "More",
+      "before_png_sha256": "1140fc66d8ca04e3f278fcc826ded1883822ddd1acab134730a3a6655dd47c94",
+      "after_png_sha256": "1140fc66d8ca04e3f278fcc826ded1883822ddd1acab134730a3a6655dd47c94",
+      "after_metadata_sha256": "cf7dee41bde1ec6367d61bad809046da0ec07c7f1cae5d773cd4d1346d752a0f",
+      "physical": [
+        900,
+        600
+      ],
+      "changed_rgba_pixels": 0,
+      "changed_pixels_max_channel_over_40": 0,
+      "changed_bbox_inclusive": null,
+      "tail_hover": "Bảng",
+      "after_popup_geometry": {
+        "Citation": [
+          731.0,
+          128.0,
+          755.0,
+          152.0
+        ],
+        "Cross reference": [
+          699.0,
+          128.0,
+          723.0,
+          152.0
+        ],
+        "Figure": [
+          763.0,
+          128.0,
+          787.0,
+          152.0
+        ],
+        "Link": [
+          667.0,
+          128.0,
+          691.0,
+          152.0
+        ],
+        "Math": [
+          603.0,
+          128.0,
+          627.0,
+          152.0
+        ],
+        "Symbol": [
+          635.0,
+          128.0,
+          659.0,
+          152.0
+        ],
+        "Table": [
+          795.0,
+          128.0,
+          819.0,
+          152.0
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-light-125",
+      "popup": "More",
+      "before_png_sha256": "84c49d2a9d2f1b5d606e6d1389460717bf0f731e75bd0399713f8369ef6ed544",
+      "after_png_sha256": "743ac18f0380945c6259d7c7499696f99c0ea58b9a2dd9179503c86b3af9ae7b",
+      "after_metadata_sha256": "74ca1d533dfe18b7a5eea8e079b798d6a95b010dd027068b2646736aeb7ee5fa",
+      "physical": [
+        1125,
+        750
+      ],
+      "changed_rgba_pixels": 71674,
+      "changed_pixels_max_channel_over_40": 16224,
+      "changed_bbox_inclusive": [
+        33,
+        119,
+        804,
+        610
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.1875,
+          575.0,
+          470.1875
+        ],
+        "Citation": [
+          455.0,
+          446.1875,
+          479.0,
+          470.1875
+        ],
+        "Cross reference": [
+          423.0,
+          446.1875,
+          447.0,
+          470.1875
+        ],
+        "Figure": [
+          487.0,
+          446.1875,
+          511.0,
+          470.1875
+        ],
+        "Link": [
+          391.0,
+          446.1875,
+          415.0,
+          470.1875
+        ],
+        "Math": [
+          327.0,
+          446.1875,
+          351.0,
+          470.1875
+        ],
+        "Normal": [
+          327.0,
+          162.1875,
+          607.0,
+          190.1875
+        ],
+        "Numbered list": [
+          583.0,
+          446.1875,
+          607.0,
+          470.1875
+        ],
+        "Paragraph": [
+          327.0,
+          290.1875,
+          607.0,
+          318.1875
+        ],
+        "Section": [
+          327.0,
+          194.1875,
+          607.0,
+          222.1875
+        ],
+        "Subparagraph": [
+          327.0,
+          322.1875,
+          607.0,
+          350.1875
+        ],
+        "Subsection": [
+          327.0,
+          226.1875,
+          607.0,
+          254.1875
+        ],
+        "Subsubsection": [
+          327.0,
+          258.1875,
+          607.0,
+          286.1875
+        ],
+        "Symbol": [
+          359.0,
+          446.1875,
+          383.0,
+          470.1875
+        ],
+        "Table": [
+          519.0,
+          446.1875,
+          543.0,
+          470.1875
+        ],
+        "overflow_bold": [
+          327.0,
+          367.1875,
+          607.0,
+          395.1875
+        ],
+        "overflow_italic": [
+          327.0,
+          399.1875,
+          607.0,
+          427.1875
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-dark-125",
+      "popup": "More",
+      "before_png_sha256": "7727b8519f842b002504509c54dce9523a208a84f809038dcf58d9a585d5518a",
+      "after_png_sha256": "286f21a96cfda716419e86b986c169532c42dddff4531bcb94e224ca10f4fc7f",
+      "after_metadata_sha256": "05268ef9d265d4e1fd5e4b7096450a6beba0859451aec3a32c2a97b6e9ea6bda",
+      "physical": [
+        1125,
+        750
+      ],
+      "changed_rgba_pixels": 192843,
+      "changed_pixels_max_channel_over_40": 25669,
+      "changed_bbox_inclusive": [
+        33,
+        147,
+        796,
+        674
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.1875,
+          575.0,
+          470.1875
+        ],
+        "Citation": [
+          455.0,
+          446.1875,
+          479.0,
+          470.1875
+        ],
+        "Cross reference": [
+          423.0,
+          446.1875,
+          447.0,
+          470.1875
+        ],
+        "Figure": [
+          487.0,
+          446.1875,
+          511.0,
+          470.1875
+        ],
+        "Link": [
+          391.0,
+          446.1875,
+          415.0,
+          470.1875
+        ],
+        "Math": [
+          327.0,
+          446.1875,
+          351.0,
+          470.1875
+        ],
+        "Normal": [
+          327.0,
+          162.1875,
+          607.0,
+          190.1875
+        ],
+        "Numbered list": [
+          583.0,
+          446.1875,
+          607.0,
+          470.1875
+        ],
+        "Paragraph": [
+          327.0,
+          290.1875,
+          607.0,
+          318.1875
+        ],
+        "Section": [
+          327.0,
+          194.1875,
+          607.0,
+          222.1875
+        ],
+        "Subparagraph": [
+          327.0,
+          322.1875,
+          607.0,
+          350.1875
+        ],
+        "Subsection": [
+          327.0,
+          226.1875,
+          607.0,
+          254.1875
+        ],
+        "Subsubsection": [
+          327.0,
+          258.1875,
+          607.0,
+          286.1875
+        ],
+        "Symbol": [
+          359.0,
+          446.1875,
+          383.0,
+          470.1875
+        ],
+        "Table": [
+          519.0,
+          446.1875,
+          543.0,
+          470.1875
+        ],
+        "overflow_bold": [
+          327.0,
+          367.1875,
+          607.0,
+          395.1875
+        ],
+        "overflow_italic": [
+          327.0,
+          399.1875,
+          607.0,
+          427.1875
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-light-125",
+      "popup": "More",
+      "before_png_sha256": "77c5712dd642d604ead1e6dc749822b2089b27cfd81067bd93ce83a7fbcd59de",
+      "after_png_sha256": "b2f28edb98577667e553190801694c0aac62a9e00a98d31ae28254b1ea1fe6b7",
+      "after_metadata_sha256": "1281f955277e5ff4b6c575340664c0db3433225cefc3c7a4e3fd482f3a048489",
+      "physical": [
+        1125,
+        750
+      ],
+      "changed_rgba_pixels": 71731,
+      "changed_pixels_max_channel_over_40": 16404,
+      "changed_bbox_inclusive": [
+        33,
+        112,
+        796,
+        610
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.1875,
+          575.0,
+          470.1875
+        ],
+        "Citation": [
+          455.0,
+          446.1875,
+          479.0,
+          470.1875
+        ],
+        "Cross reference": [
+          423.0,
+          446.1875,
+          447.0,
+          470.1875
+        ],
+        "Figure": [
+          487.0,
+          446.1875,
+          511.0,
+          470.1875
+        ],
+        "Link": [
+          391.0,
+          446.1875,
+          415.0,
+          470.1875
+        ],
+        "Math": [
+          327.0,
+          446.1875,
+          351.0,
+          470.1875
+        ],
+        "Normal": [
+          327.0,
+          162.1875,
+          607.0,
+          190.1875
+        ],
+        "Numbered list": [
+          583.0,
+          446.1875,
+          607.0,
+          470.1875
+        ],
+        "Paragraph": [
+          327.0,
+          290.1875,
+          607.0,
+          318.1875
+        ],
+        "Section": [
+          327.0,
+          194.1875,
+          607.0,
+          222.1875
+        ],
+        "Subparagraph": [
+          327.0,
+          322.1875,
+          607.0,
+          350.1875
+        ],
+        "Subsection": [
+          327.0,
+          226.1875,
+          607.0,
+          254.1875
+        ],
+        "Subsubsection": [
+          327.0,
+          258.1875,
+          607.0,
+          286.1875
+        ],
+        "Symbol": [
+          359.0,
+          446.1875,
+          383.0,
+          470.1875
+        ],
+        "Table": [
+          519.0,
+          446.1875,
+          543.0,
+          470.1875
+        ],
+        "overflow_bold": [
+          327.0,
+          367.1875,
+          607.0,
+          395.1875
+        ],
+        "overflow_italic": [
+          327.0,
+          399.1875,
+          607.0,
+          427.1875
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-dark-125",
+      "popup": "More",
+      "before_png_sha256": "1ecbf3cc7acd387039a34b2c47c07b96ac4351db43c35429eef049259826bad7",
+      "after_png_sha256": "eeb38694691e3dcbc7fe51d244a96bbb09ac6d3f9f3d90ccc4fc381cccfee8e6",
+      "after_metadata_sha256": "271a42ef5fa0b3fb75af72364a2b21451c3e092084da141f3614dc7bd94c1404",
+      "physical": [
+        1125,
+        750
+      ],
+      "changed_rgba_pixels": 192881,
+      "changed_pixels_max_channel_over_40": 25762,
+      "changed_bbox_inclusive": [
+        33,
+        147,
+        796,
+        610
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.1875,
+          575.0,
+          470.1875
+        ],
+        "Citation": [
+          455.0,
+          446.1875,
+          479.0,
+          470.1875
+        ],
+        "Cross reference": [
+          423.0,
+          446.1875,
+          447.0,
+          470.1875
+        ],
+        "Figure": [
+          487.0,
+          446.1875,
+          511.0,
+          470.1875
+        ],
+        "Link": [
+          391.0,
+          446.1875,
+          415.0,
+          470.1875
+        ],
+        "Math": [
+          327.0,
+          446.1875,
+          351.0,
+          470.1875
+        ],
+        "Normal": [
+          327.0,
+          162.1875,
+          607.0,
+          190.1875
+        ],
+        "Numbered list": [
+          583.0,
+          446.1875,
+          607.0,
+          470.1875
+        ],
+        "Paragraph": [
+          327.0,
+          290.1875,
+          607.0,
+          318.1875
+        ],
+        "Section": [
+          327.0,
+          194.1875,
+          607.0,
+          222.1875
+        ],
+        "Subparagraph": [
+          327.0,
+          322.1875,
+          607.0,
+          350.1875
+        ],
+        "Subsection": [
+          327.0,
+          226.1875,
+          607.0,
+          254.1875
+        ],
+        "Subsubsection": [
+          327.0,
+          258.1875,
+          607.0,
+          286.1875
+        ],
+        "Symbol": [
+          359.0,
+          446.1875,
+          383.0,
+          470.1875
+        ],
+        "Table": [
+          519.0,
+          446.1875,
+          543.0,
+          470.1875
+        ],
+        "overflow_bold": [
+          327.0,
+          367.1875,
+          607.0,
+          395.1875
+        ],
+        "overflow_italic": [
+          327.0,
+          399.1875,
+          607.0,
+          427.1875
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-light-150",
+      "popup": "More",
+      "before_png_sha256": "4c0ce1e36dee8c5c78320b73c475f17a6f55e00ee107d1a8392ab577fcbc7096",
+      "after_png_sha256": "013059a8d1ee054b764efeb705b96981755028a654d6080179838e056121a237",
+      "after_metadata_sha256": "cf4749202d7d9ff9fbf742cfb51eca01bc209a7aa1843b9c26c2205c24598a65",
+      "physical": [
+        1350,
+        900
+      ],
+      "changed_rgba_pixels": 99535,
+      "changed_pixels_max_channel_over_40": 22565,
+      "changed_bbox_inclusive": [
+        39,
+        176,
+        956,
+        803
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.34375,
+          575.0,
+          470.34375
+        ],
+        "Citation": [
+          455.0,
+          446.34375,
+          479.0,
+          470.34375
+        ],
+        "Cross reference": [
+          423.0,
+          446.34375,
+          447.0,
+          470.34375
+        ],
+        "Figure": [
+          487.0,
+          446.34375,
+          511.0,
+          470.34375
+        ],
+        "Link": [
+          391.0,
+          446.34375,
+          415.0,
+          470.34375
+        ],
+        "Math": [
+          327.0,
+          446.34375,
+          351.0,
+          470.34375
+        ],
+        "Normal": [
+          327.0,
+          162.34375,
+          607.0,
+          190.34375
+        ],
+        "Numbered list": [
+          583.0,
+          446.34375,
+          607.0,
+          470.34375
+        ],
+        "Paragraph": [
+          327.0,
+          290.34375,
+          607.0,
+          318.34375
+        ],
+        "Section": [
+          327.0,
+          194.34375,
+          607.0,
+          222.34375
+        ],
+        "Subparagraph": [
+          327.0,
+          322.34375,
+          607.0,
+          350.34375
+        ],
+        "Subsection": [
+          327.0,
+          226.34375,
+          607.0,
+          254.34375
+        ],
+        "Subsubsection": [
+          327.0,
+          258.34375,
+          607.0,
+          286.34375
+        ],
+        "Symbol": [
+          359.0,
+          446.34375,
+          383.0,
+          470.34375
+        ],
+        "Table": [
+          519.0,
+          446.34375,
+          543.0,
+          470.34375
+        ],
+        "overflow_bold": [
+          327.0,
+          367.34375,
+          607.0,
+          395.34375
+        ],
+        "overflow_italic": [
+          327.0,
+          399.34375,
+          607.0,
+          427.34375
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-en-dark-150",
+      "popup": "More",
+      "before_png_sha256": "9ea8c7da19b6755bc9718ded381ac20e3b55e709e4b1e90a8353c92fdc09a80e",
+      "after_png_sha256": "b68b0504c11dd4650675849b006dc2f8c692d7e14cdf1f066bebf523290fc6f2",
+      "after_metadata_sha256": "408a203c5c6d3a2379487fd2dabdddf42f0226bc32bc844dd30fb7bae3d792a0",
+      "physical": [
+        1350,
+        900
+      ],
+      "changed_rgba_pixels": 278189,
+      "changed_pixels_max_channel_over_40": 35596,
+      "changed_bbox_inclusive": [
+        39,
+        177,
+        956,
+        810
+      ],
+      "tail_hover": "Numbered list",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.34375,
+          575.0,
+          470.34375
+        ],
+        "Citation": [
+          455.0,
+          446.34375,
+          479.0,
+          470.34375
+        ],
+        "Cross reference": [
+          423.0,
+          446.34375,
+          447.0,
+          470.34375
+        ],
+        "Figure": [
+          487.0,
+          446.34375,
+          511.0,
+          470.34375
+        ],
+        "Link": [
+          391.0,
+          446.34375,
+          415.0,
+          470.34375
+        ],
+        "Math": [
+          327.0,
+          446.34375,
+          351.0,
+          470.34375
+        ],
+        "Normal": [
+          327.0,
+          162.34375,
+          607.0,
+          190.34375
+        ],
+        "Numbered list": [
+          583.0,
+          446.34375,
+          607.0,
+          470.34375
+        ],
+        "Paragraph": [
+          327.0,
+          290.34375,
+          607.0,
+          318.34375
+        ],
+        "Section": [
+          327.0,
+          194.34375,
+          607.0,
+          222.34375
+        ],
+        "Subparagraph": [
+          327.0,
+          322.34375,
+          607.0,
+          350.34375
+        ],
+        "Subsection": [
+          327.0,
+          226.34375,
+          607.0,
+          254.34375
+        ],
+        "Subsubsection": [
+          327.0,
+          258.34375,
+          607.0,
+          286.34375
+        ],
+        "Symbol": [
+          359.0,
+          446.34375,
+          383.0,
+          470.34375
+        ],
+        "Table": [
+          519.0,
+          446.34375,
+          543.0,
+          470.34375
+        ],
+        "overflow_bold": [
+          327.0,
+          367.34375,
+          607.0,
+          395.34375
+        ],
+        "overflow_italic": [
+          327.0,
+          399.34375,
+          607.0,
+          427.34375
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-light-150",
+      "popup": "More",
+      "before_png_sha256": "1dd61ac36f7081c7105b175990eefe8ce2f16f04e4e2db747d8edc8a72ef2035",
+      "after_png_sha256": "150460df2ff034ba76cc3e45089caf27b6337876ea27d3f55397c4e6d06f992c",
+      "after_metadata_sha256": "d6ae7b0f07b57a35cb9caa0af974f7eacb7e238d0f4333398a9000b5d1650758",
+      "physical": [
+        1350,
+        900
+      ],
+      "changed_rgba_pixels": 99909,
+      "changed_pixels_max_channel_over_40": 22886,
+      "changed_bbox_inclusive": [
+        39,
+        176,
+        956,
+        824
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.34375,
+          575.0,
+          470.34375
+        ],
+        "Citation": [
+          455.0,
+          446.34375,
+          479.0,
+          470.34375
+        ],
+        "Cross reference": [
+          423.0,
+          446.34375,
+          447.0,
+          470.34375
+        ],
+        "Figure": [
+          487.0,
+          446.34375,
+          511.0,
+          470.34375
+        ],
+        "Link": [
+          391.0,
+          446.34375,
+          415.0,
+          470.34375
+        ],
+        "Math": [
+          327.0,
+          446.34375,
+          351.0,
+          470.34375
+        ],
+        "Normal": [
+          327.0,
+          162.34375,
+          607.0,
+          190.34375
+        ],
+        "Numbered list": [
+          583.0,
+          446.34375,
+          607.0,
+          470.34375
+        ],
+        "Paragraph": [
+          327.0,
+          290.34375,
+          607.0,
+          318.34375
+        ],
+        "Section": [
+          327.0,
+          194.34375,
+          607.0,
+          222.34375
+        ],
+        "Subparagraph": [
+          327.0,
+          322.34375,
+          607.0,
+          350.34375
+        ],
+        "Subsection": [
+          327.0,
+          226.34375,
+          607.0,
+          254.34375
+        ],
+        "Subsubsection": [
+          327.0,
+          258.34375,
+          607.0,
+          286.34375
+        ],
+        "Symbol": [
+          359.0,
+          446.34375,
+          383.0,
+          470.34375
+        ],
+        "Table": [
+          519.0,
+          446.34375,
+          543.0,
+          470.34375
+        ],
+        "overflow_bold": [
+          327.0,
+          367.34375,
+          607.0,
+          395.34375
+        ],
+        "overflow_italic": [
+          327.0,
+          399.34375,
+          607.0,
+          427.34375
+        ]
+      }
+    },
+    {
+      "case": "latex-narrow-more-workspace-900x600-vi-dark-150",
+      "popup": "More",
+      "before_png_sha256": "25c43e19f089395cb7cb11f39a4edeb73f51de01c7c7d15f619f0255b13b05b2",
+      "after_png_sha256": "7018d837090478ae7cae70eeab4de2ea4afb4bcc864edfb3e9d9ee9a1e8f7142",
+      "after_metadata_sha256": "8ea8854057235fca29760069bff0ef281c205361065dc8da547d191f6556926e",
+      "physical": [
+        1350,
+        900
+      ],
+      "changed_rgba_pixels": 278313,
+      "changed_pixels_max_channel_over_40": 35908,
+      "changed_bbox_inclusive": [
+        39,
+        177,
+        956,
+        809
+      ],
+      "tail_hover": "Danh sách đánh số",
+      "after_popup_geometry": {
+        "Bullet list": [
+          551.0,
+          446.34375,
+          575.0,
+          470.34375
+        ],
+        "Citation": [
+          455.0,
+          446.34375,
+          479.0,
+          470.34375
+        ],
+        "Cross reference": [
+          423.0,
+          446.34375,
+          447.0,
+          470.34375
+        ],
+        "Figure": [
+          487.0,
+          446.34375,
+          511.0,
+          470.34375
+        ],
+        "Link": [
+          391.0,
+          446.34375,
+          415.0,
+          470.34375
+        ],
+        "Math": [
+          327.0,
+          446.34375,
+          351.0,
+          470.34375
+        ],
+        "Normal": [
+          327.0,
+          162.34375,
+          607.0,
+          190.34375
+        ],
+        "Numbered list": [
+          583.0,
+          446.34375,
+          607.0,
+          470.34375
+        ],
+        "Paragraph": [
+          327.0,
+          290.34375,
+          607.0,
+          318.34375
+        ],
+        "Section": [
+          327.0,
+          194.34375,
+          607.0,
+          222.34375
+        ],
+        "Subparagraph": [
+          327.0,
+          322.34375,
+          607.0,
+          350.34375
+        ],
+        "Subsection": [
+          327.0,
+          226.34375,
+          607.0,
+          254.34375
+        ],
+        "Subsubsection": [
+          327.0,
+          258.34375,
+          607.0,
+          286.34375
+        ],
+        "Symbol": [
+          359.0,
+          446.34375,
+          383.0,
+          470.34375
+        ],
+        "Table": [
+          519.0,
+          446.34375,
+          543.0,
+          470.34375
+        ],
+        "overflow_bold": [
+          327.0,
+          367.34375,
+          607.0,
+          395.34375
+        ],
+        "overflow_italic": [
+          327.0,
+          399.34375,
+          607.0,
+          427.34375
+        ]
+      }
+    }
+  ]
+}

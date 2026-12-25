@@ -157,21 +157,7 @@ pass trên candidate đã ghi trước rebase PR69. Bốn diff golden thường 
 copy riêng từng file. Candidate đúng sau rebase PR69 pass 22/22 snapshot thường,
 4 candidate + 80/160/20 + 24/120 và Clippy nghiêm ngặt. Vẫn cần full gate/CI/review
 độc lập đúng rebase PR70 trước merge; không khẳng định IME/window-manager/AT native hay hiệu năng.
-**VUX-2b2 (candidate R1 riêng, chưa test):** chỉ tinh chỉnh popup Heading
-và More của editor. Evidence VUX-2b1 trước tinh chỉnh vẫn ghi hàng rộng
-thừa khoảng 586 điểm và quan sát focus Escape, không là nghiệm thu
-native. Đo nhãn dịch/shortcut, dải icon và margin popup hiện có, giới
-hạn width nội dung local thật theo viewport, giữ min hàng 200 điểm khi
-đủ chỗ và wrap hiện có. Chỉ trả focus opener đã đăng ký thật khi Escape
-chủ động đóng popup thuộc editor với owner/partition ổn định, không khi
-đổi partition/file hoặc click ngoài. Giữ semantic ID, partition nhóm,
-handler nguồn, palette và dạng pane hiện có. Test strict mới EN/VI
-compact/wide yêu cầu extent/hit hàng popup thật, đủ chỗ nhãn/shortcut,
-mở bằng AT/chuột, focus đuôi thật, Escape rồi Enter mở lại không đổi
-source. Vẫn cần đối chiếu 80/20/32, stale target, Undo và gate đầy đủ;
-manifest cũ giữ nguyên. Đưa nhóm chèn tùy chọn lên toolbar và evidence
-toolbar/breadcrumb rộng hơn vẫn riêng; không đổi dashboard/PDF toolbar
-hay điều hướng M1.
+**VUX-2b1 đã merge qua PR71** sau review độc lập, gate local 966 test qua (15 bỏ qua) và CI test/package-linux xanh. **VUX-2b2: Heading/More của editor** đo hàng theo nội dung, chỉ trả focus về nút mở còn hiệu lực khi nhấn Escape. [Kết quả đối chiếu và giới hạn](VUX2B2-POPUPS.vi.md): 11 biến thể popup, 160/160 lần Escape trả focus, 20 ca sửa/Undo và 32 cặp ảnh; không đổi golden hay dạng pane. VUX-2b2 vẫn cần gate tích hợp, review độc lập và CI. Đưa thêm nhóm chèn lên toolbar, kiểm tra toolbar/breadcrumb rộng hơn, Dashboard, PDF và menu chính vẫn là các mục riêng.
 
 Người dùng yêu cầu roadmap, không mặc nhiên duyệt feature R2/R3 mới. Backend/dependency/
 shared-theme rev, PDF cửa sổ phụ, account/network, AI auto-send, đổi semantics ghi source hay

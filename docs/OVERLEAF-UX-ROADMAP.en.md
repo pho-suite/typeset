@@ -171,23 +171,7 @@ pass on the recorded candidate before PR69 rebase. Four intentional ordinary gol
 were individually reviewed and copied. The PR69-rebased exact candidate passed 22/22 ordinary
 snapshot tests, 4 candidate + 80/160/20 + 24/120 and strict Clippy. The final
 PR70-rebased full gate/CI and independent review remain required before merge; no native IME/window-manager/AT or performance claim.
-**VUX-2b2 (separate R1 candidate, not yet tested):** polish only the
-editor-owned Heading and More popups. The matched VUX-2b1 before-polish
-evidence still records the approximately 586-point unnecessary row width
-and Escape focus observation, not native acceptance. Measure translated
-labels/shortcut room, existing icon strip and popup margins, cap the
-actual local content width to the viewport, preserve the 200-point
-row floor where it fits and existing wrapping. Restore the actual
-registered opener only when explicit Escape closes a stable owned
-popup, not on partition/file changes or external clicks. Existing
-semantic IDs, group partition, source handlers, palette and card shape
-remain unchanged. New strict EN/VI compact/wide checks require real
-popup extent/row hit, reachable labels and shortcut room, AT/pointer
-opening, actual tail focus, Escape and Enter reopening without source
-mutation. Matched 80/20/32, stale targets, Undo and full verification
-remain required; previous manifests are unchanged. Optional insert
-promotion and wider toolbar/breadcrumb evidence remain separate; no
-dashboard/PDF toolbar or M1 routing change.
+**VUX-2b1 merged in PR71** after independent review, a 966-pass local gate (15 ignored) and green test/package-linux CI. **VUX-2b2: editor Heading/More** now sizes rows to their content and restores focus to the live opener only on explicit Escape. [Paired measurements, tests and limitations](VUX2B2-POPUPS.en.md): 11 strict popup variants, 160/160 Escape focus returns, 20 edits/Undo and 32 matched raster pairs; no new goldens or change to pane shape. VUX-2b2 still needs its integrated gate, independent review and CI. Optional insert promotion and wider toolbar/breadcrumb evidence remain separate, as do Dashboard, PDF and root menus.
 
 The Owner requested a roadmap, not permission to add R2/R3 new features. Any new backend,
 dependency, shared-theme package rev, native extra PDF window, network/account service,
