@@ -402,7 +402,7 @@ impl PhoTypesetApp {
                 still_changed.insert(path.clone());
                 if self.external_notified.insert(path.clone()) {
                     self.notify_error(i18n::tf(
-                        "A source file changed on disk: {path}. Use File → Compare file with disk.",
+                        "A source file changed on disk: {path}. Use File → File on disk → Compare file with disk.",
                         &[("path", &path.display().to_string())],
                     ));
                 }

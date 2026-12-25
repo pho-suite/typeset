@@ -329,31 +329,19 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
             let mut rows = vec![
                 ("Restore unsaved changes…", false),
                 ("New file in project root…", true),
-                ("History…", true),
-                ("Open project…", true),
-                ("Open file…", true),
-                ("Import project from ZIP…", true),
-                ("Import file…", true),
-                ("Export PDF…", true),
-                ("Download source (.zip)…", true),
-                ("Version control…", true),
-                ("Check for submission…", true),
+                ("New project", true),
+                ("Open", true),
+                ("Import", true),
+                ("Export", true),
+                ("Save", false),
+                ("Save all", false),
+                ("File on disk", true),
+                ("Project tools", true),
+                ("Word count", d),
             ];
             #[cfg(not(windows))]
             rows.push(("Compile with retex (experimental)", true));
-            rows.extend([
-                ("Word count", d),
-                ("New LaTeX project…", true),
-                ("New Typst project…", true),
-                ("New from template…", true),
-                ("Open sample", true),
-                ("Dashboard", true),
-                ("Save", false),
-                ("Save all", false),
-                ("Compare file with disk", d),
-                ("Reload clean file from disk", d),
-                ("Quit", true),
-            ]);
+            rows.extend([("Dashboard", true), ("Quit", true)]);
             rows
         }
         RootMenu::Edit => vec![
@@ -362,16 +350,11 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
             ("Select all", d),
             ("Toggle comment", d),
             ("Find…", d),
-            ("Find and replace…", d),
-            ("Replace in open files…", d),
-            ("Find in project…", true),
-            ("Find in PDF…", true),
+            ("Search", true),
             ("Check spelling…", d),
-            ("Autosave", true),
-            ("Settings…", true),
             ("Local reference library…", true),
             ("AI multi-file edit…", true),
-            ("AI settings…", true),
+            ("Preferences", true),
         ],
         RootMenu::Insert => {
             let mut rows = Vec::new();
@@ -443,6 +426,131 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
     }
 }
 
+type GroupRows = (&'static str, Vec<(&'static str, bool)>);
+
+fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
+    let d = state != MenuState::NoActive;
+    match root {
+        RootMenu::File => vec![
+            ("New project", vec![("New LaTeX project…", true), ("New Typst project…", true), ("New from template…", true)]),
+            ("Open", vec![("Open project…", true), ("Open file…", true), ("Open sample", true)]),
+            ("Import", vec![("Import project from ZIP…", true), ("Import file…", true)]),
+            ("Export", vec![("Export PDF…", true), ("Download source (.zip)…", true)]),
+            ("File on disk", vec![("Compare file with disk", d), ("Reload clean file from disk", d)]),
+            ("Project tools", vec![("History…", true), ("Version control…", true), ("Check for submission…", true)]),
+        ],
+        RootMenu::Edit => vec![
+            ("Search", vec![("Find and replace…", d), ("Replace in open files…", d), ("Find in project…", true), ("Find in PDF…", true)]),
+            ("Preferences", vec![("Autosave", true), ("Settings…", true), ("AI settings…", true)]),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// The existing styled menu row paints its label after a mark column,
+/// with the shortcut or category arrow at the trailing inset. Independently
+/// measure the complete translated text and the painted trailing element
+/// against the *actual* widget rect, not just the accessibility name.
+fn assert_grouped_label_room(h: &MenuHarness, row: &Row, source: &str, arrow: bool) {
+    if row.role == egui::Role::CheckBox {
+        // Experimental retex is the unchanged native craft checkbox, not
+        // the menu_row face. Its actual hit rect is covered separately.
+        return;
+    }
+    let style = h.raw.ctx.global_style();
+    let measure = |text: &str, style_name: egui::TextStyle| {
+        let font = style_name.resolve(&style);
+        h.raw.ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER).size().x)
+    };
+    let keys = match source {
+        "Save" => Some("S"),
+        "Save all" => Some("Shift+S"),
+        "Open project…" => Some("O"),
+        "Undo" => Some("Z"),
+        "Redo" => Some("Shift+Z"),
+        "Select all" => Some("A"),
+        "Find…" => Some("F"),
+        "Find and replace…" => Some("Shift+F"),
+        "Find in project…" => Some("Shift+G"),
+        _ => None,
+    };
+    let trailing = if arrow { 14.0 } else { keys.map_or(0.0, |key| measure(&components::chord(key), egui::TextStyle::Small)) };
+    let rect = row.widget.rect;
+    let label_right = rect.left() + 2.0 * theme::spacing::SM + 14.0 + measure(&row.label, egui::TextStyle::Body);
+    let trailing_left = rect.right() - theme::spacing::SM - trailing;
+    assert!(label_right <= trailing_left + 0.5, "readable label/shortcut/arrow room {} {label_right} > {trailing_left} ({rect:?})", row.label);
+}
+
+/// Real submenu layer, using the actual opener's retained identity and stock
+/// hierarchy. Every leaf must be drawn exactly once at the approved path;
+/// do not accept a second flat copy or use an AT-only click as proof of geometry.
+fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> Value {
+    let groups = grouped_leaves(root, state);
+    let expected_root = expected(root, state);
+    let leaf_count = expected_root.len() - groups.len() + groups.iter().map(|(_, leaves)| leaves.len()).sum::<usize>();
+    match root {
+        RootMenu::File => assert_eq!(leaf_count, if cfg!(windows) { 22 } else { 23 }),
+        RootMenu::Edit => assert_eq!(leaf_count, 15),
+        _ => return Value::Null,
+    }
+    let mut records = Vec::new();
+    for (group, leaves) in groups {
+        h.dismiss();
+        let popup = h.open(root);
+        let root_rows = h.menu(popup);
+        for (label, _) in &expected_root {
+            assert_grouped_label_room(h, row(&root_rows, label), label, grouped_leaves(root, state).iter().any(|(group, _)| group == label));
+        }
+        let opener = row(&root_rows, group);
+        h.at(opener, egui::accesskit::Action::Focus);
+        let root_rows = h.menu(popup);
+        let opener = row(&root_rows, group);
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        assert!(h.hover(opener), "real category hover {group}");
+        let items = h.menu(child);
+        assert_eq!(items.len(), leaves.len(), "{root:?}/{group}: wrong leaf count");
+        let screen = h.raw.ctx.content_rect();
+        let rect = h.raw.ctx.memory(|memory| memory.area_rect(child)).expect("actual submenu area");
+        assert!(screen.expand(0.5).contains_rect(rect), "child menu outside viewport: {group} {rect:?}");
+        assert!(rect.width() <= 380.0, "unnecessarily wide child: {group} {rect:?}");
+        for (label, enabled) in leaves {
+            let item = row(&items, label);
+            assert_eq!(!item.disabled, enabled, "wrong predicate {group}/{label}");
+            assert!(item.full_geometry(screen), "clipped child row {group}/{label}");
+            assert_grouped_label_room(h, item, label, false);
+            assert!(!root_rows.iter().any(|r| r.label == item.label), "duplicate flat leaf {group}/{label}");
+        }
+        records.push(json!({"group": group, "bounds": bounds(rect), "rows": items.iter().map(|r| r.record(screen)).collect::<Vec<_>>()}));
+        if let Some(last) = items.iter().rev().find(|r| !r.disabled) {
+            h.at(last, egui::accesskit::Action::Focus);
+            assert!(h.menu(child).iter().any(|r| r.widget.id == last.widget.id && r.focused));
+            // The pointer has deliberately remained over the category while
+            // AT moved focus into its actual child. Left must return through
+            // the native stack without reopening on that stationary pointer.
+            let pointer = h.raw.ctx.pointer_hover_pos();
+            assert!(pointer.is_some_and(|pos| opener.widget.rect.contains(pos)));
+            h.key(egui::Key::ArrowLeft);
+            assert_eq!(h.raw.ctx.pointer_hover_pos(), pointer);
+            assert!(h.menu(child).is_empty(), "stationary hover reopened child after Left: {group}");
+            assert!(row(&h.menu(popup), group).focused, "Left did not return focus: {group}");
+            h.key(egui::Key::ArrowRight);
+            assert_eq!(h.menu(child).len(), items.len(), "Right did not reopen child after Left: {group}");
+        }
+        h.key(egui::Key::Escape);
+        assert!(h.menu(child).is_empty(), "Escape left child open {group}");
+        assert!(egui::Popup::is_id_open(&h.raw.ctx, popup), "Escape closed the whole parent instead of {group}");
+        assert!(row(&h.menu(popup), group).focused, "Escape did not return focus to category {group}");
+        h.key(egui::Key::ArrowRight);
+        assert_eq!(h.menu(child).len(), items.len(), "focused Right did not reopen {group}");
+        h.key(egui::Key::Escape);
+        assert!(h.menu(child).is_empty());
+        h.key(egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert!(h.roots().iter().any(|r| r.label == i18n::t(root.label()) && r.focused), "root opener focus {root:?}");
+    }
+    json!(records)
+}
+
 fn verify_rows(rows: &[Row], root: RootMenu, state: MenuState) {
     let expected = expected(root, state);
     assert_eq!(rows.len(), expected.len(), "{root:?}/{state:?}: actual rows {rows:?}");
@@ -457,6 +565,10 @@ fn inventory(h: &MenuHarness, case: Case, state: MenuState, root: RootMenu, popu
     let rect = h.raw.ctx.memory(|memory| memory.area_rect(popup)).expect("actual popup area");
     assert!(rect.is_finite() && rect.is_positive());
     let screen = h.raw.ctx.content_rect();
+    if matches!(root, RootMenu::File | RootMenu::Edit) {
+        assert!(screen.expand(0.5).contains_rect(rect));
+        assert!(rect.width() <= 420.0, "editor root menu wider than content: {root:?} {rect:?}");
+    }
     json!({
         "case": case.metadata(), "state": state.name(), "menu": root.label(),
         "popup_bounds": bounds(rect), "viewport": bounds(screen),
@@ -684,6 +796,12 @@ fn control_case(case: Case, state: MenuState) {
         let rows = h.menu(popup);
         let mut record = inventory(&h, case, state, root, popup, &rows);
         record["roots"] = json!(roots);
+        let popup = if matches!(root, RootMenu::File | RootMenu::Edit) {
+            record["groups"] = grouped_inventory(&mut h, root, state);
+            h.open(root)
+        } else {
+            popup
+        };
         record["safe_route"] = run_root(&mut h, case, state, root, popup);
         proof.unchanged(&h, &fixture, case);
         eprintln!("VUX0b2b INVENTORY {}", serde_json::to_string(&record).unwrap());
@@ -804,15 +922,75 @@ fn m1b_palette_pointer_open_escape_later_outside_click_and_shortcut() {
     assert!(i18n::set_language("en"));
 }
 
+#[test]
+fn m1b_grouped_short_viewport_paint_and_native_back() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 480, percent: 125, language, theme };
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+        for root in [RootMenu::File, RootMenu::Edit] {
+            let popup = h.open(root);
+            let rows = h.menu(popup);
+            inventory(&h, case, MenuState::Latex, root, popup, &rows);
+            grouped_inventory(&mut h, root, MenuState::Latex);
+            proof.unchanged(&h, &fixture, case);
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_grouped_file_edit_safe_leaf_pointer_and_accesskit() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 600, percent: 125, language, theme };
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+        let popup = h.open(RootMenu::File);
+        let rows = h.menu(popup);
+        let opener = row(&rows, "New project");
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        assert!(h.hover(opener));
+        let rows = h.menu(child);
+        h.pointer(row(&rows, "New LaTeX project…"));
+        assert!(h.raw.state().host_has_dialog(dialogs::NEW_PROJECT));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        let cancel =
+            h.collect().into_iter().find(|r| r.role == egui::Role::Button && r.label == i18n::t("Cancel")).expect("actual New project Cancel");
+        h.pointer(&cancel);
+        assert!(!h.raw.state().host_has_dialog(dialogs::NEW_PROJECT));
+        proof.unchanged(&h, &fixture, case);
+
+        let popup = h.open(RootMenu::Edit);
+        let rows = h.menu(popup);
+        let opener = row(&rows, "Search");
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        h.at(opener, egui::accesskit::Action::Click);
+        let rows = h.menu(child);
+        h.at(row(&rows, "Replace in open files…"), egui::accesskit::Action::Click);
+        assert!(h.raw.state().host_has_dialog("replace-project"));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        h.key(egui::Key::Escape);
+        assert!(!h.raw.state().host_has_dialog("replace-project"));
+        proof.unchanged(&h, &fixture, case);
+    }
+    assert!(i18n::set_language("en"));
+}
+
 fn private_root_menu_output() -> PathBuf {
-    let out = PathBuf::from(std::env::var_os("VUX0B_ROOT_MENU_PICTURES").expect("provide fresh ignored target/vux0b-root-menu-* directory"));
+    private_menu_output("VUX0B_ROOT_MENU_PICTURES", "vux0b-root-menu-")
+}
+
+fn private_menu_output(variable: &str, prefix: &str) -> PathBuf {
+    let out = PathBuf::from(std::env::var_os(variable).expect("provide a fresh private ignored target directory"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
     assert!(fs::symlink_metadata(&root).unwrap().is_dir());
     let info = fs::symlink_metadata(&out).unwrap();
     assert!(info.is_dir(), "output directory must not be a symlink");
     let out = out.canonicalize().unwrap();
     assert_eq!(out.parent(), Some(root.canonicalize().unwrap().as_path()));
-    assert!(out.file_name().unwrap().to_string_lossy().starts_with("vux0b-root-menu-"));
+    assert!(out.file_name().unwrap().to_string_lossy().starts_with(prefix));
     assert!(fs::read_dir(&out).unwrap().next().is_none(), "use a new empty output directory");
     #[cfg(unix)]
     {
@@ -876,6 +1054,121 @@ fn vux0b2b_root_menu_pictures() {
         record["elapsed_ms"] = json!(start.elapsed().as_millis());
         write_json(&out.join(format!("{name}.json")), &record);
         eprintln!("VUX0b2b capture PASS {name} {}x{}", image.width(), image.height());
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// Matched root plates and new one-level child plates. The old six-root
+/// capture entry and historical R0 manifest remain intact; group plates
+/// are current-only, not unmatched old evidence presented as pairs.
+#[test]
+#[ignore = "writes M1b synthetic File/Edit pictures to a new private ignored directory"]
+fn m1b_file_edit_grouped_pictures() {
+    assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
+    assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
+    let out = private_menu_output("M1B_FILE_EDIT_PICTURES", "m1b-file-edit-pictures-");
+    let cases = [
+        Case { width: 900, height: 600, percent: 100, language: "en", theme: egui::Theme::Light },
+        Case { width: 900, height: 600, percent: 100, language: "vi", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "en", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "vi", theme: egui::Theme::Light },
+    ];
+    let mut matrix = Vec::new();
+    for case in cases {
+        for root in [RootMenu::File, RootMenu::Edit] {
+            matrix.push((case, root, None, picture_name(root, case)));
+            for (group, leaves) in grouped_leaves(root, MenuState::Latex) {
+                let name =
+                    format!("root-menu-{}-{}-{}", root.label().to_ascii_lowercase(), group.to_ascii_lowercase().replace(' ', "-"), case.name());
+                matrix.push((case, root, Some((group, leaves)), name));
+            }
+        }
+    }
+    assert_eq!(matrix.len(), 40);
+    assert_eq!(matrix.iter().filter(|(_, _, group, _)| group.is_none()).count(), 8);
+    write_json(
+        &out.join("plan.json"),
+        &json!(
+            matrix
+                .iter()
+                .map(|(case, root, group, name)| json!({
+                    "case": case.metadata(), "menu": root.label(), "group": group.as_ref().map(|(label, _)| label), "name": name,
+                }))
+                .collect::<Vec<_>>()
+        ),
+    );
+    let pdf = super::super::synthetic_text_preview_pdf("PHOTypesetSample");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join("fixture-main.pdf")).unwrap();
+    file.write_all(&pdf).unwrap();
+    file.flush().unwrap();
+    let _gpu = crate::snapshots::gpu_lock();
+    for (case, root, group, name) in matrix {
+        let start = Instant::now();
+        let fixture = Fixture::new();
+        assert_eq!(fixture.before.last().unwrap().1, pdf);
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, true);
+        let proof = SourceProof::new(h.raw.state());
+        let roots = h.roots().iter().map(|row| row.record(h.raw.ctx.content_rect())).collect::<Vec<_>>();
+        let popup = h.open(root);
+        let rows = h.menu(popup);
+        let mut record = inventory(&h, case, MenuState::Latex, root, popup, &rows);
+        record["roots"] = json!(roots);
+        for (label, _) in expected(root, MenuState::Latex) {
+            assert_grouped_label_room(&h, row(&rows, label), label, grouped_leaves(root, MenuState::Latex).iter().any(|(group, _)| *group == label));
+        }
+        let child_open = if let Some((group, leaves)) = group {
+            h.at(row(&rows, group), egui::accesskit::Action::Focus);
+            let rows = h.menu(popup);
+            let opener = row(&rows, group);
+            let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+            assert!(h.hover(opener));
+            let items = h.menu(child);
+            assert_eq!(items.len(), leaves.len());
+            let screen = h.raw.ctx.content_rect();
+            let rect = h.raw.ctx.memory(|memory| memory.area_rect(child)).expect("actual submenu area");
+            assert!(screen.expand(0.5).contains_rect(rect) && rect.width() <= 380.0);
+            for (label, enabled) in leaves {
+                let item = row(&items, label);
+                assert_eq!(!item.disabled, enabled);
+                assert!(item.full_geometry(screen));
+                assert_grouped_label_room(&h, item, label, false);
+            }
+            let last = items.iter().rev().find(|r| !r.disabled).expect("synthetic active fixture has enabled child");
+            h.at(last, egui::accesskit::Action::Focus);
+            let items = h.menu(child);
+            assert!(items.iter().any(|r| r.widget.id == last.widget.id && r.focused));
+            record["group"] = json!(group);
+            record["child_bounds"] = json!(bounds(rect));
+            record["child_rows"] = json!(items.iter().map(|r| r.record(screen)).collect::<Vec<_>>());
+            record["actual_focused_child"] = json!(last.label);
+            Some((child, group))
+        } else {
+            None
+        };
+        proof.unchanged(&h, &fixture, case);
+        let image = crate::snapshots::render(&mut h.raw).expect("M1b requires actual renderer");
+        assert_eq!(image.dimensions(), (case.width, case.height));
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join(format!("{name}.png"))).unwrap();
+        image.write_to(&mut file, image::ImageFormat::Png).unwrap();
+        file.flush().unwrap();
+        if let Some((child, group)) = child_open {
+            let pointer = h.raw.ctx.pointer_hover_pos();
+            h.key(egui::Key::ArrowLeft);
+            assert_eq!(h.raw.ctx.pointer_hover_pos(), pointer);
+            assert!(h.menu(child).is_empty() && row(&h.menu(popup), group).focused);
+            record["left_focus_return_stationary_pointer"] = json!(true);
+        }
+        h.key(egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert!(h.roots().iter().any(|r| r.label == i18n::t(root.label()) && r.focused));
+        proof.unchanged(&h, &fixture, case);
+        record["root_focus_return"] = json!(true);
+        record["source_and_disk_unchanged"] = json!(true);
+        record["current_texture_ready"] = json!(h.raw.state().pdf.reading_texture_ready_for_test());
+        record["pdf_freshness"] = json!("Unverified");
+        record["elapsed_ms"] = json!(start.elapsed().as_millis());
+        write_json(&out.join(format!("{name}.json")), &record);
+        eprintln!("M1b capture PASS {name} {}x{}", image.width(), image.height());
     }
     assert!(i18n::set_language("en"));
 }

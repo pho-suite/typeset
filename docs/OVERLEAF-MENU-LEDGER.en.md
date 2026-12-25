@@ -12,6 +12,8 @@ No build, new permission, network action, storage schema or security decision is
 
 **Current status:** [Roadmap status index](ROADMAP-STATUS.en.md). M0 #54 is merged as inventory only. Sections 1–7 preserve the historical audit and proposed destinations. The new §8 reconciles the merged runtime through #60 at exact main `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; use its current predicates and handler boundaries, then recheck the actual M1 candidate before any alias or route removal.
 
+**M1b-1 current-path note (candidate):** File and Edit have an editor-only compact grouping in [M1b File/Edit](M1B-FILE-EDIT.en.md); once that change merges, use its one-level menu paths in place of the old flat paths below (notably File → File on disk and Edit → Search). The historical audit, guards and old evidence stay unchanged.
+
 ## 1. Reading the ledger
 
 All source filenames refer to `crates/ui-egui/src/` at the audited SHA.

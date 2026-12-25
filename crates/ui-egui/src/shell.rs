@@ -68,147 +68,258 @@ impl PhoTypesetApp {
             egui::MenuBar::new().ui(ui, |ui| {
                 components::brand_mark(ui);
                 ui.add_space(theme::spacing::XS);
-                egui::menu::MenuButton::new(i18n::t("File"))
-                    .config(egui::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
-                    .ui(ui, |ui| {
-                        components::bounded_file_menu(ui, "file-menu-scroll", |ui| {
-                            if components::menu_item(ui, i18n::t("Restore unsaved changes…"), self.session.pending_recovery_count() > 0).clicked() {
-                                self.confirm(ui.ctx(), Confirmation::RecoverDrafts);
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("New file in project root…"), self.session.project().is_some()).clicked() {
-                                self.apply_tree_action(ui.ctx(), TreeAction::NewFileIn(String::new()));
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("History…"), self.session.project().is_some()).clicked() {
-                                self.open_history();
-                                ui.close();
-                            }
-                            self.command_menu_item(ui, palette::Command::OpenProject);
-                            if components::menu_item(ui, i18n::t("Open file…"), true).clicked() {
-                                self.show_file_dialog(ui.ctx());
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("Import project from ZIP…"), true).clicked() {
-                                self.import_zip_project(ui.ctx());
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("Import file…"), self.session.project().is_some()).clicked() {
-                                self.show_import_dialog(ui.ctx());
-                                ui.close();
-                            }
-                            self.command_menu_item(ui, palette::Command::ExportPdf);
-                            self.command_menu_item(ui, palette::Command::DownloadSource);
-                            if components::menu_item(ui, i18n::t("Version control…"), self.session.project().is_some()).clicked() {
-                                self.open_git();
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("Check for submission…"), self.session.project().is_some()).clicked() {
-                                self.open_preflight();
-                                ui.close();
-                            }
-                            // Opt-in per build; the external toolchain stays the default and there is no fallback.
-                            #[cfg(not(windows))]
-                            if components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex)
-                                && ui.input(|input| input.pointer.any_click())
-                            {
-                                // Preserve the old pointer-item close, but
-                                // keep the scrollbar itself interactive.
-                                ui.close();
-                            }
-                            self.command_menu_item(ui, palette::Command::WordCount);
-                            if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {
-                                self.show_new_project_dialog(ui.ctx(), TemplateKind::Article);
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("New Typst project…"), true).clicked() {
-                                self.show_new_project_dialog(ui.ctx(), TemplateKind::TypstNote);
-                                ui.close();
-                            }
-                            self.command_menu_item(ui, palette::Command::NewFromTemplate);
-                            if components::menu_item(ui, i18n::t("Open sample"), true).clicked() {
-                                self.show_sample(ui.ctx());
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("Dashboard"), true).clicked() {
-                                self.request_release(ui.ctx(), Release::Dashboard);
-                                ui.close();
-                            }
-                            components::menu_separator(ui);
-                            self.command_menu_item(ui, palette::Command::Save);
-                            self.command_menu_item(ui, palette::Command::SaveAll);
-                            if components::menu_item(ui, i18n::t("Compare file with disk"), self.session.active_document().is_some()).clicked() {
-                                self.compare_active_file_with_disk();
-                                ui.close();
-                            }
-                            if components::menu_item(ui, i18n::t("Reload clean file from disk"), self.can_reload_active_file()).clicked() {
-                                self.reload_clean_file(ui.ctx());
-                                ui.close();
-                            }
-                            components::menu_separator(ui);
-                            if components::menu_item(ui, i18n::t("Quit"), true).clicked() {
-                                self.request_release(ui.ctx(), Release::Quit);
-                                ui.close();
-                            }
-                        });
-                    });
+                components::grouped_root_menu(
+                    ui,
+                    i18n::t("File"),
+                    "editor-file",
+                    &[
+                        ("Restore unsaved changes…", None),
+                        ("New file in project root…", None),
+                        ("New project", None),
+                        ("Open", None),
+                        ("Import", None),
+                        ("Export", None),
+                        ("Save", Some("S")),
+                        ("Save all", Some("Shift+S")),
+                        ("File on disk", None),
+                        ("Project tools", None),
+                        ("Word count", None),
+                        #[cfg(not(windows))]
+                        ("Compile with retex (experimental)", None),
+                        ("Dashboard", None),
+                        ("Quit", None),
+                    ],
+                    |ui| {
+                        if components::menu_item(ui, i18n::t("Restore unsaved changes…"), self.session.pending_recovery_count() > 0).clicked() {
+                            self.confirm(ui.ctx(), Confirmation::RecoverDrafts);
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("New file in project root…"), self.session.project().is_some()).clicked() {
+                            self.apply_tree_action(ui.ctx(), TreeAction::NewFileIn(String::new()));
+                            ui.close();
+                        }
+                        components::grouped_submenu(
+                            ui,
+                            "new-project",
+                            i18n::t("New project"),
+                            &[("New LaTeX project…", None), ("New Typst project…", None), ("New from template…", None)],
+                            false,
+                            |ui| {
+                                if components::menu_item(ui, i18n::t("New LaTeX project…"), true).clicked() {
+                                    self.show_new_project_dialog(ui.ctx(), TemplateKind::Article);
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("New Typst project…"), true).clicked() {
+                                    self.show_new_project_dialog(ui.ctx(), TemplateKind::TypstNote);
+                                    ui.close();
+                                }
+                                self.command_menu_item(ui, palette::Command::NewFromTemplate);
+                            },
+                        );
+                        components::grouped_submenu(
+                            ui,
+                            "open",
+                            i18n::t("Open"),
+                            &[("Open project…", Some("O")), ("Open file…", None), ("Open sample", None)],
+                            false,
+                            |ui| {
+                                self.command_menu_item(ui, palette::Command::OpenProject);
+                                if components::menu_item(ui, i18n::t("Open file…"), true).clicked() {
+                                    self.show_file_dialog(ui.ctx());
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("Open sample"), true).clicked() {
+                                    self.show_sample(ui.ctx());
+                                    ui.close();
+                                }
+                            },
+                        );
+                        components::grouped_submenu(
+                            ui,
+                            "import",
+                            i18n::t("Import"),
+                            &[("Import project from ZIP…", None), ("Import file…", None)],
+                            false,
+                            |ui| {
+                                if components::menu_item(ui, i18n::t("Import project from ZIP…"), true).clicked() {
+                                    self.import_zip_project(ui.ctx());
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("Import file…"), self.session.project().is_some()).clicked() {
+                                    self.show_import_dialog(ui.ctx());
+                                    ui.close();
+                                }
+                            },
+                        );
+                        components::grouped_submenu(
+                            ui,
+                            "export",
+                            i18n::t("Export"),
+                            &[("Export PDF…", None), ("Download source (.zip)…", None)],
+                            false,
+                            |ui| {
+                                self.command_menu_item(ui, palette::Command::ExportPdf);
+                                self.command_menu_item(ui, palette::Command::DownloadSource);
+                            },
+                        );
+                        components::menu_separator(ui);
+                        self.command_menu_item(ui, palette::Command::Save);
+                        self.command_menu_item(ui, palette::Command::SaveAll);
+                        components::grouped_submenu(
+                            ui,
+                            "file-on-disk",
+                            i18n::t("File on disk"),
+                            &[("Compare file with disk", None), ("Reload clean file from disk", None)],
+                            false,
+                            |ui| {
+                                if components::menu_item(ui, i18n::t("Compare file with disk"), self.session.active_document().is_some()).clicked() {
+                                    self.compare_active_file_with_disk();
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("Reload clean file from disk"), self.can_reload_active_file()).clicked() {
+                                    self.reload_clean_file(ui.ctx());
+                                    ui.close();
+                                }
+                            },
+                        );
+                        components::grouped_submenu(
+                            ui,
+                            "project-tools",
+                            i18n::t("Project tools"),
+                            &[("History…", None), ("Version control…", None), ("Check for submission…", None)],
+                            false,
+                            |ui| {
+                                if components::menu_item(ui, i18n::t("History…"), self.session.project().is_some()).clicked() {
+                                    self.open_history();
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("Version control…"), self.session.project().is_some()).clicked() {
+                                    self.open_git();
+                                    ui.close();
+                                }
+                                if components::menu_item(ui, i18n::t("Check for submission…"), self.session.project().is_some()).clicked() {
+                                    self.open_preflight();
+                                    ui.close();
+                                }
+                            },
+                        );
+                        self.command_menu_item(ui, palette::Command::WordCount);
+                        // Opt-in per build; the external toolchain stays the default and there is no fallback.
+                        #[cfg(not(windows))]
+                        if components::checkbox(ui, i18n::t("Compile with retex (experimental)"), &mut self.build_retex)
+                            && ui.input(|input| input.pointer.any_click())
+                        {
+                            // Preserve the old pointer-item close, but keep the scrollbar itself interactive.
+                            ui.close();
+                        }
+                        components::menu_separator(ui);
+                        if components::menu_item(ui, i18n::t("Dashboard"), true).clicked() {
+                            self.request_release(ui.ctx(), Release::Dashboard);
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("Quit"), true).clicked() {
+                            self.request_release(ui.ctx(), Release::Quit);
+                            ui.close();
+                        }
+                    },
+                );
 
-                ui.menu_button(i18n::t("Edit"), |ui| {
-                    let enabled = self.session.active_document().is_some();
-                    if components::menu_item_key(ui, i18n::t("Undo"), &components::chord("Z"), enabled).clicked() {
-                        self.undo_redo(ui.ctx(), false);
-                        ui.close();
-                    }
-                    if components::menu_item_key(ui, i18n::t("Redo"), &components::chord("Shift+Z"), enabled).clicked() {
-                        self.undo_redo(ui.ctx(), true);
-                        ui.close();
-                    }
-                    if components::menu_item_key(ui, i18n::t("Select all"), &components::chord("A"), enabled).clicked() {
-                        self.select_all(ui.ctx());
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Toggle comment"), enabled).clicked() {
-                        self.apply_format(format::FormatAction::ToggleComment);
-                        ui.close();
-                    }
-                    components::menu_separator(ui);
-                    self.command_menu_item(ui, palette::Command::Find);
-                    self.command_menu_item(ui, palette::Command::FindReplace);
-                    if components::menu_item(ui, i18n::t("Replace in open files…"), enabled).clicked() {
-                        self.dialogs.open(dialogs::AppDialog::ReplaceInProject {
-                            query: String::new(),
-                            replacement: String::new(),
-                            regex: false,
-                            focus: true,
-                        });
-                        ui.close();
-                    }
-                    self.command_menu_item(ui, palette::Command::FindInProject);
-                    if components::menu_item(ui, i18n::t("Find in PDF…"), self.loaded_pdf.is_some()).clicked() {
-                        self.run_command(ui.ctx(), palette::Command::ShowPdf);
-                        self.pdf.open_search();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Check spelling…"), enabled).clicked() {
-                        self.check_spelling();
-                        ui.close();
-                    }
-                    components::menu_separator(ui);
-                    components::menu_check(ui, &mut self.autosave, i18n::t("Autosave"));
-                    self.command_menu_item(ui, palette::Command::Settings);
-                    if components::menu_item(ui, i18n::t("Local reference library…"), true).clicked() {
-                        self.open_local_references();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("AI multi-file edit…"), self.session.project().is_some()).clicked() {
-                        self.open_ai_agent();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("AI settings…"), true).clicked() {
-                        self.open_settings(ui.ctx(), dialogs::SettingsTab::Ai);
-                        ui.close();
-                    }
-                });
+                components::grouped_root_menu(
+                    ui,
+                    i18n::t("Edit"),
+                    "editor-edit",
+                    &[
+                        ("Undo", Some("Z")),
+                        ("Redo", Some("Shift+Z")),
+                        ("Select all", Some("A")),
+                        ("Toggle comment", None),
+                        ("Find…", Some("F")),
+                        ("Search", None),
+                        ("Check spelling…", None),
+                        ("Local reference library…", None),
+                        ("AI multi-file edit…", None),
+                        ("Preferences", None),
+                    ],
+                    |ui| {
+                        let enabled = self.session.active_document().is_some();
+                        if components::menu_item_key(ui, i18n::t("Undo"), &components::chord("Z"), enabled).clicked() {
+                            self.undo_redo(ui.ctx(), false);
+                            ui.close();
+                        }
+                        if components::menu_item_key(ui, i18n::t("Redo"), &components::chord("Shift+Z"), enabled).clicked() {
+                            self.undo_redo(ui.ctx(), true);
+                            ui.close();
+                        }
+                        if components::menu_item_key(ui, i18n::t("Select all"), &components::chord("A"), enabled).clicked() {
+                            self.select_all(ui.ctx());
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("Toggle comment"), enabled).clicked() {
+                            self.apply_format(format::FormatAction::ToggleComment);
+                            ui.close();
+                        }
+                        components::menu_separator(ui);
+                        self.command_menu_item(ui, palette::Command::Find);
+                        components::grouped_submenu(
+                            ui,
+                            "search",
+                            i18n::t("Search"),
+                            &[
+                                ("Find and replace…", Some("Shift+F")),
+                                ("Replace in open files…", None),
+                                ("Find in project…", Some("Shift+G")),
+                                ("Find in PDF…", None),
+                            ],
+                            false,
+                            |ui| {
+                                self.command_menu_item(ui, palette::Command::FindReplace);
+                                if components::menu_item(ui, i18n::t("Replace in open files…"), enabled).clicked() {
+                                    self.dialogs.open(dialogs::AppDialog::ReplaceInProject {
+                                        query: String::new(),
+                                        replacement: String::new(),
+                                        regex: false,
+                                        focus: true,
+                                    });
+                                    ui.close();
+                                }
+                                self.command_menu_item(ui, palette::Command::FindInProject);
+                                if components::menu_item(ui, i18n::t("Find in PDF…"), self.loaded_pdf.is_some()).clicked() {
+                                    self.run_command(ui.ctx(), palette::Command::ShowPdf);
+                                    self.pdf.open_search();
+                                    ui.close();
+                                }
+                            },
+                        );
+                        if components::menu_item(ui, i18n::t("Check spelling…"), enabled).clicked() {
+                            self.check_spelling();
+                            ui.close();
+                        }
+                        components::menu_separator(ui);
+                        if components::menu_item(ui, i18n::t("Local reference library…"), true).clicked() {
+                            self.open_local_references();
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("AI multi-file edit…"), self.session.project().is_some()).clicked() {
+                            self.open_ai_agent();
+                            ui.close();
+                        }
+                        components::grouped_submenu(
+                            ui,
+                            "preferences",
+                            i18n::t("Preferences"),
+                            &[("Autosave", None), ("Settings…", None), ("AI settings…", None)],
+                            true,
+                            |ui| {
+                                components::menu_check(ui, &mut self.autosave, i18n::t("Autosave"));
+                                self.command_menu_item(ui, palette::Command::Settings);
+                                if components::menu_item(ui, i18n::t("AI settings…"), true).clicked() {
+                                    self.open_settings(ui.ctx(), dialogs::SettingsTab::Ai);
+                                    ui.close();
+                                }
+                            },
+                        );
+                    },
+                );
 
                 ui.menu_button(i18n::t("Insert"), |ui| {
                     if !self.is_typst() {
