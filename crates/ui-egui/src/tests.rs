@@ -3208,7 +3208,8 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             assert!(app.open_project(root.path().into(), None, false));
             app.editor_mode = mode;
             let ctx = crate::snapshots::context();
-            let mut harness = Harness::builder().with_context(ctx).with_size(vec2(1200.0, 650.0)).build_ui_state(|ui, app| app.show_editor(ui), app);
+            let mut harness =
+                Harness::builder().with_context(ctx).with_size(vec2(1200.0, 650.0)).build_ui_state(|ui, app| app.show_editor(ui, None), app);
             step(&mut harness);
             step(&mut harness);
             let count = source.chars().count();
@@ -3360,8 +3361,10 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
     app.open_file_at(&other, 1);
     assert_eq!(app.session.documents().len(), 2);
     app.set_active_document(0);
-    let mut harness =
-        Harness::builder().with_context(crate::snapshots::context()).with_size(vec2(280.0, 650.0)).build_ui_state(|ui, app| app.show_editor(ui), app);
+    let mut harness = Harness::builder()
+        .with_context(crate::snapshots::context())
+        .with_size(vec2(280.0, 650.0))
+        .build_ui_state(|ui, app| app.show_editor(ui, None), app);
     let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
         for _ in 0..3 {
             crate::fonts::pho_input(&harness.ctx);
@@ -4715,7 +4718,7 @@ fn dragging_the_sidebar_closed_keeps_its_width_for_reopening() {
         let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 720.0)));
         let mut output = ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
             ui.style_mut().animation_time = 0.0;
-            app.show_left_panel(ui);
+            let _ = app.show_left_panel(ui);
             edge = ui.available_rect_before_wrap().left();
         });
         output.textures_delta.clear();
@@ -4743,7 +4746,7 @@ fn hidden_splitters_keep_restore_pending_until_each_panel_is_shown() {
     app.balance_split = false;
     app.workspace_panels_pending = [true, true];
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-        app.show_left_panel(ui);
+        let _ = app.show_left_panel(ui);
     });
     output.textures_delta.clear();
     assert_eq!(app.workspace_panels_pending, [false, true]);
@@ -4775,7 +4778,7 @@ fn collapsed_edge_handles_restore_the_current_projects_preferred_widths() {
                 ui.ctx().global_style_mut(|style| style.animation_time = 0.0);
                 let id = ui.scope_id().with(salt);
                 if index == 0 {
-                    app.show_left_panel(ui);
+                    let _ = app.show_left_panel(ui);
                 } else {
                     app.show_right_panel(ui);
                 }

@@ -594,7 +594,10 @@ impl PhoTypesetApp {
             });
     }
 
-    pub(crate) fn show_left_panel(&mut self, ui: &mut Ui) {
+    /// Return only this pass's successful pointer Search target, separately
+    /// from the existing editor cursor request that can outlive a hidden pane.
+    pub(crate) fn show_left_panel(&mut self, ui: &mut Ui) -> Option<(PathBuf, usize)> {
+        let mut pointer_search_target = None;
         let mut tree_action = None;
         let tokens = theme::tokens(ui);
         let mut close = false;
@@ -657,7 +660,10 @@ impl PhoTypesetApp {
                     SideTab::Files => {}
                     SideTab::Search => {
                         if let Some(target) = self.project_search.show(ui, &mut self.session) {
-                            self.editor_cursor = Some(target);
+                            if target.primary_click {
+                                pointer_search_target = Some(target.cursor.clone());
+                            }
+                            self.editor_cursor = Some(target.cursor);
                         }
                         return;
                     }
@@ -785,6 +791,7 @@ impl PhoTypesetApp {
         // PanelState has been cleared. Apply the project's preferred size on the next frame.
         self.workspace_panels_pending[0] = !was_expanded || !expanded || self.workspace_panels[0] > max;
         self.show_left = expanded && !close;
+        pointer_search_target
     }
 
     /// Re-reads the outline from the open buffers, at most every 300 ms while editing; the file
@@ -1547,12 +1554,14 @@ impl PhoTypesetApp {
             ui.painter().rect_filled(ui.max_rect(), 0.0, theme::tokens(ui).frame);
             self.show_top_bar(ui);
             self.refresh_outline(ui.ctx());
-            if !self.focus_mode {
+            let pointer_search_target = if !self.focus_mode {
                 self.show_project_tabs(ui);
                 self.show_status_bar(ui);
                 self.show_rail(ui);
-                self.show_left_panel(ui);
-            }
+                self.show_left_panel(ui)
+            } else {
+                None
+            };
             let pdf_only = !self.focus_mode && self.pane_layout == PaneLayout::PdfOnly;
             let pdf_rect = if !self.focus_mode && !pdf_only { self.show_right_panel(ui) } else { None };
             let editor_fill = theme::tokens(ui).surface;
@@ -1578,7 +1587,7 @@ impl PhoTypesetApp {
                 if pdf_only {
                     self.show_pdf_pane(ui);
                 } else {
-                    self.show_editor(ui);
+                    self.show_editor(ui, pointer_search_target.as_ref());
                 }
             });
             if let Some(rect) = pdf_rect {
