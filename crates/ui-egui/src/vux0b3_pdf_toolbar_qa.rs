@@ -2,8 +2,10 @@
 //! adoption, synthetic pointer/AT/keyboard and offscreen raster only. No
 //! compiler, trust, native clipboard, network, saved annotation or user data.
 //! One-page fixtures only. Optional toolbar control presence/enablement is
-//! recorded, not a test of multi-page navigation, thumbnails, typed zoom,
-//! invert, build operations or the native compositor.
+//! recorded, not a test of multi-page navigation, thumbnails, invert, build
+//! operations or the native compositor. VUX-2c2 strengthens this same matrix
+//! with actual menu density/paint and Escape ownership, plus a separate
+//! focused typed zoom regression; the original R0 manifest stays historical.
 
 use super::*;
 use egui::accesskit::{Action, ActionData, ActionRequest, NodeId, TextPosition, TextSelection, TreeId};
@@ -217,6 +219,32 @@ fn toolbar_geometry(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Value {
     Value::Array(controls)
 }
 
+fn zoom_opener_id(harness: &Harness<'_, PhoTypesetApp>) -> egui::Id {
+    let label = zoom_label(harness);
+    let zoom = harness.get_by_role_and_label(egui::Role::Button, &label);
+    let (node, tree) = zoom.accesskit_node().locate();
+    assert_eq!(tree, TreeId::ROOT);
+    harness
+        .ctx
+        .memory(|memory| memory.focus_candidates().iter().find(|candidate| candidate.id.accesskit_id() == node).map(|candidate| candidate.id))
+        .expect("actual registered zoom opener")
+}
+
+/// Require both the accessibility report and the live Craft focus owner.
+/// The former alone can outlive the popup that held the preceding focus.
+fn assert_zoom_focus(harness: &Harness<'_, PhoTypesetApp>, focused: bool) {
+    let label = zoom_label(harness);
+    let zoom = harness.get_by_role_and_label(egui::Role::Button, &label);
+    assert_eq!(zoom.is_focused(), focused, "zoom opener AccessKit focus");
+    assert_eq!(pho_ui::runtime::focus::is_focused(&harness.ctx, zoom_opener_id(harness)), focused, "zoom opener live Craft focus");
+}
+
+fn zoom_popup_rect(harness: &Harness<'_, PhoTypesetApp>) -> egui::Rect {
+    let popup = zoom_opener_id(harness).with("popup");
+    assert!(egui::Popup::is_id_open(&harness.ctx, popup));
+    harness.ctx.memory(|memory| memory.area_rect(popup)).expect("actual zoom popup Area")
+}
+
 fn open_zoom(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, keyboard: bool) {
     assert!(!egui::Popup::is_any_open(&harness.ctx));
     let label = zoom_label(harness);
@@ -224,19 +252,21 @@ fn open_zoom(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, keyboard: boo
     if keyboard {
         harness.get_by_role_and_label(egui::Role::Button, &label).focus();
         frames(harness);
-        assert!(harness.get_by_role_and_label(egui::Role::Button, &label).is_focused());
+        assert_zoom_focus(harness, true);
         key(harness, egui::Key::Enter);
     } else {
         click(harness, egui::Role::Button, &label);
     }
     assert!(egui::Popup::is_any_open(&harness.ctx));
+    assert_zoom_density(harness, case);
 }
 
 fn escape_zoom(harness: &mut Harness<'_, PhoTypesetApp>) -> bool {
     key(harness, egui::Key::Escape);
     assert!(!egui::Popup::is_any_open(&harness.ctx));
     absent(harness, egui::Role::MenuItem, i18n::t("Fit page"));
-    harness.get_by_role_and_label(egui::Role::Button, &zoom_label(harness)).is_focused()
+    assert_zoom_focus(harness, true);
+    true
 }
 
 // Actual current menu order. Optional rows may be absent, notably the
@@ -296,6 +326,57 @@ fn fully_hit(bounds: egui::Rect, hit: egui::Rect) -> bool {
         && hit.contains(bounds.center())
 }
 
+/// Inspect emitted text shapes, not just the accessible full name, which
+/// could hide visual truncation or an overlap with the shortcut column.
+fn painted_menu_text(output: &egui::FullOutput, text: &str, row: egui::Rect) -> Option<egui::Rect> {
+    fn find(shape: &egui::Shape, text: &str, row: egui::Rect) -> Option<egui::Rect> {
+        match shape {
+            egui::Shape::Text(shape) if !shape.galley.elided && shape.galley.text() == text => {
+                let bounds = shape.galley.mesh_bounds.translate(shape.pos.to_vec2());
+                (bounds.is_positive() && row.expand(0.5).contains_rect(bounds)).then_some(bounds)
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, text, row)),
+            _ => None,
+        }
+    }
+    output.shapes.iter().find_map(|clipped| {
+        let rect = find(&clipped.shape, text, row)?;
+        clipped.clip_rect.expand(0.5).contains_rect(rect).then_some(rect)
+    })
+}
+
+fn assert_zoom_row_paint(harness: &Harness<'_, PhoTypesetApp>, case: Case, label: &str, row: egui::Rect) {
+    assert!((232.0..=290.0).contains(&row.width()), "{}: excessive or clipped zoom row {label:?}: {row:?}", case.name());
+    let text =
+        painted_menu_text(harness.output(), label, row).unwrap_or_else(|| panic!("{}: missing full painted menu label {label:?}", case.name()));
+    for (key, chord) in [("Zoom in", "="), ("Zoom out", "-"), ("Fit width", "0")] {
+        if label == i18n::t(key) {
+            let shortcut = crate::components::chord(chord);
+            let keys = painted_menu_text(harness.output(), &shortcut, row)
+                .unwrap_or_else(|| panic!("{}: missing full shortcut {shortcut:?} for {label:?}", case.name()));
+            assert!(text.right() + 4.0 <= keys.left(), "{}: menu label and shortcut overlap: {text:?}, {keys:?}", case.name());
+        }
+    }
+}
+
+fn assert_zoom_density(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> f32 {
+    let rect = zoom_popup_rect(harness);
+    assert_visible_rect(rect, case, "zoom popup");
+    assert!((248.0..=310.0).contains(&rect.width()), "{}: unexpectedly sized zoom popup {rect:?}", case.name());
+    let mut visible = 0;
+    for &(role, key) in POPUP_ROWS {
+        let label = i18n::t(key);
+        if let Some((row, hit)) = popup_row_hit(harness, role, label)
+            && fully_hit(row, hit)
+        {
+            assert_zoom_row_paint(harness, case, label, row);
+            visible += 1;
+        }
+    }
+    assert!(visible > 0, "{}: no fully hit-testable zoom rows", case.name());
+    rect.width()
+}
+
 /// Genuine pointer wheel in a currently drawn, actually interactive popup row.
 /// Scroll in either direction as needed, including after closing at 400% and
 /// reopening to choose Fit Page. AT nodes that are clipped or retained but
@@ -314,6 +395,7 @@ fn reveal_popup_action(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, rol
             {
                 action_bounds(harness, case, role, label, true);
                 assert_visible_rect(bounds, case, label);
+                assert_zoom_row_paint(harness, case, label, bounds);
                 return bounds;
             }
         } else if let Some(node) = harness.query_by_role_and_label(role, label) {
@@ -691,6 +773,124 @@ fn vux0b3_pdf_toolbar_geometry_and_controls() {
     assert!(i18n::set_language("en"));
 }
 
+fn edit_zoom_field(h: &mut Harness<'_, PhoTypesetApp>, case: Case, text: &str) {
+    let label = i18n::t("Zoom percentage");
+    action_bounds(h, case, egui::Role::TextInput, label, true);
+    h.get_by_role_and_label(egui::Role::TextInput, label).focus();
+    frames(h);
+    assert!(h.get_by_role_and_label(egui::Role::TextInput, label).is_focused());
+    // Actual platform Select All and text input, then the existing field
+    // Submit. Do not write the private zoom_input or zoom scale in the test.
+    h.key_press_modifiers(
+        if cfg!(target_os = "macos") {
+            egui::Modifiers::MAC_CMD | egui::Modifiers::COMMAND
+        } else {
+            egui::Modifiers::CTRL | egui::Modifiers::COMMAND
+        },
+        egui::Key::A,
+    );
+    frames(h);
+    h.event(egui::Event::Text(text.to_owned()));
+    frames(h);
+    let field = h.get_by_role_and_label(egui::Role::TextInput, label);
+    assert!(field.is_focused());
+    assert_eq!(field.accesskit_node().value().as_deref(), Some(text));
+}
+
+#[test]
+fn vux2c2_zoom_field_cancel_and_find_ownership() {
+    let matrix = cases(&[(900, 600)], &[150]);
+    assert_eq!(matrix.len(), 4);
+    for case in matrix {
+        let fixture = pdf_fixture(false);
+        let mut h = harness(case, &fixture, false);
+        settled(&mut h, case);
+        let probe = PdfProbe::new(&fixture, h.state());
+        let generation = h.state().pdf.display_generation();
+        let key_before = h.state().current_pdf_key().unwrap();
+        // Open Find through the actual Edit menu. Its separate row must
+        // survive precisely the Escape consumed by the zoom popup.
+        let edit = i18n::t("Edit");
+        h.query_by_role_and_label(egui::Role::Button, edit)
+            .or_else(|| h.query_by_role_and_label(egui::Role::MenuItem, edit))
+            .expect("Edit menu")
+            .click();
+        frames(&mut h);
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        // M1b-1 moved the existing Find route into the real Search child.
+        // Use its actual AccessKit identities, as the PR70 Find regression
+        // does; never open the search strip by mutating the app directly.
+        h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Search")).click_accesskit();
+        frames(&mut h);
+        let find_item = h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Find in PDF…"));
+        assert!(!find_item.accesskit_node().is_disabled());
+        find_item.click_accesskit();
+        frames(&mut h);
+        assert!(!egui::Popup::is_any_open(&h.ctx));
+        let find = i18n::t("Find in PDF");
+        assert!(h.get_by_role_and_label(egui::Role::TextInput, find).is_focused());
+        h.event(egui::Event::Text("p".to_owned()));
+        frames(&mut h);
+        assert_eq!(h.get_by_role_and_label(egui::Role::TextInput, find).accesskit_node().value().as_deref(), Some("p"));
+
+        for (text, scale) in [("125%", 1.25), ("87,5 %", 0.875)] {
+            let before = h.state().pdf.workspace_view().1;
+            open_zoom(&mut h, case, true);
+            edit_zoom_field(&mut h, case, text);
+            assert!((h.state().pdf.workspace_view().1 - before).abs() < 0.001);
+            key(&mut h, egui::Key::Enter);
+            assert!(!egui::Popup::is_any_open(&h.ctx));
+            assert!((h.state().pdf.workspace_view().1 - scale).abs() < 0.001);
+        }
+
+        open_zoom(&mut h, case, false);
+        edit_zoom_field(&mut h, case, "401%");
+        key(&mut h, egui::Key::Enter);
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        h.get_by_label(i18n::t("Enter 25–400%."));
+        assert!((h.state().pdf.workspace_view().1 - 0.875).abs() < 0.001);
+        edit_zoom_field(&mut h, case, "150%");
+        escape_zoom(&mut h);
+        assert!((h.state().pdf.workspace_view().1 - 0.875).abs() < 0.001);
+        assert_eq!(h.get_by_role_and_label(egui::Role::TextInput, find).accesskit_node().value().as_deref(), Some("p"));
+
+        // The restored opener must actually work. Press Enter immediately,
+        // without a second focus request, and require the same popup to open.
+        // Escape from its menu row is owned just like Escape from the field.
+        // Only the next, separate press closes the existing Find strip.
+        key(&mut h, egui::Key::Enter);
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        assert_zoom_density(&h, case);
+        let row = i18n::t("Fit page");
+        reveal_popup(&mut h, case, egui::Role::MenuItem, row);
+        h.get_by_role_and_label(egui::Role::MenuItem, row).focus();
+        frames(&mut h);
+        assert!(h.get_by_role_and_label(egui::Role::MenuItem, row).is_focused());
+        escape_zoom(&mut h);
+        assert_eq!(h.get_by_role_and_label(egui::Role::TextInput, find).accesskit_node().value().as_deref(), Some("p"));
+        key(&mut h, egui::Key::Escape);
+        absent(&h, egui::Role::TextInput, find);
+        absent(&h, egui::Role::Button, i18n::t("Close PDF search"));
+
+        // Clicking outside is not Escape, and must not steal the click or
+        // restore focus to the zoom button. The active tab is unchanged.
+        open_zoom(&mut h, case, true);
+        let area = zoom_popup_rect(&h);
+        let tab = h.get_by_role_and_label(egui::Role::Tab, "main.tex");
+        assert!(!area.contains(tab.rect().center()), "outside-click target must lie outside the actual popup Area");
+        tab.click();
+        frames(&mut h);
+        assert!(!egui::Popup::is_any_open(&h.ctx));
+        assert_zoom_focus(&h, false);
+        ready_pdf(&mut h, case, OLD_MARKER);
+        assert_eq!(h.state().pdf.display_generation(), generation);
+        assert_eq!(h.state().current_pdf_key(), Some(key_before));
+        probe.unchanged(h.state(), Some(&pdf_bytes(OLD_MARKER)));
+        eprintln!("VUX2c2 actual typed zoom / cancellation PASS {}", case.name());
+    }
+    assert!(i18n::set_language("en"));
+}
+
 fn picture_case(state: PdfState, case: Case) -> String {
     format!("{}-{}", state.name(), case.name())
 }
@@ -823,6 +1023,7 @@ fn vux0b3_pdf_toolbar_pictures() {
         record["export_button_enabled"] = json!(app.can_export_preview());
         record["zoom_popup_open"] = json!(popup);
         if popup {
+            record["zoom_popup_width_logical"] = json!(assert_zoom_density(&h, case));
             record["zoom_popup_rows"] = popup_inventory(&h, case);
             record["esc_focus_returned_to_trigger"] = json!(escape_zoom(&mut h));
         }
