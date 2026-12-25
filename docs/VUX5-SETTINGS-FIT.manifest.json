@@ -1,0 +1,2490 @@
+{
+  "schema": 1,
+  "evidence": "VUX-5 Settings R1 measured Settings-only compact width fix; strict actual geometry/paint and safe draft routes, paired synthetic raster, no wider/native/persistence/dependency/golden change.",
+  "audited_parent": "fd4ee2d602736083d8bc617d22148da46beea2fb",
+  "audited_parent_tree": "6251562130f804bbf096f3fdc613d3708e3494eb",
+  "historical_before_harness": "77679003874012f9a1307b68119d43576dff97bd",
+  "historical_r0_manifest": {
+    "sha256": "7ae0f2b50537a4cb1d9149137e462de3924ff9898114ff09e0e0f915502a6228",
+    "bytes": 43759
+  },
+  "tested_head": "05ceade60750c8072b533a6f829f006a1c2b7948",
+  "tested_tree": "7e8e4943dcce64528e08d8bca4de48af835a2f2f",
+  "runtime_patch_sha256": "6e5225ace751966678f12e25f3063302c35434820eb37f5eac95b2a36459d834",
+  "test_patch_sha256": "b43429379cb9ae1ada14053dd17d922d6b5811911b6cabe7adac5162fdde3fb3",
+  "tested_files": {
+    "crates/ui-egui/src/dialogs.rs": {
+      "sha256": "8b95abcede0a88a500d8f8d232226bfab980b7efff4e18f1b8ff04207bef9dd3",
+      "bytes": 203922
+    },
+    "crates/ui-egui/src/vux5_settings_qa.rs": {
+      "sha256": "0338634d3438fdb7667ee081a365716f30f1ec1bf38debb655db613771914964",
+      "bytes": 67395
+    },
+    "crates/ui-egui/src/vux0a_qa.rs": {
+      "sha256": "d5836788b0752d7100df4f9dcf9c92c3b3efab7f3ab05d48e1bfaaca16f6a882",
+      "bytes": 16354
+    },
+    "crates/ui-egui/src/app_dialogs.rs": {
+      "sha256": "55c648d25b4c3c9233449f834f95d6dc1942053fcd4ee5d0b92c081779f6b5b3",
+      "bytes": 104778
+    },
+    "crates/ui-egui/src/settings.rs": {
+      "sha256": "8a24497a32590d64fe029129cf522219e6efa846c937958528cae11443e13de6",
+      "bytes": 4754
+    },
+    "crates/ui-egui/src/widgets.rs": {
+      "sha256": "d517968f146fbfb0b3063ad2d7f16ae003dbc887804e9ebab313ac09f7342182",
+      "bytes": 44302
+    },
+    "crates/ui-egui/src/components.rs": {
+      "sha256": "3a7beb22c51269e8b84e6bbaf1c57f171af6270b3a1ad77c0e02448055e302cb",
+      "bytes": 58482
+    },
+    "crates/ui-egui/src/theme.rs": {
+      "sha256": "1553fc6050e53d4305d39822c03dc122543a19c85f0fe110342a8c541ec5b25e",
+      "bytes": 45891
+    },
+    "crates/ui-egui/src/lib.rs": {
+      "sha256": "c1a079a3f04d603f49127e76a8c7abf2c5c4e7d0d96cadf2f6d68cb0c21d71a6",
+      "bytes": 104284
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    }
+  },
+  "fit_scope": {
+    "default_width_share": 0.8,
+    "settings_only_width_share": 0.9,
+    "unchanged_height_share": 0.9,
+    "default_fit": "ContentCapped",
+    "natural_outer_width_normal_900_pt": 737,
+    "natural_outer_width_VI_compiler_900_pt": 806.625,
+    "all_other_dialogs_keep_default": true
+  },
+  "strict_isolated_child": {
+    "passed": 1,
+    "failed": 0,
+    "ignored_internal_child": 1,
+    "elapsed_seconds": 27.65,
+    "geometry": 168,
+    "variant": 16,
+    "flow": 8,
+    "ui_inventory": 499,
+    "page_control_rects_full": 476,
+    "footer_rects_full": 336,
+    "nav_rects_full": 1008,
+    "compared_to_R0_clipped_control_rects": 168,
+    "compared_to_R0_clipped_save_rects": 72,
+    "restored_previously_zero_intersection_switches": 18,
+    "restored_previously_zero_intersection_save": 6,
+    "variant_control_rects_full": 32,
+    "variant_footer_rects_full": 32,
+    "restored_variant_save": 16,
+    "required_text_clipped": 0,
+    "normal_control_ink_shapes": {
+      "switch-track": 336,
+      "switch-thumb": 456,
+      "control-face": 840,
+      "select-trailing-arrow": 168
+    },
+    "variant_control_ink_shapes": {
+      "control-face": 48,
+      "select-trailing-arrow": 8,
+      "switch-track": 48,
+      "switch-thumb": 50
+    },
+    "physical_pointer_full": 112,
+    "physical_pointer_partial": 0,
+    "no_pointer_AT_recovery": 0,
+    "AT_keyboard_focus_routes": 88,
+    "initial_cancel": 2,
+    "initial_close_child": 2,
+    "first_escape_closed": 4,
+    "second_escape_sent": 0,
+    "AI_wheel_attempts": 28,
+    "AI_model_moved": 0,
+    "live_settings_source_private_state_unchanged": true
+  },
+  "wider_geometry_normalization": {
+    "excluded_keys": [
+      "node",
+      "id",
+      "control_ink"
+    ],
+    "focus_retained": true,
+    "matched": 96,
+    "exact_equal": 96,
+    "before_canonical_json_sha256": "eb0bbc4530f7053cf5698ec6c56dc0140af025e3e3bf23471fba4f82f181d17c",
+    "after_canonical_json_sha256": "eb0bbc4530f7053cf5698ec6c56dc0140af025e3e3bf23471fba4f82f181d17c",
+    "compact_page_records_changed": 72
+  },
+  "R0_observation_wrapper_repeated": {
+    "passed": 1,
+    "failed": 0,
+    "elapsed_seconds": 27.28,
+    "geometry": 168,
+    "variant": 16,
+    "flow": 8
+  },
+  "safe_existing_regressions": {
+    "passed": 3,
+    "failed": 0,
+    "tests": [
+      "layout_preference_round_trips",
+      "merging_keychain_status_keeps_the_unsaved_provider_selection",
+      "vux1_actual_kit_button_faces_roles_focus_hover_press_and_disabled"
+    ]
+  },
+  "strict_workspace_clippy": {
+    "passed": true,
+    "elapsed_seconds": 23.64,
+    "args": "cargo clippy --workspace --all-targets --locked --offline -j1 -- -D warnings"
+  },
+  "paired_raster": {
+    "passed": 40,
+    "failed": 0,
+    "renderer": "actual WGPU/Vulkan lavapipe",
+    "elapsed_seconds": 14.65,
+    "plan_before": {
+      "sha256": "cea239371e1fb05a68905853d68558ad06f66035c3571f8c9b0b02866a4179c3",
+      "bytes": 16107
+    },
+    "plan_after": {
+      "sha256": "cea239371e1fb05a68905853d68558ad06f66035c3571f8c9b0b02866a4179c3",
+      "bytes": 16107
+    },
+    "fixture_files": {
+      "fixture-normal-main.pdf": {
+        "before": {
+          "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+          "bytes": 1455
+        },
+        "after": {
+          "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+          "bytes": 1455
+        }
+      },
+      "fixture-normal-main.tex": {
+        "before": {
+          "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+          "bytes": 626
+        },
+        "after": {
+          "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+          "bytes": 626
+        }
+      },
+      "fixture-normal-pho-typeset.toml": {
+        "before": {
+          "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+          "bytes": 37
+        },
+        "after": {
+          "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+          "bytes": 37
+        }
+      },
+      "fixture-normal-sections-method.tex": {
+        "before": {
+          "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+          "bytes": 332
+        },
+        "after": {
+          "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+          "bytes": 332
+        }
+      },
+      "fixture-typst-main.pdf": {
+        "before": {
+          "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+          "bytes": 1455
+        },
+        "after": {
+          "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+          "bytes": 1455
+        }
+      },
+      "fixture-typst-main.typ": {
+        "before": {
+          "sha256": "58d5852e5cdf6fd0e689d39218ceba5a7348e390eb0a996f924c0614aa0018c0",
+          "bytes": 50
+        },
+        "after": {
+          "sha256": "58d5852e5cdf6fd0e689d39218ceba5a7348e390eb0a996f924c0614aa0018c0",
+          "bytes": 50
+        }
+      },
+      "fixture-typst-pho-typeset.toml": {
+        "before": {
+          "sha256": "fc2b304000e1971d57b10b9a6c4e39e3836c41a35b051c8f8f4ab85efdd7294b",
+          "bytes": 18
+        },
+        "after": {
+          "sha256": "fc2b304000e1971d57b10b9a6c4e39e3836c41a35b051c8f8f4ab85efdd7294b",
+          "bytes": 18
+        }
+      }
+    },
+    "wide_png_and_pixel_identical": 2,
+    "compact_images_changed": 38,
+    "max_logical_pt_diff_outside_modal_union": 16.0,
+    "visual_review_all": 40,
+    "pairs": [
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "e6c5af40e68119fb8a137e55ef43a227cfd1695c1e6101539212a6b80491db79",
+          "bytes": 96038
+        },
+        "after_png": {
+          "sha256": "b05d16b2ebdac594d8b3ee7ff6fbe06a29db4f38f7d2d2a2a907dfd747caf599",
+          "bytes": 97743
+        },
+        "before_geometry": {
+          "sha256": "1d7484bb40b9a1c1ac194385ec21f26067ad1c0bf3951611e3e1ec8558ee5d83",
+          "bytes": 40730
+        },
+        "after_geometry": {
+          "sha256": "c9e624c59a9bcf4ed8b41c0824a00fb2481d02a5ac8ca44407f4dea18051dd90",
+          "bytes": 40718
+        },
+        "rgb_changed_pixels": 36920,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "8bf839c4dc9c186ea989b3e67f9ee667b6f248b26205d0e650775693902be1f8",
+          "bytes": 93658
+        },
+        "after_png": {
+          "sha256": "434f66ffe503d281ed9448391f7a3af735356c58a23fe9817eb989a4b9a117e5",
+          "bytes": 95474
+        },
+        "before_geometry": {
+          "sha256": "bdbead263371474cb5b28db4dbf30548c7a14183c758b6cc25011e0bc7718bdc",
+          "bytes": 40728
+        },
+        "after_geometry": {
+          "sha256": "c979eee23612d708818451018613b39339e163a4fcec927baa26cba1d09a7df1",
+          "bytes": 40716
+        },
+        "rgb_changed_pixels": 36295,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "78ef8f3257bbb95031baf9ed7c5b45e97f33c9035dca872297079e824a810a7a",
+          "bytes": 103110
+        },
+        "after_png": {
+          "sha256": "3fb28f8930beea268c4cb1d7296f3ecb28ae1db5e861fe036dc3938c18ea7712",
+          "bytes": 104925
+        },
+        "before_geometry": {
+          "sha256": "8b36e4c4074f9f70b88711997c4f76892b38e60787ca816c473984305f7e2881",
+          "bytes": 41448
+        },
+        "after_geometry": {
+          "sha256": "1fd649b967ccfb05b76bd3b88f7ca423d483a123da9016d953c8c0e8ced17eda",
+          "bytes": 41436
+        },
+        "rgb_changed_pixels": 40041,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "b577dead5b414200d9b0419afb1b509084d0b206b4911fb76b32a88a234a10b9",
+          "bytes": 101066
+        },
+        "after_png": {
+          "sha256": "b164269054e16f73b9cb9f63f2927e2e3f0ae72f20e0d2265094b73c93357cb5",
+          "bytes": 103114
+        },
+        "before_geometry": {
+          "sha256": "b448c9bc7f62d3d6a88a5930d987f84991452cd7d99e4eaf2ca77ea5f495a7c2",
+          "bytes": 41446
+        },
+        "after_geometry": {
+          "sha256": "c578caec05b67dda6a08cc43d223e8ba026c12ff51aed75092c57f84dedd0129",
+          "bytes": 41434
+        },
+        "rgb_changed_pixels": 39404,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "c866dae56285c5921313cca3475e08f223f1409833a21b0178a54ea9b7682466",
+          "bytes": 79140
+        },
+        "after_png": {
+          "sha256": "9d5ed6d4229eab2f6b4f3a7ca10a2f6b542b11090fb22d0373ef7f8b9b48b7da",
+          "bytes": 79237
+        },
+        "before_geometry": {
+          "sha256": "916e0b05572d62198745385452446ceebe9cd804702d6a65eb071a215e5f52bc",
+          "bytes": 25852
+        },
+        "after_geometry": {
+          "sha256": "2599bbff3f982671a2ccb471e806a9ffb69bae5044adb8e99b0b568c357cbe4b",
+          "bytes": 25846
+        },
+        "rgb_changed_pixels": 31129,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "7ea7c46c1051e2a6f1db09a1da91af7e03a7d6870f9f898a32cc5c85978c8e14",
+          "bytes": 77058
+        },
+        "after_png": {
+          "sha256": "5af2f79971af42c20eb652f36a1779d6fb79f84ae9ca1aa3e3f962518042e583",
+          "bytes": 77286
+        },
+        "before_geometry": {
+          "sha256": "ec8eb8cb8cf53c2c0e5719909035e52b9007e44649ad56a62feb84ffbc02e751",
+          "bytes": 25850
+        },
+        "after_geometry": {
+          "sha256": "a22bb4c9dfcf24e1d4db3fe8997408045b507150695f5de127384f336ca2fecb",
+          "bytes": 25844
+        },
+        "rgb_changed_pixels": 30474,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "3d2ca656cd11651295eb03efedc66ed578f49d221e6d160766c8804fa6eab139",
+          "bytes": 80497
+        },
+        "after_png": {
+          "sha256": "4b8cee7e0e27ac12d5b132488227b99962390239a9735af6db32e32bc18b2378",
+          "bytes": 80611
+        },
+        "before_geometry": {
+          "sha256": "d0388245070378774e6e6ccd3167977295b75c090d505a4f77e11375d0644ad8",
+          "bytes": 26191
+        },
+        "after_geometry": {
+          "sha256": "b1a50c74fbb5034f98d6d5f748d845913641d802bb20ec96cc7cd32daac82fba",
+          "bytes": 26185
+        },
+        "rgb_changed_pixels": 31689,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "39e05b9f2c3b59e116735aa95e3a298803718fac4985d37fe1151152104b6a2e",
+          "bytes": 78659
+        },
+        "after_png": {
+          "sha256": "8d54b0e71ec32d54f88fd7d801ed1a5b6d1d1ac68f0d4c720c8c76de4bc50c4d",
+          "bytes": 78881
+        },
+        "before_geometry": {
+          "sha256": "8a056b27320ebed19aad85f353e535a5b497f5b91b36af3bca408a081e2165c7",
+          "bytes": 26189
+        },
+        "after_geometry": {
+          "sha256": "679bd3e442c1e19291659d1a40b1cb66c6c5156c3d4cce06196859a5829b778d",
+          "bytes": 26183
+        },
+        "rgb_changed_pixels": 31040,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "422959158446f1cb56d892bec9201802f7d63428fac1146acf9c75529ae0984f",
+          "bytes": 105025
+        },
+        "after_png": {
+          "sha256": "dfec5bd8b890014f8b317ac16e23d751ed512da6c9d5a3fa1cdf8f3e557e3274",
+          "bytes": 105957
+        },
+        "before_geometry": {
+          "sha256": "7ba014a2bf46c422c5c3677ee708cb7fd041b136b31bda6a22f0dea883c72ac4",
+          "bytes": 44112
+        },
+        "after_geometry": {
+          "sha256": "9bfcb9016fd99c4f94c63dabc53dd6d7de8d80753213a552eb39298814d08754",
+          "bytes": 44100
+        },
+        "rgb_changed_pixels": 39958,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "641555f06b946b6e251d4c23b4ed072b880d8a8a2787d16fae717c797d7fa401",
+          "bytes": 102834
+        },
+        "after_png": {
+          "sha256": "319c8abeb9dee7b1f1cfd82ac821f65996ea521136980ef705affaf3d31637de",
+          "bytes": 103913
+        },
+        "before_geometry": {
+          "sha256": "8f33729ff6884480973e5abcbec5fb016530bdd9a2bbee0d9aeaa75d43f18a53",
+          "bytes": 44110
+        },
+        "after_geometry": {
+          "sha256": "a65b2531393a6e8b061f5843b21fc62a22a790d8460319eeab1b454d3b097816",
+          "bytes": 44098
+        },
+        "rgb_changed_pixels": 39402,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "e92b4cb88e95460d49805b58037c578b0e29e3c484be8a99194609c062061a7f",
+          "bytes": 105102
+        },
+        "after_png": {
+          "sha256": "73a2e6d87685ad91aea81c8522843d7062dff0256f2318710a884354b9180e20",
+          "bytes": 108462
+        },
+        "before_geometry": {
+          "sha256": "babb22db0c6e4ca32e8c77f57d5ad914ae41c12a9b9e9da78323d102051aaeae",
+          "bytes": 44903
+        },
+        "after_geometry": {
+          "sha256": "7b8de41ca9acc5916a2dccde4cbfe620773b75bff2f0190a6d42f314ce451070",
+          "bytes": 44946
+        },
+        "rgb_changed_pixels": 73749,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          37,
+          81,
+          864,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          47.0,
+          85.0,
+          853.625,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "54e83419543b9ef785c09a96457c9e517a06f1c01f75aea3e48019b558fb8976",
+          "bytes": 102817
+        },
+        "after_png": {
+          "sha256": "5dde05ef9176723e7dd2a8055fce1a7988ccac5007e2446400674a3daa14da82",
+          "bytes": 106546
+        },
+        "before_geometry": {
+          "sha256": "c033f0889683aede67917840c9ff29029e23e88e0c80307f05b444246e2ba48c",
+          "bytes": 44901
+        },
+        "after_geometry": {
+          "sha256": "763c3cec8ad3ab87347d5358428bbcee4818130e59614efed9ffd39673af07a4",
+          "bytes": 44944
+        },
+        "rgb_changed_pixels": 73038,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          37,
+          82,
+          864,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          47.0,
+          85.0,
+          853.625,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "c0ba2439e81ca7fcb27c4aa2ee788d93bbc8f0c1bd30eb0b3141963fea1fe1fe",
+          "bytes": 80049
+        },
+        "after_png": {
+          "sha256": "83c19c4590025099aa1e19032db25b0f2b011252a24cbeb7e56df28da0dd21a4",
+          "bytes": 80220
+        },
+        "before_geometry": {
+          "sha256": "6212a9b9b96a1dd8fbaa95f8ba36bb234f80448f0648105fee22fe70d4bfa4ce",
+          "bytes": 31238
+        },
+        "after_geometry": {
+          "sha256": "a5182cff2df9106e210a6a4c0dbda78cd55b6c8c23bce4dffe7aa335392fa72d",
+          "bytes": 31230
+        },
+        "rgb_changed_pixels": 31652,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "6139e3ef900746ec6218c2b1e8723a35658c6573e7a33ab5d66f419fe44aaf66",
+          "bytes": 78098
+        },
+        "after_png": {
+          "sha256": "24245f344c33f0ca6c09fb044d4edbe199805937f39a3222bbe502cfc02aeb36",
+          "bytes": 78565
+        },
+        "before_geometry": {
+          "sha256": "550c4e5a2a1aefb7d468d5f7899ec08fabbd061237c3410db710813097b8d5e6",
+          "bytes": 31234
+        },
+        "after_geometry": {
+          "sha256": "23d3858616189bcd659c76d157ae41ec1304b33d8c4a961853ad265a0a9f598c",
+          "bytes": 31226
+        },
+        "rgb_changed_pixels": 30991,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "9b02311331a909a32248a9464c535e2cd384f8d482a1fe63e9ad481d96e6bfa8",
+          "bytes": 82380
+        },
+        "after_png": {
+          "sha256": "dd1bc4484d28976ea03bc8e7ee012b758e2e52b55b0e900d3f93ebe8f47770fb",
+          "bytes": 82781
+        },
+        "before_geometry": {
+          "sha256": "a1bd2b661b01c987b2555a6e7b918c0cd68ff5ced6093aa7becd18618fc561ba",
+          "bytes": 31522
+        },
+        "after_geometry": {
+          "sha256": "14368d8038d14b4e220abaf8efd8f41f42e444733cdd56951fad56864497d979",
+          "bytes": 31514
+        },
+        "rgb_changed_pixels": 32075,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "70c0b9a7f3ba9b74731ce694a555f6f2a3506f26f51b44192354053261942241",
+          "bytes": 80155
+        },
+        "after_png": {
+          "sha256": "41924d21baae0e41d640a87ebf7c7ef8e7565b42be8512ec9be937e247c1e097",
+          "bytes": 80639
+        },
+        "before_geometry": {
+          "sha256": "612f8f57a8aa0d795e76a05ccf7145d583a5f0dbd6122f397e5ee69544d6932b",
+          "bytes": 31520
+        },
+        "after_geometry": {
+          "sha256": "cc94d58e90563ef83da2eb66cd66bf0049a909fa42eb8d9578cab05b44b0a4d5",
+          "bytes": 31512
+        },
+        "rgb_changed_pixels": 31341,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "60c08b3221f6bb261b1cd6099141bda88632c74dd7592f9a1ea49a9c3969140e",
+          "bytes": 118161
+        },
+        "after_png": {
+          "sha256": "5679137a91c8b30a5106afc587150292e0f3787a0594ef60f37c5d67185a4740",
+          "bytes": 118533
+        },
+        "before_geometry": {
+          "sha256": "e342e42f93e7c3e86a20da3d05518299b8a7d820015af0431b118bee07af1bcc",
+          "bytes": 46619
+        },
+        "after_geometry": {
+          "sha256": "542060566bb2ba8e3af67852223cb65f89c5629dae6c747390062ab4b82039c5",
+          "bytes": 46609
+        },
+        "rgb_changed_pixels": 45157,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "bde745b76fd302a53966916cc1abf9faeb360148adbf7f01ce0250815fb147ca",
+          "bytes": 115455
+        },
+        "after_png": {
+          "sha256": "8d998b60a891be7102be85a06f2a9e4d50f9178feb08ef4c0ce0ff4a52878ee4",
+          "bytes": 116047
+        },
+        "before_geometry": {
+          "sha256": "cf9f477a7d54b6f2c570f9cc18fe7ba980b04371dcdbbedaa52fc8d48d30e9e0",
+          "bytes": 46617
+        },
+        "after_geometry": {
+          "sha256": "053fa441bea95c84d45f6d2937ae703e6b47616f4c2e06093eb5168df3836cae",
+          "bytes": 46607
+        },
+        "rgb_changed_pixels": 44485,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "ec3897f772517ca62303f25e87fd4a515b4c000f1dc62a5e436aba29c0375dad",
+          "bytes": 123998
+        },
+        "after_png": {
+          "sha256": "2150b63cd4217e355d51c6663ce22c002b9f800029283044430c392ff84d3811",
+          "bytes": 124424
+        },
+        "before_geometry": {
+          "sha256": "c44874aa091403364591413627bd2a4ba3f4ddf56beeda0555ac92d4727e8388",
+          "bytes": 47190
+        },
+        "after_geometry": {
+          "sha256": "91daab84e84f9b94d16786a053ddc930281115520adf6d5efa808d7b1ca0051c",
+          "bytes": 47180
+        },
+        "rgb_changed_pixels": 47606,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "01d82d733ad2311528fa48d17954b97c8727c5041ec1a0c1dc685e0878bab5ec",
+          "bytes": 121400
+        },
+        "after_png": {
+          "sha256": "eec52541d0f13206e62ca872d15785e08822c92f4bbe2b614ed4e881e5d0664e",
+          "bytes": 121873
+        },
+        "before_geometry": {
+          "sha256": "883df3737302835b163458c7f290dc00d7a2ead287f85c1cf4ebb927789d6004",
+          "bytes": 47188
+        },
+        "after_geometry": {
+          "sha256": "66639dcb86ede1b67558333fd47bab150c1b12e54a19cfdd9f948db537f30365",
+          "bytes": 47178
+        },
+        "rgb_changed_pixels": 46936,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "b0396586a06b27167767b7063924b6ed1d269d8591337b670a021c06cb0b7f00",
+          "bytes": 86784
+        },
+        "after_png": {
+          "sha256": "c5e3f1dd1ccfc9ae5c16af3964b98d362a0672c7c01bb998a618f8c451bda888",
+          "bytes": 87110
+        },
+        "before_geometry": {
+          "sha256": "a1974351e64da235896fb98782ea86528ec2d61bd08a06ac87920324e62c1f4c",
+          "bytes": 26072
+        },
+        "after_geometry": {
+          "sha256": "0c8c6af5ead26fb9301a628a0271e4a0da15e90ee9996c7c1f35f7220b83f0fe",
+          "bytes": 26065
+        },
+        "rgb_changed_pixels": 33263,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "1efb3c095bd79139d4e7a997a9c1a83bf9b1e094c30c3e99a44fe5d8d77e2fdb",
+          "bytes": 84853
+        },
+        "after_png": {
+          "sha256": "ca2f07d41f28460c1c61506f953100eb4447641f1eee2231134876c6abdc05b5",
+          "bytes": 85278
+        },
+        "before_geometry": {
+          "sha256": "c46e9403b9c19cfc661909b8261af02c7c5256f91065753ae2a98eb3432c07c4",
+          "bytes": 26070
+        },
+        "after_geometry": {
+          "sha256": "13f90f5e073a1ba2f16915336e0043976f48dca169e6a65daa5f38a26f7a29b8",
+          "bytes": 26063
+        },
+        "rgb_changed_pixels": 32580,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "b8bddc50d1ea340b6ffb1470be1c4f70cf854a5f5b3ca4d5404e1511f31466ab",
+          "bytes": 89028
+        },
+        "after_png": {
+          "sha256": "9172fb9261765015df767310e57b12134b21b65372208868cfd3a356b5abb141",
+          "bytes": 89222
+        },
+        "before_geometry": {
+          "sha256": "88d400aabfcef44a550ba2e24297cbeba32548b09158a706e0c40a3b76e58388",
+          "bytes": 26537
+        },
+        "after_geometry": {
+          "sha256": "a290a3708a6651a9aef2bbc5826321f30a456807b0969bcf77b3dc4ce3e7d744",
+          "bytes": 26534
+        },
+        "rgb_changed_pixels": 34656,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "5655e1af3b1ff1723ddc9113533a42fc3e71753e241893e824518f0f7ead91f9",
+          "bytes": 87121
+        },
+        "after_png": {
+          "sha256": "f8d454657faf7520a6c63476f78e9d3fd77efa5000afa9abf05dd40233f8ff6e",
+          "bytes": 87408
+        },
+        "before_geometry": {
+          "sha256": "4e82557ab60c127318a1833d4eb611c464b8e4153f621a5726ff0a62198e6904",
+          "bytes": 26535
+        },
+        "after_geometry": {
+          "sha256": "dd4edfe525763b90557786339b5372400e692776aece4c83e05b547f38995475",
+          "bytes": 26532
+        },
+        "rgb_changed_pixels": 33962,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "17f3058e150feaefc6c1a4b8bd09298b522037b2bbdead324f1785ceb4c3a333",
+          "bytes": 91070
+        },
+        "after_png": {
+          "sha256": "7c286390e282eb00809a44b01388c594847145b523f6ef5705c8e02aac45cc47",
+          "bytes": 91750
+        },
+        "before_geometry": {
+          "sha256": "e5efccf162d31b3fad088c168472c3f86a81395d312466aba2a9dd7a6f3398bd",
+          "bytes": 45543
+        },
+        "after_geometry": {
+          "sha256": "e163f5fad50d8f98863689117c2558f80aae92388cfe3a92919e01b161fbfbb7",
+          "bytes": 45533
+        },
+        "rgb_changed_pixels": 38288,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-missing-dictionary-spelling-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "missing-dictionary",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "70de62c10b0239ee73617405626fd435bab6f9b9a56543724599fdbcea7c87bd",
+          "bytes": 83448
+        },
+        "after_png": {
+          "sha256": "146b249266ed2bb737185c197412d7fc9be262f8c11a05da120209fa77837d98",
+          "bytes": 83549
+        },
+        "before_geometry": {
+          "sha256": "368bd00ba094b764e21099e69653c9993d81d9396ab68d3a357cbdb1e8945cf3",
+          "bytes": 27817
+        },
+        "after_geometry": {
+          "sha256": "a83619296aaa32b2fda27fe2dee434dc0f136dbf0ede96e45744f64972a813fd",
+          "bytes": 27811
+        },
+        "rgb_changed_pixels": 32639,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-ai-unavailable-ai-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "ai-unavailable",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "a141ed2fcc7e8d72cf25c1ce7a6ee15dd98c21cd1204d8f6066515e966f92c0a",
+          "bytes": 65517
+        },
+        "after_png": {
+          "sha256": "8e2820b19dc928c43bcce1ff3cb0ed11ed8f78622860b6ed1b7ba92f29834836",
+          "bytes": 65367
+        },
+        "before_geometry": {
+          "sha256": "511d30b692b68e5333012d7c6efe22058c382f48d567f6d79d6e35e621f1c5e1",
+          "bytes": 21927
+        },
+        "after_geometry": {
+          "sha256": "00f7e16c7866e0f762cd8220d56925a38d3705fb5ab5c5866878f951bf45f7d7",
+          "bytes": 21923
+        },
+        "rgb_changed_pixels": 26030,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-latex-non-draft-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "latex-non-draft",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "49104f8412b890758911dbdffda695e1396e31823fde369410bbaff724e302ae",
+          "bytes": 101909
+        },
+        "after_png": {
+          "sha256": "f065ed3b633c93277fa71cd1fcc07fae5b9a5a9ff46450d18084e5f9b3824656",
+          "bytes": 102791
+        },
+        "before_geometry": {
+          "sha256": "b17ccb2b064a9dae0d37c87cbf984a941d5d0defb1d9f00d7865caf6cf6646b4",
+          "bytes": 44088
+        },
+        "after_geometry": {
+          "sha256": "4ac99ba6ab6e10ab5ec9f42d6ab693283d93d8f102bf41e37b2991d48f415b40",
+          "bytes": 44077
+        },
+        "rgb_changed_pixels": 39354,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-after-wheel-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": true,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "60c08b3221f6bb261b1cd6099141bda88632c74dd7592f9a1ea49a9c3969140e",
+          "bytes": 118161
+        },
+        "after_png": {
+          "sha256": "5679137a91c8b30a5106afc587150292e0f3787a0594ef60f37c5d67185a4740",
+          "bytes": 118533
+        },
+        "before_geometry": {
+          "sha256": "31aa771fcfe1cf41fefe07afa7ea8e85c10e53a718a1afec779ee8cdf906423e",
+          "bytes": 46917
+        },
+        "after_geometry": {
+          "sha256": "c440b76ef0dd774260d5643226948c16eb52887513cb482bb38e6fb5d22c649a",
+          "bytes": 46907
+        },
+        "rgb_changed_pixels": 45157,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "f888a1e0e4b872cf17dd39b5c7c63cadec506b6cf40e3671ae8ffa0eda300d08",
+          "bytes": 89593
+        },
+        "after_png": {
+          "sha256": "1684c95b3966ab902be43dbc2a5a5c311984ad57c5cfa53a8e6ff197fef22f11",
+          "bytes": 90389
+        },
+        "before_geometry": {
+          "sha256": "a7602898068af31dad12e13fc7e0b31ad75b3834ade4225ca579fc19601db008",
+          "bytes": 45541
+        },
+        "after_geometry": {
+          "sha256": "e0ff0593f99600b15d56cb31e7408b74035d96f419ff2064fcc37509696637eb",
+          "bytes": 45531
+        },
+        "rgb_changed_pixels": 37575,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "f712700746e9c381aecbc411583b07098ff3c896ce8f832dbcb2147fab175b0d",
+          "bytes": 91757
+        },
+        "after_png": {
+          "sha256": "a2641f97eb7d28419dbada228f8de24179ce82a0ac0ede2270990e3bc94bd11b",
+          "bytes": 92490
+        },
+        "before_geometry": {
+          "sha256": "37f3cfa819383c791b590c567a8daf388ab08582d3231f59d6de905b7c66c98f",
+          "bytes": 46200
+        },
+        "after_geometry": {
+          "sha256": "7976ee9b77eb3fb7d79bb0e4c53e8ab4d6ced7390baf23589701aa831a007bd2",
+          "bytes": 46190
+        },
+        "rgb_changed_pixels": 39394,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          81,
+          829,
+          531
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 16.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "beb448b9ee1ec541dbd410c522483beba4171747c692d11d7c8fba6c40ed1d7f",
+          "bytes": 90350
+        },
+        "after_png": {
+          "sha256": "4411cd17e122a06d785265ef8a99ea9414681a1b5115575a9e1aa897ee860604",
+          "bytes": 91212
+        },
+        "before_geometry": {
+          "sha256": "fd1e4fbb68da85df7699b6a60e4ef5e88720d80b4d69a5b3968bccb034beede5",
+          "bytes": 46198
+        },
+        "after_geometry": {
+          "sha256": "1618065b36622cc0ec8e1513293e360887c6092a0146dba8f6d1ae3dea80e147",
+          "bytes": 46188
+        },
+        "rgb_changed_pixels": 38653,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-missing-dictionary-spelling-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "missing-dictionary",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "111d9cdac030f7d06a66e68263b711abf5d98127da66fe894d1ecd12552d8611",
+          "bytes": 82241
+        },
+        "after_png": {
+          "sha256": "f4b1bcc293e57a11bc31a8d086c84eb9e30c1e5b4f602696b69e3e94d56df21e",
+          "bytes": 82471
+        },
+        "before_geometry": {
+          "sha256": "701c1060e75526332ca3c77b43c5cafde53a496617f36201b05ef4d230cde3c6",
+          "bytes": 28173
+        },
+        "after_geometry": {
+          "sha256": "29072dff38e44c48761689e75888a976d70f0fa0daf7d6bde5edd09fbd091ce2",
+          "bytes": 28167
+        },
+        "rgb_changed_pixels": 32389,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-ai-unavailable-ai-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "ai-unavailable",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "a36df7b83354be550f32ba3ca9bd1feda784a32d2ca33105c6e64c970a1577d1",
+          "bytes": 66715
+        },
+        "after_png": {
+          "sha256": "b0ec6b2eed607b2db842bac8c78e1895a9b00d9b7f4b944ea6292c73cb35c351",
+          "bytes": 66698
+        },
+        "before_geometry": {
+          "sha256": "9e64eeca5b826b04a5fd71e08d22feccdb22cf7acc5b64a1c1dade7d6fe85649",
+          "bytes": 22134
+        },
+        "after_geometry": {
+          "sha256": "ced68a5a78a16ba9f6b2935d5c792acfeec82e86e32a3ad9cc5b2c2b00ba8f1f",
+          "bytes": 22130
+        },
+        "rgb_changed_pixels": 25994,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-latex-non-draft-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "latex-non-draft",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "40465e498a49f4f69c49dc16a6fd0cf069e8507b1a52e4c55eb705dc8968f284",
+          "bytes": 99643
+        },
+        "after_png": {
+          "sha256": "cc5dbdf61b9ddec0068935c0bdde670f5aa9dcead0d2f9a217a51c62fce614ac",
+          "bytes": 101659
+        },
+        "before_geometry": {
+          "sha256": "f9829bc52de7d28a86f3cbb85232a2c726209e876365e1f8d1b2e38fedd984a6",
+          "bytes": 44830
+        },
+        "after_geometry": {
+          "sha256": "7252f0c2b9c9abc4f0ec2eaafda7a840c7d3bbe0e9a9ed291f7269ee2064e292",
+          "bytes": 44875
+        },
+        "rgb_changed_pixels": 72139,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          37,
+          82,
+          864,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          47.0,
+          85.0,
+          853.625,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-after-wheel-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": true,
+        "physical": [
+          900,
+          600
+        ],
+        "before_png": {
+          "sha256": "01d82d733ad2311528fa48d17954b97c8727c5041ec1a0c1dc685e0878bab5ec",
+          "bytes": 121400
+        },
+        "after_png": {
+          "sha256": "eec52541d0f13206e62ca872d15785e08822c92f4bbe2b614ed4e881e5d0664e",
+          "bytes": 121873
+        },
+        "before_geometry": {
+          "sha256": "8b927a7a8c2955512b7998f23878f09fca5739a466de7e2c87cdc7bbb4c94858",
+          "bytes": 47486
+        },
+        "after_geometry": {
+          "sha256": "57394652249db437772e398505c48f3e1577e2d63043876b03621f70595899cd",
+          "bytes": 47476
+        },
+        "rgb_changed_pixels": 46936,
+        "rgb_total_pixels": 540000,
+        "rgb_diff_bbox": [
+          72,
+          82,
+          829,
+          530
+        ],
+        "modal_union_physical_bounds": [
+          82.0,
+          85.0,
+          819.0,
+          515.0
+        ],
+        "max_logical_pt_outside_modal_union": 15.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-1920x1080-en-light-100",
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1920,
+          1080
+        ],
+        "before_png": {
+          "sha256": "0ce39efc0a0d8eee67fb12d261236974a8fd2f62529093cff1ab53381c0396ab",
+          "bytes": 253094
+        },
+        "after_png": {
+          "sha256": "0ce39efc0a0d8eee67fb12d261236974a8fd2f62529093cff1ab53381c0396ab",
+          "bytes": 253094
+        },
+        "before_geometry": {
+          "sha256": "6e9d56def9ca3934ca4e43d09ebb06ef7a3c7a61ba545347545064655261f125",
+          "bytes": 46776
+        },
+        "after_geometry": {
+          "sha256": "3294d174d2f38af0bc8ccfebc54b8c46d61a759e189e0f44ca6e129d987e2d55",
+          "bytes": 46776
+        },
+        "rgb_changed_pixels": 0,
+        "rgb_total_pixels": 2073600,
+        "rgb_diff_bbox": null,
+        "modal_union_physical_bounds": [
+          592.0,
+          325.0,
+          1329.0,
+          755.0
+        ],
+        "max_logical_pt_outside_modal_union": 0.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-1920x1080-vi-dark-100",
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1920,
+          1080
+        ],
+        "before_png": {
+          "sha256": "b8ab64493552f95f1613222e1367ad928f066199d80fd29d6d80c425d23f64a1",
+          "bytes": 251006
+        },
+        "after_png": {
+          "sha256": "b8ab64493552f95f1613222e1367ad928f066199d80fd29d6d80c425d23f64a1",
+          "bytes": 251006
+        },
+        "before_geometry": {
+          "sha256": "38d15803c97a6dfedfd9f0d4cc7ac1f5017181e220a63274b27c088f9e6d7f62",
+          "bytes": 47345
+        },
+        "after_geometry": {
+          "sha256": "7a094ec19b05f9f9ad3619104054e77a2fdeb430cb6d66de35e57e5efe155444",
+          "bytes": 47345
+        },
+        "rgb_changed_pixels": 0,
+        "rgb_total_pixels": 2073600,
+        "rgb_diff_bbox": null,
+        "modal_union_physical_bounds": [
+          592.0,
+          325.0,
+          1329.0,
+          755.0
+        ],
+        "max_logical_pt_outside_modal_union": 0.0,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-dark-125",
+        "case": {
+          "case": "workspace-900x600-en-dark-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1125,
+          750
+        ],
+        "before_png": {
+          "sha256": "e6aa77cb0331e28e315700b57ec04e690496e47ee38ac99582af5844a5bd0532",
+          "bytes": 157182
+        },
+        "after_png": {
+          "sha256": "7453f772a8f3a198483857636b5f855d71865d7077afb2a882f6f50e1cb721fd",
+          "bytes": 157741
+        },
+        "before_geometry": {
+          "sha256": "490dfd8e40d099150cd4a00f302375e063c1e139ddb649cae5997214429e187d",
+          "bytes": 48887
+        },
+        "after_geometry": {
+          "sha256": "e692be63ef378d5f40b1fc307dfa641968847123a3569269b74939d7011295a5",
+          "bytes": 48847
+        },
+        "rgb_changed_pixels": 70492,
+        "rgb_total_pixels": 843750,
+        "rgb_diff_bbox": [
+          90,
+          102,
+          1035,
+          663
+        ],
+        "modal_union_physical_bounds": [
+          101.9921875,
+          106.02344512939453,
+          1023.2421875,
+          643.2734680175781
+        ],
+        "max_logical_pt_outside_modal_union": 15.7812255859375,
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-light-150",
+        "case": {
+          "case": "workspace-900x600-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1350,
+          900
+        ],
+        "before_png": {
+          "sha256": "550aeb20da3e2310779ae2ed02a29e01b26e1def241a6e5193a79d4819cda8b2",
+          "bytes": 210491
+        },
+        "after_png": {
+          "sha256": "26a3fea0f4e24e5a15dd912389dd0ba77cf93cee7eebcb48f85a146ec30d6552",
+          "bytes": 211135
+        },
+        "before_geometry": {
+          "sha256": "6fd45d0c5ea224a17a64d913da180c33ae38ef9135405253ad1861d85d6f0919",
+          "bytes": 49004
+        },
+        "after_geometry": {
+          "sha256": "163c6a20838a4cf156ed38219da0902db845fd6efa7ccfe28d3fdc871cb0d6a6",
+          "bytes": 49436
+        },
+        "rgb_changed_pixels": 104032,
+        "rgb_total_pixels": 1215000,
+        "rgb_diff_bbox": [
+          107,
+          121,
+          1243,
+          796
+        ],
+        "modal_union_physical_bounds": [
+          122.015625,
+          126.99217987060547,
+          1227.515625,
+          772.4922180175781
+        ],
+        "max_logical_pt_outside_modal_union": 15.671854654947916,
+        "source_private_state_unchanged": true
+      }
+    ]
+  },
+  "logs": {
+    "controls": {
+      "name": "dot-vux5-settings-fit-05ceade-controls.log",
+      "sha256": "ff2a5e83a076c39033067ed4424b24bc0e5ece8b30de6767132be5ef5768c41a",
+      "bytes": 4625307
+    },
+    "old-clippy": {
+      "name": "dot-vux5-settings-fit-05ceade-old-clippy.log",
+      "sha256": "b274bdba2eab03655f1d87b823d8dcca14c09bf81012ad2b0f83cc9b013f9cae",
+      "bytes": 4306060
+    },
+    "raster": {
+      "name": "dot-vux5-settings-fit-05ceade-raster.log",
+      "sha256": "720af59830380cb71b5675407112c09ffdea757480090b1e398c685eff92f378",
+      "bytes": 6459
+    }
+  },
+  "before_raw_control_log": {
+    "name": "dot-vux5-settings-7767900-controls.log",
+    "sha256": "3b52e68653d4480573760aab62c6aae8974f17486765a29e2475909c688785dd",
+    "bytes": 4287655
+  },
+  "out_of_scope": "No actual live opening or Save/key/provider/reference/build routes, real keychain/session/source/settings/network, global layout/dependency/golden changes, native WM/IME/AT three-OS acceptance, integrated gate/CI claim."
+}
