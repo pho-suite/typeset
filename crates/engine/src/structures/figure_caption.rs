@@ -686,6 +686,9 @@ mod tests {
             format!("\\begingroup\n{SIMPLE}\\endgroup"),
             format!("\\bgroup\n{SIMPLE}\\egroup"),
             format!("^^5ciffalse\n{SIMPLE}\\fi"),
+            // Both controls are hidden from the byte-level lexer, not just
+            // the opening conditional; no visible fi can trigger its guard.
+            format!("^^5ciffalse\n{SIMPLE}^^5cfi"),
             format!("% even a raw ^^ sequence in comments is outside scope\n{SIMPLE}"),
         ] {
             assert_eq!(scan(&source), Err(Error::AmbiguousSource), "{source:?}");
