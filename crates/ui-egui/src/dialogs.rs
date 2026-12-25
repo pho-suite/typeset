@@ -5,6 +5,7 @@
 //! directly remain on the egui modal host until their state is moved here.
 
 use egui::Ui;
+use pho_typeset_engine::table_boundary::{TableCellTarget, TableEditOperation, TableEditStamp};
 use pho_ui::contract::{Bind, Entry, ShowContainer as _};
 use pho_ui::dialog::{Dialog, DialogId, DialogResult, StackDialog, dialog_id};
 
@@ -159,6 +160,8 @@ pub(crate) enum AppDialog {
         title: String,
     },
     TableCells {
+        stamp: TableEditStamp,
+        undo_available: bool,
         file: String,
         cells: Vec<TableCellRow>,
         formats: Vec<TableFormatRow>,
@@ -518,11 +521,16 @@ pub(crate) struct TableCellRow {
     pub end: usize,
 }
 
+impl TableCellRow {
+    fn target(&self) -> TableCellTarget {
+        TableCellTarget { table: self.table, row: self.row, column: self.column, start: self.start, end: self.end, original: self.text.clone() }
+    }
+}
+
 /// One table's editable formatting, as the cell list reports it.
 #[derive(Clone)]
 pub(crate) struct TableFormatRow {
     pub table: usize,
-    pub start: usize,
     pub columns: usize,
     /// The simple spec's letters, or `None` when it needs the source.
     pub alignment: Option<String>,
@@ -634,29 +642,12 @@ pub(crate) enum AppDialogResult {
         original: String,
         title: String,
     },
-    SetTableCell {
-        start: usize,
-        end: usize,
-        original: String,
-        text: String,
+    TableEdit {
+        stamp: TableEditStamp,
+        target: TableCellTarget,
+        operation: TableEditOperation,
     },
-    InsertTableRow(usize),
-    DeleteTableRow(usize),
-    InsertTableColumn(usize),
-    DeleteTableColumn(usize),
-    SetTableAlignment {
-        start: usize,
-        column: usize,
-        alignment: String,
-    },
-    SetTableRules {
-        start: usize,
-        booktabs: bool,
-    },
-    PasteTableCells {
-        start: usize,
-        rows: Vec<Vec<String>>,
-    },
+    UndoTableEdit(TableEditStamp),
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize, Option<crate::review_runtime::Scope>),
@@ -749,14 +740,7 @@ impl AppDialogResult {
             AppDialogResult::RenameCitation(..) => "rename-citation",
             AppDialogResult::ReplaceProject(..) | AppDialogResult::ReplaceSelected { .. } => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
-            AppDialogResult::SetTableCell { .. }
-            | AppDialogResult::InsertTableRow(_)
-            | AppDialogResult::DeleteTableRow(_)
-            | AppDialogResult::InsertTableColumn(_)
-            | AppDialogResult::DeleteTableColumn(_)
-            | AppDialogResult::SetTableAlignment { .. }
-            | AppDialogResult::SetTableRules { .. }
-            | AppDialogResult::PasteTableCells { .. } => "table-cells",
+            AppDialogResult::TableEdit { .. } | AppDialogResult::UndoTableEdit(_) => "table-cells",
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(..) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
             AppDialogResult::CommentJump(..)
@@ -2943,8 +2927,12 @@ impl AppDialog {
                     ui.label(egui::RichText::new(t("Choose a heading to rename its title.")).small().weak());
                 }
             }
-            AppDialog::TableCells { file, cells, formats, selected, text, paste, paste_error } => {
+            AppDialog::TableCells { stamp, undo_available, file, cells, formats, selected, text, paste, paste_error } => {
                 ui.label(tf("Table cells in {file}", &[("file", file)]));
+                ui.label(egui::RichText::new(t("Table edits remain in the buffer until explicit Save.")).small().weak());
+                if *undo_available && crate::components::button(ui, t("Undo table edit"), crate::components::Kind::Secondary).clicked() {
+                    result = Some(AppDialogResult::UndoTableEdit(stamp.clone()));
+                }
                 egui::ScrollArea::vertical().id_salt("table-cell-list").max_height(240.0).show(ui, |ui| {
                     for (index, cell) in cells.iter().enumerate() {
                         let label = tf(
@@ -2980,16 +2968,32 @@ impl AppDialog {
                         );
                         ui.horizontal(|ui| {
                             if crate::components::button(ui, t("Insert row below"), crate::components::Kind::Secondary).clicked() {
-                                result = Some(AppDialogResult::InsertTableRow(cell.start));
+                                result = Some(AppDialogResult::TableEdit {
+                                    stamp: stamp.clone(),
+                                    target: cell.target(),
+                                    operation: TableEditOperation::InsertRow,
+                                });
                             }
                             if crate::components::button(ui, t("Delete row"), crate::components::Kind::Ghost).clicked() {
-                                result = Some(AppDialogResult::DeleteTableRow(cell.start));
+                                result = Some(AppDialogResult::TableEdit {
+                                    stamp: stamp.clone(),
+                                    target: cell.target(),
+                                    operation: TableEditOperation::DeleteRow,
+                                });
                             }
                             if crate::components::button(ui, t("Insert column right"), crate::components::Kind::Secondary).clicked() {
-                                result = Some(AppDialogResult::InsertTableColumn(cell.start));
+                                result = Some(AppDialogResult::TableEdit {
+                                    stamp: stamp.clone(),
+                                    target: cell.target(),
+                                    operation: TableEditOperation::InsertColumn,
+                                });
                             }
                             if crate::components::button(ui, t("Delete column"), crate::components::Kind::Ghost).clicked() {
-                                result = Some(AppDialogResult::DeleteTableColumn(cell.start));
+                                result = Some(AppDialogResult::TableEdit {
+                                    stamp: stamp.clone(),
+                                    target: cell.target(),
+                                    operation: TableEditOperation::DeleteColumn,
+                                });
                             }
                         });
                         ui.label(t("Paste CSV or TSV into the table"));
@@ -2998,7 +3002,11 @@ impl AppDialog {
                             match crate::designers::parse_table(paste) {
                                 Ok(rows) if !rows.is_empty() => {
                                     *paste_error = None;
-                                    result = Some(AppDialogResult::PasteTableCells { start: cell.start, rows });
+                                    result = Some(AppDialogResult::TableEdit {
+                                        stamp: stamp.clone(),
+                                        target: cell.target(),
+                                        operation: TableEditOperation::Paste(rows),
+                                    });
                                 }
                                 Ok(_) => *paste_error = Some(t("Paste at least one row.").to_owned()),
                                 Err(error) => *paste_error = Some(error),
@@ -3034,16 +3042,20 @@ impl AppDialog {
                                         });
                                         let alignment = ["l", "c", "r"][chosen.min(2) as usize];
                                         if !alignment.starts_with(current) {
-                                            result = Some(AppDialogResult::SetTableAlignment {
-                                                start: format.start,
-                                                column,
-                                                alignment: alignment.to_owned(),
+                                            result = Some(AppDialogResult::TableEdit {
+                                                stamp: stamp.clone(),
+                                                target: cell.target(),
+                                                operation: TableEditOperation::Alignment { column, alignment: alignment.to_owned() },
                                             });
                                         }
                                     }
                                     let mut booktabs = format.booktabs;
                                     if crate::components::checkbox(ui, t("Booktabs rules"), &mut booktabs) {
-                                        result = Some(AppDialogResult::SetTableRules { start: format.start, booktabs });
+                                        result = Some(AppDialogResult::TableEdit {
+                                            stamp: stamp.clone(),
+                                            target: cell.target(),
+                                            operation: TableEditOperation::Rules(booktabs),
+                                        });
                                     }
                                 }
                                 None => {
@@ -3063,11 +3075,10 @@ impl AppDialog {
                                 cancelled = true;
                             }
                             if set.clicked() && ready {
-                                result = Some(AppDialogResult::SetTableCell {
-                                    start: cell.start,
-                                    end: cell.end,
-                                    original: cell.text.clone(),
-                                    text: text.trim().to_owned(),
+                                result = Some(AppDialogResult::TableEdit {
+                                    stamp: stamp.clone(),
+                                    target: cell.target(),
+                                    operation: TableEditOperation::SetCell(text.trim().to_owned()),
                                 });
                             }
                         }

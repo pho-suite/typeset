@@ -262,7 +262,7 @@ impl crate::Session {
             self.documents.push(crate::Document { path, relative, original: text.clone(), text, dirty: false });
             self.documents.len() - 1
         };
-        self.active = Some(index);
+        self.set_active_with_epoch(Some(index));
         Ok(index)
     }
 }

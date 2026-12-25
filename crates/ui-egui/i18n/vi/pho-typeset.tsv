@@ -692,7 +692,6 @@
 	Delete row	Xoá hàng
 	Insert column right	Chèn cột bên phải
 	Delete column	Xoá cột
-	Updated table rows	Đã cập nhật hàng của bảng
 	Column alignment	Căn cột
 	Column {n}	Cột {n}
 	Column {n} alignment	Căn lề cột {n}
@@ -703,7 +702,6 @@
 	Right	Phải
 	Booktabs rules	Quy tắc booktabs
 	This table's column spec is too complex to align here; edit the source.	Spec cột của bảng quá phức tạp để căn ở đây; hãy sửa trực tiếp trong nguồn.
-	Updated table format	Đã cập nhật định dạng bảng
 	Paste CSV or TSV	Dán CSV hoặc TSV
 	Paste rows and columns here	Dán hàng và cột vào đây
 	Fill table from pasted text	Điền bảng từ văn bản đã dán
@@ -767,7 +765,6 @@
 	Cell text	Nội dung ô
 	Choose a cell to edit its text.	Chọn một ô để sửa nội dung.
 	No editable table cells found	Không tìm thấy ô bảng có thể sửa
-	Updated table cell	Đã cập nhật ô bảng
 	Repeated word “{key}”	Từ bị lặp “{key}”
 	Snippets…	Đoạn mã mẫu…
 	Snippets	Đoạn mã mẫu
@@ -1433,3 +1430,10 @@
 	Private application folders could not be verified.	Không thể xác minh thư mục dữ liệu riêng của ứng dụng.
 	Copy worker stopped; inspect the selected destination before retrying.	Tiến trình sao chép đã dừng; kiểm tra đích trước khi thử lại.
 	Project copy created: {path}	Đã tạo bản sao dự án: {path}
+	Table edits remain in the buffer until explicit Save.	Chỉnh sửa bảng chỉ nằm trong bộ đệm cho tới khi bạn chủ động Lưu.
+	Undo table edit	Hoàn tác chỉnh sửa bảng
+	Table edit refused: {error}	Đã từ chối chỉnh sửa bảng: {error}
+	Table updated. Save explicitly.	Đã sửa bảng. Hãy chủ động Lưu.
+	Table is unchanged.	Bảng không thay đổi.
+	The table edit can no longer be undone.	Không thể hoàn tác chỉnh sửa bảng này nữa.
+	Undid table edit.	Đã hoàn tác chỉnh sửa bảng.
