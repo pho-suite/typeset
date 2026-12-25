@@ -1,0 +1,3313 @@
+{
+  "schema": 1,
+  "evidence": "M1b-2 actual editor-root and child-menu synthetic controls and offscreen raster; no native acceptance",
+  "recorded_at_utc": "2026-12-25T02:49:32.832731+00:00",
+  "tested_source": "92ff6f123c502d4893ac0ea323a6e9577ba859d7",
+  "tested_tree": "139ee08123db5c1d56841e6891a426f8d5d1f60d",
+  "parent_m1b1": "e79afd34b4bb800792511866566b100a2a466ee4",
+  "baseline_r0_test_source": "756a02811cab33c855f9db7c3a97330ae7ccd2ce",
+  "baseline_r0_manifest_sha256": "911c202a5d480dc9b1cdcbe1c24fc5ded67ba4314c3fdec1f4154cee6f37316b",
+  "parent_m1b1_manifest_sha256": "f683ee2d13f67369523083cfab1dc9ae41f9d46a070e7b79573f39dd37f61c0e",
+  "scope": "Historical matching root IDs/fixture hashes only: PR70-era baseline predates PR71 adaptive editor and M1b1; compare menu geometry, not all image pixel changes. New child captures are current-only.",
+  "renderer": "egui_kittest software Vulkan (lavapipe), 2 threads; private test fixture paths; no UPDATE_SNAPSHOTS",
+  "fixtures": {
+    "sample_sources": {
+      "main.tex": {
+        "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+        "bytes": 626
+      },
+      "pho-typeset.toml": {
+        "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+        "bytes": 37
+      },
+      "sections/method.tex": {
+        "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+        "bytes": 332
+      }
+    },
+    "synthetic_pdf": {
+      "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+      "bytes": 1455
+    },
+    "typst_source_utf8": {
+      "sha256": "3fb63e1237fe690d5ed66911605ca2efd050fd1ffee3a8c36385c3e131740306",
+      "bytes": 48
+    },
+    "typst_config_utf8": {
+      "sha256": "fc2b304000e1971d57b10b9a6c4e39e3836c41a35b051c8f8f4ab85efdd7294b",
+      "bytes": 18
+    }
+  },
+  "source_sha256": {
+    "Cargo.lock": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+    "crates/ui-egui/src/components.rs": "07ffab3f6f4879bb69fbfff6060ba305b6dc6d5f5653ab4b9b67890fe30b02cf",
+    "crates/ui-egui/src/editor.rs": "0c77b8e1e1fe8785ed44a1decb715a3ef085db645a1d4812b7d1b27d5989c3f0",
+    "crates/ui-egui/src/shell.rs": "edb5cad38429439129d5ca96d1a87793fbf252faed28525c80d98e8afa7f4ff0",
+    "crates/ui-egui/src/vux0b_root_menu_qa.rs": "8f982c455be7ccba3bc159afd1d2b9ecf2ccbae3a8d7636821c34af5956677db",
+    "crates/ui-egui/i18n/vi/pho-typeset.tsv": "9fa96b5fc028a6c49ff028184ea3d587dd60a51e461ce63c837105d835a82633"
+  },
+  "execution": {
+    "ui_inventory": 474,
+    "root_cases": 32,
+    "root_inventories": 192,
+    "children_total": 602,
+    "child_rows_total": 2152,
+    "new_children": 346,
+    "new_child_rows": 1448,
+    "focused_tests_passed": 4,
+    "strict_clippy_passed": true,
+    "old_m1a_tests_passed": 6,
+    "root_control_elapsed_s": 110.78,
+    "root_pictures": 24,
+    "child_pictures_current_only": 44,
+    "root_pictures_elapsed_s": 8.39,
+    "child_pictures_elapsed_s": 16.44,
+    "snapshot_filter_passed": 22,
+    "visual_snapshots_passed": 8,
+    "golden_updates": 0
+  },
+  "root_geometry": {
+    "File": {
+      "cases": 32,
+      "width_logical_pt": [
+        275.0,
+        277.219
+      ],
+      "height_logical_pt": [
+        400.0,
+        400.0
+      ]
+    },
+    "Edit": {
+      "cases": 32,
+      "width_logical_pt": [
+        217.0,
+        290.0
+      ],
+      "height_logical_pt": [
+        356.0,
+        356.0
+      ]
+    },
+    "Insert": {
+      "cases": 32,
+      "width_logical_pt": [
+        214.0,
+        214.0
+      ],
+      "height_logical_pt": [
+        279.0,
+        279.0
+      ]
+    },
+    "View": {
+      "cases": 32,
+      "width_logical_pt": [
+        218.0,
+        255.0
+      ],
+      "height_logical_pt": [
+        320.0,
+        320.0
+      ]
+    },
+    "Format": {
+      "cases": 32,
+      "width_logical_pt": [
+        214.0,
+        229.312
+      ],
+      "height_logical_pt": [
+        260.0,
+        292.0
+      ]
+    },
+    "Help": {
+      "cases": 32,
+      "width_logical_pt": [
+        214.0,
+        214.0
+      ],
+      "height_logical_pt": [
+        138.0,
+        138.0
+      ]
+    }
+  },
+  "child_geometry": {
+    "File": {
+      "cases": 192,
+      "observed_leaves": 480,
+      "width_logical_pt": [
+        214.0,
+        281.0
+      ],
+      "height_logical_pt": [
+        74.0,
+        106.0
+      ]
+    },
+    "Edit": {
+      "cases": 64,
+      "observed_leaves": 224,
+      "width_logical_pt": [
+        214.0,
+        253.312
+      ],
+      "height_logical_pt": [
+        106.0,
+        138.0
+      ]
+    },
+    "Insert": {
+      "cases": 92,
+      "observed_leaves": 368,
+      "width_logical_pt": [
+        214.0,
+        225.312
+      ],
+      "height_logical_pt": [
+        106.0,
+        170.0
+      ]
+    },
+    "View": {
+      "cases": 192,
+      "observed_leaves": 798,
+      "width_logical_pt": [
+        214.0,
+        276.0
+      ],
+      "height_logical_pt": [
+        74.0,
+        324.0
+      ]
+    },
+    "Format": {
+      "cases": 62,
+      "observed_leaves": 282,
+      "width_logical_pt": [
+        214.0,
+        214.0
+      ],
+      "height_logical_pt": [
+        106.0,
+        202.0
+      ]
+    }
+  },
+  "root_records": [
+    {
+      "name": "root-menu-edit-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Edit",
+      "old_png_sha256": "436355019a713d34f67d6554ce085b5f74f605c842a2d89d084526d8a9f1b61c",
+      "old_record_sha256": "fda459180c451bf813500098c700ba52c994cfb35ad413ba3353485cae09b3eb",
+      "current_png_sha256": "8feb1aa6f2a8bcd982ddeb449b397dfcbd922c2fabd0dbff901b0ccf230759cb",
+      "current_record_sha256": "717d5cb832fb3eb1385fd9773722240d08108ff6e3254dd71b315ae107a1436e",
+      "old_popup_logical_pt": [
+        600.0,
+        516.0
+      ],
+      "current_popup_logical_pt": [
+        217.0,
+        356.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 10,
+      "root_rows_current": 10
+    },
+    {
+      "name": "root-menu-edit-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Edit",
+      "old_png_sha256": "73dba025e710b38ea76aa53de989c18eb8fe77cd8b724053c6ccc50449fb98f3",
+      "old_record_sha256": "238a86defa57b8482ca77fec83eaa45dc1b125d79567b192207206fd8f41b13a",
+      "current_png_sha256": "68ca2601ba34775ddaabc30b034ae97879c671d57c0a9d366b5a53e9be756c60",
+      "current_record_sha256": "927fd47c5e1c3f0ba3d570bd4fe6991ad3ff8ab7f6f57a057b7d779dcbba424a",
+      "old_popup_logical_pt": [
+        600.0,
+        516.0
+      ],
+      "current_popup_logical_pt": [
+        290.0,
+        356.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 10,
+      "root_rows_current": 10
+    },
+    {
+      "name": "root-menu-edit-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Edit",
+      "old_png_sha256": "80b0e3073e5ecb4c74949ea7ea062d9f07144bf31010696ac14e66a510d2ca6d",
+      "old_record_sha256": "424ac74006dbc3ee1d95455d29516658b6cd3b524d5b2bb483bcc63fd5f8d74d",
+      "current_png_sha256": "6c43343d78714c7c6ac2f7b855ad9629fcdb35c19d79d948cd72e8375d424d91",
+      "current_record_sha256": "8b68f44718d2334fb232b8f8937ce1c8a28d5f78d7582228a345570eb2f9c634",
+      "old_popup_logical_pt": [
+        600.0,
+        516.0
+      ],
+      "current_popup_logical_pt": [
+        217.0,
+        356.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 10,
+      "root_rows_current": 10
+    },
+    {
+      "name": "root-menu-edit-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Edit",
+      "old_png_sha256": "60384499158767959192a1befd554fb15d1e74bfae29d4cdebcda614a366efeb",
+      "old_record_sha256": "b30ac1ac9143588db16db9d8b2827aed2a175339fd227d8dd536ff4b513e751f",
+      "current_png_sha256": "82d378d5929d061f2bd13db571faccfc0f67b310dfb99f5efcb0e5534d3b46eb",
+      "current_record_sha256": "74d4b1ae090a1c63793e8efce7798638ae5efb548806f5d1de95b671ebb6d966",
+      "old_popup_logical_pt": [
+        600.0,
+        516.0
+      ],
+      "current_popup_logical_pt": [
+        290.0,
+        356.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 10,
+      "root_rows_current": 10
+    },
+    {
+      "name": "root-menu-file-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "File",
+      "old_png_sha256": "c56fbeb81c721b52eabbe53c4537cd75b6416bb6d16e4ab0436b6e05b56d88b1",
+      "old_record_sha256": "cd0c9f1d9fc71f7c848a9ab7b2fbfb4a1a04dd1f63fb1f53ac44eb37be3a6d5a",
+      "current_png_sha256": "8724ca3ed154a210dba0ea0e700fa52a4e5a3cc1e6f110295d33666d4915d590",
+      "current_record_sha256": "902e47638074b837b65cc81edb6efd44664f8c41f8d852aa3603e8c01173159c",
+      "old_popup_logical_pt": [
+        600.0,
+        400.0
+      ],
+      "current_popup_logical_pt": [
+        275.0,
+        400.0
+      ],
+      "old_visible_rows": 12,
+      "current_visible_rows": 11,
+      "root_rows_current": 14
+    },
+    {
+      "name": "root-menu-file-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "File",
+      "old_png_sha256": "4ec9bcbd2b6c672a22664ea984a4bb3d841b246f0bc20a71c404af87d634b354",
+      "old_record_sha256": "ce73dd5b49ffc74a7bd3fae81a3ad8fa48d8fc781d36a1ee01cb20cd3abb931d",
+      "current_png_sha256": "00218a97e44fe301c9f7c99b3a14ec8d0e2559432a7c5fca26f6b0a5bfbc256c",
+      "current_record_sha256": "f14e026cdc47cefd8fddb8ff95a072c40160dd26a192e5cff9720a3178438e34",
+      "old_popup_logical_pt": [
+        600.0,
+        400.0
+      ],
+      "current_popup_logical_pt": [
+        277.0,
+        400.0
+      ],
+      "old_visible_rows": 12,
+      "current_visible_rows": 11,
+      "root_rows_current": 14
+    },
+    {
+      "name": "root-menu-file-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "File",
+      "old_png_sha256": "885c1f485e201a85e29427dd2bf2401944a98f7e49806ce4ab49f4fbf95d09c2",
+      "old_record_sha256": "3918dbf67c33129b63b1c19c3507c414c8366bf7fdbbc7c52f9f38e94f5b4dff",
+      "current_png_sha256": "cc39f6da61e16c4010154750ae25be5672b3a3aaf024be5a6cf53a6947e9b727",
+      "current_record_sha256": "d34038e774a8c61f65ca1cea8c7cac3f86b918c94bfe864a3f70a300c86163bc",
+      "old_popup_logical_pt": [
+        600.0,
+        400.0
+      ],
+      "current_popup_logical_pt": [
+        275.0,
+        400.0
+      ],
+      "old_visible_rows": 12,
+      "current_visible_rows": 11,
+      "root_rows_current": 14
+    },
+    {
+      "name": "root-menu-file-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "File",
+      "old_png_sha256": "21742733f847fe1dfc73cf2cac06267ad0a2f2c530a30b2cb0ae9495f9fb4397",
+      "old_record_sha256": "88c57e10cbdf385426d565092b4a65d217b3fbffb8930d111ba7ce75dc2e0a4a",
+      "current_png_sha256": "1181b95c97e058db741998dd6d2e720d5834167844631212cea8756759321033",
+      "current_record_sha256": "f5da6c2e1fc7204481baf0f3989665b428b71fca752756cfd974d69232bedca3",
+      "old_popup_logical_pt": [
+        600.0,
+        400.0
+      ],
+      "current_popup_logical_pt": [
+        277.0,
+        400.0
+      ],
+      "old_visible_rows": 12,
+      "current_visible_rows": 11,
+      "root_rows_current": 14
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "old_png_sha256": "b1e63b9f57f0a08308cc442d1e02567e06a246c66dafe39eff7b56f94d7a791a",
+      "old_record_sha256": "5ec258fe45a11d3126bd71d245510da05c7c4f5e02b0a69beba08b8b02910efd",
+      "current_png_sha256": "c8567bbca0703342a7728a28fc30316c28f15bbc5cd30351bd1dc1697463f5d0",
+      "current_record_sha256": "bf085f52d2acd5a40a986d2249e1f3d518ebb485263e150dd8a5c02a606fbf73",
+      "old_popup_logical_pt": [
+        600.0,
+        529.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        292.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "old_png_sha256": "8417896ac21bdff1c4ee302c85be0fc2614214a350b87a628fb6ae3ab313f4b4",
+      "old_record_sha256": "f4a99821ecdfafee59426b3d920fc0a9ea9cc78619fdecf4ecc58815fa84626f",
+      "current_png_sha256": "a60b48399aa7a31ae9e1447f6a018b113664ef2b580ebc8df337e22c641def11",
+      "current_record_sha256": "9652dcf3554e5fc188ab4ba5e406958b0305ff34dcd4c5fae49dfec311e26ff2",
+      "old_popup_logical_pt": [
+        600.0,
+        529.0
+      ],
+      "current_popup_logical_pt": [
+        229.0,
+        292.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "old_png_sha256": "6be2e144a7e3a7cafcd7bd13e3cd264542663f4a88948ed8bc70a19fa2423d8d",
+      "old_record_sha256": "52b45107d9ce53486fe4b232539856fe6e2d38647d9a01a5fbbb255743b77d76",
+      "current_png_sha256": "f9867a20ad40eb3ef71c50baf9e8bad1424541f07ce1cd89112f6a820f3dcd6e",
+      "current_record_sha256": "699c92a9f60175a136ea5fbbcc1d978e1ca1e0f7487f1c09decaabad7eb5e117",
+      "old_popup_logical_pt": [
+        600.0,
+        529.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        292.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "old_png_sha256": "110db6b6ade5e2a4f030c1b4f2e5d6a9f9b327025846f6264c9af35a9bb1e6ae",
+      "old_record_sha256": "aee9408811d410bcb99fff2d9340f870444ad58fa8efebae0e0c15139d733e48",
+      "current_png_sha256": "3e1491de256c2c9f03190043994b97e7c52759cc61a9c8e12ade38edad653655",
+      "current_record_sha256": "65d2f19554214576ce6e883edb818634a9315edae357e737f18f8b3f3b61965a",
+      "old_popup_logical_pt": [
+        600.0,
+        529.0
+      ],
+      "current_popup_logical_pt": [
+        229.0,
+        292.0
+      ],
+      "old_visible_rows": 15,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-help-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Help",
+      "old_png_sha256": "09f0c3cc3d5755f5c8da2d4f2cf796544fdbf2563ae32c6be7ac4c3defd2d28b",
+      "old_record_sha256": "7df96bf1ee808b931503234ff26baddc61f4701d81d630b31ddfda98ec60ec92",
+      "current_png_sha256": "fef2998a36cba02ef76df27786837e1d864008c57eb0203e73ce5f21ea2d1070",
+      "current_record_sha256": "fdf054bca8e8b1635658a0ce4a0759170cffab1ce56d675b586c7b90e6f89c8e",
+      "old_popup_logical_pt": [
+        600.0,
+        138.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "old_visible_rows": 4,
+      "current_visible_rows": 4,
+      "root_rows_current": 4
+    },
+    {
+      "name": "root-menu-help-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Help",
+      "old_png_sha256": "19ee3f2fb2112f53c5b1a246cdebe87e81e0dc1dba58a1f31a5a3112f5dbf3dc",
+      "old_record_sha256": "2df60796cebf02b114bc6c0cf006e8e7ac4423bd47c83f006eabd53f7fd61878",
+      "current_png_sha256": "cfc00fa42f262c85fd9db2280126413c3b309338d985bd936ba7204ae8ead19a",
+      "current_record_sha256": "8e4ed4eeb22a8cf078ba18c3a85b89e38afa725917fb173d8ecbed5fe203279f",
+      "old_popup_logical_pt": [
+        600.0,
+        138.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "old_visible_rows": 4,
+      "current_visible_rows": 4,
+      "root_rows_current": 4
+    },
+    {
+      "name": "root-menu-help-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Help",
+      "old_png_sha256": "e8359dbb5aca22964b4eee2f5b27d42fac892c7011471b8a033bde95caa37591",
+      "old_record_sha256": "bf57e6dee85024027e9c535283e5c5d08101aa66df19e36af3db76d43251c8d4",
+      "current_png_sha256": "f6f0557263134536ee35091b19ab316882e7af02feb901c06eb80822d605b21a",
+      "current_record_sha256": "ff25ef5904bcfe83262415e65b9c1f40f67b7ae6ba53dabbec4e95f54ea0013d",
+      "old_popup_logical_pt": [
+        600.0,
+        138.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "old_visible_rows": 4,
+      "current_visible_rows": 4,
+      "root_rows_current": 4
+    },
+    {
+      "name": "root-menu-help-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Help",
+      "old_png_sha256": "d610c4b5bc9b7bae38b9d566727927d02408dd1bd36b7d97d89602b133e60613",
+      "old_record_sha256": "56851ad82ced285a3dc3bef0fb0014df280faec268c66d56b6cd89696166eddf",
+      "current_png_sha256": "925935cee93d5ad16b9e02851597c6ff61aa325eaa65229f0035e4e8255e2532",
+      "current_record_sha256": "3b6066f965a8465fec4a50ec7b817ed95da0e35fe6b884ab99ef1be2e46d1b72",
+      "old_popup_logical_pt": [
+        600.0,
+        138.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "old_visible_rows": 4,
+      "current_visible_rows": 4,
+      "root_rows_current": 4
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "old_png_sha256": "172d6a82b3be76a3441b782684d33a36c215dfbb3fe9b134a233b12af82f5572",
+      "old_record_sha256": "9582a0ef7b7811026d1f8bac7519e29235e662cf69c6e06e0894413236caf05e",
+      "current_png_sha256": "478b82798d63a31335673c374dd3616034d5e14d7ca190fe62d2b4177c71ee85",
+      "current_record_sha256": "23eaa9a954c717dddf421c6d6ecb5f1bbfdc0113159bdf41070fb3fe9eceec74",
+      "old_popup_logical_pt": [
+        600.0,
+        580.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        279.0
+      ],
+      "old_visible_rows": 17,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "old_png_sha256": "d487d1fa5c35ae336e452f9fcc9af0cebd0aa93e71cf3d6275814f64b41396ed",
+      "old_record_sha256": "f13499750c6fd0e5c7e8dcc4615bf92ec9ecf7cb0e255a80d20af27a07a475a6",
+      "current_png_sha256": "027c967c338d787b2f26b659984d36ec2db3abe8daf72e2fec1d8597994689d4",
+      "current_record_sha256": "233220c3e01ac54a4408729c9520b110797e6581337a1815981c261bdbbe8e3c",
+      "old_popup_logical_pt": [
+        600.0,
+        580.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        279.0
+      ],
+      "old_visible_rows": 17,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "old_png_sha256": "ae5266bb5f91582de24437ce1ee3df700328b3895a14be4ee051ccbffa9794b3",
+      "old_record_sha256": "d4f410ddcbe416526886bffd8a1647161ea0993421650c955cc032edfde953cb",
+      "current_png_sha256": "6e9f570cb01308165dce1444c7f8e00ae623a6fd45cce0594da76d55751696eb",
+      "current_record_sha256": "2b772f7b514356ecf96097dac225ba99208388e72fc990fdb8ca8fc79d11f57a",
+      "old_popup_logical_pt": [
+        600.0,
+        580.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        279.0
+      ],
+      "old_visible_rows": 17,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "old_png_sha256": "3ec0f56878ba2e3f0a2826e1651c410ceed12aeb7ec58cc769d23c7636e559f6",
+      "old_record_sha256": "5b341bd08080ed8d48a908f921a50e15163d2fbbb84246e7e4f98944b3b863db",
+      "current_png_sha256": "7a3a0d0f4999d29cb9f61bca63f2bbf5189dade13ec9edf4686bd5949e9aca93",
+      "current_record_sha256": "92795eded8139d76ab34ee42d5814401bc9803a98214617d1ecf261e02cb917a",
+      "old_popup_logical_pt": [
+        600.0,
+        580.0
+      ],
+      "current_popup_logical_pt": [
+        214.0,
+        279.0
+      ],
+      "old_visible_rows": 17,
+      "current_visible_rows": 8,
+      "root_rows_current": 8
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "old_png_sha256": "067ee8ac5351932504a91ca7baa14b43a64dfd903bf14d428e6ca14b1ea47fb4",
+      "old_record_sha256": "674e9cd16e8b82439a4a312ffac2c5f7fc744944ae78abca7c6f83239bcc7053",
+      "current_png_sha256": "eff516a3bae37d5a03b4bebd175f68646832d9cbc1a9a9d3fc07cef2a3adc87b",
+      "current_record_sha256": "2ebd6b38c4af0b783b7d6588fc93283a7d66a885aa1baeb11c614810f92ce081",
+      "old_popup_logical_pt": [
+        600.0,
+        974.0
+      ],
+      "current_popup_logical_pt": [
+        218.0,
+        320.0
+      ],
+      "old_visible_rows": 27,
+      "current_visible_rows": 9,
+      "root_rows_current": 9
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "old_png_sha256": "c849dab8069e253aedffb4f109e24091f3d420d696e631782b6d7d741cfcb3f4",
+      "old_record_sha256": "bf5e9a8aa7c89690e3a8e350a61ef42a3068dd514505cd6d8a51f439d93a3f2b",
+      "current_png_sha256": "f25d3052cf15f2cd7171020a8e8cfa6060f94e651737553922564d7c1eb069a8",
+      "current_record_sha256": "4a37f0261386aee655280c6e48f703bbdde9d1be7f3c12fe7ce840b887a8869c",
+      "old_popup_logical_pt": [
+        600.0,
+        974.0
+      ],
+      "current_popup_logical_pt": [
+        255.0,
+        320.0
+      ],
+      "old_visible_rows": 27,
+      "current_visible_rows": 9,
+      "root_rows_current": 9
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "old_png_sha256": "69149844f16d44009f01a1c76de4655176b7f9056bb3f6e7af951990e32c418b",
+      "old_record_sha256": "5e6a956da9f409b7b8d6cdd608e11ed47c8dfdea317edd5ad6d424e023ef8aec",
+      "current_png_sha256": "afe90e61569c0b00182934a3dbeb785827abda0c027b9c4e5926c27af274117c",
+      "current_record_sha256": "d8cfe3add1a29751ab7edc29362ffca922bd04624d0730c671b472114464eb53",
+      "old_popup_logical_pt": [
+        600.0,
+        974.0
+      ],
+      "current_popup_logical_pt": [
+        218.0,
+        320.0
+      ],
+      "old_visible_rows": 16,
+      "current_visible_rows": 9,
+      "root_rows_current": 9
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "old_png_sha256": "3f24c6073b0e362feac0dc602007dd59a4243a97c72076c36222198db8607230",
+      "old_record_sha256": "d422db69e09e5be5dd22187d4bc47248a613932379aa8cd6865f10bc1d352bf9",
+      "current_png_sha256": "d6d084755d43bc465bc2adf37ceee4a5bf27df1434fc26fbf4f52cbdcf2034bf",
+      "current_record_sha256": "58b5fdb35fbbef88b94ed141928f7747b27f30c76df81eb96e347608ab775f23",
+      "old_popup_logical_pt": [
+        600.0,
+        974.0
+      ],
+      "current_popup_logical_pt": [
+        255.0,
+        320.0
+      ],
+      "old_visible_rows": 16,
+      "current_visible_rows": 9,
+      "root_rows_current": 9
+    }
+  ],
+  "child_records": [
+    {
+      "name": "root-menu-insert-workspace-900x600-en-light-100-group-0",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "References",
+      "popup_logical_pt": [
+        222.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Refresh bibliography",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Find references…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import DOI…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import from Zotero…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import bibliography file…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "2b3c6517fd26bbbb734cc2268fe6eca61eda6294832873176a1e81fa2a90531a",
+      "record_sha256": "66472ec28e0ca99a6f00bda9b0476d50f0a0762770b88137df4967bbda477a90"
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-en-light-100-group-1",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "Math",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Math",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Equation",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Equation designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "c5ad239e2bb32032764cfcfcd933718ec7689d817b0b90d0ce3ea26fb5e7c7cb",
+      "record_sha256": "f0a707a3f98ff21dc073dd11d9bc1184dc3717bc896e733a784a0b601fab57d2"
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-en-light-100-group-2",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "Figure & Table",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Figure",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Figure designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "ec9e829e8df419bf73ada18d333c3ca309c4270455ed5417adc1fde5245e9054",
+      "record_sha256": "09ba70c11b3e14fd0ee18ba09ae8fd547bb7bf917325fa27e719119125ed83af"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-0",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Language",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "English",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiếng Việt",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "53bd53d52551fd0c2d59e5f64d4e705a48605ba9e9963a8bdabb248cf703fe4d",
+      "record_sha256": "73cf194896689be9e3786b7d8f296e720a1f5dabe426beef0073bd423929e006"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-1",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Theme",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "System",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Light",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dark",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "f2e8026e7441d3219c4a004f44545f5fc47d8d86c0f701b7d92ecc63ce0ea668",
+      "record_sha256": "49e88ef210fcb0015573220346e228f642648d2b30f1ef5c7d8e72c42f12b712"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-2",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Editor tools",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Symbol info",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table cells…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Headings…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Go to definition",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Find references",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "801777335c046291409b107236aac77a3ce157c8e2626de4c44b017398ab2f30",
+      "record_sha256": "2a408d4608fb8646decc721ee17fffca777b88844938b1061a680138c8358f80"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-3",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Review",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "Review comments",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Comments…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "0e2ceb6318e3edf1c0453c760c9dd9167e27eaf40239c10ee882674032f2c1cd",
+      "record_sha256": "e4af9ed33c936512b441334d0a9dfcc5b44623f12e366c51d71d53b1c3bb66ad"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-4",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Layout",
+      "popup_logical_pt": [
+        233.0,
+        324.0
+      ],
+      "rows": [
+        {
+          "label": "Split view",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Editor only",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "PDF only",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Focus mode",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Reset layout",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Project and outline",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Show breadcrumbs",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Show equation preview",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Use system title bar",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "7c21baf72751869f2e6d222c96045bf1f7d594cc9eeeb2226db638e9e86eebb6",
+      "record_sha256": "76deb8060be31c4c2718144141b4828a03256c96b8f94691667348c903ca4470"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100-group-5",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "PDF zoom & navigation",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Zoom in",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Zoom out",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Fit width",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Jump PDF to cursor",
+          "role": "MenuItem",
+          "disabled": true,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "8d3bfe841e4ae1374b21c7a5340e84ecb8e800558840560fd4828b827dc43ef3",
+      "record_sha256": "871d9e9a825de5e0aa7155ca5c4205ce26f0e18a62dd2a911fc15e71f712f8f2"
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-en-light-100-group-0",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "group": "Styles",
+      "popup_logical_pt": [
+        214.0,
+        202.0
+      ],
+      "rows": [
+        {
+          "label": "Normal",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Section",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsubsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Paragraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subparagraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "79eb34137d4daed98d2cadeb1bdf74960893b759f03e47b6e25495004f228b1b",
+      "record_sha256": "7a53f789fc5f4697522f50c68549b2ff30fd55e6b994c6aeed211c7f88ef565e"
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-en-light-100-group-1",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "group": "Alignment",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Center",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Flush left",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Flush right",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "45d9952fc9ed46cc17511fc39b45e2f959fbbab06bfbc0d49f5c635983299507",
+      "record_sha256": "bdb634d4f60572a5b3e6f4aaa3fd154cc66a40e2639b59298ad6c90f2d7929bd"
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-vi-dark-100-group-0",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "References",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Làm mới thư mục",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tìm tài liệu tham khảo…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập DOI…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập từ Zotero…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập tệp thư mục…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "c22a805ceca0e6949c4e3af6e7a700de47a69bfa2cbb3bd88b5a40a0039fc62d",
+      "record_sha256": "8064f87333ce381080fa1c2a9e7e0a402ede21001955a6452afe53766b0f722a"
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-vi-dark-100-group-1",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "Math",
+      "popup_logical_pt": [
+        225.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Toán",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Phương trình",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế công thức…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "deef73f207bb08438d74733f4c08ac9b6cf2f7c2c4fa2c70ad5df76e40689312",
+      "record_sha256": "279e82174b5555f33d1bec32eddcbd51d913cd317f53a24521284c3eaa88c106"
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-vi-dark-100-group-2",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "Figure & Table",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Hình",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Bảng",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế hình…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế bảng…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "aa1c1cc45bbb84c14daba2bed9230093119f593955190af3cacd5239a08ae849",
+      "record_sha256": "ac77b09f6d2fc0d0bdfb3f92e1f3d848de26ed25cfc0a7cf1032d493c0557687"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-0",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Language",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "English",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiếng Việt",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "ba04841d194d185415674b70e071f60958400c38abfef32adf58763acbd1e9ca",
+      "record_sha256": "878683257de9d260be3a05d8ceae439f77cf9ae9328480da98e9e751c8d512f0"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-1",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Theme",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Hệ thống",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Sáng",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tối",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "23a5729d40d13ccc784eeed2e32e149a6da68064a12ceafbf50bf88087aeaa80",
+      "record_sha256": "adc6c4b4eea769c4b14c55cd2a905bf8a2e959ad645ac1402497663b9e03b561"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-2",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Editor tools",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Thông tin ký hiệu",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Ô bảng…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiêu đề mục…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Đi tới định nghĩa",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tìm tham chiếu",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "31ee403e842d41db04255d0f13fdba03b6fee264486bc7949fffbea0aa9fcb23",
+      "record_sha256": "ce3a8c9bec4b72d04d7f1f27ebe4b859e4d7a85786930ce822f8f1da46b3eddf"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-3",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Review",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "Xem góp ý",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Bình luận…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "93b424fcaeb0c8bec1b4a805ef627105a743545b4b611e1fbc19474ca930b145",
+      "record_sha256": "b778792cc8c45a397b96f13a63d460be405448f879affe75b822a4bec73759a2"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-4",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Layout",
+      "popup_logical_pt": [
+        276.0,
+        324.0
+      ],
+      "rows": [
+        {
+          "label": "Chia đôi",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chỉ trình soạn thảo",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chỉ PDF",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chế độ tập trung",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Đặt lại bố cục",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dự án và dàn ý",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Hiện đường dẫn vị trí",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Hiện xem trước phương trình",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dùng thanh tiêu đề hệ thống",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "fe29aee1825171ff829b8264caca0e47ad34d007c5f4665bf1f3eac7046c468c",
+      "record_sha256": "a97347a2480c5fd8f947eb7ac96fbcec2346495798d49108419550fb69f86151"
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100-group-5",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "PDF zoom & navigation",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Phóng to",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Thu nhỏ",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Vừa chiều rộng",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhảy PDF tới con trỏ",
+          "role": "MenuItem",
+          "disabled": true,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "37f8c0e6f8023ef8467c6e4c1c17995c2ca5f0ddd56896eb5b623f813df7b074",
+      "record_sha256": "ff635fc776c2371cb3d72c5738a65876b4baeec3fdbc55713ee5c8155c240dec"
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-vi-dark-100-group-0",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "group": "Styles",
+      "popup_logical_pt": [
+        214.0,
+        202.0
+      ],
+      "rows": [
+        {
+          "label": "Bình thường",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Section",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsubsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Paragraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subparagraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "13a855b03cc9b1ed9828382de638df3c7d9372ec57c646f37daba6cf0a4ebdc0",
+      "record_sha256": "38d9404a1d5003363d98661cb344d947ed4292c9ca696c8bfbc7b873f6ab99eb"
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-vi-dark-100-group-1",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "group": "Alignment",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Giữa",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Căn sát trái",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Căn sát phải",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "86db2c2553774f8aa57c2d08ec5edb50974d1fd52ed599cca925bb2991150b1d",
+      "record_sha256": "640a9761805bd1701908c45a3413d35a7f6b4f0615c81deafb11686b93a613a5"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-en-dark-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "References",
+      "popup_logical_pt": [
+        222.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Refresh bibliography",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Find references…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import DOI…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import from Zotero…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Import bibliography file…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "fd085c035ffc5893f3bab40e6a4fed95103508974f720a7636bce0476120ac4e",
+      "record_sha256": "dd61b6dea89580f4ce5dbaa7e16a3336a3bea0a8e5cf6053d3ea7ac1404b024b"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-en-dark-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "Math",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Math",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Equation",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Equation designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "da1b818be3f5472f3fc65b4094597c1d7f4e55f4f48e9a9f9d5f3f3f4bb78164",
+      "record_sha256": "24fdbffe5ad4b264a9711019cc4a174a727405e1ac982cabffb7c9a0ece0952c"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-en-dark-100-group-2",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Insert",
+      "group": "Figure & Table",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Figure",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Figure designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table designer…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "a8daad246da75f281de1a8b8b38f5beb6c6203225636078b165c3be4b4f3e508",
+      "record_sha256": "32650d4efd5a377828129a1e9c21d7bbf2b2de72d407003ae1cc590ca450187b"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Language",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "English",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiếng Việt",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "2056c9ba9056c417df13387c7cdbd93255cc8335851fa15ad61949165022dd2d",
+      "record_sha256": "57ef15f1c64f35adba164b6e5d65a7effd9e800f7f09b9dddcb557b824203332"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Theme",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "System",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Light",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dark",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "5aa53511559210ea3046029fed64d79c8e767de8eba616aeade16c9d827e04c7",
+      "record_sha256": "7a0b2ccc5a0812783d9c93add95933943565a0173f5076d6a24635e0875282b9"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-2",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Editor tools",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Symbol info",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Table cells…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Headings…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Go to definition",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Find references",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "db00fc0a17ebf996776d1036f19d53c321faa98ba8092b8d727aabf992368a75",
+      "record_sha256": "e0954ffa02fc16656d06b7d0039c3b438ba68b32683b2289de8a60524e62dfa5"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-3",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Review",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "Review comments",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Comments…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "6f0a70c31afcf4f73d2f1538bb8de1b343cc0e7fee4c8ee7c2f25f4595b74912",
+      "record_sha256": "2881d38bf17a33727442aff8d260ad139fdf8a5140007f40d8e90ecf1605a8dc"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-4",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "Layout",
+      "popup_logical_pt": [
+        233.0,
+        324.0
+      ],
+      "rows": [
+        {
+          "label": "Split view",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Editor only",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "PDF only",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Focus mode",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Reset layout",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Project and outline",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Show breadcrumbs",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Show equation preview",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Use system title bar",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "0aadfbe1a4813ab9c2a5c062ff314e7618d449a113307271b40fba963f73dac4",
+      "record_sha256": "57e50be1c771c38ab836e228816ac59c30800a6a5fbdefd0a6fe61fc9eb09cc2"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100-group-5",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "View",
+      "group": "PDF zoom & navigation",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Zoom in",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Zoom out",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Fit width",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Jump PDF to cursor",
+          "role": "MenuItem",
+          "disabled": true,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "ae4bf0d79f072c8ba9cdf0b971e15dbe4dc8e92b7cc11fd14a9d69ec43d9e2ce",
+      "record_sha256": "8d3b9014259d111a126ee02a9ab412fc03f42d22754398bc8d611bc3ec6ffd64"
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-en-dark-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "group": "Styles",
+      "popup_logical_pt": [
+        214.0,
+        202.0
+      ],
+      "rows": [
+        {
+          "label": "Normal",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Section",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsubsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Paragraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subparagraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "cf38edf577c62284bbac688c856851c8364849a364c6fd868313ed01b104d5c6",
+      "record_sha256": "0b5ff998965a6a923201da6e34e8e89f3a020be3451fc6577f922ca3509672b5"
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-en-dark-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "root": "Format",
+      "group": "Alignment",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Center",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Flush left",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Flush right",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "d22785895cdc8f68ff236582c0be7fe44c0f355648e37dfc3afdb28017087877",
+      "record_sha256": "41c07bfd4371740b269ea40b8fca5b606f5013fcc3ccde85f75d3b4fb012a6b6"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-vi-light-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "References",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Làm mới thư mục",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tìm tài liệu tham khảo…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập DOI…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập từ Zotero…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhập tệp thư mục…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "9afd30d9c88443e1ff93244695a49361163e3111b4520b21f6a10a3401d3bd4b",
+      "record_sha256": "7592e36e7148683cd8229811cc32c887a43381a301ac108362d6ea11126dc88a"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-vi-light-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "Math",
+      "popup_logical_pt": [
+        225.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Toán",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Phương trình",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế công thức…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "556780651fb4154537883718b46ad416b59b50655b2ad387b6396eba7c7eeb70",
+      "record_sha256": "ee70854d183ce1268dc0d0f41e39cd5d717efeccdd4475daaa38202f6114096d"
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-vi-light-100-group-2",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Insert",
+      "group": "Figure & Table",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Hình",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Bảng",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế hình…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Trình thiết kế bảng…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "461047a30211c4c0b610a965757cfa521a225cfe437398b41cf1bab94916ba09",
+      "record_sha256": "71c60a65a6eefba9ad10a5a3415f28ef43fe7ec25eb2b241499e34b3af8f6662"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Language",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "English",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiếng Việt",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "e57ac46b99c50f9cfb398d5c5b091199fb3f6e241c8dedaad796b7b6c447ff75",
+      "record_sha256": "41df813d61091efbe56dd50ec757c202bc0776dcbb1cd1e76783cb09557e8633"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Theme",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Hệ thống",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Sáng",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tối",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "1459d9640ad8c7f50ed8060d7ff3451fe7c8877a8712fd0ed9989eb8c0f9a600",
+      "record_sha256": "f2001643d466e765a8af07249d1b0dc038999a68cba9a4ba1b1cf32f5bdb2e5a"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-2",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Editor tools",
+      "popup_logical_pt": [
+        214.0,
+        170.0
+      ],
+      "rows": [
+        {
+          "label": "Thông tin ký hiệu",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Ô bảng…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tiêu đề mục…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Đi tới định nghĩa",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Tìm tham chiếu",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "42115f641de2a23f2a2e30b446d2f65867fc0281d3a13c4858b5b7f397d12aa6",
+      "record_sha256": "85d30a47de4e5a4ced4af323348bd9889503ac93817726e65696d7d9bb91489e"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-3",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Review",
+      "popup_logical_pt": [
+        214.0,
+        74.0
+      ],
+      "rows": [
+        {
+          "label": "Xem góp ý",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Bình luận…",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "29967a3775f77080a2554ad2f8e68e117aaafc77f275f2e9830e4e80ac0f40f8",
+      "record_sha256": "fcb545cb2564242390f57d9e42fbb385d3fc3aadd8b6aa9b7cc7cf13ba4cecda"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-4",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "Layout",
+      "popup_logical_pt": [
+        276.0,
+        324.0
+      ],
+      "rows": [
+        {
+          "label": "Chia đôi",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chỉ trình soạn thảo",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chỉ PDF",
+          "role": "MenuItemRadio",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Chế độ tập trung",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Đặt lại bố cục",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dự án và dàn ý",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Hiện đường dẫn vị trí",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Hiện xem trước phương trình",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Dùng thanh tiêu đề hệ thống",
+          "role": "MenuItemCheckBox",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "d61acfcbd101f8d8a45ee13fb69113de7638a82239433d94bea1aab4afe516db",
+      "record_sha256": "9ad0142e87d063db110a704d942c0b81227b1984af14b232449b1a21e74f0dd9"
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100-group-5",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "View",
+      "group": "PDF zoom & navigation",
+      "popup_logical_pt": [
+        214.0,
+        138.0
+      ],
+      "rows": [
+        {
+          "label": "Phóng to",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Thu nhỏ",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Vừa chiều rộng",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Nhảy PDF tới con trỏ",
+          "role": "MenuItem",
+          "disabled": true,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "add2805367da042321d14f0d80bb3d0782d1af0f21a68b28e8c7b3de5135e71d",
+      "record_sha256": "365e55c7422a991f1630a81ea5d0a7b8ea26c320e4ab9c336b9a40c2c6bee7fa"
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-vi-light-100-group-0",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "group": "Styles",
+      "popup_logical_pt": [
+        214.0,
+        202.0
+      ],
+      "rows": [
+        {
+          "label": "Bình thường",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Section",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subsubsection",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Paragraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Subparagraph",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "db6e2d848d2bf28ed12892a6f6e26fd2798b9aea90aa2e9632b824ba4398ae38",
+      "record_sha256": "f3f86e769b743f75d8fbcdbaf149ce7b65d6a4b3560c5450459b7d2b5bb3ba8e"
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-vi-light-100-group-1",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "root": "Format",
+      "group": "Alignment",
+      "popup_logical_pt": [
+        214.0,
+        106.0
+      ],
+      "rows": [
+        {
+          "label": "Giữa",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Căn sát trái",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        },
+        {
+          "label": "Căn sát phải",
+          "role": "MenuItem",
+          "disabled": false,
+          "full_geometry": true
+        }
+      ],
+      "png_sha256": "c53d9a0d404cd138fd1bc59028353cf20d78a0c92cfec329a0755cbf09e2d097",
+      "record_sha256": "33f05fa1d2d59f8022294d53a414c2f79e271e68ce693634e1948931a9b7a681"
+    }
+  ],
+  "log_sha256": {
+    "focused:clippy.log": "cdb79620d71cd57740b5ec159c2450d6ea6e0288934ef8a27272c2de7c25a2da",
+    "focused:command_catalog_has_every_entry.log": "c3cee9700053d662623e95a47c69e09588cf0d3258ccf7dd1c832143a108172e",
+    "focused:command_ids_are_unique_and_json_roundtrips.log": "5ec4dff3c04395b892af8e918b48fa33fa1788a84c67ed382ebb01facdd4adca",
+    "focused:ctrl_k_opens_the_palette.log": "5160cac4c1016470dd1db546932540e8974fdc4afe0f10860a069b6dcd7f78e2",
+    "focused:editor_toolbar_.log": "dc309795ef3b1e5ce2cb32b98ca8f61bb0f61c47485e9a945a9c20964184db60",
+    "focused:focused.log": "797d5215e672c2d35f4ec9ec2050abc89d3774fa2ad53446424ac292522803d6",
+    "focused:m1a.log": "c966aad2aab75e90328b2884661739e58cbe06f34099c253b7700262d00e8359",
+    "focused:m1b_grouped_file_edit_safe_leaf_pointer_and_accesskit.log": "c230fca5698f0b8c9ed636b8f14c23fa7f0753c12eef6685ab705a09fa64f92e",
+    "focused:m1b_grouped_short_viewport_paint_and_native_back.log": "a2aff2372392975909c81ca04ac24bd39c5bc3294c402185b770e7d6786914a3",
+    "focused:m1b_palette_pointer_open_escape_later_outside_click_and_shortcut.log": "5b9165a192fdc84eec70690271e3f863358cf41fa32a28bd802b12c0ecf79191",
+    "focused:overleaf_shortcuts_format_and_compile.log": "5522e586271c1ffba317529d72d75883646522829ddcc69eedf876df9a92ef56",
+    "focused:shortcuts_share_the_palette_command_catalog.log": "e0155adc58d8456867d3525ff8ebd5eb03290ae8140eb3d9f749b8424946326c",
+    "focused:vux0b2_toolbar_geometry_and_cancel.log": "24948edcb00a8140a961893624ebde5e305f574c9d57b5d52678294bc7ec932e",
+    "focused:vux0b2b_root_menu_.log": "eb62e73e493389c6c95f734a764d2fe4548f85be5267cae26750438aaa8a7f24",
+    "focused:vux0b3b_compact_pdf_find.log": "d28b0e33826ebc9ae73a1660e0c551952656ebf0c717ccbc712e1e5141e4379f",
+    "focused:vux2c_pdf_find.log": "1d96802c61b019c8f1a1863b2badb9827afdc58bc7bb2316b8520139153300e9",
+    "raster:children.log": "0b987471f9905fa586c89d2a20ceff47d9298274bcae9e9e4151a65734b0c615",
+    "raster:roots.log": "c4621f9093357373fced477ea5d59f52f72aac35e92541acd0d0d38b0ec86a92",
+    "raster:snapshot.log": "0d896f55fd98b3d88d2a3eeecbdcb1b30835bcebaf0b5fb00b52259d8f7d0428"
+  },
+  "regression_discovery": {
+    "tested_source": "497ed04ca521eb9293c8e4fe476399dfb08db263",
+    "focused_log_sha256": "083f129032c2293f3139bccca99951ad259178b8edeef00748e2146c2ab2d0a7",
+    "observed": "Styles action produced an extra newline in source; 2 of 3 initial focused tests passed. The focused keyboard activation must be owned by the selected editor menu action before cursor/focus returns to the editor. Exact fixed source reran 4/4 including Math keyboard and Styles edit/Undo."
+  }
+}
