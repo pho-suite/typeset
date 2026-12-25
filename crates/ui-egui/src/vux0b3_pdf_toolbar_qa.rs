@@ -220,7 +220,8 @@ fn toolbar_geometry(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Value {
 }
 
 fn zoom_opener_id(harness: &Harness<'_, PhoTypesetApp>) -> egui::Id {
-    let zoom = harness.get_by_role_and_label(egui::Role::Button, &zoom_label(harness));
+    let label = zoom_label(harness);
+    let zoom = harness.get_by_role_and_label(egui::Role::Button, &label);
     let (node, tree) = zoom.accesskit_node().locate();
     assert_eq!(tree, TreeId::ROOT);
     harness
@@ -232,7 +233,8 @@ fn zoom_opener_id(harness: &Harness<'_, PhoTypesetApp>) -> egui::Id {
 /// Require both the accessibility report and the live Craft focus owner.
 /// The former alone can outlive the popup that held the preceding focus.
 fn assert_zoom_focus(harness: &Harness<'_, PhoTypesetApp>, focused: bool) {
-    let zoom = harness.get_by_role_and_label(egui::Role::Button, &zoom_label(harness));
+    let label = zoom_label(harness);
+    let zoom = harness.get_by_role_and_label(egui::Role::Button, &label);
     assert_eq!(zoom.is_focused(), focused, "zoom opener AccessKit focus");
     assert_eq!(pho_ui::runtime::focus::is_focused(&harness.ctx, zoom_opener_id(harness)), focused, "zoom opener live Craft focus");
 }
