@@ -887,6 +887,40 @@ pub fn empty_state_with(ui: &mut Ui, icon: &'static str, title: &str, body: &str
         ui.label(egui::RichText::new(body).color(tokens.text_secondary));
         if !actions.is_empty() {
             ui.add_space(theme::spacing::MD);
+            if actions.len() > 1 {
+                // The Dashboard's two localized actions must reserve both
+                // complete labels before the first widget consumes the row.
+                // A cached, already constrained response width permanently
+                // elides the second label even when the canvas has room.
+                let width = (actions
+                    .iter()
+                    .map(|(label, kind)| button_face(label, *kind, None, Density::Regular, true).measure_in(ui, pho_behavior::Proposal::Ideal).x)
+                    .sum::<f32>()
+                    + ui.spacing().item_spacing.x * (actions.len() - 1) as f32)
+                    .ceil()
+                    + 2.0; // raster rounding slack, matching the caption measurement
+                let mut show_actions = |ui: &mut Ui| {
+                    for (index, (label, kind)) in actions.iter().enumerate() {
+                        if button(ui, label, *kind).clicked() {
+                            pressed = Some(index);
+                        }
+                    }
+                };
+                if width <= ui.available_width() {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(width, theme::size::CONTROL),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        show_actions,
+                    );
+                } else {
+                    // Under genuinely tight width, use the existing centered
+                    // vertical layout. Keep both actions and their order.
+                    show_actions(ui);
+                }
+                ui.add_space(theme::spacing::XL);
+                return;
+            }
+            // Existing single-action consumers keep their current layout.
             // `vertical_centered` centres a child of known width: the row keeps last frame's width.
             let width_id = ui.scope_id().with("empty-state-actions");
             let width = ui.data(|data| data.get_temp::<f32>(width_id)).unwrap_or(200.0);
