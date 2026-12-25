@@ -9,8 +9,8 @@ use pho_typeset_engine::review_exchange_store::LocalDecision;
 use std::collections::BTreeMap;
 
 type ReviewHarness = Harness<'static, PhoTypesetApp>;
-const MAIN: &str = "\\documentclass{article}\n\\begin{document}\n🦀 đề line\n\\end{document}\n";
-const METHOD: &str = "🦀 đề line\n";
+const MAIN: &str = "\\documentclass{article}\n\\begin{document}\né đề line\n\\end{document}\n";
+const METHOD: &str = "é đề line\n";
 const REPLACEMENT: &str = "chủ đề";
 const EXACT_NOTE: &str = "Unicode note";
 const UNSAFE_NOTE: &str = "Unsafe note";
@@ -70,6 +70,8 @@ struct ReviewFixture {
     store: PathBuf,
     outside: PathBuf,
     notes: Vec<Comment>,
+    legacy_raw: Vec<u8>,
+    versioned: bool,
 }
 
 impl ReviewFixture {
@@ -116,12 +118,39 @@ impl ReviewFixture {
             notes.extend([exact, unsafe_note, duplicate.clone(), duplicate, done]);
         }
         comments_store::save(&store, &notes).unwrap();
-        (Self { inner, store, outside, notes }, app)
+        let legacy_raw = fs::read(&store).unwrap();
+        (Self { inner, store, outside, notes, legacy_raw, versioned: state.versioned() }, app)
     }
 
     fn assert_disk(&self, app: &PhoTypesetApp) {
+        fn collect(base: &Path, dir: &Path, entries: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let relative = path.strip_prefix(base).unwrap().to_owned();
+                let kind = entry.file_type().unwrap();
+                if kind.is_dir() {
+                    assert!(entries.insert(relative, None).is_none());
+                    collect(base, &path, entries);
+                } else {
+                    assert!(kind.is_file(), "unexpected synthetic project entry");
+                    assert!(entries.insert(relative, Some(fs::read(path).unwrap())).is_none());
+                }
+            }
+        }
+        let mut actual = BTreeMap::new();
+        collect(&self.inner.project, &self.inner.project, &mut actual);
+        let mut expected = BTreeMap::new();
         for (name, bytes) in &self.inner.before {
-            assert_eq!(&fs::read(self.inner.project.join(name)).unwrap(), bytes, "source/PDF fixture changed: {name}");
+            let path = PathBuf::from(name);
+            for dir in path.ancestors().skip(1).filter(|dir| !dir.as_os_str().is_empty()) {
+                expected.insert(dir.to_owned(), None);
+            }
+            expected.insert(path, Some(bytes.clone()));
+        }
+        assert_eq!(actual, expected, "synthetic source/PDF tree or bytes changed");
+        if self.versioned {
+            self.assert_backup();
         }
         assert_eq!(fs::read_to_string(&self.outside).unwrap(), OUTSIDE);
         assert!(app.line_editor.is_some() && !app.editor_mode.is_visual() && app.pane_layout == PaneLayout::Split);
@@ -133,6 +162,20 @@ impl ReviewFixture {
 
     fn raw(&self) -> Vec<u8> {
         fs::read(&self.store).unwrap()
+    }
+
+    fn assert_backup(&self) -> Vec<u8> {
+        let prefix = format!("{}.legacy-", self.store.file_name().unwrap().to_string_lossy());
+        let backups: Vec<_> = fs::read_dir(self.store.parent().unwrap())
+            .unwrap()
+            .map(Result::unwrap)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .collect();
+        assert_eq!(backups.len(), 1, "one original private synthetic legacy backup");
+        assert!(backups[0].file_type().unwrap().is_file());
+        let bytes = fs::read(backups[0].path()).unwrap();
+        assert_eq!(bytes, self.legacy_raw);
+        bytes
     }
 }
 
@@ -169,6 +212,9 @@ struct Probe {
     identity: (NodeId, TreeId),
     at: egui::Rect,
     widget: Option<(egui::Rect, egui::Rect)>,
+    widget_id: Option<egui::Id>,
+    widget_enabled: bool,
+    widget_interactive: bool,
     enabled: bool,
     selected: Option<bool>,
     focused: bool,
@@ -183,14 +229,21 @@ fn by_label(h: &ReviewHarness, role: egui::Role, label: &str) -> Vec<Probe> {
         let at = node.rect();
         assert!(at.is_finite() && at.is_positive(), "invalid AT bounds for {role:?} {label:?}");
         let enabled = !data.is_disabled();
-        let id = h.ctx.memory(|m| m.focus_candidates().iter().find(|f| f.id.accesskit_id() == identity.0).map(|f| f.id));
+        let id = h
+            .ctx
+            .data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::new("vux4-review-pass-ids")))
+            .and_then(|ids| ids.into_iter().find(|id| id.accesskit_id() == identity.0));
         let widget = id.and_then(|id| h.ctx.widget_rect_last_pass(id));
+        let widget = widget.map(|w| h.ctx.layer_transform_to_global(w.layer_id).map_or(w, |transform| w.transform(transform)));
         let focused =
             node.is_focused() && id.is_some_and(|id| pho_ui::runtime::focus::is_focused(&h.ctx, id) || h.ctx.memory(|memory| memory.has_focus(id)));
         out.push(Probe {
             identity,
             at,
-            widget: widget.filter(|w| w.enabled && w.sense.interactive()).map(|w| (w.rect, w.interact_rect)),
+            widget: widget.map(|w| (w.rect, w.interact_rect)),
+            widget_id: widget.map(|w| w.id),
+            widget_enabled: widget.is_some_and(|w| w.enabled),
+            widget_interactive: widget.is_some_and(|w| w.sense.interactive()),
             enabled,
             selected: data.is_selected(),
             focused,
@@ -208,8 +261,14 @@ fn unique(h: &ReviewHarness, role: egui::Role, label: &str) -> Probe {
 
 fn pointer_center(h: &ReviewHarness, p: Probe) -> Option<egui::Pos2> {
     let (widget, hit) = p.widget?;
-    (p.enabled && widget.is_positive() && widget.is_finite() && hit.contains(widget.center()) && h.ctx.content_rect().contains(widget.center()))
-        .then_some(widget.center())
+    (p.enabled
+        && p.widget_enabled
+        && p.widget_interactive
+        && widget.is_positive()
+        && widget.is_finite()
+        && hit.contains(widget.center())
+        && h.ctx.content_rect().contains(widget.center()))
+    .then_some(widget.center())
 }
 
 fn access(h: &mut ReviewHarness, p: Probe, action: Action) {
@@ -220,16 +279,19 @@ fn activate(h: &mut ReviewHarness, p: Probe) -> &'static str {
     assert!(p.enabled);
     if let Some(pos) = pointer_center(h, p) {
         event(h, egui::Event::PointerMoved(pos));
-        for pressed in [true, false] {
-            event(h, egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        if p.widget_id.and_then(|id| h.ctx.read_response(id)).is_some_and(|response| response.hovered()) {
+            for pressed in [true, false] {
+                event(h, egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            }
+            return "pointer";
         }
-        "pointer"
-    } else {
-        // Baseline may expose clipped rows. Exercise a real accessible action
-        // without claiming pointer reachability.
         access(h, p, Action::Click);
-        "accesskit-only"
+        return "accesskit-after-unverified-hover";
     }
+    // Baseline may expose clipped rows or nonmatching AT-only geometry.
+    // Exercise the actual accessible route without calling that a pointer pass.
+    access(h, p, Action::Click);
+    if p.widget.is_none() { "accesskit-geometry-unknown" } else { "accesskit-clipped-or-noninteractive" }
 }
 
 fn click(h: &mut ReviewHarness, role: egui::Role, label: &str) -> &'static str {
@@ -285,6 +347,7 @@ fn prepare_versioned(h: &mut ReviewHarness, f: &ReviewFixture) {
     click(h, egui::Role::Button, i18n::t("Upgrade local feedback…"));
     assert_eq!(f.raw(), old);
     click(h, egui::Role::Button, i18n::t("Upgrade"));
+    assert_eq!(f.assert_backup(), old);
     let view = h.state().load_versioned_review().unwrap();
     let row = &view.state().rows()[0];
     let row_name = format!("{} · {} · {}", row.projection.file, row.projection.text, row.local_id);
@@ -323,8 +386,11 @@ fn harness_for(case: Case, state: ReviewState, raster: bool) -> (ReviewFixture, 
     let mut frame = eframe::Frame::_new_kittest();
     let mut h = builder.build_ui_state(
         move |ui, app: &mut PhoTypesetApp| {
+            let mark = ui.ctx().pass_mark();
             app.logic(ui.ctx(), &mut frame);
             app.ui(ui, &mut frame);
+            let ids = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect::<Vec<_>>();
+            ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new("vux4-review-pass-ids"), ids));
         },
         app,
     );
@@ -401,6 +467,9 @@ fn information(h: &ReviewHarness, p: Probe, label: &str, record_paint: bool) -> 
         "label":label,"at":bounds(p.at),"enabled":p.enabled,"selected":p.selected,"focused":p.focused,
         "widget":p.widget.map(|(widget,_)|bounds(widget)),
         "hit":p.widget.map(|(_,hit)|bounds(hit)),
+        "geometry_status": if p.widget.is_none() { "unknown" } else if fully_visible { "registered-visible" } else { "registered-clipped" },
+        "widget_enabled":p.widget_id.map(|_|p.widget_enabled),
+        "widget_interactive":p.widget_id.map(|_|p.widget_interactive),
         "fully_visible":fully_visible,"center_reachable":pointer_center(h,p).is_some(),
         "paint":paints,"full_label_painted":record_paint.then(||paints.iter().any(|x|x["text"]==label && x["elided"]==false && x["ink_visible"]==true))
     })
@@ -471,7 +540,7 @@ fn observe(h: &ReviewHarness, f: &ReviewFixture, state: ReviewState) -> Value {
             let label = i18n::t(key);
             let value = h.query_by_label(label).map(|node| {
                 let at = node.rect();
-                json!({"label":label,"at":bounds(at),"view_visible":h.ctx.content_rect().contains_rect(at)})
+                json!({"label":label,"at":bounds(at),"view_visible":h.ctx.content_rect().contains_rect(at),"paint":paint(h,at)})
             });
             (key, value)
         })
@@ -580,6 +649,7 @@ fn legacy_flow(case: Case) -> Value {
     expected[0].resolved = true;
     assert_eq!(comments_store::load(&f.store).unwrap(), expected);
     f.assert_disk(h.state());
+    assert!(routes.values().any(|route| route == "pointer"), "legacy flow had no verified physical click");
     json!(routes)
 }
 
@@ -616,12 +686,12 @@ fn versioned_flow(case: Case) -> Value {
     before_reject.unchanged(h.state());
     let view = h.state().load_versioned_review().unwrap();
     let row = &view.state().rows()[0];
-    assert_eq!(row.local_id, rows[0].local_id);
-    assert_eq!(row.decision, Some(LocalDecision::Rejected));
-    assert_eq!(row.projection.quote, rows[0].projection.quote);
-    assert_eq!(row.projection.suggestion, rows[0].projection.suggestion);
-    assert_eq!(row.projection.replies, rows[0].projection.replies);
+    let mut expected = rows[0].clone();
+    expected.decision = Some(LocalDecision::Rejected);
+    expected.projection.resolved = true;
+    assert_eq!(row, &expected, "Reject changed unrelated versioned metadata");
     f.assert_disk(h.state());
+    assert!(routes.values().any(|route| route == "pointer"), "versioned flow had no verified physical click");
     json!(routes)
 }
 
@@ -683,10 +753,24 @@ fn vux4_review_r0_pictures() {
     matrix.extend(cases(&[(900, 600)], &[125, 150]).into_iter().map(|case| (ReviewState::LegacyExact, case)));
     assert_eq!(matrix.len(), 32);
     let _gpu = crate::snapshots::gpu_lock();
-    for (state, case) in matrix {
+    let common = out.join("fixture-common");
+    fs::create_dir(&common).unwrap();
+    for (index, (state, case)) in matrix.into_iter().enumerate() {
         let (f, mut h) = harness_for(case, state, true);
         let before = Buffers::capture(h.state());
         let raw = f.raw();
+        if index == 0 {
+            for (name, bytes) in &f.inner.before {
+                let target = common.join(name);
+                fs::create_dir_all(target.parent().unwrap()).unwrap();
+                fs::OpenOptions::new().create_new(true).write(true).open(target).unwrap().write_all(bytes).unwrap();
+            }
+            fs::OpenOptions::new().create_new(true).write(true).open(common.join("outside.tex")).unwrap().write_all(OUTSIDE.as_bytes()).unwrap();
+        } else {
+            for (name, bytes) in &f.inner.before {
+                assert_eq!(&fs::read(common.join(name)).unwrap(), bytes);
+            }
+        }
         let geometry = observe(&h, &f, state);
         let image = crate::snapshots::render(&mut h).expect("Review R0 requires actual renderer");
         assert_eq!(image.dimensions(), (case.width * case.percent / 100, case.height * case.percent / 100));
@@ -697,7 +781,18 @@ fn vux4_review_r0_pictures() {
         let mut file = fs::OpenOptions::new().create_new(true).write(true).open(out.join(format!("{name}.png"))).unwrap();
         image.write_to(&mut file, image::ImageFormat::Png).unwrap();
         file.flush().unwrap();
+        let store_name = format!("{name}.feedback.json.raw");
+        fs::OpenOptions::new().create_new(true).write(true).open(out.join(&store_name)).unwrap().write_all(&raw).unwrap();
+        let backup_name = if state.versioned() {
+            let name = format!("{name}.legacy-backup.json.raw");
+            fs::OpenOptions::new().create_new(true).write(true).open(out.join(&name)).unwrap().write_all(&f.assert_backup()).unwrap();
+            Some(name)
+        } else {
+            None
+        };
         let mut data = case.metadata();
+        data["feedback_fixture"] = json!(store_name);
+        data["legacy_backup_fixture"] = json!(backup_name);
         data["case"] = json!(name);
         data["state"] = json!(state.name());
         data["geometry"] = geometry;
