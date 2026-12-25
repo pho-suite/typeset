@@ -84,12 +84,24 @@ struct ToolbarOwner {
     typst: bool,
 }
 
+#[derive(Clone, Copy)]
+struct OwnedToolbarPopup {
+    id: egui::Id,
+    opener: egui::Id,
+}
+
+impl OwnedToolbarPopup {
+    fn new(response: &egui::Response) -> Self {
+        Self { id: egui::Popup::default_response_id(response), opener: response.id }
+    }
+}
+
 #[derive(Clone)]
 struct ToolbarPopups {
     plan: EditorToolbarPlan,
     owner: ToolbarOwner,
-    heading: Option<egui::Id>,
-    more: Option<egui::Id>,
+    heading: Option<OwnedToolbarPopup>,
+    more: Option<OwnedToolbarPopup>,
 }
 
 impl ToolbarPopups {
@@ -104,9 +116,20 @@ struct ToolbarFrame {
     intent: Option<ToolbarIntent>,
     popups: ToolbarPopups,
     transitioning_popup: bool,
+    return_focus: Option<egui::Id>,
 }
 
 impl ToolbarFrame {
+    fn restore_popup_focus(&mut self, ui: &Ui, opener: &egui::Response) {
+        // Restore only the actual registered opener of the popup explicitly
+        // cancelled by Escape, after that component has registered its stop.
+        // Craft's public focus request understands its keyboard/AT ownership.
+        if self.return_focus == Some(opener.id) && opener.enabled() {
+            self.return_focus = None;
+            pho_ui::runtime::focus::request(ui.ctx(), pho_ui::runtime::focus::FocusTarget::Id(opener.id));
+        }
+    }
+
     fn choose(&mut self, ui: &Ui, intent: ToolbarIntent, focused: bool) -> bool {
         // One editor-toolbar action per frame. In particular, a stale click from a popup
         // whose partition changed while resizing must not edit the newly laid-out editor.
@@ -133,6 +156,56 @@ impl ToolbarFrame {
     }
 }
 
+#[derive(Clone, Copy)]
+struct EditorPopupWidth {
+    inner: f32,
+    outer: f32,
+}
+
+/// Only these two owned menus need a width fitted to their existing content.
+/// The generic menu row still takes its normal available width; the current
+/// toolbar's popup rows and icon strip get a local measured room.
+fn editor_popup_width(ui: &Ui, plan: EditorToolbarPlan, typst: bool, heading_only: bool) -> EditorPopupWidth {
+    let measure = |text: egui::WidgetText, style| text.into_galley(ui, None, f32::INFINITY, style).size().x;
+    let gap = theme::spacing::SM;
+    // Match components::menu_row: mark column (8 + 14 + 8), label,
+    // trailing 8 and a distinct gap before any Small shortcut galley.
+    let row = |label: &str, shortcut: Option<&str>| {
+        let text = measure(egui::WidgetText::from(label), egui::TextStyle::Body);
+        let keys = shortcut.map_or(0.0, |key| gap + measure(egui::RichText::new(key).small().into(), egui::TextStyle::Small));
+        text + 3.0 * gap + 14.0 + keys + 2.0
+    };
+    let mut preferred = 200.0_f32;
+    if heading_only || !plan.heading {
+        for label in format::HEADING_LABELS {
+            preferred = preferred.max(row(i18n::t(label), None));
+        }
+        if !heading_only {
+            let header = measure(egui::RichText::new(i18n::t("Section heading level")).small().into(), egui::TextStyle::Small);
+            preferred = preferred.max(header + theme::size::PAD + gap);
+        }
+    }
+    let style = ui.ctx().global_style();
+    if !heading_only {
+        if !plan.emphasis {
+            for (label, key) in [("Bold", "B"), ("Italic", "I")] {
+                preferred = preferred.max(row(i18n::t(label), Some(&components::chord(key))));
+            }
+        }
+        let count = (if typst { 6.0 } else { 7.0 }) + (if plan.lists { 0.0 } else { 2.0 });
+        let strip = count * icons::toolbar_icon_width(ui) + (count - 1.0) * style.spacing.item_spacing.x;
+        preferred = preferred.max(strip);
+    }
+    // Popup::width is the Area's initial outer width. Also set the
+    // content width when shown so a cached old wide Area cannot keep
+    // stretching rows to 600 points. Keep the wrapper in the viewport;
+    // on an exceptionally narrow viewport the existing icon strip wraps.
+    let margins = egui::Frame::popup(&style).total_margin().sum().x;
+    let available = (ui.ctx().content_rect().width() - margins - 1.0).max(1.0);
+    let inner = preferred.ceil().min(available);
+    EditorPopupWidth { inner, outer: inner + margins }
+}
+
 fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
     let plan = frame.popups.plan;
     frame.icon(ui, "undo", icons::UNDO, "Undo", true, ToolbarIntent::Undo(false));
@@ -142,14 +215,17 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
         let id = ui.make_persistent_id(("editor-toolbar", "heading"));
         let heading = components::toolbar_menu_button(ui, id, "H");
         heading.response.clone().on_hover_text(i18n::t("Section heading level"));
-        let popup = egui::Popup::default_response_id(&heading.response);
+        let popup = OwnedToolbarPopup::new(&heading.response);
         frame.popups.heading = Some(popup);
-        let action_scope = frame.popups.action_scope(popup);
+        frame.restore_popup_focus(ui, &heading.response);
+        let action_scope = frame.popups.action_scope(popup.id);
         if !frame.transitioning_popup {
             if heading.clicked() && heading.response.has_focus() {
                 crate::review_panel::consume_activation_text(ui);
             }
-            components::menu_for(&heading).show(|ui| {
+            let width = editor_popup_width(ui, plan, typst, true);
+            components::menu_for(&heading).width(width.outer).show(|ui| {
+                ui.set_width(width.inner);
                 if let Some(action) = heading_menu_inner(ui, Some(action_scope)) {
                     frame.choose(ui, ToolbarIntent::Format(action), false);
                 }
@@ -168,16 +244,19 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
     }
     let id = ui.make_persistent_id(("editor-toolbar", "more"));
     let more = icons::toolbar_icon_button(ui, id, icons::MORE, i18n::t("More editor toolbar items"), true);
-    let popup = egui::Popup::default_response_id(&more.response);
+    let popup = OwnedToolbarPopup::new(&more.response);
     frame.popups.more = Some(popup);
-    let action_scope = frame.popups.action_scope(popup);
+    frame.restore_popup_focus(ui, &more.response);
+    let action_scope = frame.popups.action_scope(popup.id);
     if frame.transitioning_popup {
         return;
     }
     if more.clicked() && more.response.has_focus() {
         crate::review_panel::consume_activation_text(ui);
     }
-    components::menu_for(&more).show(|ui| {
+    let width = editor_popup_width(ui, plan, typst, false);
+    components::menu_for(&more).width(width.outer).show(|ui| {
+        ui.set_width(width.inner);
         if !plan.heading {
             // Never nest an independent Heading popup inside More: egui would close More.
             components::menu_heading(ui, i18n::t("Section heading level"));
@@ -1243,21 +1322,34 @@ impl PhoTypesetApp {
                 let key = ui.make_persistent_id("editor-toolbar-partition");
                 let previous: Option<ToolbarPopups> = ui.data(|data| data.get_temp(key));
                 let mut transitioning_popup = false;
+                let mut return_focus = None;
                 if let Some(previous) = previous {
-                    let owned = [previous.heading, previous.more];
-                    let open = owned.into_iter().flatten().any(|id| egui::Popup::is_id_open(ui.ctx(), id));
-                    // Escape is owned here only if one of these two popups actually opened.
-                    // The rest of the window's Cancel/shortcut logic is unchanged.
-                    if open && (changing_document || previous.plan != plan || previous.owner != owner || widgets::escape_pressed(ui)) {
-                        for id in owned.into_iter().flatten() {
-                            if egui::Popup::is_id_open(ui.ctx(), id) {
-                                egui::Popup::close_id(ui.ctx(), id);
-                            }
+                    let open = [previous.heading, previous.more]
+                        .into_iter()
+                        .flatten()
+                        .filter(|popup| egui::Popup::is_id_open(ui.ctx(), popup.id))
+                        .collect::<Vec<_>>();
+                    let changed = changing_document || previous.plan != plan || previous.owner != owner;
+                    // Preserve the existing popup-local Cancel ownership.
+                    // Resizing/switching documents and outside-click closure
+                    // must never steal focus back to a now stale opener.
+                    let escape = !open.is_empty() && !changed && widgets::escape_pressed(ui);
+                    if !open.is_empty() && (changed || escape) {
+                        if escape && open.len() == 1 && ui.is_enabled() && !self.dialog_open() && !self.palette.is_open() {
+                            return_focus = Some(open[0].opener);
+                        }
+                        for popup in open {
+                            egui::Popup::close_id(ui.ctx(), popup.id);
                         }
                         transitioning_popup = true;
                     }
                 }
-                let mut frame = ToolbarFrame { intent: None, popups: ToolbarPopups { plan, owner, heading: None, more: None }, transitioning_popup };
+                let mut frame = ToolbarFrame {
+                    intent: None,
+                    popups: ToolbarPopups { plan, owner, heading: None, more: None },
+                    transitioning_popup,
+                    return_focus,
+                };
                 let row = |ui: &mut Ui| {
                     ui.set_min_height(theme::size::TOOLBAR);
                     ui.spacing_mut().item_spacing.x = theme::spacing::XS;

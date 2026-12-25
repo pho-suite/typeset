@@ -3378,6 +3378,29 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
         harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
         step(harness);
     };
+    let live_id = |harness: &Harness<'_, PhoTypesetApp>, role, label: &str| {
+        let (node, tree) = harness.get_by_role_and_label(role, label).accesskit_node().locate();
+        assert_eq!(tree, egui::accesskit::TreeId::ROOT);
+        harness
+            .ctx
+            .memory(|memory| memory.focus_candidates().iter().find(|candidate| candidate.id.accesskit_id() == node).map(|candidate| candidate.id))
+            .expect("actual registered focus candidate")
+    };
+    let focus_old_row = |harness: &mut Harness<'_, PhoTypesetApp>, label: &str| {
+        harness.get_by_role_and_label(egui::Role::MenuItem, label).focus();
+        step(harness);
+        let id = live_id(harness, egui::Role::MenuItem, label);
+        assert!(harness.get_by_role_and_label(egui::Role::MenuItem, label).is_focused());
+        assert!(harness.ctx.memory(|memory| memory.has_focus(id)), "actual old popup row focus");
+    };
+    let assert_no_more_focus = |harness: &Harness<'_, PhoTypesetApp>, opener, reason: &str| {
+        assert_eq!(live_id(harness, egui::Role::Button, "More editor toolbar items"), opener);
+        assert!(
+            !harness.get_by_role_and_label(egui::Role::Button, "More editor toolbar items").is_focused(),
+            "{reason}: stale popup stole accessible focus"
+        );
+        assert!(!pho_ui::runtime::focus::is_focused(&harness.ctx, opener), "{reason}: stale popup stole live Craft focus");
+    };
     let replay = |harness: &mut Harness<'_, PhoTypesetApp>, (target_node, target_tree)| {
         harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
             action: egui::accesskit::Action::Click,
@@ -3404,12 +3427,15 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
     }
     assert!(found, "no measured H-direct/emphasis-overflow partition");
     let before = snapshot(&harness);
+    let more_opener = live_id(&harness, egui::Role::Button, "More editor toolbar items");
     open_more(&mut harness);
     assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none());
     let retired = harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").unwrap().accesskit_node().locate();
+    focus_old_row(&mut harness, "Italic");
     harness.set_size(vec2(compact_width, 650.0));
     step(&mut harness);
     assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").is_none(), "old More still open after resize");
+    assert_no_more_focus(&harness, more_opener, "actual partition resize");
     open_more(&mut harness);
     // These rows now occupy a substantially different menu partition.
     for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic"]) {
@@ -3425,10 +3451,12 @@ fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
         open_more(&mut harness);
     }
     let old_main = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();
+    focus_old_row(&mut harness, "Normal");
     harness.query_by_role_and_label(egui::Role::Tab, "other.tex").unwrap().click_accesskit();
     step(&mut harness);
     assert_eq!(harness.state().session.active_document().unwrap().relative, "other.tex");
     assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none(), "old document's popup stayed open");
+    assert_no_more_focus(&harness, more_opener, "actual active tab switch");
     assert_eq!(snapshot(&harness), before);
     open_more(&mut harness);
     let current = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();

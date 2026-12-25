@@ -186,7 +186,10 @@ pub fn chord(keys: &str) -> String {
 /// Rows share the item states of lists; a disabled row stays readable. Returns the row's response.
 fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>, radio: bool, enabled: bool, id: Option<egui::Id>) -> Response {
     let tokens = theme::tokens(ui);
-    let width = ui.available_width().max(200.0);
+    // Explicit IDs are the two editor-toolbar popups. Their local width
+    // planner already reserves the 200-point floor where it fits and caps
+    // it to the viewport; other menus keep the existing generic floor.
+    let width = if id.is_some() { ui.available_width().max(1.0) } else { ui.available_width().max(200.0) };
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
     let size = egui::vec2(width, theme::size::CONTROL);
     // Toolbar overflow rows can move as the pane is resized. Use their semantic
