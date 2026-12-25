@@ -16,6 +16,7 @@ not translated.
 | VUX-0b2a toolbar evidence | [VUX0B-TOOLBAR.vi.md](VUX0B-TOOLBAR.vi.md) | [VUX0B-TOOLBAR.en.md](VUX0B-TOOLBAR.en.md) | 32 real before captures, popup/formatting/Undo baseline |
 | VUX-2b1 adaptive toolbar candidate | [VUX2B1-TOOLBAR.vi.md](VUX2B1-TOOLBAR.vi.md) | [VUX2B1-TOOLBAR.en.md](VUX2B1-TOOLBAR.en.md) | Actual direct/overflow geometry, 32 matched after captures, reviewed ordinary goldens, 22/22 post-copy comparisons; final PR70-rebased gate/CI pending |
 | VUX-0b3b PDF Find observation | [VUX0B3B-PDF-FIND.vi.md](VUX0B3B-PDF-FIND.vi.md) | [VUX0B3B-PDF-FIND.en.md](VUX0B3B-PDF-FIND.en.md) | 12 real compact cases with clipped field/Close, source/PDF invariants, no geometry/native acceptance |
+| VUX-0b4 Dashboard evidence | [VUX0B-DASHBOARD.vi.md](VUX0B-DASHBOARD.vi.md) | [VUX0B-DASHBOARD.en.md](VUX0B-DASHBOARD.en.md) | 32 private render cases, 28 geometry, 8 pointer flows and 4 dirty Resume; empty CTA label observation |
 | Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
 | Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
 | Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
