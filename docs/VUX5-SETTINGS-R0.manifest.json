@@ -1,0 +1,1533 @@
+{
+  "schema": 1,
+  "evidence": "VUX-5 Settings R0 actual synthetic dialog baseline; measured compact clipping, actual partial pointer/AT recovery, draft isolation, no runtime/golden/native acceptance change.",
+  "audited_main": "c75575297e908c6744743f736ae195c564df71b3",
+  "audited_main_tree": "2461b0336184964114de64c2160bb53cd172706b",
+  "tested_harness_head": "77679003874012f9a1307b68119d43576dff97bd",
+  "tested_harness_tree": "c5e369a2511dc13fc846e5196d9595333f16c93c",
+  "test_only_source_patch_sha256": "e6051befe3267983660073698a03fc846cb6daa9b13ff24d7464ba96b205e238",
+  "tested_files": {
+    "crates/ui-egui/src/vux5_settings_qa.rs": {
+      "sha256": "a9bebd57b14c3d33e37354c9e2b4317ea4fb2196479c8285421fe2857e3bc5e1",
+      "bytes": 56602
+    },
+    "crates/ui-egui/src/vux0a_qa.rs": {
+      "sha256": "d5836788b0752d7100df4f9dcf9c92c3b3efab7f3ab05d48e1bfaaca16f6a882",
+      "bytes": 16354
+    },
+    "crates/ui-egui/src/dialogs.rs": {
+      "sha256": "66e1f351f49112c4d35cc2bfd51efb7c94dd5375dac373b173417e84e813ccf3",
+      "bytes": 203293
+    },
+    "crates/ui-egui/src/app_dialogs.rs": {
+      "sha256": "55c648d25b4c3c9233449f834f95d6dc1942053fcd4ee5d0b92c081779f6b5b3",
+      "bytes": 104778
+    },
+    "crates/ui-egui/src/settings.rs": {
+      "sha256": "8a24497a32590d64fe029129cf522219e6efa846c937958528cae11443e13de6",
+      "bytes": 4754
+    },
+    "crates/ui-egui/src/widgets.rs": {
+      "sha256": "d517968f146fbfb0b3063ad2d7f16ae003dbc887804e9ebab313ac09f7342182",
+      "bytes": 44302
+    },
+    "crates/ui-egui/src/components.rs": {
+      "sha256": "3a7beb22c51269e8b84e6bbaf1c57f171af6270b3a1ad77c0e02448055e302cb",
+      "bytes": 58482
+    },
+    "crates/ui-egui/src/theme.rs": {
+      "sha256": "1553fc6050e53d4305d39822c03dc122543a19c85f0fe110342a8c541ec5b25e",
+      "bytes": 45891
+    },
+    "crates/ui-egui/src/lib.rs": {
+      "sha256": "c1a079a3f04d603f49127e76a8c7abf2c5c4e7d0d96cadf2f6d68cb0c21d71a6",
+      "bytes": 104284
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    }
+  },
+  "fixture": {
+    "files": {
+      "fixture-normal-main.pdf": {
+        "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+        "bytes": 1455
+      },
+      "fixture-normal-main.tex": {
+        "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+        "bytes": 626
+      },
+      "fixture-normal-pho-typeset.toml": {
+        "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+        "bytes": 37
+      },
+      "fixture-normal-sections-method.tex": {
+        "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+        "bytes": 332
+      },
+      "fixture-typst-main.pdf": {
+        "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+        "bytes": 1455
+      },
+      "fixture-typst-main.typ": {
+        "sha256": "58d5852e5cdf6fd0e689d39218ceba5a7348e390eb0a996f924c0614aa0018c0",
+        "bytes": 50
+      },
+      "fixture-typst-pho-typeset.toml": {
+        "sha256": "fc2b304000e1971d57b10b9a6c4e39e3836c41a35b051c8f8f4ab85efdd7294b",
+        "bytes": 18
+      }
+    },
+    "line_editor": "production-default",
+    "private_settings_host_setup": "explicit synthetic Preferences, not live open_settings",
+    "fictional_ai": {
+      "model": "fixture-local-model",
+      "local_url": "http://localhost:9/v1",
+      "remote_url": "https://example.invalid/v1",
+      "key_names": [
+        "PHO_FIXTURE_REQUIRED_KEY",
+        "PHO_FIXTURE_LOCAL_KEY"
+      ],
+      "key_env_set": false,
+      "key_stored": false
+    },
+    "fictional_dictionary_names": [
+      "fixture_en",
+      "fixture_vi"
+    ],
+    "configured_pane_radius_pt": 6,
+    "configured_pane_gap_pt": 4
+  },
+  "normal_control_wrapper": {
+    "passed": 1,
+    "failed": 0,
+    "ignored": 2,
+    "internal_exact_child_invoked": true,
+    "ui_inventory": 497,
+    "elapsed_seconds": 28.24,
+    "geometry_count": 168,
+    "variant_count": 16,
+    "flow_count": 8,
+    "unique_page_controls": 476,
+    "unique_footer": 336,
+    "unique_navigation": 1008,
+    "unique_dialog": 168,
+    "pointer_full_geometry": 68,
+    "pointer_partial_geometry": 42,
+    "no_pointer_AT_recovery": 2,
+    "AT_keyboard_focus_routes": 90,
+    "initial_pointer_cancel": 2,
+    "initial_pointer_close_child": 2,
+    "first_escape_closed": 4,
+    "second_escape_sent": 0,
+    "AI_wheel_attempts": 28,
+    "AI_model_moved": 0
+  },
+  "observations": {
+    "compact_900_case_count": 12,
+    "compact_900_page_count": 72,
+    "clipped_right_control_rects": 168,
+    "clipped_save_rects": 72,
+    "fully_clipped_VI_compiler_switches": 18,
+    "fully_clipped_VI_compiler_save": 6,
+    "variant_clipped_save": 16,
+    "save_galleys_past_actual_clip": 60,
+    "VI_compiler_selected_value_galleys_past_clip": 6,
+    "reference_description_galleys_past_clip": 12,
+    "existing_VI_reference_nav_elisions": 84,
+    "other_1024_wide_clipped_control_or_footer_count": 0,
+    "dialog_outer_AT_width_900_pt": 720,
+    "ordinary_wide_natural_outer_AT_width_pt": 737,
+    "VI_compiler_natural_outer_AT_width_pt": 806.625,
+    "scope": "Measured Settings-only responsive cap candidate, not implemented. No global layout/behavior/guard changes."
+  },
+  "safe_existing_regressions": {
+    "passed": 3,
+    "failed": 0,
+    "tests": [
+      "layout_preference_round_trips",
+      "merging_keychain_status_keeps_the_unsaved_provider_selection",
+      "vux1_actual_kit_button_faces_roles_focus_hover_press_and_disabled"
+    ]
+  },
+  "strict_workspace_clippy": {
+    "passed": true,
+    "elapsed_seconds": 25.52,
+    "args": "cargo clippy --workspace --all-targets --locked --offline -j1 -- -D warnings"
+  },
+  "raster": {
+    "passed": 40,
+    "failed": 0,
+    "elapsed_seconds": 14.73,
+    "renderer": "actual WGPU/Vulkan lavapipe",
+    "private_ignored_artifacts": "target/vux5-settings-* (PNG, geometry JSON, plan, synthetic fixture); no raw files checked in",
+    "plan": {
+      "sha256": "cea239371e1fb05a68905853d68558ad06f66035c3571f8c9b0b02866a4179c3",
+      "bytes": 16107
+    },
+    "images": [
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "e6c5af40e68119fb8a137e55ef43a227cfd1695c1e6101539212a6b80491db79",
+          "bytes": 96038
+        },
+        "geometry": {
+          "sha256": "1d7484bb40b9a1c1ac194385ec21f26067ad1c0bf3951611e3e1ec8558ee5d83",
+          "bytes": 40730
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "8bf839c4dc9c186ea989b3e67f9ee667b6f248b26205d0e650775693902be1f8",
+          "bytes": 93658
+        },
+        "geometry": {
+          "sha256": "bdbead263371474cb5b28db4dbf30548c7a14183c758b6cc25011e0bc7718bdc",
+          "bytes": 40728
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "78ef8f3257bbb95031baf9ed7c5b45e97f33c9035dca872297079e824a810a7a",
+          "bytes": 103110
+        },
+        "geometry": {
+          "sha256": "8b36e4c4074f9f70b88711997c4f76892b38e60787ca816c473984305f7e2881",
+          "bytes": 41448
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-editor-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "editor",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "b577dead5b414200d9b0419afb1b509084d0b206b4911fb76b32a88a234a10b9",
+          "bytes": 101066
+        },
+        "geometry": {
+          "sha256": "b448c9bc7f62d3d6a88a5930d987f84991452cd7d99e4eaf2ca77ea5f495a7c2",
+          "bytes": 41446
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "c866dae56285c5921313cca3475e08f223f1409833a21b0178a54ea9b7682466",
+          "bytes": 79140
+        },
+        "geometry": {
+          "sha256": "916e0b05572d62198745385452446ceebe9cd804702d6a65eb071a215e5f52bc",
+          "bytes": 25852
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "7ea7c46c1051e2a6f1db09a1da91af7e03a7d6870f9f898a32cc5c85978c8e14",
+          "bytes": 77058
+        },
+        "geometry": {
+          "sha256": "ec8eb8cb8cf53c2c0e5719909035e52b9007e44649ad56a62feb84ffbc02e751",
+          "bytes": 25850
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "3d2ca656cd11651295eb03efedc66ed578f49d221e6d160766c8804fa6eab139",
+          "bytes": 80497
+        },
+        "geometry": {
+          "sha256": "d0388245070378774e6e6ccd3167977295b75c090d505a4f77e11375d0644ad8",
+          "bytes": 26191
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-spelling-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "39e05b9f2c3b59e116735aa95e3a298803718fac4985d37fe1151152104b6a2e",
+          "bytes": 78659
+        },
+        "geometry": {
+          "sha256": "8a056b27320ebed19aad85f353e535a5b497f5b91b36af3bca408a081e2165c7",
+          "bytes": 26189
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "422959158446f1cb56d892bec9201802f7d63428fac1146acf9c75529ae0984f",
+          "bytes": 105025
+        },
+        "geometry": {
+          "sha256": "7ba014a2bf46c422c5c3677ee708cb7fd041b136b31bda6a22f0dea883c72ac4",
+          "bytes": 44112
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "641555f06b946b6e251d4c23b4ed072b880d8a8a2787d16fae717c797d7fa401",
+          "bytes": 102834
+        },
+        "geometry": {
+          "sha256": "8f33729ff6884480973e5abcbec5fb016530bdd9a2bbee0d9aeaa75d43f18a53",
+          "bytes": 44110
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "e92b4cb88e95460d49805b58037c578b0e29e3c484be8a99194609c062061a7f",
+          "bytes": 105102
+        },
+        "geometry": {
+          "sha256": "babb22db0c6e4ca32e8c77f57d5ad914ae41c12a9b9e9da78323d102051aaeae",
+          "bytes": 44903
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "54e83419543b9ef785c09a96457c9e517a06f1c01f75aea3e48019b558fb8976",
+          "bytes": 102817
+        },
+        "geometry": {
+          "sha256": "c033f0889683aede67917840c9ff29029e23e88e0c80307f05b444246e2ba48c",
+          "bytes": 44901
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "c0ba2439e81ca7fcb27c4aa2ee788d93bbc8f0c1bd30eb0b3141963fea1fe1fe",
+          "bytes": 80049
+        },
+        "geometry": {
+          "sha256": "6212a9b9b96a1dd8fbaa95f8ba36bb234f80448f0648105fee22fe70d4bfa4ce",
+          "bytes": 31238
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "6139e3ef900746ec6218c2b1e8723a35658c6573e7a33ab5d66f419fe44aaf66",
+          "bytes": 78098
+        },
+        "geometry": {
+          "sha256": "550c4e5a2a1aefb7d468d5f7899ec08fabbd061237c3410db710813097b8d5e6",
+          "bytes": 31234
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "9b02311331a909a32248a9464c535e2cd384f8d482a1fe63e9ad481d96e6bfa8",
+          "bytes": 82380
+        },
+        "geometry": {
+          "sha256": "a1bd2b661b01c987b2555a6e7b918c0cd68ff5ced6093aa7becd18618fc561ba",
+          "bytes": 31522
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-appearance-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "appearance",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "70c0b9a7f3ba9b74731ce694a555f6f2a3506f26f51b44192354053261942241",
+          "bytes": 80155
+        },
+        "geometry": {
+          "sha256": "612f8f57a8aa0d795e76a05ccf7145d583a5f0dbd6122f397e5ee69544d6932b",
+          "bytes": 31520
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "60c08b3221f6bb261b1cd6099141bda88632c74dd7592f9a1ea49a9c3969140e",
+          "bytes": 118161
+        },
+        "geometry": {
+          "sha256": "e342e42f93e7c3e86a20da3d05518299b8a7d820015af0431b118bee07af1bcc",
+          "bytes": 46619
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "bde745b76fd302a53966916cc1abf9faeb360148adbf7f01ce0250815fb147ca",
+          "bytes": 115455
+        },
+        "geometry": {
+          "sha256": "cf9f477a7d54b6f2c570f9cc18fe7ba980b04371dcdbbedaa52fc8d48d30e9e0",
+          "bytes": 46617
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "ec3897f772517ca62303f25e87fd4a515b4c000f1dc62a5e436aba29c0375dad",
+          "bytes": 123998
+        },
+        "geometry": {
+          "sha256": "c44874aa091403364591413627bd2a4ba3f4ddf56beeda0555ac92d4727e8388",
+          "bytes": 47190
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "01d82d733ad2311528fa48d17954b97c8727c5041ec1a0c1dc685e0878bab5ec",
+          "bytes": 121400
+        },
+        "geometry": {
+          "sha256": "883df3737302835b163458c7f290dc00d7a2ead287f85c1cf4ebb927789d6004",
+          "bytes": 47188
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "b0396586a06b27167767b7063924b6ed1d269d8591337b670a021c06cb0b7f00",
+          "bytes": 86784
+        },
+        "geometry": {
+          "sha256": "a1974351e64da235896fb98782ea86528ec2d61bd08a06ac87920324e62c1f4c",
+          "bytes": 26072
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "1efb3c095bd79139d4e7a997a9c1a83bf9b1e094c30c3e99a44fe5d8d77e2fdb",
+          "bytes": 84853
+        },
+        "geometry": {
+          "sha256": "c46e9403b9c19cfc661909b8261af02c7c5256f91065753ae2a98eb3432c07c4",
+          "bytes": 26070
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "b8bddc50d1ea340b6ffb1470be1c4f70cf854a5f5b3ca4d5404e1511f31466ab",
+          "bytes": 89028
+        },
+        "geometry": {
+          "sha256": "88d400aabfcef44a550ba2e24297cbeba32548b09158a706e0c40a3b76e58388",
+          "bytes": 26537
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-reference-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "reference",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "5655e1af3b1ff1723ddc9113533a42fc3e71753e241893e824518f0f7ead91f9",
+          "bytes": 87121
+        },
+        "geometry": {
+          "sha256": "4e82557ab60c127318a1833d4eb611c464b8e4153f621a5726ff0a62198e6904",
+          "bytes": 26535
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "17f3058e150feaefc6c1a4b8bd09298b522037b2bbdead324f1785ceb4c3a333",
+          "bytes": 91070
+        },
+        "geometry": {
+          "sha256": "e5efccf162d31b3fad088c168472c3f86a81395d312466aba2a9dd7a6f3398bd",
+          "bytes": 45543
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-missing-dictionary-spelling-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "missing-dictionary",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "70de62c10b0239ee73617405626fd435bab6f9b9a56543724599fdbcea7c87bd",
+          "bytes": 83448
+        },
+        "geometry": {
+          "sha256": "368bd00ba094b764e21099e69653c9993d81d9396ab68d3a357cbdb1e8945cf3",
+          "bytes": 27817
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-ai-unavailable-ai-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "ai-unavailable",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "a141ed2fcc7e8d72cf25c1ce7a6ee15dd98c21cd1204d8f6066515e966f92c0a",
+          "bytes": 65517
+        },
+        "geometry": {
+          "sha256": "511d30b692b68e5333012d7c6efe22058c382f48d567f6d79d6e35e621f1c5e1",
+          "bytes": 21927
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-latex-non-draft-compiler-top-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "latex-non-draft",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "49104f8412b890758911dbdffda695e1396e31823fde369410bbaff724e302ae",
+          "bytes": 101909
+        },
+        "geometry": {
+          "sha256": "b17ccb2b064a9dae0d37c87cbf984a941d5d0defb1d9f00d7865caf6cf6646b4",
+          "bytes": 44088
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-after-wheel-workspace-900x600-en-light-100",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": true,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "60c08b3221f6bb261b1cd6099141bda88632c74dd7592f9a1ea49a9c3969140e",
+          "bytes": 118161
+        },
+        "geometry": {
+          "sha256": "31aa771fcfe1cf41fefe07afa7ea8e85c10e53a718a1afec779ee8cdf906423e",
+          "bytes": 46917
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-en-dark-100",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "f888a1e0e4b872cf17dd39b5c7c63cadec506b6cf40e3671ae8ffa0eda300d08",
+          "bytes": 89593
+        },
+        "geometry": {
+          "sha256": "a7602898068af31dad12e13fc7e0b31ad75b3834ade4225ca579fc19601db008",
+          "bytes": 45541
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-vi-light-100",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "f712700746e9c381aecbc411583b07098ff3c896ce8f832dbcb2147fab175b0d",
+          "bytes": 91757
+        },
+        "geometry": {
+          "sha256": "37f3cfa819383c791b590c567a8daf388ab08582d3231f59d6de905b7c66c98f",
+          "bytes": 46200
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-typst-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "typst",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "beb448b9ee1ec541dbd410c522483beba4171747c692d11d7c8fba6c40ed1d7f",
+          "bytes": 90350
+        },
+        "geometry": {
+          "sha256": "fd1e4fbb68da85df7699b6a60e4ef5e88720d80b4d69a5b3968bccb034beede5",
+          "bytes": 46198
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-missing-dictionary-spelling-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "missing-dictionary",
+        "page": "spelling",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "111d9cdac030f7d06a66e68263b711abf5d98127da66fe894d1ecd12552d8611",
+          "bytes": 82241
+        },
+        "geometry": {
+          "sha256": "701c1060e75526332ca3c77b43c5cafde53a496617f36201b05ef4d230cde3c6",
+          "bytes": 28173
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-ai-unavailable-ai-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "ai-unavailable",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "a36df7b83354be550f32ba3ca9bd1feda784a32d2ca33105c6e64c970a1577d1",
+          "bytes": 66715
+        },
+        "geometry": {
+          "sha256": "9e64eeca5b826b04a5fd71e08d22feccdb22cf7acc5b64a1c1dade7d6fe85649",
+          "bytes": 22134
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-latex-non-draft-compiler-top-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "latex-non-draft",
+        "page": "compiler",
+        "after_wheel_attempt": false,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "40465e498a49f4f69c49dc16a6fd0cf069e8507b1a52e4c55eb705dc8968f284",
+          "bytes": 99643
+        },
+        "geometry": {
+          "sha256": "f9829bc52de7d28a86f3cbb85232a2c726209e876365e1f8d1b2e38fedd984a6",
+          "bytes": 44830
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-after-wheel-workspace-900x600-vi-dark-100",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": true,
+        "physical": [
+          900,
+          600
+        ],
+        "png": {
+          "sha256": "01d82d733ad2311528fa48d17954b97c8727c5041ec1a0c1dc685e0878bab5ec",
+          "bytes": 121400
+        },
+        "geometry": {
+          "sha256": "8b927a7a8c2955512b7998f23878f09fca5739a466de7e2c87cdc7bbb4c94858",
+          "bytes": 47486
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-1920x1080-en-light-100",
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1920,
+          1080
+        ],
+        "png": {
+          "sha256": "0ce39efc0a0d8eee67fb12d261236974a8fd2f62529093cff1ab53381c0396ab",
+          "bytes": 253094
+        },
+        "geometry": {
+          "sha256": "6e9d56def9ca3934ca4e43d09ebb06ef7a3c7a61ba545347545064655261f125",
+          "bytes": 46776
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-1920x1080-vi-dark-100",
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1920,
+          1080
+        ],
+        "png": {
+          "sha256": "b8ab64493552f95f1613222e1367ad928f066199d80fd29d6d80c425d23f64a1",
+          "bytes": 251006
+        },
+        "geometry": {
+          "sha256": "38d15803c97a6dfedfd9f0d4cc7ac1f5017181e220a63274b27c088f9e6d7f62",
+          "bytes": 47345
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-en-dark-125",
+        "case": {
+          "case": "workspace-900x600-en-dark-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1125,
+          750
+        ],
+        "png": {
+          "sha256": "e6aa77cb0331e28e315700b57ec04e690496e47ee38ac99582af5844a5bd0532",
+          "bytes": 157182
+        },
+        "geometry": {
+          "sha256": "490dfd8e40d099150cd4a00f302375e063c1e139ddb649cae5997214429e187d",
+          "bytes": 48887
+        },
+        "source_private_state_unchanged": true
+      },
+      {
+        "name": "settings-normal-ai-top-workspace-900x600-vi-light-150",
+        "case": {
+          "case": "workspace-900x600-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "variant": "normal",
+        "page": "ai",
+        "after_wheel_attempt": false,
+        "physical": [
+          1350,
+          900
+        ],
+        "png": {
+          "sha256": "550aeb20da3e2310779ae2ed02a29e01b26e1def241a6e5193a79d4819cda8b2",
+          "bytes": 210491
+        },
+        "geometry": {
+          "sha256": "6fd45d0c5ea224a17a64d913da180c33ae38ef9135405253ad1861d85d6f0919",
+          "bytes": 49004
+        },
+        "source_private_state_unchanged": true
+      }
+    ]
+  },
+  "logs": {
+    "controls": {
+      "name": "dot-vux5-settings-7767900-controls.log",
+      "sha256": "3b52e68653d4480573760aab62c6aae8974f17486765a29e2475909c688785dd",
+      "bytes": 4287655
+    },
+    "raster": {
+      "name": "dot-vux5-settings-7767900-raster.log",
+      "sha256": "07ac49b65b6dd0e08923a19dad2cd7f344911a1bbef9a0c9ee7b27b820e5414e",
+      "bytes": 6459
+    },
+    "old-clippy": {
+      "name": "dot-vux5-settings-7767900-old-clippy.log",
+      "sha256": "5ddc4372330069783ff3ce801c82d2b57a7b1e29b200bb2955f503b69e507dab",
+      "bytes": 9653
+    }
+  },
+  "prior_diagnostics": {
+    "c5402b43fd7d9711198e6812a52aeadf0b71ccac": {
+      "log": {
+        "sha256": "c5d231f771cdcd55bdaa9e80b3adcc85eaa3440b087688e9b6b280193b6e2eb2",
+        "bytes": 3962630
+      },
+      "actual": "168 geometry + 16 variants passed; compact Autosave clipped center failed strict full-hit precondition; product defect not harness success."
+    },
+    "56fbaefad7e9cc2cad7c2806b87bf17241d14d34": {
+      "log": {
+        "sha256": "438ee21836f0457cfcb2c8226e446913e970516e9521e234b2c36980c4aa7f84",
+        "bytes": 4188720
+      },
+      "actual": "Two EN compact complete draft routes passed with actual partial pointer; VI Compiler switch has zero visible intersection."
+    },
+    "db4b248bd7912800a540621bf7b6a14861e9096a": {
+      "log": {
+        "sha256": "95926d57c3529f5cf00fb55a21840e9560df8596a13efe6510a4c3e082468374",
+        "bytes": 4188291
+      },
+      "actual": "Actual VI AT recovery advanced to Close; two legitimate same-rect overlay records (egui Area background and clickable child), corrected harness classification at 7767900."
+    }
+  },
+  "out_of_scope": "No live opening ai.settings/keychain route, real key/provider/reference action, actual Save, real compiler/network/user source or settings, runtime/dependency/golden update, native WM/IME/AT/three-OS acceptance, integrated gate/CI claim."
+}
