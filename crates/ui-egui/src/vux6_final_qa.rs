@@ -299,7 +299,7 @@ impl H {
             self.at(&t, Action::Click);
         }
     }
-    fn button(&mut self, label: &str, pointer: bool) {
+    fn button(&mut self, label: &'static str, pointer: bool) {
         self.click(egui::Role::Button, i18n::t(label), pointer);
     }
     fn settle(&mut self, case: Case, pages: usize) {
@@ -401,12 +401,37 @@ impl Proof {
         files.sort();
         expected.sort();
         assert_eq!(files, expected, "fixture file set changed");
+        let private = crate::library_directory().expect("test-private library");
+        assert!(private.starts_with(std::env::temp_dir()));
+        let prefs = fs::read(private.join("ui.json")).expect("actual fixture-only UI preferences");
+        let persisted: crate::settings::UiSettings = serde_json::from_slice(&prefs).unwrap();
+        assert_eq!(persisted, a.saved_settings);
+        assert_eq!((persisted.show_left, persisted.editor_view, persisted.pane_layout), (a.show_left, a.editor_mode, a.pane_layout));
+        assert!(!persisted.autosave && !persisted.build_on_save && persisted.ai.is_none());
+        assert!(
+            fs::read_dir(&private).unwrap().all(|e| {
+                let e = e.unwrap();
+                e.file_type().unwrap().is_file() && e.file_name() == "ui.json"
+            }),
+            "only expected private UI settings file may be written"
+        );
+        fn has_file(dir: &Path) -> bool {
+            if !dir.exists() {
+                return false;
+            }
+            fs::read_dir(dir).unwrap().any(|e| {
+                let e = e.unwrap();
+                let t = e.file_type().unwrap();
+                !t.is_dir() || has_file(&e.path())
+            })
+        }
+        assert!(!has_file(&f.root.path().join("recovery")), "viewing created a recovery draft");
         json!({"source_disk_file_set_revision_dirty_unchanged":true,"disk":f.before.iter().map(|(n,b)|json!({"relative":n,"content":digest(b)})).collect::<Vec<_>>(),
             "buffer":digest(self.text.as_bytes()),"revision":self.revision,"dirty":self.dirty,
             "caret_before":self.caret,"caret_after":a.cursor_char,"cursor_before":self.cursor,"cursor_after":a.cursor,
             "caret_and_selection_unchanged":(self.caret,self.cursor,&self.selection)==(a.cursor_char,a.cursor,&a.selection),
             "pdf_fingerprint":self.key.fingerprint,"pdf_generation":self.generation,"pdf_pages":pages,"pdf_texture_when_visible":visible,
-            "runtime_idle_untrusted_no_compiler_no_output":true})
+            "runtime_idle_untrusted_no_compiler_no_output":true,"private_ui_preferences":digest(&prefs),"private_pref_mode":persisted.editor_view.is_visual(),"private_pref_panel":persisted.show_left,"private_recovery_draft_absent":true})
     }
 }
 
@@ -540,7 +565,7 @@ fn popup(h: &mut H) -> Value {
     assert!(!records.is_empty(), "actual menu has no retained rows");
     json!(records)
 }
-fn selected(h: &mut H, label: &str) -> Target {
+fn selected(h: &mut H, label: &'static str) -> Target {
     let t = h.target(egui::Role::RadioButton, i18n::t(label));
     assert_eq!(t.toggled, Some(egui::accesskit::Toggled::True));
     assert!(t.hit(h.raw.ctx.content_rect()));
@@ -626,6 +651,12 @@ fn style(h: &mut H) -> Value {
 
 #[test]
 fn vux6_shell_supplemental_compact_1366_matrix() {
+    isolated_child("vux6_shell_child", None);
+}
+#[test]
+#[ignore = "exact isolated child, invoked by VUX6 parent test"]
+fn vux6_shell_child() {
+    isolated_start("vux6_shell_child");
     let matrix = cases(&MATRIX, &[100, 125, 150]);
     assert_eq!(matrix.len(), 36);
     for case in matrix {
@@ -675,7 +706,7 @@ fn vux6_shell_supplemental_compact_1366_matrix() {
 fn zoom_label(h: &H) -> String {
     format!("{:.0}%", h.raw.state().pdf.workspace_view().1 * 100.0)
 }
-fn zoom_row(h: &mut H, label: &str) {
+fn zoom_row(h: &mut H, label: &'static str) {
     let zoom = zoom_label(h);
     h.click(egui::Role::Button, &zoom, true);
     let l = i18n::t(label);
@@ -699,7 +730,7 @@ fn zoom_row(h: &mut H, label: &str) {
     }
     panic!("zoom row not reachable {l}");
 }
-fn navigate(h: &mut H, label: &str, case: Case, page: usize) -> &'static str {
+fn navigate(h: &mut H, label: &'static str, case: Case, page: usize) -> &'static str {
     let route = if let Some(t) = h.optional(egui::Role::Button, i18n::t(label)).filter(|t| t.hit(h.raw.ctx.content_rect())) {
         let p = h.hover(&t);
         h.mouse(p, true);
@@ -789,6 +820,12 @@ fn multi_begin(h: &mut H, c: Case) -> Value {
 
 #[test]
 fn vux6_mixed_size_pdf_reading_matrix() {
+    isolated_child("vux6_multipage_child", None);
+}
+#[test]
+#[ignore = "exact isolated child, invoked by VUX6 parent test"]
+fn vux6_multipage_child() {
+    isolated_start("vux6_multipage_child");
     let matrix = cases(&[(1366, 768)], &[100, 125, 150]);
     assert_eq!(matrix.len(), 12);
     for case in matrix {
@@ -910,6 +947,15 @@ fn write_bytes(path: &Path, bytes: &[u8]) {
 #[test]
 #[ignore = "writes final synthetic UI evidence only to a fresh private ignored directory"]
 fn vux6_final_synthetic_pictures() {
+    let out = private_output();
+    assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
+    assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
+    isolated_child("vux6_raster_child", Some(&out));
+}
+#[test]
+#[ignore = "exact isolated child, invoked by explicit private VUX6 raster wrapper"]
+fn vux6_raster_child() {
+    isolated_start("vux6_raster_child");
     assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
     assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
     let out = private_output();
@@ -975,4 +1021,58 @@ fn vux6_final_synthetic_pictures() {
         eprintln!("VUX6 PICTURE PASS {name}");
     }
     assert!(i18n::set_language("en"));
+}
+
+// cfg(test) settings root is PID-scoped, not test-scoped. The app's actual
+// ui.json writes during Code/Visual/panel changes must never race other tests.
+// Both runtime matrices and optional pictures run exact children in new roots.
+fn isolated_start(name: &str) {
+    assert_eq!(std::env::var("VUX6_CHILD").as_deref(), Ok(name));
+    let library = crate::library_directory().unwrap();
+    assert!(library.starts_with(std::env::temp_dir()) && !library.exists());
+}
+fn isolated_child(name: &str, out: Option<&Path>) {
+    let root = tempfile::tempdir().unwrap();
+    for dir in ["tmp", "home", "cache", "config", "state", "data", "runtime", "no-execs"] {
+        fs::create_dir(root.path().join(dir)).unwrap();
+    }
+    let child = format!("{}::{name}", module_path!().split_once("::").unwrap().1);
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.env_clear()
+        .args(["--ignored", "--exact", &child, "--test-threads=1", "--nocapture"])
+        .env("VUX6_CHILD", name)
+        .env("TMPDIR", root.path().join("tmp"))
+        .env("TMP", root.path().join("tmp"))
+        .env("TEMP", root.path().join("tmp"))
+        .env("HOME", root.path().join("home"))
+        .env("USERPROFILE", root.path().join("home"))
+        .env("LOCALAPPDATA", root.path().join("data"))
+        .env("XDG_RUNTIME_DIR", root.path().join("runtime"))
+        .env("XDG_CACHE_HOME", root.path().join("cache"))
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("XDG_STATE_HOME", root.path().join("state"))
+        .env("XDG_DATA_HOME", root.path().join("data"))
+        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-session.sock").display()))
+        .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-system.sock").display()))
+        .env("PATH", root.path().join("no-execs"))
+        .env("LANG", "C.UTF-8");
+    #[cfg(windows)]
+    if let Some(system_root) = std::env::var_os("SystemRoot") {
+        cmd.env("SystemRoot", system_root);
+    }
+    if let Some(out) = out {
+        cmd.env("VUX6_FINAL_PICTURES", out).env("REQUIRE_SNAPSHOTS", "1");
+        // Explicit renderer selection only; do not inherit credentials, user
+        // paths/preferences, network/proxy vars or an UPDATE_SNAPSHOTS flag.
+        for k in ["VK_ICD_FILENAMES", "WGPU_BACKEND"] {
+            if let Some(v) = std::env::var_os(k) {
+                cmd.env(k, v);
+            }
+        }
+    }
+    let result = cmd.output().expect("exact isolated VUX6 test child");
+    print!("{}", String::from_utf8_lossy(&result.stdout));
+    eprint!("{}", String::from_utf8_lossy(&result.stderr));
+    assert!(result.status.success(), "isolated VUX6 child failed: {}", result.status);
+    assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"), "exact child did not run");
 }
