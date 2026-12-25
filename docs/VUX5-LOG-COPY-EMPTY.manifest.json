@@ -1,0 +1,6023 @@
+{
+  "schema": 1,
+  "evidence": "VUX5 Log Copy R1 actual empty semantic disable, exact local output guard, standalone nonempty component tests; same-plan 32 paired private actual Vulkan raster captures",
+  "tested_parent": "5db47c42baf0db0dca01676d5b25b0c9376ffa4f",
+  "tested_head": "a69e3ae4087984369c780d3cf6931ab671a4f9d2",
+  "tested_tree": "e34a6e3ea7c3616f7aa793ee7288fb929ac69e41",
+  "historical_r0_manifest": {
+    "file": "VUX5-LOG-PDF-R0.manifest.json",
+    "sha256": "580d466377680395781ae49f46126d9c4fed16c42c22803e3ad0a354655f49eb",
+    "bytes": 578118
+  },
+  "historical_r0_focused_log": {
+    "sha256": "532cdb4e60d8af5aa948292546ce1fd76d254d40e81a26b431d65e020ae809af",
+    "bytes": 550936
+  },
+  "tested_files": {
+    "crates/ui-egui/src/pdf_pane.rs": {
+      "sha256": "cac3ba2fa38d532c4f9c14f97da195bad285c33374c4787fb8e45c5b60f83e61",
+      "bytes": 54235
+    },
+    "crates/ui-egui/src/vux5_log_pdf_qa.rs": {
+      "sha256": "7c3763f9158479fd8395780e1eb76fd3e81d6a4b71af99c8f8ee7a75a632e0a3",
+      "bytes": 43039
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    }
+  },
+  "isolation": "one-job locked offline, masked home/net/user namespace, private HOME/XDG/DBus/tmp, no executable compiler PATH for actual tests; separately allocated software Vulkan/lavapipe capture, no compiler or host clipboard",
+  "ui_test_inventory": 499,
+  "private_raw_log_artifacts": {
+    "focused-v2.log": {
+      "sha256": "39ef1ce98f1c645f13bb105a49da045501ab9ec279d0ef6d0e2892b1f0a8937c",
+      "bytes": 552570,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 1,
+      "filtered": 494,
+      "elapsed_seconds": 12.61
+    },
+    "log_search_marks_every_match_ignoring_case.log": {
+      "sha256": "3d7a30f28939ad0d08be7efabbe7b796496c1af64e8f117cf0a01c19322f9f34",
+      "bytes": 2543,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 498,
+      "elapsed_seconds": 0.0
+    },
+    "problems_view_shows_an_empty_state_and_switches_to_the_raw_log.log": {
+      "sha256": "1c5107d1d079f7f7e3275cc4eda418fb3c353a5a4b8aeb1fe19b16c6087ae1a1",
+      "bytes": 2560,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 498,
+      "elapsed_seconds": 0.07
+    },
+    "focus_mode_is_temporary_and_show_log_reopens_a_collapsed_preview.log": {
+      "sha256": "3b1b52278ed6e3dd28ea285cb47bd4fd2978ff0be9e4af61af159196041f1c96",
+      "bytes": 2562,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 498,
+      "elapsed_seconds": 0.05
+    },
+    "clippy.log": {
+      "sha256": "d6f21032b60af6524a4b0331badd97bfe68f91842bbba0af5f7a53358180232b",
+      "bytes": 1669,
+      "strict_workspace_all_targets_passed": true,
+      "elapsed_seconds": 30.28
+    },
+    "pictures.log": {
+      "sha256": "ba9d210a2d0e0187a88c2868c272a015a32b9125203bdbef2e7082664d70afc9",
+      "bytes": 5228,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 498,
+      "elapsed_seconds": 8.78,
+      "plates": 32
+    }
+  },
+  "prior_diagnostic_run": {
+    "sha256": "4effbc2ec1891fd0e1effbcdb2153804031ace8c07fc4bf401b82b368b329128",
+    "bytes": 8341,
+    "head": "e7e75cc77f0edfd6b318419418ebcc684904e9ed",
+    "observation": "four exact standalone nonempty and eight standalone parser/control inputs passed; two actual-app tests stopped at overstrict assertion combining raw egui enabled flag with Craft semantic disabled, before disabled activation attempts. Corrected harness only, production helper unchanged."
+  },
+  "geometry_summary": {
+    "cases": 28,
+    "retained_at_nodes": 664,
+    "mapped_full_geometry": 560,
+    "remaining_operational_full_hit_targets": 392,
+    "copy_semantic_at_disabled_full_geometry_non_actionable": 28,
+    "full_text_paint_metrics": 512,
+    "actual_geometry_equal_except_disabled_and_full_hit_Copy_flags_and_transient_AT_IDs": 28,
+    "comparisons": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "c3cbeef1cd558b1cc105aebb27a1ac95a2ac5e8e3ac87a5354ea014e3a53827b",
+        "r1_normalized_sha256": "3bd4f1c7e81c1cd475cdc32dd340151f7717590fc8234dde4d08d9859c1dedff",
+        "r0_with_only_expected_copy_flags_changed_sha256": "3bd4f1c7e81c1cd475cdc32dd340151f7717590fc8234dde4d08d9859c1dedff",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.5,
+                  783.25,
+                  115.5
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.5,
+                  783.25,
+                  115.5
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "13eac09301db66714a741575f09897b51043e5eb9383850e283c353eee73a4aa",
+        "r1_normalized_sha256": "872b73931178ab9d49ceffebff41b6cae0f89a7b4a74ab2f4a084e8cb1d3da3d",
+        "r0_with_only_expected_copy_flags_changed_sha256": "872b73931178ab9d49ceffebff41b6cae0f89a7b4a74ab2f4a084e8cb1d3da3d",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.5,
+                  783.25,
+                  115.5
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.5,
+                  783.25,
+                  115.5
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "5b55a51e4e4b8937969c3d3a68f6510c0f89dbf1cbbe539396bcf8404a237bd7",
+        "r1_normalized_sha256": "18da2ad4c7f6ed8cb45b3cc9a1e083ef53717794866b3498dba2e224a216f380",
+        "r0_with_only_expected_copy_flags_changed_sha256": "18da2ad4c7f6ed8cb45b3cc9a1e083ef53717794866b3498dba2e224a216f380",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.5,
+                  772.40625,
+                  115.5
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.5,
+                  772.40625,
+                  115.5
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "b7af2ac84a6f2883d698003612d4092f2bc878c42bff429ddac64f78a524298f",
+        "r1_normalized_sha256": "912a4c3c19da2e7733a6ed041417f225645e989508b67fae5ecee0a6cbaf87ba",
+        "r0_with_only_expected_copy_flags_changed_sha256": "912a4c3c19da2e7733a6ed041417f225645e989508b67fae5ecee0a6cbaf87ba",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.5,
+                  772.40625,
+                  115.5
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.5,
+                  772.40625,
+                  115.5
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "3dad1469cfed3f4f8cd4ad0c8b37a72c6eae3fdbe98379c3d985b121c373c281",
+        "r1_normalized_sha256": "6bb466bf5d45f849fa3a06259f677bc4383fdab9f6a6663f88eec7c5726cd8f6",
+        "r0_with_only_expected_copy_flags_changed_sha256": "6bb466bf5d45f849fa3a06259f677bc4383fdab9f6a6663f88eec7c5726cd8f6",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.60625457763672,
+                  783.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.60625457763672,
+                  783.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "5bb6be9edcd783c8f0c5d99403ff4969c2e53048487f07c3f0696e749cd64e9d",
+        "r1_normalized_sha256": "579f9a7ef4e342641d219cee50a1ecbb954548f83a33838d687accd3d2828cdf",
+        "r0_with_only_expected_copy_flags_changed_sha256": "579f9a7ef4e342641d219cee50a1ecbb954548f83a33838d687accd3d2828cdf",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.60625457763672,
+                  783.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.25,
+                  103.60625457763672,
+                  783.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-125",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "e4a6f981ba766401a5feed217207fe933da75e389e4e6d39470886406cb2df31",
+        "r1_normalized_sha256": "01fd2a50f0525223e1260d28578f6578fe2acdc5dff411a5625b519a84e03465",
+        "r0_with_only_expected_copy_flags_changed_sha256": "01fd2a50f0525223e1260d28578f6578fe2acdc5dff411a5625b519a84e03465",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  103.60625457763672,
+                  771.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  103.60625457763672,
+                  771.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "7c957e07840e79c03831979aeb55f11598011d3f80ea8e7bb7cbbceaad3b6c36",
+        "r1_normalized_sha256": "d1d5fd719246009d55f2b39db777129bf835185fede75debbb7becd09ccb2fc7",
+        "r0_with_only_expected_copy_flags_changed_sha256": "d1d5fd719246009d55f2b39db777129bf835185fede75debbb7becd09ccb2fc7",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  103.60625457763672,
+                  771.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  103.60625457763672,
+                  771.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "e71580cd30a12f614757c7c44386548a5de9b580b0fa567c3a9ce779ce6b8cc4",
+        "r1_normalized_sha256": "b420ed878bbf3a7fe85c517f759c9b7c806f40edbf2f8eeaeec954c6fce99d3d",
+        "r0_with_only_expected_copy_flags_changed_sha256": "b420ed878bbf3a7fe85c517f759c9b7c806f40edbf2f8eeaeec954c6fce99d3d",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.9166870117188,
+                  103.66145324707031,
+                  783.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.9166870117188,
+                  103.66145324707031,
+                  783.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "6cd580444e42f9bcff88e863e61920e95db4c895a9b1fb0ab1abeb3ffddd81d3",
+        "r1_normalized_sha256": "774827f40c2d3af324f55f58bf94cef2de91ae07666c505e313d0ad6eb8b8459",
+        "r0_with_only_expected_copy_flags_changed_sha256": "774827f40c2d3af324f55f58bf94cef2de91ae07666c505e313d0ad6eb8b8459",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.9166870117188,
+                  103.66145324707031,
+                  783.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "owner_clip": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  735.9166870117188,
+                  103.66145324707031,
+                  783.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  727.25,
+                  98.0,
+                  791.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "e1aa67d8009b277af2644f103e8408ce43ce280c7e1ab48e89987681aa1e7732",
+        "r1_normalized_sha256": "deb3526bc4ae20a43e8bae20c342110d80579376fb139e7576c71b5776f8f55f",
+        "r0_with_only_expected_copy_flags_changed_sha256": "deb3526bc4ae20a43e8bae20c342110d80579376fb139e7576c71b5776f8f55f",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.99478912353516,
+                  772.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.99478912353516,
+                  772.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "f9903d486021e934182b864d3568b6ead4e28e8b7aebbc42c2983733378e9c60",
+        "r1_normalized_sha256": "7ad6e530d9bb2b4038e6e08ff94543fe7eabb9de3b64fbe78d845a5027922d14",
+        "r0_with_only_expected_copy_flags_changed_sha256": "7ad6e530d9bb2b4038e6e08ff94543fe7eabb9de3b64fbe78d845a5027922d14",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.99478912353516,
+                  772.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "owner_clip": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  701.40625,
+                  102.99478912353516,
+                  772.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  693.40625,
+                  98.0,
+                  780.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-100",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "1475982f925cb81ce5192a7620c245255d1e40f1b4b100ad084d5debd4f022d8",
+        "r1_normalized_sha256": "57bcef0a91361015541d0b0817cd1b370e95ce1185d9b6a13d00926c192d350e",
+        "r0_with_only_expected_copy_flags_changed_sha256": "57bcef0a91361015541d0b0817cd1b370e95ce1185d9b6a13d00926c192d350e",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.5,
+                  879.25,
+                  115.5
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.5,
+                  879.25,
+                  115.5
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "86a65ff1f6a93c80e2805c03cb463bf6bb9265b150230d24228f964dbc2cfaae",
+        "r1_normalized_sha256": "a84819ec5ec23127cd9bb013c3c2c32427d2dd260965efb4b5e6fb7c974d1f68",
+        "r0_with_only_expected_copy_flags_changed_sha256": "a84819ec5ec23127cd9bb013c3c2c32427d2dd260965efb4b5e6fb7c974d1f68",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.5,
+                  879.25,
+                  115.5
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.5,
+                  879.25,
+                  115.5
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "f88c31fa0d63d163a8935f607cd18a21ba214817947915ef0880c6fa7787537e",
+        "r1_normalized_sha256": "d873a59a4195025efc69b358d5a8c91c4e95be6fb825c4c1963a049fe265eefd",
+        "r0_with_only_expected_copy_flags_changed_sha256": "d873a59a4195025efc69b358d5a8c91c4e95be6fb825c4c1963a049fe265eefd",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.5,
+                  868.40625,
+                  115.5
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.5,
+                  868.40625,
+                  115.5
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "2d26a4ebeeae68889f912107da356137be4d78c52d0f7e3164e99ad2e047a2b8",
+        "r1_normalized_sha256": "1ed28a8cdcce8ff94ae532826b46612c6fd23fc7cd35a64b1a8a7550e65da1b3",
+        "r0_with_only_expected_copy_flags_changed_sha256": "1ed28a8cdcce8ff94ae532826b46612c6fd23fc7cd35a64b1a8a7550e65da1b3",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.5,
+                  868.40625,
+                  115.5
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.5,
+                  868.40625,
+                  115.5
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-125",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "1d676e31c3e29fda0d28d9078c33c1fc68aba5ede7302a96a9a9e1a0cfb96ce3",
+        "r1_normalized_sha256": "fc5ef4392a42a2387c2fce7dcf928a119feb114c6ed10a369ba0803f7de54fd7",
+        "r0_with_only_expected_copy_flags_changed_sha256": "fc5ef4392a42a2387c2fce7dcf928a119feb114c6ed10a369ba0803f7de54fd7",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.60625457763672,
+                  879.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.60625457763672,
+                  879.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-125",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "1d6f09150d5dd9986e96b90fb03a1170b632fb63202899127eab974fde4c1cd9",
+        "r1_normalized_sha256": "e170dac02785befc1eed4536c20e3c0e7a8d8f4360ac993422e5a55e00b37bd9",
+        "r0_with_only_expected_copy_flags_changed_sha256": "e170dac02785befc1eed4536c20e3c0e7a8d8f4360ac993422e5a55e00b37bd9",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.60625457763672,
+                  879.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.25,
+                  103.60625457763672,
+                  879.25,
+                  115.60625457763672
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-125",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "3fc6a0b177c18e244ab46a6abb4977a66453152ba716f3a914ee6fb3478e124a",
+        "r1_normalized_sha256": "bfe86997f911ed82814dc366e9dc44117c67f5dc0b6bc598a231b5605250ec27",
+        "r0_with_only_expected_copy_flags_changed_sha256": "bfe86997f911ed82814dc366e9dc44117c67f5dc0b6bc598a231b5605250ec27",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  103.60625457763672,
+                  867.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  103.60625457763672,
+                  867.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "9e917de6727034ad2aded4f46cc4e970606c8daa5d756dd3b7d68bda4e83feba",
+        "r1_normalized_sha256": "c0bbaf2614260dc894ae9a04fbbd36a32ee7b081546ec95903fc792f0a76abef",
+        "r0_with_only_expected_copy_flags_changed_sha256": "c0bbaf2614260dc894ae9a04fbbd36a32ee7b081546ec95903fc792f0a76abef",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  103.60625457763672,
+                  867.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  103.60625457763672,
+                  867.8062744140625,
+                  115.60625457763672
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-150",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "be45761afccc49f5cb06187cf89a18b3d044bafc9812af63cefaa54f22fc9ca3",
+        "r1_normalized_sha256": "93ffce43faf4dd4b4f9adcb57ae8b6aa8a7d2eff4322ea0a8871a8c8365f2037",
+        "r0_with_only_expected_copy_flags_changed_sha256": "93ffce43faf4dd4b4f9adcb57ae8b6aa8a7d2eff4322ea0a8871a8c8365f2037",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.9166870117188,
+                  103.66145324707031,
+                  879.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.9166870117188,
+                  103.66145324707031,
+                  879.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-150",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "59800911d98f94f5ec0eaaf155a743fc575e589dc2f9c511da40743a414f9924",
+        "r1_normalized_sha256": "87e49d9fe172462b11e6096a3500de9d48f617f667889371739230a9505be424",
+        "r0_with_only_expected_copy_flags_changed_sha256": "87e49d9fe172462b11e6096a3500de9d48f617f667889371739230a9505be424",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.9166870117188,
+                  103.66145324707031,
+                  879.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "owner_clip": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  831.9166870117188,
+                  103.66145324707031,
+                  879.25,
+                  114.99478912353516
+                ],
+                "clip": [
+                  823.25,
+                  98.0,
+                  887.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            823.25,
+            98.0,
+            887.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "9dd735f490e19ee3c0f316ae86a8f3c92e485abb5fc9d181df90f78965d42490",
+        "r1_normalized_sha256": "8b6687f9a354f99aae6bd43822a9b18fd6a60b3c86ed004636985ecfd7f0089e",
+        "r0_with_only_expected_copy_flags_changed_sha256": "8b6687f9a354f99aae6bd43822a9b18fd6a60b3c86ed004636985ecfd7f0089e",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.99478912353516,
+                  868.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.99478912353516,
+                  868.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "e06a94f1bdc2ce95b251cb2a50ced953a3b049e8c851e5c0d21dc85b1e975f73",
+        "r1_normalized_sha256": "a8b81cfca7cd9a910a07d285c1eec3f4edab80fec53b5edc44c3a3247b747635",
+        "r0_with_only_expected_copy_flags_changed_sha256": "a8b81cfca7cd9a910a07d285c1eec3f4edab80fec53b5edc44c3a3247b747635",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.99478912353516,
+                  868.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "owner_clip": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  797.40625,
+                  102.99478912353516,
+                  868.0729370117188,
+                  114.99478912353516
+                ],
+                "clip": [
+                  789.40625,
+                  98.0,
+                  876.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            789.40625,
+            98.0,
+            876.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "994bc0d8a9ac8f066f4c67b5df0b878c37331864f868655306b18b4be867a8c2",
+        "r1_normalized_sha256": "0d9b5c5607aaa09cec5185e3be76bb0b1638bc08444e9ba0ff5f580f63346080",
+        "r0_with_only_expected_copy_flags_changed_sha256": "0d9b5c5607aaa09cec5185e3be76bb0b1638bc08444e9ba0ff5f580f63346080",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "owner_clip": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1277.25,
+                  103.5,
+                  1325.25,
+                  115.5
+                ],
+                "clip": [
+                  1269.25,
+                  98.0,
+                  1333.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "owner_clip": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1277.25,
+                  103.5,
+                  1325.25,
+                  115.5
+                ],
+                "clip": [
+                  1269.25,
+                  98.0,
+                  1333.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "a2cb23507b6d27899a19a8411bcb30a0b3462004cbb02c21fe1fc95c12723569",
+        "r1_normalized_sha256": "4907166d7f9a9e21acc54085e7281cfc4aa8f556314371d47e06fb80266fee4e",
+        "r0_with_only_expected_copy_flags_changed_sha256": "4907166d7f9a9e21acc54085e7281cfc4aa8f556314371d47e06fb80266fee4e",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "owner_clip": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1277.25,
+                  103.5,
+                  1325.25,
+                  115.5
+                ],
+                "clip": [
+                  1269.25,
+                  98.0,
+                  1333.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "owner_clip": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1277.25,
+                  103.5,
+                  1325.25,
+                  115.5
+                ],
+                "clip": [
+                  1269.25,
+                  98.0,
+                  1333.78125,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Copy log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "r0_normalized_sha256": "95339def62600e8b1fbc888797fa7f559c1920f97bed185f6d93d5868737f1fb",
+        "r1_normalized_sha256": "55a1049ece50df638e685e469513b62a13bd1ccf980d4f43b5dfbae899ccbaa9",
+        "r0_with_only_expected_copy_flags_changed_sha256": "55a1049ece50df638e685e469513b62a13bd1ccf980d4f43b5dfbae899ccbaa9",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "owner_clip": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1243.40625,
+                  102.5,
+                  1314.40625,
+                  115.5
+                ],
+                "clip": [
+                  1235.40625,
+                  98.0,
+                  1322.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "owner_clip": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1243.40625,
+                  102.5,
+                  1314.40625,
+                  115.5
+                ],
+                "clip": [
+                  1235.40625,
+                  98.0,
+                  1322.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "r0_normalized_sha256": "87e3958e1abb4a5cab5642c4c2629af48eb697c0be202ca7d4e1f2841d87560f",
+        "r1_normalized_sha256": "4a391ebd73a702d621bdb6448302628a0c3cf35c16acf04f63769cf1c6f45b90",
+        "r0_with_only_expected_copy_flags_changed_sha256": "4a391ebd73a702d621bdb6448302628a0c3cf35c16acf04f63769cf1c6f45b90",
+        "all_remaining_geometry_and_paint_bounds_equal": true,
+        "historical_enabled_copy": {
+          "at_bounds": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "disabled": false,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": true,
+          "geometry": "widget",
+          "owner": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "owner_clip": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1243.40625,
+                  102.5,
+                  1314.40625,
+                  115.5
+                ],
+                "clip": [
+                  1235.40625,
+                  98.0,
+                  1322.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "toggled": null
+        },
+        "current_disabled_copy": {
+          "at_bounds": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "disabled": true,
+          "focus": false,
+          "full_geometry": true,
+          "full_hit": false,
+          "geometry": "widget",
+          "owner": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "owner_clip": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "paint": {
+            "full_paint": true,
+            "matches": [
+              {
+                "bounds": [
+                  1243.40625,
+                  102.5,
+                  1314.40625,
+                  115.5
+                ],
+                "clip": [
+                  1235.40625,
+                  98.0,
+                  1322.46875,
+                  118.0
+                ],
+                "elided": false,
+                "full_paint": true
+              }
+            ],
+            "painted_text": "Sao chép log"
+          },
+          "part_samples": null,
+          "role": "Button",
+          "target": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "toggled": null
+        }
+      }
+    ]
+  },
+  "actual_empty_copy_flows": [
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          759.515625,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          759.515625,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          736.9375,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          736.9375,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-light-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          1301.515625,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          1301.515625,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          1278.9375,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "actual_empty_copy": {
+        "actual_primary_pointer_position": [
+          1278.9375,
+          108.0
+        ],
+        "at_click_request": true,
+        "at_output_commands": 0,
+        "disabled_at": true,
+        "full_geometry": true,
+        "native_clipboard_not_invoked": true,
+        "pointer_output_commands": 0,
+        "pointer_press_and_release": true,
+        "raw_response_enabled_flag": true,
+        "raw_widget_enabled_flag": true
+      },
+      "source_disk_pdf_unchanged": true,
+      "runtime_build_idle": true,
+      "actual_live_radio_focus": {
+        "at_focused": true,
+        "craft_root": 15560467527487348941,
+        "craft_stop_owner": 15560467527487348941,
+        "egui_root_matched": true,
+        "part": "PartRef { key: PartKey(\"segment\"), index: Some(1) }"
+      },
+      "guard_cancellations": {
+        "trust_confirm_cancel": true,
+        "dirty_confirm_cancel": true,
+        "export_confirm_cancel": true
+      },
+      "clean_fixture_sha256": "7d8a557cb7c2c9a74fec168dc2c2512a763a6c98c4530285d2cf9ec46f9dfafd",
+      "dirty_fixture_sha256": "e4c0dfbfd6f930c59e766fd2e6f93e8395f1b00487e2bd50d0fe50dd65bb22a0"
+    }
+  ],
+  "standalone_nonempty_component": [
+    {
+      "payload_bytes": 39,
+      "synthetic_payload_sha256": "ff9cda8c735564d3e2c81bbc3c8bdd9734763f2726fb007bda7e837e2bcc3be2",
+      "whitespace_only": false,
+      "actual_activation": "pointer",
+      "exact_local_nonempty_copy_output_once": true,
+      "session_not_used": true,
+      "native_clipboard_not_invoked": true
+    },
+    {
+      "payload_bytes": 39,
+      "synthetic_payload_sha256": "ff9cda8c735564d3e2c81bbc3c8bdd9734763f2726fb007bda7e837e2bcc3be2",
+      "whitespace_only": false,
+      "actual_activation": "AT",
+      "exact_local_nonempty_copy_output_once": true,
+      "session_not_used": true,
+      "native_clipboard_not_invoked": true
+    },
+    {
+      "payload_bytes": 3,
+      "synthetic_payload_sha256": "9b8318187072010f3081af0de6d1c356f4695d1b5a5e1778629153663acad751",
+      "whitespace_only": true,
+      "actual_activation": "pointer",
+      "exact_local_nonempty_copy_output_once": true,
+      "session_not_used": true,
+      "native_clipboard_not_invoked": true
+    },
+    {
+      "payload_bytes": 3,
+      "synthetic_payload_sha256": "9b8318187072010f3081af0de6d1c356f4695d1b5a5e1778629153663acad751",
+      "whitespace_only": true,
+      "actual_activation": "AT",
+      "exact_local_nonempty_copy_output_once": true,
+      "session_not_used": true,
+      "native_clipboard_not_invoked": true
+    }
+  ],
+  "standalone_nonruntime_parser_component_cases": [
+    {
+      "actual_session_not_used": true,
+      "available_width": 304.0,
+      "case": {
+        "case": "workspace-320x420-en-light-100",
+        "locale": "en",
+        "logical": [
+          320,
+          420
+        ],
+        "physical": [
+          320,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "select"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 304.0,
+      "case": {
+        "case": "workspace-320x420-en-dark-100",
+        "locale": "en",
+        "logical": [
+          320,
+          420
+        ],
+        "physical": [
+          320,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "select"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 304.0,
+      "case": {
+        "case": "workspace-320x420-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          320,
+          420
+        ],
+        "physical": [
+          320,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "select"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 304.0,
+      "case": {
+        "case": "workspace-320x420-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          320,
+          420
+        ],
+        "physical": [
+          320,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "select"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 444.0,
+      "case": {
+        "case": "workspace-460x420-en-light-100",
+        "locale": "en",
+        "logical": [
+          460,
+          420
+        ],
+        "physical": [
+          460,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "segmented"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 444.0,
+      "case": {
+        "case": "workspace-460x420-en-dark-100",
+        "locale": "en",
+        "logical": [
+          460,
+          420
+        ],
+        "physical": [
+          460,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "segmented"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 444.0,
+      "case": {
+        "case": "workspace-460x420-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          460,
+          420
+        ],
+        "physical": [
+          460,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "segmented"
+    },
+    {
+      "actual_session_not_used": true,
+      "available_width": 444.0,
+      "case": {
+        "case": "workspace-460x420-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          460,
+          420
+        ],
+        "physical": [
+          460,
+          420
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "local_card_activation": true,
+      "local_filter_errors": true,
+      "parsed_errors": 1,
+      "parsed_warnings": 1,
+      "style": "segmented"
+    }
+  ],
+  "limitations": [
+    "Raw egui geometry proxy widget/response enabled flags are true in all eight measured disabled Copy flows; retained AT disabled, real center pointer/AT no-output tests establish intended Craft semantic disable. Geometry28 records semantic availability and mapped rect, not proxy response flags per case.",
+    "Historical R0 raster and negative CopyText empty observation retained. New private paired plates are exact same plan, not committed goldens. Trust warning path sensitive: only synthetic path string differs in those four rendered comparisons; title/choice geometry and retained AT body evidence are not a full-warning-text paint test.",
+    "Nonempty Copy uses same standalone component input, not fabricated populated Session or compiler report. No real compiler/clipboard/provider/Save/Export approval.",
+    "Native acceptance, integrated full gate and CI separate."
+  ],
+  "paired_raster_evidence": {
+    "count": 32,
+    "renderer": "actual WGPU/Vulkan lavapipe",
+    "same_historical_plan": true,
+    "historical_plan": {
+      "sha256": "76ca354543ba71dc98005ba53d83a4bdc4bc6ab79f363986f4d438e5cea11903",
+      "bytes": 11679
+    },
+    "current_plan": {
+      "sha256": "76ca354543ba71dc98005ba53d83a4bdc4bc6ab79f363986f4d438e5cea11903",
+      "bytes": 11679
+    },
+    "unchanged_fixture_proofs_all": 32,
+    "pictures": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-adopted-preview-workspace-900x600-en-light-100",
+        "state": "adopted-preview",
+        "prior_png": {
+          "sha256": "69876223aecd62d08824406f136cba3de5f0cb4e655fd11f13172276792e2061",
+          "bytes": 131042
+        },
+        "current_png": {
+          "sha256": "69876223aecd62d08824406f136cba3de5f0cb4e655fd11f13172276792e2061",
+          "bytes": 131042
+        },
+        "current_measurement_json": {
+          "sha256": "503a889948bb93e27e8b1b60a20e4992a061ce3246533d09d6bfe1114b9d5d5e",
+          "bytes": 7661
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-adopted-preview-workspace-900x600-en-dark-100",
+        "state": "adopted-preview",
+        "prior_png": {
+          "sha256": "8acc2180ac20d1b8bef2ed5bd41955ee7db6daabd2f9943f3f93ee00af6c3a6f",
+          "bytes": 130121
+        },
+        "current_png": {
+          "sha256": "8acc2180ac20d1b8bef2ed5bd41955ee7db6daabd2f9943f3f93ee00af6c3a6f",
+          "bytes": 130121
+        },
+        "current_measurement_json": {
+          "sha256": "22e9614012f7fbd8956291d9b55e90034151359bc72c97cd38c9c317d00eb3c8",
+          "bytes": 7658
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-adopted-preview-workspace-900x600-vi-light-100",
+        "state": "adopted-preview",
+        "prior_png": {
+          "sha256": "8de52d650b6ce2760d337c9a11e79c38711fbf294660c3d74c282efa305ec59a",
+          "bytes": 135406
+        },
+        "current_png": {
+          "sha256": "8de52d650b6ce2760d337c9a11e79c38711fbf294660c3d74c282efa305ec59a",
+          "bytes": 135406
+        },
+        "current_measurement_json": {
+          "sha256": "c2ab01444a5b10bff74ec86b934382f4395d3b443bad72eee94ba4abc3048872",
+          "bytes": 7853
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-adopted-preview-workspace-900x600-vi-dark-100",
+        "state": "adopted-preview",
+        "prior_png": {
+          "sha256": "acaf7256736aec55b16759df15e9f4d6941adf8acb685f9f8418f4431034f25a",
+          "bytes": 134382
+        },
+        "current_png": {
+          "sha256": "acaf7256736aec55b16759df15e9f4d6941adf8acb685f9f8418f4431034f25a",
+          "bytes": 134382
+        },
+        "current_measurement_json": {
+          "sha256": "9e5e370d77fb0603791f5e400b3f2dfa311e15b14104d5bec8ffda808bfcb71f",
+          "bytes": 7850
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-problems-workspace-900x600-en-light-100",
+        "state": "empty-problems",
+        "prior_png": {
+          "sha256": "1c7bd2f284afe8d1dd3c85e1d90af9403250014a2f8eb972116d35d056fe2377",
+          "bytes": 132233
+        },
+        "current_png": {
+          "sha256": "1c7bd2f284afe8d1dd3c85e1d90af9403250014a2f8eb972116d35d056fe2377",
+          "bytes": 132233
+        },
+        "current_measurement_json": {
+          "sha256": "247a3743100c9e82fc8161ee8b2150c85d93007a6ebe7315df398b8aa13ff37d",
+          "bytes": 14457
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-problems-workspace-900x600-en-dark-100",
+        "state": "empty-problems",
+        "prior_png": {
+          "sha256": "a5c204a001ee53b59aa6b3bb8c2b3cc09b331d155072e372b286777364d589ac",
+          "bytes": 130892
+        },
+        "current_png": {
+          "sha256": "a5c204a001ee53b59aa6b3bb8c2b3cc09b331d155072e372b286777364d589ac",
+          "bytes": 130892
+        },
+        "current_measurement_json": {
+          "sha256": "5f0c9a7584e86adc71968d179b26a3b5ce15513efeeee3d853b7dc6d451a70d8",
+          "bytes": 14454
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-problems-workspace-900x600-vi-light-100",
+        "state": "empty-problems",
+        "prior_png": {
+          "sha256": "e2ad5744ec4bb94538ad53c5c802a4b1e2710aecf089dc2b347663b0277e1fdd",
+          "bytes": 136895
+        },
+        "current_png": {
+          "sha256": "e2ad5744ec4bb94538ad53c5c802a4b1e2710aecf089dc2b347663b0277e1fdd",
+          "bytes": 136895
+        },
+        "current_measurement_json": {
+          "sha256": "aec7156be05cc1f73d2450a55046eed2aa015b07d0b9c28e9fb82bfb5478fe41",
+          "bytes": 13525
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-problems-workspace-900x600-vi-dark-100",
+        "state": "empty-problems",
+        "prior_png": {
+          "sha256": "25578602782581e303f20ba03587bc3c24c5de0635ed53a9a2955465eb3973ff",
+          "bytes": 135223
+        },
+        "current_png": {
+          "sha256": "25578602782581e303f20ba03587bc3c24c5de0635ed53a9a2955465eb3973ff",
+          "bytes": 135223
+        },
+        "current_measurement_json": {
+          "sha256": "621eab2019015ed7f24e79340c18962b8e974997cae3100f760b7f9e40906bf1",
+          "bytes": 13522
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-en-light-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "909a220c60eed20bc6a9c6a8e0e466c074197151ede3bac52ef6dc8dc0242f41",
+          "bytes": 132807
+        },
+        "current_png": {
+          "sha256": "0848108f02f040685c87d4f23b027d2998aaada743d7b44f379167f3574b3d68",
+          "bytes": 132813
+        },
+        "current_measurement_json": {
+          "sha256": "d135558b0294dd92522058c12e1aeb76c6c48f44058c40ff176ea9aed578fa88",
+          "bytes": 15972
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 248,
+        "changed_share": 0.00045925925925925925,
+        "max_channel_delta": 73,
+        "bbox_pixels_half_open": [
+          735,
+          104,
+          783,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            725,
+            96,
+            794,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-en-dark-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "0cae098b3a8d7684aadea6c6a6e358ad331233a5fedc277d70219252e509612e",
+          "bytes": 131655
+        },
+        "current_png": {
+          "sha256": "89bfeadabae361b991d4bdfc95a7aff8852a55c021ba0eb18ab96ad4eab5495a",
+          "bytes": 131575
+        },
+        "current_measurement_json": {
+          "sha256": "0a4e6805d69075714907369fb92f3ca7de550d266e36d517db23cf2ce0c7e399",
+          "bytes": 15969
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 248,
+        "changed_share": 0.00045925925925925925,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          735,
+          104,
+          783,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            725,
+            96,
+            794,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-vi-light-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "362f8fb595f685401c09bf5677f0d8b04615e42f58aaafd73b89c40852241327",
+          "bytes": 137157
+        },
+        "current_png": {
+          "sha256": "3b9a51a84ade5275ec9c7f8d1922fcb017d3e26d5a282dd177396edbfb4b0dff",
+          "bytes": 137107
+        },
+        "current_measurement_json": {
+          "sha256": "c196119e0cac911d83d7a928f423c5a532586a789183a1a0c00ef4de89ee55d3",
+          "bytes": 14999
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 385,
+        "changed_share": 0.000712962962962963,
+        "max_channel_delta": 78,
+        "bbox_pixels_half_open": [
+          701,
+          103,
+          772,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            691,
+            96,
+            783,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-vi-dark-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "98fda61a010b3762082026b958a97b9955bea9bb16de72756b9b682079c27e27",
+          "bytes": 135629
+        },
+        "current_png": {
+          "sha256": "e36c739bc304736aa0e58c03ac9c995def1d32ba17b0fde779cc9118fcae6ada",
+          "bytes": 135532
+        },
+        "current_measurement_json": {
+          "sha256": "fce8992e1bbe5bcdee215496ce88c92ecfc28301a33b5412095f2c62a2475be8",
+          "bytes": 14996
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 385,
+        "changed_share": 0.000712962962962963,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          701,
+          103,
+          772,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            691,
+            96,
+            783,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-compile-trust-confirm-only-workspace-900x600-en-light-100",
+        "state": "compile-trust-confirm-only",
+        "prior_png": {
+          "sha256": "d0d940c740e3f124374a0e2a9d580bc0cfdf988492e2a79f6f0fa12df4272c29",
+          "bytes": 124389
+        },
+        "current_png": {
+          "sha256": "486e5b938f01b3d284deae9c77006fa9edff8947ac1e8e8596c54ae5fa6b0d99",
+          "bytes": 126510
+        },
+        "current_measurement_json": {
+          "sha256": "56914c524e8fa9efa4b297fd47dfa7b4d3e6b01adb12a5426dfd3ca1e75e66e2",
+          "bytes": 7833
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 4637,
+        "changed_share": 0.008587037037037037,
+        "max_channel_delta": 209,
+        "bbox_pixels_half_open": [
+          231,
+          289,
+          660,
+          319
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "synthetic_path_sensitive": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-compile-trust-confirm-only-workspace-900x600-en-dark-100",
+        "state": "compile-trust-confirm-only",
+        "prior_png": {
+          "sha256": "1c6fa10564f0bb6d0b97a55995c156d2fa1f1737d837532716c7d0a8f8f28670",
+          "bytes": 120395
+        },
+        "current_png": {
+          "sha256": "99f3f960c8c751906fca8acb583be1c5bcd7c0d19abc9d64a92b200b8d1eea5b",
+          "bytes": 122146
+        },
+        "current_measurement_json": {
+          "sha256": "e2c6120577166f99b064b90ae6ee16fbb342c4a7d1883422305c8e139afa02ca",
+          "bytes": 7830
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 4625,
+        "changed_share": 0.008564814814814815,
+        "max_channel_delta": 192,
+        "bbox_pixels_half_open": [
+          230,
+          289,
+          663,
+          319
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "synthetic_path_sensitive": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-compile-trust-confirm-only-workspace-900x600-vi-light-100",
+        "state": "compile-trust-confirm-only",
+        "prior_png": {
+          "sha256": "471e88867665dd8cc508fc62476f86173b7ae11fb9544b52608f5cb423b02c3a",
+          "bytes": 130797
+        },
+        "current_png": {
+          "sha256": "5365b1740a09159e674fab16777590fa96b84c0ffaa7b73ebf9a451ece4adc81",
+          "bytes": 132000
+        },
+        "current_measurement_json": {
+          "sha256": "860396f8fa9b376650d72fe928614edd75148c80d6a033cd90f710aecd7389f9",
+          "bytes": 7838
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 4053,
+        "changed_share": 0.007505555555555555,
+        "max_channel_delta": 209,
+        "bbox_pixels_half_open": [
+          231,
+          289,
+          528,
+          319
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "synthetic_path_sensitive": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-compile-trust-confirm-only-workspace-900x600-vi-dark-100",
+        "state": "compile-trust-confirm-only",
+        "prior_png": {
+          "sha256": "642460cb6f1355dd86e0302a8b56bf4ff5961d316208d443a2a4ddecf314ac95",
+          "bytes": 125758
+        },
+        "current_png": {
+          "sha256": "be451386dfa31e530d2f6f89a3dce1552480d67442b0ccfeec837804d78d7b33",
+          "bytes": 127063
+        },
+        "current_measurement_json": {
+          "sha256": "3cbbb15c29e854426afca7a40fcf4bf74f13cb2079ecf1a05fc98a8d0f3ae5d2",
+          "bytes": 7835
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 3992,
+        "changed_share": 0.007392592592592593,
+        "max_channel_delta": 192,
+        "bbox_pixels_half_open": [
+          231,
+          289,
+          534,
+          319
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "synthetic_path_sensitive": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-compile-dirty-confirm-only-workspace-900x600-en-light-100",
+        "state": "compile-dirty-confirm-only",
+        "prior_png": {
+          "sha256": "5d0f0a2bebf4d01c4e1fa09c2fd72439477279098da174f70bb3425468407f0d",
+          "bytes": 110758
+        },
+        "current_png": {
+          "sha256": "5d0f0a2bebf4d01c4e1fa09c2fd72439477279098da174f70bb3425468407f0d",
+          "bytes": 110758
+        },
+        "current_measurement_json": {
+          "sha256": "563ca0beaffe5a0949bbb6b8c6363341c06149d69879f3e2f20c3fae067d9c61",
+          "bytes": 11033
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-compile-dirty-confirm-only-workspace-900x600-en-dark-100",
+        "state": "compile-dirty-confirm-only",
+        "prior_png": {
+          "sha256": "260a63e26c77b56e82ad04eff4b309c13b9657aabeef003a807c5a1732afc52e",
+          "bytes": 106701
+        },
+        "current_png": {
+          "sha256": "260a63e26c77b56e82ad04eff4b309c13b9657aabeef003a807c5a1732afc52e",
+          "bytes": 106701
+        },
+        "current_measurement_json": {
+          "sha256": "8cd5b4ef0c48bb09e175558c2321c06889efec4c1a0347f287acd0ba81a24f7b",
+          "bytes": 11030
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-compile-dirty-confirm-only-workspace-900x600-vi-light-100",
+        "state": "compile-dirty-confirm-only",
+        "prior_png": {
+          "sha256": "0ed13bd3b23d59549fa773298c82e4364939a5d55c21fa7901b00b41f76fbce3",
+          "bytes": 112713
+        },
+        "current_png": {
+          "sha256": "0ed13bd3b23d59549fa773298c82e4364939a5d55c21fa7901b00b41f76fbce3",
+          "bytes": 112713
+        },
+        "current_measurement_json": {
+          "sha256": "3abbdf6af1b1f14b2d85fd51742dfd21d82796362af9f5c250c9ca85f8f3f13f",
+          "bytes": 11095
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-compile-dirty-confirm-only-workspace-900x600-vi-dark-100",
+        "state": "compile-dirty-confirm-only",
+        "prior_png": {
+          "sha256": "d6772d12fedc150d7a3674d2fa47d4a8d15cfd0cd1118ef3a77873fc3218642d",
+          "bytes": 108305
+        },
+        "current_png": {
+          "sha256": "d6772d12fedc150d7a3674d2fa47d4a8d15cfd0cd1118ef3a77873fc3218642d",
+          "bytes": 108305
+        },
+        "current_measurement_json": {
+          "sha256": "c05df70b98ba25881d7d4a882ac3188b4ddf1e87244ed33865ea86da2f5104b2",
+          "bytes": 11092
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-stale-export-confirm-only-workspace-900x600-en-light-100",
+        "state": "stale-export-confirm-only",
+        "prior_png": {
+          "sha256": "38f4b3fe17d73394086081a3c5467e4d562f44a02d5bb52be6c10e8db63628cc",
+          "bytes": 114506
+        },
+        "current_png": {
+          "sha256": "38f4b3fe17d73394086081a3c5467e4d562f44a02d5bb52be6c10e8db63628cc",
+          "bytes": 114506
+        },
+        "current_measurement_json": {
+          "sha256": "93e9d314302cb6cbd08c1cf3e066223fc38a635a88455204437ccd4ad17aea70",
+          "bytes": 9607
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-stale-export-confirm-only-workspace-900x600-en-dark-100",
+        "state": "stale-export-confirm-only",
+        "prior_png": {
+          "sha256": "2dfcd14fb9cae6f2a3facbd89d197961bcd31d26a213a7f3634f457911b024d0",
+          "bytes": 110119
+        },
+        "current_png": {
+          "sha256": "2dfcd14fb9cae6f2a3facbd89d197961bcd31d26a213a7f3634f457911b024d0",
+          "bytes": 110119
+        },
+        "current_measurement_json": {
+          "sha256": "720881233424ef3278519c35460833ae2e00ee3b238b2d2daa48446cb43fa560",
+          "bytes": 9604
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-stale-export-confirm-only-workspace-900x600-vi-light-100",
+        "state": "stale-export-confirm-only",
+        "prior_png": {
+          "sha256": "a317098136f2b050d4581d83c6ea067991539ad6de27244680b0f54be06b64c5",
+          "bytes": 115748
+        },
+        "current_png": {
+          "sha256": "a317098136f2b050d4581d83c6ea067991539ad6de27244680b0f54be06b64c5",
+          "bytes": 115748
+        },
+        "current_measurement_json": {
+          "sha256": "b78e72e815cf561e234fc61dd406aaa3293dc317305279d6375ed5a147601a66",
+          "bytes": 9626
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-stale-export-confirm-only-workspace-900x600-vi-dark-100",
+        "state": "stale-export-confirm-only",
+        "prior_png": {
+          "sha256": "e8710b7e68052472ace69cbbea8f08ef48197334902595c170a1a4e0ef9491b4",
+          "bytes": 110681
+        },
+        "current_png": {
+          "sha256": "e8710b7e68052472ace69cbbea8f08ef48197334902595c170a1a4e0ef9491b4",
+          "bytes": 110681
+        },
+        "current_measurement_json": {
+          "sha256": "d62ad02b56941e8b3d26c3b259bd3bad26a8a114b189f97927b22b80c74be173",
+          "bytes": 9623
+        },
+        "physical_dimensions": [
+          900,
+          600
+        ],
+        "changed_pixel_count": 0,
+        "changed_share": 0.0,
+        "max_channel_delta": 0,
+        "bbox_pixels_half_open": null,
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-1920x1080-en-light-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "7454b15f48cf4f84f209e9aed268223461a44f5cc41557eacfb9f1755f75a989",
+          "bytes": 201501
+        },
+        "current_png": {
+          "sha256": "35fcbe5a05051d37fbc0559e430f7d6f5db6c4de24413f236eacd4d631bba407",
+          "bytes": 201434
+        },
+        "current_measurement_json": {
+          "sha256": "8aff3fba0ab568258830201389ad56fdd1c2f141dfeeb1941564fb600f780180",
+          "bytes": 16089
+        },
+        "physical_dimensions": [
+          1920,
+          1080
+        ],
+        "changed_pixel_count": 248,
+        "changed_share": 0.00011959876543209877,
+        "max_channel_delta": 73,
+        "bbox_pixels_half_open": [
+          1277,
+          104,
+          1325,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1267,
+            96,
+            1336,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-1920x1080-en-dark-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "8a643bbb992b9d22f88028cac104c5a25476ccd2bccf2469c196653deeda1b16",
+          "bytes": 199659
+        },
+        "current_png": {
+          "sha256": "eefd41160c85087f12ebf8cfddb237cf3fb1eaebb2b0494941978f7b401c70b2",
+          "bytes": 199579
+        },
+        "current_measurement_json": {
+          "sha256": "d24d82298744bfa5cbdaf07f0fbe3cddeac6b1dae4685b96af6ed3d29c3f1139",
+          "bytes": 16086
+        },
+        "physical_dimensions": [
+          1920,
+          1080
+        ],
+        "changed_pixel_count": 248,
+        "changed_share": 0.00011959876543209877,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          1277,
+          104,
+          1325,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            1269.25,
+            98.0,
+            1333.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1267,
+            96,
+            1336,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-1920x1080-vi-light-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "5982b08d354be0bf14c487b09c742e3815c0be31a7cb8f94c83abfd9028107a7",
+          "bytes": 205779
+        },
+        "current_png": {
+          "sha256": "3456468b490e13e02ee7b8dadfea4e7b3ad203aaae2832d2d3e76324f21cab51",
+          "bytes": 205676
+        },
+        "current_measurement_json": {
+          "sha256": "fc4fd0bb50b10cd99cbaf3cc6f033e890c1b9143521374220c678f69f5ae85c4",
+          "bytes": 16273
+        },
+        "physical_dimensions": [
+          1920,
+          1080
+        ],
+        "changed_pixel_count": 385,
+        "changed_share": 0.00018566743827160494,
+        "max_channel_delta": 78,
+        "bbox_pixels_half_open": [
+          1243,
+          103,
+          1314,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1233,
+            96,
+            1325,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-1920x1080-vi-dark-100",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "0040e5c22fc1ab824fef5fe01a846c23ce7019abc0d43a5322d77dd4fda98da5",
+          "bytes": 203638
+        },
+        "current_png": {
+          "sha256": "806ab3ac172fc56a6f99fe53dc2f460b7ed778748bb8ebfafb382ffdf8944087",
+          "bytes": 203522
+        },
+        "current_measurement_json": {
+          "sha256": "78be460ba0fb65b4719f37e29f874b39f629cac6d7fb06cb04d52b15966db798",
+          "bytes": 16270
+        },
+        "physical_dimensions": [
+          1920,
+          1080
+        ],
+        "changed_pixel_count": 385,
+        "changed_share": 0.00018566743827160494,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          1243,
+          103,
+          1314,
+          116
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            1235.40625,
+            98.0,
+            1322.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1233,
+            96,
+            1325,
+            120
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-en-light-150",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "3e734a7e40ae3a93551f3674b03578d5fe4243acd774f02ce3c703c8b3752049",
+          "bytes": 218225
+        },
+        "current_png": {
+          "sha256": "50917fcd149e60acd2dc4eca18781ce30801d534b60a03616cb037df8bf69604",
+          "bytes": 218163
+        },
+        "current_measurement_json": {
+          "sha256": "5a1f84893ced42744a8eb757ef76eeb789ea58dda69c7fa8381809a3acb5a75c",
+          "bytes": 16443
+        },
+        "physical_dimensions": [
+          1350,
+          900
+        ],
+        "changed_pixel_count": 461,
+        "changed_share": 0.0003794238683127572,
+        "max_channel_delta": 78,
+        "bbox_pixels_half_open": [
+          1104,
+          155,
+          1175,
+          172
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1088,
+            145,
+            1190,
+            179
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-en-dark-150",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "36a80c7382b39b8dabffbe27537cdf4dcdce561a959f815196ea8d60f8a33c43",
+          "bytes": 208824
+        },
+        "current_png": {
+          "sha256": "690c0a73786ec39e1829be3302fa3409d0fc91ce02ac95129f69be93ace41714",
+          "bytes": 208673
+        },
+        "current_measurement_json": {
+          "sha256": "76722f00f0a517df075f966b24d599fd82174969a3a02e2b560dbe3639cf6a50",
+          "bytes": 16440
+        },
+        "physical_dimensions": [
+          1350,
+          900
+        ],
+        "changed_pixel_count": 461,
+        "changed_share": 0.0003794238683127572,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          1104,
+          155,
+          1175,
+          172
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            727.25,
+            98.0,
+            791.78125,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1088,
+            145,
+            1190,
+            179
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-vi-light-150",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "61ce9d08c3aa8563f6f158c93326a51c7c2c25067e28cfffd697596855715192",
+          "bytes": 225331
+        },
+        "current_png": {
+          "sha256": "1a6a0e27ba57e2fca0c212092b10068ad749548d98676a748d12e1e222127c6e",
+          "bytes": 225168
+        },
+        "current_measurement_json": {
+          "sha256": "0a48507026bf19b00847c68b6fab7d7b781ffb765b299fe20a64bbf1537d1e69",
+          "bytes": 15361
+        },
+        "physical_dimensions": [
+          1350,
+          900
+        ],
+        "changed_pixel_count": 667,
+        "changed_share": 0.0005489711934156379,
+        "max_channel_delta": 78,
+        "bbox_pixels_half_open": [
+          1053,
+          154,
+          1158,
+          172
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1038,
+            145,
+            1173,
+            179
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "name": "log-pdf-empty-raw-log-workspace-900x600-vi-dark-150",
+        "state": "empty-raw-log",
+        "prior_png": {
+          "sha256": "cc693db545dc7361bfb287459c2c91edeef6287884f43a3d270362beb00790f0",
+          "bytes": 215968
+        },
+        "current_png": {
+          "sha256": "536ae8da4f8750600d7133307c04161e604e644f703c5d5eb0850fb8ca7b47fc",
+          "bytes": 215741
+        },
+        "current_measurement_json": {
+          "sha256": "a495aaf05a2de0bcda483dc7f1cc4836696baa6f5170163a02936032e409f1e8",
+          "bytes": 15358
+        },
+        "physical_dimensions": [
+          1350,
+          900
+        ],
+        "changed_pixel_count": 667,
+        "changed_share": 0.0005489711934156379,
+        "max_channel_delta": 94,
+        "bbox_pixels_half_open": [
+          1053,
+          154,
+          1158,
+          172
+        ],
+        "fixture_source_disk_pdf_unchanged": true,
+        "runtime_build_idle": true,
+        "copy_disabled_visual": {
+          "historical_enabled": true,
+          "current_at_disabled": true,
+          "logical_same_rect": [
+            693.40625,
+            98.0,
+            780.46875,
+            118.0
+          ],
+          "expected_pixel_region_plus_2px": [
+            1038,
+            145,
+            1173,
+            179
+          ],
+          "changed_pixels_outside_region": 0
+        }
+      }
+    ],
+    "summary": {
+      "raw_pairs": 12,
+      "raw_pairs_only_expected_region": 12,
+      "other_pairs_exact_pixels": 16,
+      "trust_synthetic_path_sensitive_pairs": 4,
+      "raw_changed_pixels_min": 248,
+      "raw_changed_pixels_max": 667,
+      "raw_changed_pixels_total": 4788,
+      "raw_changed_pixels_outside_copy_rect_plus_2px_total": 0,
+      "trust_changed_pixels_min": 3992,
+      "trust_changed_pixels_max": 4637,
+      "trust_changed_bbox_y_half_open": [
+        289,
+        319
+      ]
+    },
+    "review": {
+      "all_current_plates_contact_reviewed": 32,
+      "contact_sheets_reviewed": 4,
+      "full_size_raw_prior_current_reviewed": [
+        "workspace-900x600-vi-dark-150"
+      ],
+      "full_size_trust_prior_current_reviewed": [
+        "workspace-900x600-en-light-100"
+      ],
+      "trust_path_old_new_crop_pairs_reviewed": 4,
+      "raw_appearance": "Muted disabled Copy text; same control geometry; every observed pixel delta inside the mapped Copy rect plus two physical pixels. Rounded panes, palette, hierarchy preserved.",
+      "trust_appearance": "Diff bounding boxes of all four path-sensitive plates lie within the changed synthetic path text. All four old/new crop pairs visually confirm same modal layout, changed synthetic path lines. This is not an additional full warning-text paint assertion.",
+      "private_images_only": true,
+      "goldens_changed": false,
+      "native_acceptance_claimed": false
+    }
+  }
+}
