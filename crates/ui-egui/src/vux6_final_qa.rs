@@ -33,19 +33,28 @@ fn rgba(c: Color32) -> Value {
 fn near(a: f32, b: f32, limit: f32) -> bool {
     (a - b).abs() <= limit
 }
-fn contrast(a: Color32, b: Color32) -> f32 {
+// Pure numerical contrast sampling, not a constructed UI paint value.
+// Keep the same premultiplied-alpha composition, byte rounding and sRGB
+// luminance formula as the existing theme ratchet.
+fn rgb(c: Color32) -> [u8; 3] {
+    [c.r(), c.g(), c.b()]
+}
+fn contrast_rgb(a: [u8; 3], b: [u8; 3]) -> f32 {
     let channel = |n: u8| {
         let n = f32::from(n) / 255.0;
         if n <= 0.04045 { n / 12.92 } else { ((n + 0.055) / 1.055).powf(2.4) }
     };
-    let luminance = |c: Color32| 0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b());
+    let luminance = |[r, g, b]| 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
-fn over(top: Color32, bottom: Color32) -> Color32 {
+fn contrast(a: Color32, b: Color32) -> f32 {
+    contrast_rgb(rgb(a), rgb(b))
+}
+fn composited_channels(top: Color32, bottom: Color32) -> [u8; 3] {
     let keep = 1.0 - f32::from(top.a()) / 255.0;
     let channel = |a: u8, b: u8| (f32::from(a) + f32::from(b) * keep).round().min(255.0) as u8;
-    Color32::from_rgb(channel(top.r(), bottom.r()), channel(top.g(), bottom.g()), channel(top.b(), bottom.b()))
+    [channel(top.r(), bottom.r()), channel(top.g(), bottom.g()), channel(top.b(), bottom.b())]
 }
 fn digest(bytes: &[u8]) -> Value {
     json!({"bytes":bytes.len(),"sha256":pho_typeset_engine::review_exchange::source_digest(bytes)})
@@ -704,7 +713,7 @@ fn style(h: &mut H) -> Value {
     let ratios = enabled_backgrounds.map(|b| {
         json!({"primary":contrast(colors.text_primary,b),"secondary":contrast(colors.text_secondary,b),
         "control":contrast(colors.control_border,b),"focus":contrast(colors.focus_ring,b),"separator":contrast(colors.separator,b),
-        "hover_text":contrast(colors.text_primary,over(colors.hover,b)),"pressed_text":contrast(colors.text_primary,over(colors.pressed,b))})
+        "hover_text":contrast_rgb(rgb(colors.text_primary),composited_channels(colors.hover,b)),"pressed_text":contrast_rgb(rgb(colors.text_primary),composited_channels(colors.pressed,b))})
     });
     for r in &ratios {
         for k in ["primary", "secondary", "hover_text", "pressed_text"] {
@@ -866,7 +875,8 @@ fn reading(h: &H) -> (u32, f32, f32) {
 fn wheel(h: &mut H, case: Case, delta: f32) {
     let t = theme::tokens_ctx(&h.raw.ctx);
     let target = h.target(egui::Role::Button, i18n::t("Recompile"));
-    let p = pane(h, t.canvas, target.rect().unwrap().center(), egui::CornerRadius::same(6));
+    assert_eq!(theme::radius::PANE, 6.0);
+    let p = pane(h, t.canvas, target.rect().unwrap().center(), egui::CornerRadius::same(theme::radius::PANE as u8));
     let pos = p.center();
     h.event(egui::Event::PointerMoved(pos));
     h.event(egui::Event::MouseWheel {
