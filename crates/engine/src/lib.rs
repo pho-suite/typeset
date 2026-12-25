@@ -60,12 +60,16 @@ mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
 pub use review_source::{ReviewEditToken, ReviewProjectGuard, publish_legacy_review_export, read_review_state_file};
-pub use search::{SearchHit, SearchReport};
+pub use search::{PatternError, SearchHit, SearchReport};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
     #[error("no project is open")]
     NoProject,
+    #[error("expected non-empty, single-line search text up to 4096 bytes")]
+    InvalidProjectSearchQuery,
+    #[error("unsaved search input exceeds 64 MiB")]
+    ProjectSearchBufferLimit,
     #[error("save or discard your unsaved changes before opening another project")]
     UnsavedChanges,
     #[error("could not update recovery files: {0}")]
@@ -244,6 +248,7 @@ pub struct Session {
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
+    search_worker: Option<search::SearchWorker>,
     ai_job: Option<AiJob>,
     rewrite_job: Option<AiJob>,
     agent_job: Option<AiJob>,
@@ -308,6 +313,7 @@ impl Default for Session {
             review_root_pin: None,
             last_delta: None,
             search_job: None,
+            search_worker: None,
             ai_job: None,
             rewrite_job: None,
             agent_job: None,
@@ -4236,29 +4242,44 @@ impl Session {
                 Ok(json!({}))
             }
             "project.search" => {
+                self.search_job = None; // Invalidate even if the new request fails validation.
                 let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
-                let query = string_param(params, "query")?;
+                let query = params.get("query").and_then(Value::as_str).unwrap_or("");
                 if query.is_empty() || query.contains(['\n', '\r']) || query.len() > 4096 {
-                    return Err(EngineError::BadParams {
-                        cmd: id.into(),
-                        message: "expected non-empty, single-line search text up to 4096 bytes".into(),
-                    });
+                    return Err(EngineError::InvalidProjectSearchQuery);
                 }
                 let option = |name: &str, default| {
                     params.get(name).map_or(Ok(default), |value| {
                         value.as_bool().ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: format!("{name} must be a boolean") })
                     })
                 };
-                let pattern = search::literal_pattern(&query, option("match_case", true)?, option("whole_word", false)?)
-                    .map_err(|error| EngineError::BadParams { cmd: id.into(), message: format!("could not prepare literal search: {error}") })?;
-                let buffers = self
-                    .documents
-                    .iter()
-                    .filter(|doc| doc.dirty && project.contains(&doc.path) && search::is_source(&doc.path))
-                    .map(|doc| (doc.path.clone(), doc.text.clone()))
-                    .collect();
-                self.search_job = None;
-                self.search_job = Some(search::start(project.clone(), buffers, pattern).map_err(|error| EngineError::Io(error.to_string()))?);
+                let options = search::FindOptions {
+                    query: query.to_owned(),
+                    regex: option("regex", false)?,
+                    match_case: option("match_case", true)?,
+                    whole_word: option("whole_word", false)?,
+                };
+                if options.regex && options.whole_word {
+                    return Err(EngineError::BadParams { cmd: id.into(), message: "whole word is a literal search option".into() });
+                }
+                let dirty = self.documents.iter().filter(|doc| doc.dirty && project.contains(&doc.path) && search::is_source(&doc.path));
+                // Bound snapshots before cloning: never search stale disk text as a substitute.
+                if dirty.clone().map(|doc| doc.text.len()).try_fold(0_usize, usize::checked_add).is_none_or(|n| n > search::MAX_BYTES) {
+                    return Err(EngineError::ProjectSearchBufferLimit);
+                }
+                let buffers = dirty.map(|doc| (doc.path.clone(), doc.text.clone())).collect();
+                let worker = match &mut self.search_worker {
+                    Some(worker) => worker,
+                    slot @ None => slot.insert(search::SearchWorker::new().map_err(|error| EngineError::Io(error.to_string()))?),
+                };
+                let root_pin = self
+                    .review_root_pin
+                    .as_ref()
+                    .ok_or_else(|| EngineError::Io("project root is unavailable".into()))?
+                    .try_clone()
+                    .map_err(|error| EngineError::Io(error.to_string()))?;
+                self.search_job =
+                    Some(worker.start(project.clone(), root_pin, buffers, options).map_err(|error| EngineError::Io(error.to_string()))?);
                 Ok(json!({ "running": true }))
             }
             "project.search.poll" => {
@@ -6498,6 +6519,107 @@ mod tests {
         session.execute("project.search", &params).unwrap();
         session.execute("project.search.cancel", &json!({})).unwrap();
         assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running":false}));
+    }
+
+    fn completed_find(session: &mut Session, params: Value) -> SearchReport {
+        session.execute("project.search", &params).unwrap();
+        session.search_job.as_ref().unwrap().report.recv_timeout(Duration::from_secs(8)).unwrap()
+    }
+
+    #[test]
+    fn project_search_fp2_regex_is_read_only_line_scoped_and_opens_original_unicode_offsets() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.typ");
+        fs::write(&path, "disk only").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let text = "🦀\r\nđ Kk đề\u{301}\r\nđề\n";
+        session.active_document_mut().unwrap().text = text.into();
+        session.mark_dirty(0);
+        let revision = session.revision();
+        let report = completed_find(&mut session, json!({"query":"k+|đề\\p{M}?","regex":true,"match_case":false}));
+        assert_eq!(report.hits.iter().map(|h| (h.line, h.column)).collect::<Vec<_>>(), [(2, 3), (2, 6), (3, 1)]);
+        for (hit, expected) in report.hits.iter().zip([5, 8, 13]) {
+            let opened = session.execute("project.search.open", &json!({"file":hit.file,"line":hit.line,"column":hit.column})).unwrap();
+            assert_eq!(opened["offset"], expected);
+        }
+        assert!(completed_find(&mut session, json!({"query":r"🦀\s+đ","regex":true})).hits.is_empty());
+        let empty = completed_find(&mut session, json!({"query":"^|đề","regex":true}));
+        assert!(empty.ignored_empty);
+        assert_eq!(empty.hits.len(), 1); // leftmost empty alternative wins at the start of line 3.
+        let only_empty = completed_find(&mut session, json!({"query":"$","regex":true}));
+        assert!(only_empty.ignored_empty && only_empty.hits.is_empty() && !only_empty.limited);
+        assert!(completed_find(&mut session, json!({"query":"[k+]"})).hits.is_empty());
+        assert_eq!(session.revision(), revision);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(session.active_document().unwrap().text, text);
+        assert_eq!(fs::read_to_string(path).unwrap(), "disk only");
+    }
+
+    #[test]
+    fn project_search_fp2_invalid_expensive_partial_and_replaced_jobs_never_publish_stale_results() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.typ"), format!("first\nsecond\n{}", "x".repeat(32769))).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        for bad in [
+            json!({"query":"", "regex":true}),
+            json!({"query":"x\ny","regex":true}),
+            json!({"query":"x".repeat(4097),"regex":true}),
+            json!({"query":"x","regex":"true"}),
+            json!({"query":"x","regex":true,"whole_word":true}),
+        ] {
+            session.execute("project.search", &json!({"query":"first","regex":true})).unwrap();
+            assert!(session.execute("project.search", &bad).is_err());
+            assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running":false}));
+        }
+        let invalid = completed_find(&mut session, json!({"query":"[","regex":true}));
+        assert_eq!(invalid.pattern_error, Some(PatternError::Invalid));
+        let costly = completed_find(&mut session, json!({"query":"[a-z]{99999999}","regex":true}));
+        assert_eq!(costly.pattern_error, Some(PatternError::TooLarge));
+        for _ in 0..24 {
+            session.execute("project.search", &json!({"query":"first","regex":true})).unwrap();
+        }
+        let new = completed_find(&mut session, json!({"query":"^second$","regex":true}));
+        assert!(new.limited && new.work_limited);
+        assert_eq!(new.hits.iter().map(|h| (h.line, h.column)).collect::<Vec<_>>(), [(2, 1)]);
+        session.execute("project.search", &json!({"query":"first","regex":true})).unwrap();
+        session.execute("project.search.cancel", &json!({})).unwrap();
+        assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running":false}));
+        // Regex work limits do not truncate a long literal line.
+        let literal = completed_find(&mut session, json!({"query":"second"}));
+        assert!(!literal.limited && !literal.work_limited && literal.hits.len() == 1);
+    }
+
+    #[test]
+    fn project_search_fp2_switching_projects_discards_old_results() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        fs::write(a.path().join("main.typ"), "project A").unwrap();
+        fs::write(b.path().join("main.typ"), "project B").unwrap();
+        let mut session = Session::new();
+        session.open_project(a.path()).unwrap();
+        session.execute("project.search", &json!({"query": "A$", "regex": true})).unwrap();
+        session.open_project(b.path()).unwrap();
+        assert_eq!(session.execute("project.search.poll", &json!({})).unwrap(), json!({"running":false}));
+        let report = completed_find(&mut session, json!({"query":"B$","regex":true}));
+        assert_eq!(report.hits.len(), 1);
+        assert_eq!(report.hits[0].preview, "project B");
+    }
+
+    #[test]
+    fn project_search_fp2_caps_nonempty_hits_and_charges_empty_match_work() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("main.tex");
+        fs::write(&path, "x\n".repeat(501)).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let report = completed_find(&mut session, json!({"query":"^[x]","regex":true}));
+        assert_eq!(report.hits.len(), 500);
+        assert!(report.limited && !report.work_limited);
+        fs::write(&path, "a".repeat(32000)).unwrap();
+        let report = completed_find(&mut session, json!({"query":"x*","regex":true}));
+        assert!(report.ignored_empty && report.hits.is_empty() && report.work_limited && report.limited);
     }
 
     #[test]
