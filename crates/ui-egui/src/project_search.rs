@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use egui::{ScrollArea, Ui};
-use pho_typeset_engine::{PatternError, SearchReport, Session};
+use pho_typeset_engine::{EngineError, PatternError, SearchReport, Session};
 use serde_json::json;
 
 /// A validated Search result and whether it was activated by an actual primary
@@ -36,6 +36,15 @@ impl Default for ProjectSearch {
             submitted: String::new(),
             error: None,
         }
+    }
+}
+
+fn error_text(error: EngineError) -> String {
+    match error {
+        EngineError::InvalidProjectSearchQuery => crate::i18n::t("Use one nonempty line of up to 4096 UTF-8 bytes.").to_owned(),
+        EngineError::ProjectSearchBufferLimit => crate::i18n::t("Unsaved search input exceeds 64 MiB. No search was run.").to_owned(),
+        EngineError::StaleSearchResult => crate::i18n::t("Search result changed or is unavailable. Search again.").to_owned(),
+        other => other.to_string(),
     }
 }
 
@@ -139,15 +148,7 @@ impl ProjectSearch {
                 self.running = match result {
                     Ok(_) => start,
                     Err(error) => {
-                        self.error = Some(match error {
-                            pho_typeset_engine::EngineError::InvalidProjectSearchQuery => {
-                                crate::i18n::t("Use one nonempty line of up to 4096 UTF-8 bytes.").to_owned()
-                            }
-                            pho_typeset_engine::EngineError::ProjectSearchBufferLimit => {
-                                crate::i18n::t("Unsaved search input exceeds 64 MiB. No search was run.").to_owned()
-                            }
-                            other => other.to_string(),
-                        });
+                        self.error = Some(error_text(error));
                         false
                     }
                 };
@@ -167,7 +168,7 @@ impl ProjectSearch {
                 }
                 Err(error) => {
                     self.running = false;
-                    self.error = Some(error.to_string());
+                    self.error = Some(error_text(error));
                 }
             }
         }
@@ -269,13 +270,19 @@ impl ProjectSearch {
                 selected
             })
             .inner?;
-        match session.execute("project.search.open", &json!({"file": selected.file, "line": selected.line, "column": selected.column})) {
+        match session.execute(
+            "project.search.open",
+            &json!({"file": selected.file, "line": selected.line, "column": selected.column, "generation":report.generation}),
+        ) {
             Ok(result) => Some(OpenedResult {
                 cursor: (PathBuf::from(result["path"].as_str()?), usize::try_from(result["offset"].as_u64()?).ok()?),
                 primary_click,
             }),
             Err(error) => {
-                self.error = Some(error.to_string());
+                if matches!(error, EngineError::StaleSearchResult) {
+                    self.report = None;
+                }
+                self.error = Some(error_text(error));
                 None
             }
         }

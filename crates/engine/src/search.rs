@@ -86,6 +86,11 @@ pub struct SearchHit {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct SearchReport {
+    // Digest receipts stay in this session, never serialized or written to disk.
+    #[serde(skip)]
+    pub(crate) sources: BTreeMap<PathBuf, String>,
+    #[serde(default)]
+    pub generation: u64,
     pub hits: Vec<SearchHit>,
     pub skipped: usize,
     pub limited: bool,
@@ -202,14 +207,78 @@ impl Request {
             },
         };
         if !cancel.load(Ordering::Relaxed) {
+            let report = if pinned_root(&project, &root_pin).is_ok() { report } else { SearchReport { limited: true, ..Default::default() } };
             let _ = tx.send(report);
         }
+    }
+}
+
+fn pinned_root(project: &Project, pin: &std::fs::File) -> std::io::Result<crate::history_io::Directory> {
+    let root = crate::history_io::Directory::open(project.root())?;
+    root.verify_file_identity(pin)?;
+    Ok(root)
+}
+
+impl crate::Session {
+    pub(crate) fn search_root_current(&self) -> bool {
+        self.project.as_ref().zip(self.review_root_pin.as_ref()).is_some_and(|(p, pin)| pinned_root(p, pin).is_ok())
+    }
+    pub(crate) fn open_search_source(&mut self, relative: &Path, generation: Option<u64>) -> Result<usize> {
+        let stale = || EngineError::StaleSearchResult;
+        let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+        let pin = self.review_root_pin.as_ref().ok_or_else(stale)?;
+        let root = pinned_root(project, pin).map_err(|_| stale())?;
+        // Historical direct callers need no result token, but never bypass the pinned read.
+        let expected = match generation {
+            Some(n) if n != 0 && n == self.search_generation => Some(self.search_sources.get(relative).ok_or_else(stale)?),
+            Some(_) => return Err(stale()),
+            None => None,
+        };
+        let path = project.root().join(relative);
+        let index = self.documents.iter().position(|doc| doc.path == path);
+        let disk = if index.is_none() || (expected.is_some() && index.is_some_and(|i| !self.documents[i].dirty)) {
+            Some(read_source(&root, relative, &mut (MAX_FILE_BYTES as usize)).map_err(|_| stale())?.ok_or_else(stale)?)
+        } else {
+            let parent = root.subdirectory(relative.parent().ok_or_else(stale)?).map_err(|_| stale())?;
+            let name = relative.file_name().ok_or_else(stale)?;
+            let file = parent.open_regular(name).map_err(|_| stale())?;
+            parent.verify_regular_handle(name, &file).map_err(|_| stale())?;
+            None
+        };
+        let live = index.map(|i| self.documents[i].text.as_str());
+        if let Some(expected) = expected {
+            let text = live.or(disk.as_deref()).ok_or_else(stale)?;
+            // If a clean buffer and its checked disk text disagree, neither is a safe navigation target.
+            if live.zip(disk.as_deref()).is_some_and(|(a, b)| a != b) || crate::review_exchange::source_digest(text.as_bytes()) != *expected {
+                return Err(stale());
+            }
+        }
+        root.verify_file_identity(pin).map_err(|_| stale())?;
+        let index = if let Some(index) = index {
+            index
+        } else {
+            let text = disk.ok_or_else(stale)?;
+            let relative = project.relative(&path);
+            self.documents.push(crate::Document { path, relative, original: text.clone(), text, dirty: false });
+            self.documents.len() - 1
+        };
+        self.active = Some(index);
+        Ok(index)
     }
 }
 
 // Read only the selected regular handle, never a re-resolved filename. Debit
 // input before decoding so invalid UTF-8 cannot bypass the aggregate ceiling.
 fn read_source(root: &crate::history_io::Directory, relative: &Path, remaining: &mut usize) -> std::io::Result<Option<String>> {
+    read_source_then(root, relative, remaining, || {})
+}
+
+fn read_source_then(
+    root: &crate::history_io::Directory,
+    relative: &Path,
+    remaining: &mut usize,
+    after_read: impl FnOnce(),
+) -> std::io::Result<Option<String>> {
     use std::io::{Error, ErrorKind};
     let parent = root.subdirectory(relative.parent().ok_or_else(|| Error::other("no parent"))?)?;
     let name = relative.file_name().ok_or_else(|| Error::other("no source name"))?;
@@ -223,6 +292,7 @@ fn read_source(root: &crate::history_io::Directory, relative: &Path, remaining: 
     *remaining = next;
     let mut bytes = Vec::new();
     (&file).take(meta.len()).read_to_end(&mut bytes)?;
+    after_read();
     parent.verify_regular_handle(name, &file)?;
     let after = file.metadata()?;
     if bytes.len() != len || after.len() != meta.len() || after.modified().ok() != meta.modified().ok() {
@@ -242,10 +312,7 @@ fn scan(
     let started = std::time::Instant::now();
     let mut work = MAX_REGEX_WORK;
     let mut report = SearchReport::default();
-    let Ok(root) = crate::history_io::Directory::open(project.root()).and_then(|dir| {
-        dir.verify_file_identity(root_pin)?;
-        Ok(dir)
-    }) else {
+    let Ok(root) = pinned_root(project, root_pin) else {
         report.limited = true;
         return report;
     };
@@ -257,6 +324,12 @@ fn scan(
     let mut remaining = MAX_BYTES;
     for path in candidates {
         if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        // Empty/unreadable files also spend wall time; stop between candidates.
+        if raw && started.elapsed() > REGEX_TIME {
+            report.limited = true;
+            report.work_limited = true;
             break;
         }
         let Ok(relative) = path.strip_prefix(project.root()) else { continue };
@@ -284,6 +357,7 @@ fn scan(
                 }
             }
         };
+        let mut first_hit = true;
         for (index, line) in text.lines().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return report;
@@ -339,6 +413,10 @@ fn scan(
                 if snippet.next().is_some() {
                     preview.push('…');
                 }
+                if first_hit {
+                    report.sources.insert(relative.to_path_buf(), crate::review_exchange::source_digest(text.as_bytes()));
+                    first_hit = false;
+                }
                 report.hits.push(SearchHit { file: relative.to_path_buf(), line: index as u32 + 1, column, preview });
             }
         }
@@ -350,6 +428,82 @@ fn scan(
 mod fp2_tests {
     use super::*;
     #[test]
+    fn held_request_and_replaced_slot_do_not_publish_an_obsolete_report() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("main.typ"), "first last\n").unwrap();
+        let project = Project::open(tmp.path()).unwrap();
+        let pin = crate::review_source::pin_project_root(project.root()).unwrap();
+        // Use the production queue with the consumer deliberately paused, no timing guesses.
+        let (wake, wait) = mpsc::sync_channel(1);
+        let worker = SearchWorker { pending: Arc::default(), wake };
+        let submit = |query: &str| {
+            worker
+                .start(
+                    project.clone(),
+                    pin.try_clone().unwrap(),
+                    BTreeMap::new(),
+                    FindOptions { query: query.into(), regex: true, match_case: true, whole_word: false },
+                )
+                .unwrap()
+        };
+        let held_job = submit("first");
+        wait.recv().unwrap();
+        let held = worker.pending.lock().unwrap().take().unwrap();
+        drop(held_job);
+        assert!(held.cancel.load(Ordering::Relaxed));
+        let replaced_job = submit("[");
+        let final_job = submit("last");
+        wait.recv().unwrap();
+        assert!(matches!(wait.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        let latest = worker.pending.lock().unwrap().take().unwrap();
+        assert_eq!(latest.options.query, "last");
+        assert!(matches!(replaced_job.report.try_recv(), Err(mpsc::TryRecvError::Disconnected)));
+        held.run();
+        latest.run();
+        let report = final_job.report.try_recv().unwrap();
+        assert!(report.pattern_error.is_none());
+        assert_eq!(report.hits.len(), 1);
+        assert_eq!(report.hits[0].column, 7);
+    }
+
+    #[test]
+    fn changed_disk_input_does_not_publish_bytes_or_refund_its_read_budget() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("main.tex");
+        std::fs::write(&file, b"first").unwrap();
+        let root = crate::history_io::Directory::open(&tmp.path().canonicalize().unwrap()).unwrap();
+        let mut left = 8;
+        let result = read_source_then(&root, Path::new("main.tex"), &mut left, || std::fs::write(&file, b"change").unwrap());
+        assert!(result.is_err());
+        assert_eq!(left, 3);
+        assert_eq!(std::fs::read(file).unwrap(), b"change");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stale_root_and_replaced_parent_do_not_make_substitute_file_available() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("project");
+        std::fs::create_dir_all(base.join("src")).unwrap();
+        std::fs::write(base.join("src/main.tex"), b"old").unwrap();
+        let root = crate::history_io::Directory::open(&base.canonicalize().unwrap()).unwrap();
+        let mut left = 128;
+        assert!(
+            read_source_then(&root, Path::new("src/main.tex"), &mut left, || {
+                std::fs::rename(base.join("src"), base.join("held")).unwrap();
+                std::fs::create_dir(base.join("src")).unwrap();
+                std::fs::write(base.join("src/main.tex"), b"substitute").unwrap();
+            })
+            .is_err()
+        );
+        std::fs::rename(&base, tmp.path().join("held-project")).unwrap();
+        std::fs::create_dir_all(base.join("src")).unwrap();
+        std::fs::write(base.join("src/main.tex"), b"other").unwrap();
+        assert!(read_source(&root, Path::new("src/main.tex"), &mut left).is_err());
+        assert_eq!(left, 125);
+    }
+
+    #[test]
     fn bytes_are_charged_before_decode_and_checked_through_project_handles() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(tmp.path().join("bad.tex"), [0xff; 4]).unwrap();
@@ -360,6 +514,11 @@ mod fp2_tests {
         assert_eq!(left, 5);
         assert_eq!(read_source(&root, Path::new("ok.tex"), &mut left).unwrap().as_deref(), Some("hello"));
         assert_eq!(left, 0);
+        #[cfg(target_os = "linux")]
+        {
+            rustix::fs::mkfifoat(rustix::fs::CWD, tmp.path().join("pipe.tex"), rustix::fs::Mode::RUSR).unwrap();
+            assert!(read_source(&root, Path::new("pipe.tex"), &mut left).is_err());
+        }
         assert!(read_source(&root, Path::new("ok.tex"), &mut left).unwrap().is_none());
         #[cfg(unix)]
         {

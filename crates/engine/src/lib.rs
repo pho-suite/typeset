@@ -68,6 +68,8 @@ pub enum EngineError {
     NoProject,
     #[error("expected non-empty, single-line search text up to 4096 bytes")]
     InvalidProjectSearchQuery,
+    #[error("search result is stale or unavailable; search again")]
+    StaleSearchResult,
     #[error("unsaved search input exceeds 64 MiB")]
     ProjectSearchBufferLimit,
     #[error("save or discard your unsaved changes before opening another project")]
@@ -249,6 +251,8 @@ pub struct Session {
     last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
     search_worker: Option<search::SearchWorker>,
+    search_generation: u64,
+    search_sources: std::collections::BTreeMap<PathBuf, String>,
     ai_job: Option<AiJob>,
     rewrite_job: Option<AiJob>,
     agent_job: Option<AiJob>,
@@ -314,6 +318,8 @@ impl Default for Session {
             last_delta: None,
             search_job: None,
             search_worker: None,
+            search_generation: 0,
+            search_sources: Default::default(),
             ai_job: None,
             rewrite_job: None,
             agent_job: None,
@@ -1853,6 +1859,7 @@ impl Session {
         }
         self.recovery_dirty = false;
         self.search_job = None;
+        self.search_sources.clear();
         self.ai_job = None;
         self.rewrite_job = None;
         self.agent_job = None;
@@ -4243,6 +4250,8 @@ impl Session {
             }
             "project.search" => {
                 self.search_job = None; // Invalidate even if the new request fails validation.
+                self.search_sources.clear();
+                self.search_generation = self.search_generation.wrapping_add(1).max(1);
                 let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
                 let query = params.get("query").and_then(Value::as_str).unwrap_or("");
                 if query.is_empty() || query.contains(['\n', '\r']) || query.len() > 4096 {
@@ -4285,8 +4294,14 @@ impl Session {
             "project.search.poll" => {
                 let Some(job) = &self.search_job else { return Ok(json!({ "running": false })) };
                 match job.report.try_recv() {
-                    Ok(report) => {
+                    Ok(mut report) => {
                         self.search_job = None;
+                        if !self.search_root_current() {
+                            self.search_sources.clear();
+                            return Err(EngineError::StaleSearchResult);
+                        }
+                        report.generation = self.search_generation;
+                        self.search_sources = std::mem::take(&mut report.sources);
                         Ok(json!({ "running": false, "report": report }))
                     }
                     Err(TryRecvError::Empty) => Ok(json!({ "running": true })),
@@ -4298,6 +4313,7 @@ impl Session {
             }
             "project.search.cancel" => {
                 self.search_job = None;
+                self.search_sources.clear();
                 Ok(json!({ "running": false }))
             }
             "project.search.open" => {
@@ -4312,12 +4328,10 @@ impl Session {
                 {
                     return Err(invalid());
                 }
-                let path = self.project.as_ref().ok_or(EngineError::NoProject)?.root().join(relative);
-                if path.canonicalize().ok().as_deref() != Some(path.as_path()) {
-                    return Err(EngineError::Io("the search result is no longer available at its original path".into()));
-                }
-                let index = self.open_file(&path)?;
+                let generation = params.get("generation").map(|n| n.as_u64().ok_or_else(invalid)).transpose()?;
+                let index = self.open_search_source(&relative, generation)?;
                 let doc = self.document(index).ok_or(EngineError::NoProject)?;
+                let path = &doc.path;
                 let mut lines = doc.text.split_inclusive('\n');
                 let start = lines.by_ref().take(line as usize - 1).map(|line| line.chars().count()).sum::<usize>();
                 let offset = start + lines.next().map_or(0, |line| line.trim_end_matches(['\r', '\n']).chars().take(column as usize - 1).count());
@@ -6589,6 +6603,113 @@ mod tests {
         // Regex work limits do not truncate a long literal line.
         let literal = completed_find(&mut session, json!({"query":"second"}));
         assert!(!literal.limited && !literal.work_limited && literal.hits.len() == 1);
+    }
+
+    fn dispatched_result(session: &mut Session, query: &str) -> Value {
+        session.execute("project.search", &json!({"query":query,"regex":true})).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            let response = session.execute("project.search.poll", &json!({})).unwrap();
+            if response["running"] == false {
+                let report = &response["report"];
+                assert!(report.get("sources").is_none(), "content receipts never leave the engine");
+                let mut hit = report["hits"][0].clone();
+                assert!(hit.is_object());
+                hit["generation"] = report["generation"].clone();
+                return hit;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn project_search_fp2_stale_hit_does_not_activate_or_change_open_buffers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let main = tmp.path().join("main.typ");
+        let other = tmp.path().join("other.tex");
+        fs::write(&main, b"main").unwrap();
+        fs::write(&other, b"old result").unwrap();
+        let mut session = Session::new();
+        session.open_project(tmp.path()).unwrap();
+        let hit = dispatched_result(&mut session, "^old");
+        let revision = session.revision();
+        fs::write(&other, b"new bytes!").unwrap();
+        assert!(matches!(session.execute("project.search.open", &hit), Err(EngineError::StaleSearchResult)));
+        assert_eq!(session.active_document().unwrap().path, main);
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(session.revision(), revision);
+        let i = session.open_file(&other).unwrap();
+        let doc = session.document_mut(i).unwrap();
+        doc.text = "draft old".into();
+        doc.dirty = true;
+        let valid = dispatched_result(&mut session, "draft");
+        session.open_file(&main).unwrap();
+        session.document_mut(i).unwrap().text = "draft changed".into();
+        assert!(matches!(session.execute("project.search.open", &valid), Err(EngineError::StaleSearchResult)));
+        assert_eq!(session.active_document().unwrap().path, main);
+        assert_eq!(session.document(i).unwrap().text, "draft changed");
+        assert!(session.document(i).unwrap().dirty);
+        let current = dispatched_result(&mut session, "changed");
+        assert!(matches!(session.execute("project.search.open", &valid), Err(EngineError::StaleSearchResult)));
+        session.execute("project.search.open", &current).unwrap();
+        assert_eq!(session.active_document().unwrap().text, "draft changed");
+        assert_eq!(fs::read(&other).unwrap(), b"new bytes!");
+        assert_eq!(session.revision(), revision);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn project_search_fp2_click_after_root_or_file_substitution_keeps_active_document() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir_all(root.join("part")).unwrap();
+        fs::write(root.join("main.typ"), "main").unwrap();
+        fs::write(root.join("part/other.tex"), "original").unwrap();
+        let mut session = Session::new();
+        session.open_project(&root).unwrap();
+        let hit = dispatched_result(&mut session, "original");
+        let outside = tmp.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("other.tex"), "replacement").unwrap();
+        fs::rename(root.join("part"), root.join("held")).unwrap();
+        symlink(&outside, root.join("part")).unwrap();
+        assert!(matches!(session.execute("project.search.open", &hit), Err(EngineError::StaleSearchResult)));
+        fs::rename(&root, tmp.path().join("held-project")).unwrap();
+        fs::create_dir_all(root.join("part")).unwrap();
+        fs::write(root.join("part/other.tex"), "replacement").unwrap();
+        assert!(matches!(session.execute("project.search.open", &hit), Err(EngineError::StaleSearchResult)));
+        let legacy = json!({"file":"part/other.tex","line":1,"column":1});
+        assert!(matches!(session.execute("project.search.open", &legacy), Err(EngineError::StaleSearchResult)));
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(session.active_document().unwrap().text, "main");
+        assert_eq!(fs::read_to_string(outside.join("other.tex")).unwrap(), "replacement");
+    }
+
+    #[test]
+    fn project_search_fp2_refuses_aggregate_dirty_input_without_disk_fallback() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        fs::write(&main, "original").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        for i in 0..9 {
+            let path = root.path().join(format!("part{i}.txt"));
+            fs::write(&path, b"disk only").unwrap();
+            let index = session.open_file(path).unwrap();
+            let doc = session.document_mut(index).unwrap();
+            doc.text = "x".repeat(if i < 8 { pho_typeset_project::MAX_FILE_BYTES as usize } else { 1 });
+            doc.dirty = true;
+        }
+        let result = session.execute("project.search", &json!({"query":"disk","regex":true}));
+        assert!(matches!(result, Err(EngineError::ProjectSearchBufferLimit)));
+        assert!(session.search_worker.is_none() && session.search_job.is_none());
+        assert_eq!(session.documents().iter().filter(|doc| doc.dirty).count(), 9);
+        assert_eq!(fs::read_to_string(main).unwrap(), "original");
+        for i in 0..9 {
+            assert_eq!(fs::read(root.path().join(format!("part{i}.txt"))).unwrap(), b"disk only");
+        }
     }
 
     #[test]
