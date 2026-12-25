@@ -78,6 +78,10 @@ struct MenuHarness {
     raw: Harness<'static, PhoTypesetApp>,
     capture: Rc<Cell<bool>>,
     ids: Rc<RefCell<Vec<Id>>>,
+    // M2 opts in to inspect every actual route frame for platform output.
+    // Historical menu tests retain exactly their previous behavior.
+    audit_outputs: bool,
+    audited_steps: usize,
 }
 
 impl MenuHarness {
@@ -128,14 +132,21 @@ impl MenuHarness {
         assert_eq!(raw.state().session.project().is_none(), state == MenuState::NoProject);
         assert_eq!(raw.state().session.active_document().is_none(), matches!(state, MenuState::NoActive | MenuState::NoProject));
         assert_eq!(raw.state().is_typst(), state == MenuState::Typst);
-        let mut h = Self { raw, capture, ids };
+        let mut h = Self { raw, capture, ids, audit_outputs: false, audited_steps: 0 };
         h.frames();
         h
     }
 
+    fn audited_step(&mut self) {
+        step(&mut self.raw);
+        if self.audit_outputs {
+            assert!(self.raw.output().platform_output.commands.is_empty(), "M2 synthetic route emitted a platform output command");
+            self.audited_steps += 1;
+        }
+    }
     fn frames(&mut self) {
         for _ in 0..4 {
-            step(&mut self.raw);
+            self.audited_step();
         }
     }
 
@@ -152,7 +163,7 @@ impl MenuHarness {
 
     fn collect(&mut self) -> Vec<Row> {
         self.capture.set(true);
-        step(&mut self.raw);
+        self.audited_step();
         self.capture.set(false);
         let ids = self.ids.borrow();
         let scale = self.raw.ctx.pixels_per_point();
@@ -1463,3 +1474,6 @@ fn m1b_other_menu_group_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux_m2_qa.rs"]
+mod m2;
