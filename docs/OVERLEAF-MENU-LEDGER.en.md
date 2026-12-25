@@ -12,7 +12,7 @@ No build, new permission, network action, storage schema or security decision is
 
 **Current status:** [Roadmap status index](ROADMAP-STATUS.en.md). M0 #54 is merged as inventory only. Sections 1–7 preserve the historical audit and proposed destinations. The new §8 reconciles the merged runtime through #60 at exact main `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; use its current predicates and handler boundaries, then recheck the actual M1 candidate before any alias or route removal.
 
-**M1b-1 current-path note (candidate):** File and Edit have an editor-only compact grouping in [M1b File/Edit](M1B-FILE-EDIT.en.md); once that change merges, use its one-level menu paths in place of the old flat paths below (notably File → File on disk and Edit → Search). The historical audit, guards and old evidence stay unchanged.
+**Current paths on main (25 December 2026, PR79 `f8273a5`):** scoped M1a #65/#67, palette opening/focus #74, [M1b-1 File/Edit #75](M1B-FILE-EDIT.en.md) and [M1b-2 other roots #76](M1B-OTHER-MENUS.en.md) are merged. Use the one-level paths in those evidence pages rather than the historical flat paths below (e.g. File → File on disk/Project tools, Edit → Search/Preferences, View → Layout/PDF zoom & navigation, Format → Styles). All old leaf guards/handlers and 22 public IDs remain; the Dashboard distinct menu and shared top Layout stay. Sections 7–10 are original plans/audited candidates, not current merge status. Comprehensive M2/native routing QA remains open. Keep the historical proofs unchanged.
 
 ## 1. Reading the ledger
 
@@ -351,7 +351,7 @@ Abstract/Keywords/Title generators or new providers; editor-tab visibility contr
 existing toggle). Keep current local functionality truthful and exactly Code + Visual.
 No R2/R3 approval is inferred from this inventory.
 
-## 7. M1/M2 implementation and test ledger (future, not run)
+## 7. M1/M2 implementation and test ledger (historical plan; current results linked above)
 
 **M1a — reachability first.** In an isolated navigation-only PR, add missing named routes
 and test mouse, keyboard and AccessKit before deleting rows: recovery even with no document;
