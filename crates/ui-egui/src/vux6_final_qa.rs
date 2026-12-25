@@ -120,7 +120,11 @@ impl Target {
     }
     fn full(&self, viewport: Rect) -> bool {
         self.rect().zip(self.widget).is_some_and(|(r, w)| {
-            r.is_positive()
+            r.is_finite()
+                && r.is_positive()
+                && w.visible
+                && w.interact_rect.is_finite()
+                && w.interact_rect.is_positive()
                 && viewport.expand(0.5).contains_rect(r)
                 && w.interact_rect.expand(0.5).contains_rect(r)
                 && self.part.is_none_or(|(_, hit)| hit.into_iter().all(|v| v))
@@ -133,7 +137,7 @@ impl Target {
         json!({"role":format!("{:?}",self.role),"label":self.label,"at":self.at.map(rjson),"target":self.rect().map(rjson),
             "clip":self.widget.map(|w|rjson(w.interact_rect)),"part_samples":self.part.map(|(_,h)|h),
             "full_geometry":self.widget.map(|_|self.full(viewport)),"full_hit":self.widget.map(|_|self.hit(viewport)),
-            "semantic_disabled":self.disabled,"raw_widget_enabled":self.widget.map(|w|w.enabled),"at_focus":self.focused,
+            "semantic_disabled":self.disabled,"raw_widget_enabled":self.widget.map(|w|w.enabled),"raw_widget_visible":self.widget.map(|w|w.visible),"at_focus":self.focused,
             "toggled":self.toggled.map(|t|format!("{t:?}"))})
     }
 }
@@ -442,7 +446,7 @@ fn text_paint(h: &H, t: &Target) -> Value {
                 let r = s.galley.mesh_bounds.translate(s.pos.to_vec2());
                 if r.intersects(region) {
                     out.push(json!({"bounds":rjson(r),"clip":rjson(clip),"elided":s.galley.elided,"fallback_ink":rgba(s.fallback_color),
-                    "override_ink":s.override_text_color.map(rgba),"opacity":s.opacity_factor,
+                    "override_ink":s.override_text_color.map(rgba),"effective_section_inks":s.galley.job.sections.iter().map(|section|rgba(s.override_text_color.unwrap_or_else(||if section.format.color==Color32::PLACEHOLDER {s.fallback_color}else{section.format.color}))).collect::<Vec<_>>(),"opacity":s.opacity_factor,
                     "full_in_clip":!s.galley.elided && clip.expand(0.5).contains_rect(r),
                     "full_in_target":region.expand(0.5).contains_rect(r)}));
                 }
@@ -474,13 +478,33 @@ fn geometry(h: &mut H, role: egui::Role, label: &str, paint: bool) -> Value {
     }
     record
 }
+fn clipped_rects(h: &H) -> Vec<(&egui::epaint::RectShape, Rect)> {
+    // Use a recursive borrow rather than stripping the actual paint clip.
+    fn refs<'a>(s: &'a egui::Shape, clip: Rect, out: &mut Vec<(&'a egui::epaint::RectShape, Rect)>) {
+        match s {
+            egui::Shape::Rect(r) => out.push((r, clip)),
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    refs(s, clip, out)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for s in &h.raw.output().shapes {
+        refs(&s.shape, s.clip_rect, &mut out);
+    }
+    out
+}
 fn pane(h: &H, fill: Color32, anchor: Pos2, corners: egui::CornerRadius) -> Rect {
-    let shape = theme::painted_rects(&h.raw.output().shapes)
+    let (shape, clip) = clipped_rects(h)
         .into_iter()
-        .filter(|s| s.fill == fill && s.rect.height() > h.raw.ctx.viewport_rect().height() / 2.0 && s.rect.contains(anchor))
-        .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+        .filter(|(s, _)| s.fill == fill && s.rect.height() > h.raw.ctx.viewport_rect().height() / 2.0 && s.rect.contains(anchor))
+        .max_by(|(a, _), (b, _)| a.rect.area().total_cmp(&b.rect.area()))
         .expect("actual painted pane");
     assert_eq!(shape.corner_radius, corners);
+    assert!(clip.expand(0.5).contains_rect(shape.rect), "actual painted pane clip {clip:?} vs {:?}", shape.rect);
     shape.rect
 }
 fn split_panes(h: &mut H) -> Value {
@@ -539,7 +563,7 @@ fn split_panes(h: &mut H) -> Value {
 fn essential(h: &mut H, case: Case) -> Value {
     let old = super::geometry(&h.raw, case);
     let actions = [
-        (egui::Role::Button, "Layout", true),
+        (egui::Role::Button, "Layout", case.width >= 1050),
         (egui::Role::Button, "More editor toolbar items", false),
         (egui::Role::RadioButton, "Code", true),
         (egui::Role::RadioButton, "Visual", true),
@@ -551,19 +575,67 @@ fn essential(h: &mut H, case: Case) -> Value {
     let targets = actions.into_iter().map(|(r, l, p)| geometry(h, r, i18n::t(l), p)).collect::<Vec<_>>();
     json!({"historical_named_bounds":old,"actual_targets":targets,"painted_panes":split_panes(h)})
 }
-fn popup(h: &mut H) -> Value {
+/// Popup identity is bound to its exact live trigger and Area, not an
+/// arbitrary retained MenuItem elsewhere in the tree.
+fn popup_id(h: &H, trigger: &Target) -> egui::Id {
+    let w = trigger.widget.expect("actual popup trigger");
+    let response = h.raw.ctx.read_response(w.id).expect("live response");
+    egui::Popup::default_response_id(&response)
+}
+fn popup_area(h: &H, id: egui::Id) -> Rect {
+    assert!(egui::Popup::is_id_open(&h.raw.ctx, id), "exact trigger popup not open");
+    let area = h.raw.ctx.memory(|m| m.area_rect(id)).expect("actual popup Area");
+    assert!(area.is_finite() && area.is_positive());
+    area
+}
+fn open_popup(h: &mut H, opener: &str) -> (Target, egui::Id) {
+    assert!(!egui::Popup::is_any_open(&h.raw.ctx), "prior popup still open");
+    let t = h.target(egui::Role::Button, opener);
+    let id = popup_id(h, &t);
+    let p = h.hover(&t);
+    h.mouse(p, true);
+    h.mouse(p, false);
+    popup_area(h, id);
+    (t, id)
+}
+fn popup(h: &mut H, opener: &'static str, marker_role: egui::Role, marker: &'static str) -> (Value, egui::Id) {
+    let (_, id) = open_popup(h, i18n::t(opener));
+    let area = popup_area(h, id);
     let nodes = h.collect();
-    let records = nodes
+    let owned = nodes.iter().filter(|n| n.widget.is_some_and(|w| w.layer_id.id == id)).collect::<Vec<_>>();
+    let expected = owned.iter().find(|n| n.role == marker_role && n.label == i18n::t(marker)).expect("actual expected popup marker");
+    assert!(expected.hit(h.raw.ctx.content_rect()) && area.expand(0.5).contains_rect(expected.rect().unwrap()));
+    let records = owned
         .iter()
-        .filter(|n| matches!(n.role, egui::Role::MenuItem | egui::Role::MenuItemRadio | egui::Role::MenuItemCheckBox))
+        .filter(|n| matches!(n.role, egui::Role::Button | egui::Role::MenuItem | egui::Role::MenuItemRadio | egui::Role::MenuItemCheckBox))
         .map(|n| {
             let mut v = n.record(h.raw.ctx.content_rect());
             v["text_paint"] = text_paint(h, n);
             v
         })
         .collect::<Vec<_>>();
-    assert!(!records.is_empty(), "actual menu has no retained rows");
-    json!(records)
+    assert!(!records.is_empty());
+    (
+        json!({"owner_rect":rjson(area),"owner_open":true,"area_full_in_viewport":h.raw.ctx.content_rect().expand(0.5).contains_rect(area),"expected_marker":expected.record(h.raw.ctx.content_rect()),"owned_controls":records}),
+        id,
+    )
+}
+fn close_popup(h: &mut H, id: egui::Id, opener: &'static str, role: egui::Role, marker: &'static str) -> Value {
+    let row = h.target(role, i18n::t(marker));
+    assert!(row.widget.is_some_and(|w| w.layer_id.id == id));
+    h.at(&row, Action::Focus);
+    let row = h.target(role, i18n::t(marker));
+    let row_widget = row.widget.unwrap();
+    let row_focus =
+        row.focused && (h.raw.ctx.memory(|m| m.has_focus(row_widget.id)) || pho_ui::runtime::focus::is_focused(&h.raw.ctx, row_widget.id));
+    h.key(egui::Key::Escape);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id) && !egui::Popup::is_any_open(&h.raw.ctx), "Escape did not close current popup");
+    let trigger = h.target(egui::Role::Button, i18n::t(opener));
+    let w = trigger.widget.unwrap();
+    assert_eq!(popup_id(h, &trigger), id);
+    let egui_focus = h.raw.ctx.memory(|m| m.has_focus(w.id));
+    let craft = pho_ui::runtime::focus::is_focused(&h.raw.ctx, w.id);
+    json!({"closed":true,"marker_live_focus_before_escape":row_focus,"at_opener_focus":trigger.focused,"egui_opener_focus":egui_focus,"craft_opener_focus":craft,"live_return":trigger.focused&&(egui_focus||craft)})
 }
 fn selected(h: &mut H, label: &'static str) -> Target {
     let t = h.target(egui::Role::RadioButton, i18n::t(label));
@@ -573,21 +645,20 @@ fn selected(h: &mut H, label: &'static str) -> Target {
 }
 fn face(h: &H, target: &Target, color: Color32, ink: Color32) -> Value {
     let r = target.rect().unwrap();
-    let shape = theme::painted_rects(&h.raw.output().shapes)
-        .into_iter()
-        .find(|s| theme::matching_face(s.rect, r) && s.fill == color)
-        .expect("actual selected/hover/pressed pill");
+    let (shape, clip) =
+        clipped_rects(h).into_iter().find(|(s, _)| theme::matching_face(s.rect, r) && s.fill == color).expect("actual selected/hover/pressed pill");
+    assert!(clip.expand(0.5).contains_rect(shape.rect));
     let p = text_paint(h, target);
     assert!(
-        p.as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p["full_in_clip"] == true && (p["fallback_ink"] == rgba(ink) || p["override_ink"] == rgba(ink)) && p["opacity"] == 1.0),
+        p.as_array().unwrap().iter().any(|p| p["full_in_clip"] == true
+            && p["full_in_target"] == true
+            && p["effective_section_inks"].as_array().unwrap().iter().all(|x| x == &rgba(ink))
+            && p["opacity"] == 1.0),
         "actual ink {p}"
     );
     let ratio = contrast(ink, color);
     assert!(ratio >= 4.5);
-    json!({"fill":rgba(shape.fill),"ink":rgba(ink),"contrast":ratio,"paint":p,"rect":rjson(r)})
+    json!({"fill":rgba(shape.fill),"ink":rgba(ink),"contrast":ratio,"paint":p,"rect":rjson(r),"face_clip":rjson(clip)})
 }
 fn style(h: &mut H) -> Value {
     // Use the real, selected Code segment: safe idempotent activation, never
@@ -606,9 +677,12 @@ fn style(h: &mut H) -> Value {
     let t = selected(h, "Code");
     let id = t.widget.unwrap().id;
     let native = h.raw.ctx.memory(|m| m.has_focus(id));
-    let ring = theme::painted_rects(&h.raw.output().shapes)
-        .iter()
-        .any(|s| theme::matching_face(s.rect, t.rect().unwrap()) && s.stroke.width >= 2.0 && s.stroke.color == colors.on_accent);
+    let ring = clipped_rects(h).iter().any(|(s, clip)| {
+        clip.expand(0.5).contains_rect(s.rect)
+            && theme::matching_face(s.rect, t.rect().unwrap())
+            && s.stroke.width >= 2.0
+            && s.stroke.color == colors.on_accent
+    });
     assert!(t.focused && native && ring, "live Code focus and ring");
     let focus_ratio = contrast(colors.on_accent, colors.accent);
     assert!(focus_ratio >= 3.0);
@@ -634,6 +708,13 @@ fn style(h: &mut H) -> Value {
     let copy = h.target(egui::Role::Button, i18n::t("Copy log"));
     assert!(copy.disabled && copy.full(h.raw.ctx.content_rect()) && !copy.hit(h.raw.ctx.content_rect()));
     let copy_paint = text_paint(h, &copy);
+    assert!(
+        copy_paint.as_array().unwrap().iter().any(|p| p["full_in_clip"] == true
+            && p["full_in_target"] == true
+            && p["effective_section_inks"].as_array().unwrap().iter().all(|ink| ink == &rgba(colors.disabled_text))
+            && p["opacity"] == 1.0),
+        "actual disabled Copy ink/clip: {copy_paint}"
+    );
     let disabled_ratio = contrast(colors.disabled_text, colors.surface).min(contrast(colors.disabled_text, colors.canvas));
     assert!(disabled_ratio >= 3.0);
     let p = copy.rect().unwrap().center();
@@ -666,12 +747,10 @@ fn vux6_shell_child() {
         let proof = Proof::new(&h);
         let shell = essential(&mut h, case);
         let styled = (case.width == 1366).then(|| style(&mut h));
-        h.button("More editor toolbar items", true);
-        let more = popup(&mut h);
-        h.key(egui::Key::Escape);
-        h.button("Layout", true);
-        let layout = popup(&mut h);
-        h.key(egui::Key::Escape);
+        let (mut more, id) = popup(&mut h, "More editor toolbar items", egui::Role::Button, "Math");
+        more["escape"] = close_popup(&mut h, id, "More editor toolbar items", egui::Role::Button, "Math");
+        let (mut layout, id) = popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode");
+        layout["escape"] = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Focus mode");
         h.button("Hide panel", true);
         assert!(!h.raw.state().show_left);
         let hidden = geometry(&mut h, egui::Role::Tab, i18n::t("File tree"), false);
@@ -708,25 +787,46 @@ fn zoom_label(h: &H) -> String {
 }
 fn zoom_row(h: &mut H, label: &'static str) {
     let zoom = zoom_label(h);
-    h.click(egui::Role::Button, &zoom, true);
+    let (_, id) = open_popup(h, &zoom);
     let l = i18n::t(label);
-    for _ in 0..8 {
-        let target = h.target(egui::Role::MenuItem, l);
-        if target.hit(h.raw.ctx.content_rect()) {
-            h.at(&target, Action::Click);
+    for _ in 0..12 {
+        let area = popup_area(h, id);
+        let viewport = h.raw.ctx.content_rect();
+        let nodes = h.collect();
+        let owned = nodes.iter().filter(|n| n.widget.is_some_and(|w| w.layer_id.id == id)).collect::<Vec<_>>();
+        let target = owned.iter().find(|n| n.role == egui::Role::MenuItem && n.label == l);
+        if let Some(t) = target.filter(|t| t.hit(viewport)) {
+            h.at(t, Action::Click);
+            assert!(!egui::Popup::is_id_open(&h.raw.ctx, id));
             return;
         }
-        // Scroll only the actual menu viewport; no offscreen AT activation.
-        let top = h.target(egui::Role::MenuItem, i18n::t("Zoom out")).rect().unwrap_or_else(|| target.at.unwrap());
-        let pos = top.center();
+        // Wheel exclusively within a live registered visible menu row's
+        // actual owner clip; never use a stale/clipped-out named row center.
+        let anchors = owned
+            .iter()
+            .filter_map(|n| {
+                let w = n.widget?;
+                let hit = n.rect()?.intersect(w.interact_rect).intersect(area).intersect(viewport);
+                (w.visible && hit.is_finite() && hit.width() > 4.0 && hit.height() > 4.0).then_some((*n, hit.center()))
+            })
+            .collect::<Vec<_>>();
+        let (anchor, pos) = anchors.get(anchors.len() / 2).copied().expect("no visible real zoom owner row");
+        let before = anchor.rect().unwrap();
+        let d = if target.and_then(|t| t.rect()).is_some_and(|r| r.center().y < before.center().y) { 100.0 } else { -100.0 };
         h.event(egui::Event::PointerMoved(pos));
         h.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
-            delta: vec2(0.0, -100.0),
+            delta: vec2(0.0, d),
             modifiers: egui::Modifiers::NONE,
             phase: egui::TouchPhase::Move,
             source: egui::MouseWheelSource::Wheel,
         });
+        let after = h
+            .collect()
+            .into_iter()
+            .find(|n| n.role == anchor.role && n.label == anchor.label && n.widget.is_some_and(|w| w.layer_id.id == id))
+            .and_then(|n| n.rect());
+        assert!(after.is_none_or(|r| (r.top() - before.top()).abs() > 0.5), "real zoom menu wheel did not move its owner row");
     }
     panic!("zoom row not reachable {l}");
 }
@@ -808,6 +908,7 @@ fn multi_begin(h: &mut H, c: Case) -> Value {
     zoom_row(h, "Fit width");
     h.frames(24);
     h.settle(c, 4);
+    assert!(h.raw.state().pdf.workspace_view().2 && !h.raw.state().pdf.fit_height, "actual Fit width action selected");
     let next = navigate(h, "Next page", c, 2);
     let center = reading(h);
     wheel(h, c, -100.0);
@@ -849,7 +950,8 @@ fn vux6_multipage_child() {
         resize(&mut h, compact);
         let moved_resize = anchor_observation(moved, reading(&h));
         let page = reading(&h).0 as usize;
-        let next = navigate(&mut h, "Next page", compact, (page + 1).min(4));
+        let (intent, to) = if page < 4 { ("Next page", page + 1) } else { ("Previous page", page - 1) };
+        let next = navigate(&mut h, intent, compact, to);
         let next_anchor = reading(&h);
         resize(&mut h, case);
         let deliberate = anchor_observation(next_anchor, reading(&h));
@@ -858,7 +960,7 @@ fn vux6_multipage_child() {
         eprintln!(
             "VUX6 MULTI {}",
             json!({"case":case.metadata(),"compact":compact.metadata(),"begin":begin,"narrow":narrow,"wide":wide,
-            "splitter":drag,"drag_anchor":dragged,"moved_anchor":moved,"moved_resize":moved_resize,"deliberate_next":deliberate,"next_route":next,"previous_route":previous,"proof":proof})
+            "splitter":drag,"drag_anchor":dragged,"moved_anchor":moved,"moved_resize":moved_resize,"deliberate_next":deliberate,"navigation_intent":intent,"next_route":next,"previous_route":previous,"proof":proof})
         );
         // R0 baseline deliberately records any actual anchor drift; does not
         // lower the existing separate strict anchor regression or fix runtime.
@@ -974,14 +1076,8 @@ fn vux6_raster_child() {
         let proof = Proof::new(&h);
         let (view, visible) = match scene {
             Scene::Code => (essential(&mut h, case), true),
-            Scene::More => {
-                h.button("More editor toolbar items", true);
-                (popup(&mut h), true)
-            }
-            Scene::Layout => {
-                h.button("Layout", true);
-                (popup(&mut h), true)
-            }
+            Scene::More => (popup(&mut h, "More editor toolbar items", egui::Role::Button, "Math").0, true),
+            Scene::Layout => (popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode").0, true),
             Scene::Visual => {
                 h.click(egui::Role::RadioButton, i18n::t("Visual"), false);
                 assert!(h.raw.state().editor_mode.is_visual());
