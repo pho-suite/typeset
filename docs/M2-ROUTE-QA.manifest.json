@@ -1,0 +1,4116 @@
+{
+  "schema": 1,
+  "evidence": "M2 R0 exact current route/catalog predicates, actual safe UI input, private synthetic fixtures, WordCount real strict negative not parity; no production/raster/native claim.",
+  "audited_main": "16259d346902caeb4318ee161c2f93937a291840",
+  "audited_main_tree": "ad10382810c8a8c87e1950a50868cf20af09cf4d",
+  "tested_head": "cf3d5a5c62953fa8ed23276ea9f3c2c1d47045d8",
+  "tested_tree": "1d550801121049744e60366f4c954b967f3d9fc4",
+  "test_only_source_patch_sha256": "9e54b0e1f905ab702562cc757ace2018a51bd586465f18bac642bf2325daf32e",
+  "tested_files": {
+    "crates/ui-egui/src/vux_m2_qa.rs": {
+      "sha256": "bc43b22a6803dedca0ff87be59b5b1a707392d4cd802c0e8f616d0528622a422",
+      "bytes": 60669
+    },
+    "crates/ui-egui/src/vux0b_root_menu_qa.rs": {
+      "sha256": "11974c3184307b12b87ee53cb82ca80d416c10cb4f7f621b5f53b1d2eb3b24d7",
+      "bytes": 70854
+    },
+    "crates/ui-egui/src/vux0a_qa.rs": {
+      "sha256": "35d71d93406499d0fc0cacfd1747fa2eb28eae1a3034f73a367fd5fd5558adc3",
+      "bytes": 16402
+    },
+    "crates/ui-egui/src/palette.rs": {
+      "sha256": "170709e2727c60f8c19e7c067e5adba263b2d72974843d899d13a585b524998d",
+      "bytes": 17795
+    },
+    "crates/ui-egui/src/shell.rs": {
+      "sha256": "cb213e262df571d19f778b23a2cbfd5826ec11342e2b3d0b9843564257838579",
+      "bytes": 87703
+    },
+    "crates/ui-egui/src/lib.rs": {
+      "sha256": "c1a079a3f04d603f49127e76a8c7abf2c5c4e7d0d96cadf2f6d68cb0c21d71a6",
+      "bytes": 104284
+    },
+    "crates/ui-egui/src/components.rs": {
+      "sha256": "3a7beb22c51269e8b84e6bbaf1c57f171af6270b3a1ad77c0e02448055e302cb",
+      "bytes": 58482
+    },
+    "crates/ui-egui/src/dialogs.rs": {
+      "sha256": "8b95abcede0a88a500d8f8d232226bfab980b7efff4e18f1b8ff04207bef9dd3",
+      "bytes": 203922
+    },
+    "crates/ui-egui/src/pdf_pane.rs": {
+      "sha256": "cac3ba2fa38d532c4f9c14f97da195bad285c33374c4787fb8e45c5b60f83e61",
+      "bytes": 54235
+    },
+    "crates/ui-egui/src/pdf.rs": {
+      "sha256": "9f7104c669d21bc299554f97de664bfe35dfac72d62182810fd5f57c6c872705",
+      "bytes": 115725
+    },
+    "crates/ui-egui/src/search.rs": {
+      "sha256": "1ff157d29342bf119849ebdc344e9ab7913588cfa5fa02304934b3ab2e8d6854",
+      "bytes": 9871
+    },
+    "crates/ui-egui/src/project_search.rs": {
+      "sha256": "04cb1bfd394a4961d8bd0f884c530a2b3b506152b790041fd17a96bc75c6f48d",
+      "bytes": 11167
+    },
+    "crates/ui-egui/src/app_dialogs.rs": {
+      "sha256": "55c648d25b4c3c9233449f834f95d6dc1942053fcd4ee5d0b92c081779f6b5b3",
+      "bytes": 104778
+    },
+    "crates/ui-egui/src/tests.rs": {
+      "sha256": "6541f4be55c2da36544cc1f694837e7c2f14fae448dd7225924e6050b0b2667c",
+      "bytes": 500060
+    },
+    "crates/ui-egui/i18n/vi/pho-typeset.tsv": {
+      "sha256": "9fa96b5fc028a6c49ff028184ea3d587dd60a51e461ce63c837105d835a82633",
+      "bytes": 102424
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    }
+  },
+  "fixture_provenance": {
+    "checked_in_sample_files": {
+      "sample/hello/main.tex": {
+        "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+        "bytes": 626
+      },
+      "sample/hello/pho-typeset.toml": {
+        "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+        "bytes": 37
+      },
+      "sample/hello/sections/method.tex": {
+        "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+        "bytes": 332
+      }
+    },
+    "derived_pdf": "synthetic_text_preview_pdf / synthetic_preview_pdf functions in tested tests.rs, generated in disposable root; no saved raw fixture claims",
+    "recovery_setup": "actual private synthetic dirty checkpoint settled before snapshot; source not saved"
+  },
+  "public_contract": [
+    {
+      "id": "build.run",
+      "label_en": "Compile",
+      "label_vi": "Biên dịch",
+      "current_platform_chord": "Ctrl+Enter",
+      "predicate_oracle": "IdleProject"
+    },
+    {
+      "id": "build.cancel",
+      "label_en": "Stop compiling",
+      "label_vi": "Dừng biên dịch",
+      "current_platform_chord": null,
+      "predicate_oracle": "Running"
+    },
+    {
+      "id": "file.save",
+      "label_en": "Save",
+      "label_vi": "Lưu",
+      "current_platform_chord": "Ctrl+S",
+      "predicate_oracle": "ActiveDirty"
+    },
+    {
+      "id": "file.save_all",
+      "label_en": "Save all",
+      "label_vi": "Lưu tất cả",
+      "current_platform_chord": "Ctrl+Shift+S",
+      "predicate_oracle": "AnyDirty"
+    },
+    {
+      "id": "editor.find",
+      "label_en": "Find…",
+      "label_vi": "Tìm…",
+      "current_platform_chord": "Ctrl+F",
+      "predicate_oracle": "Document"
+    },
+    {
+      "id": "editor.replace",
+      "label_en": "Find and replace…",
+      "label_vi": "Tìm và thay thế…",
+      "current_platform_chord": "Ctrl+Shift+F",
+      "predicate_oracle": "Document"
+    },
+    {
+      "id": "project.search",
+      "label_en": "Find in project…",
+      "label_vi": "Tìm trong dự án…",
+      "current_platform_chord": "Ctrl+Shift+G",
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "ui.show_pdf",
+      "label_en": "Show PDF",
+      "label_vi": "Hiện PDF",
+      "current_platform_chord": "Ctrl+Shift+P",
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "ui.show_log",
+      "label_en": "Show compile log",
+      "label_vi": "Hiện log biên dịch",
+      "current_platform_chord": "Ctrl+Shift+L",
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "project.open",
+      "label_en": "Open project…",
+      "label_vi": "Mở dự án…",
+      "current_platform_chord": "Ctrl+O",
+      "predicate_oracle": "Always"
+    },
+    {
+      "id": "ui.new_from_template",
+      "label_en": "New from template…",
+      "label_vi": "Tạo từ mẫu…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Always"
+    },
+    {
+      "id": "ui.ai_agent",
+      "label_en": "AI multi-file edit…",
+      "label_vi": "Chỉnh sửa nhiều tệp bằng AI…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "ui.settings",
+      "label_en": "Settings…",
+      "label_vi": "Cài đặt…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Always"
+    },
+    {
+      "id": "ui.history",
+      "label_en": "History…",
+      "label_vi": "Lịch sử…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "document.stats",
+      "label_en": "Word count",
+      "label_vi": "Đếm từ",
+      "current_platform_chord": null,
+      "predicate_oracle": "Document"
+    },
+    {
+      "id": "spell.check",
+      "label_en": "Check spelling…",
+      "label_vi": "Kiểm tra chính tả…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Document"
+    },
+    {
+      "id": "project.export_zip",
+      "label_en": "Download source (.zip)…",
+      "label_vi": "Tải mã nguồn (.zip)…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Project"
+    },
+    {
+      "id": "ui.export_pdf",
+      "label_en": "Export PDF…",
+      "label_vi": "Xuất PDF…",
+      "current_platform_chord": null,
+      "predicate_oracle": "Export"
+    },
+    {
+      "id": "ui.zoom_in",
+      "label_en": "Zoom in",
+      "label_vi": "Phóng to",
+      "current_platform_chord": "Ctrl+=",
+      "predicate_oracle": "Pdf"
+    },
+    {
+      "id": "ui.zoom_out",
+      "label_en": "Zoom out",
+      "label_vi": "Thu nhỏ",
+      "current_platform_chord": "Ctrl+-",
+      "predicate_oracle": "Pdf"
+    },
+    {
+      "id": "ui.fit_width",
+      "label_en": "Fit width",
+      "label_vi": "Vừa chiều rộng",
+      "current_platform_chord": "Ctrl+0",
+      "predicate_oracle": "Pdf"
+    },
+    {
+      "id": "ui.dashboard",
+      "label_en": "Dashboard",
+      "label_vi": "Bảng điều khiển",
+      "current_platform_chord": null,
+      "predicate_oracle": "Always"
+    }
+  ],
+  "catalog": {
+    "records": 396,
+    "profiles": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "no-project",
+        "enabled_ids": [
+          "project.open",
+          "ui.new_from_template",
+          "ui.settings",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "723e4eed1194400c8980e0d5543cf16508517b71bce7ddbab3d75bb45b4ea889"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "no-project",
+        "enabled_ids": [
+          "project.open",
+          "ui.new_from_template",
+          "ui.settings",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "34ee29f205609193a9693a6c9d936fe3cb660283c099f1b0590920a491ab54b9"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "project-no-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "6bdfb59c2e76b5f8d1df51db046bed1712320b96192124233c7a7409564fabb8"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "project-no-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "56cf245e4422b3b19286524acd13b08cef2d793475652e0b8c2a66c2cd4259d6"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "clean-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "ca0f9df1d60915dd8abc9a7265ba778d09a843808b38ac956621c484d23269a7"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "clean-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "21dd6b6ad24366846f53ddc20f35846d072af81f7d8c120afee0dbcd3982219d"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "dirty-active",
+        "enabled_ids": [
+          "build.run",
+          "file.save",
+          "file.save_all",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "f3a718746979b2e316b44f6d695a0fefdd18ccb7ebfaaca1fe33b8c1d8add22d"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "dirty-active",
+        "enabled_ids": [
+          "build.run",
+          "file.save",
+          "file.save_all",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "8ee14a2dbad5af7c550efb4f703a64d5b941f278250f995369003c77d8e1f7b6"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "dirty-hidden",
+        "enabled_ids": [
+          "build.run",
+          "file.save_all",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "c2f1d56e62390109714deefc66a89d85d58eb9c1e6688006008d003cb9f9c930"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "dirty-hidden",
+        "enabled_ids": [
+          "build.run",
+          "file.save_all",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "6ae9593b271cbc83ea8c1317f331e102b49d77d2dd1221f6a47502b37ee79c30"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "no-active",
+        "enabled_ids": [
+          "build.run",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "ff764024fa286d71e379032adbda6220b1636d10a23ea693812e789beb30d5c2"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "no-active",
+        "enabled_ids": [
+          "build.run",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "1e6ddc080807b3426aa4019d9fdeb0dc8efdd534fbe67ecd84e8e5c8c7f0ca81"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "typst",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "0bd5484360acbc3e83c2cfaa0320cf41191698ae85156d399d3714b91f0854c9"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "typst",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": true,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "6bb431d8a3bc808cd406deffb37f2821b3da5162258cccb2a2247b11a9ac3df4"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "actual-pdf-pending",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": true,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "536b3412b5da3d1b34c89f8d03c158696af24a968c8e018a47d826dcafd62348"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "actual-pdf-pending",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": true,
+        "export_catalog_enabled": false,
+        "alias_leaf_observations": 15,
+        "record_sha256": "769fc37c9a8ecfcef04bc7bd927cad35ae69cd9527f00e054b809e9923c9cbab"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "cancelled-stale-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "9f8f5048f3a09effac27c5c79a407e8a0456c9c1eac05d8cfb5622f66cffeebe"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "state": "cancelled-stale-pdf",
+        "enabled_ids": [
+          "build.run",
+          "editor.find",
+          "editor.replace",
+          "project.search",
+          "ui.show_pdf",
+          "ui.show_log",
+          "project.open",
+          "ui.new_from_template",
+          "ui.ai_agent",
+          "ui.settings",
+          "ui.history",
+          "document.stats",
+          "spell.check",
+          "project.export_zip",
+          "ui.export_pdf",
+          "ui.zoom_in",
+          "ui.zoom_out",
+          "ui.fit_width",
+          "ui.dashboard"
+        ],
+        "pdf_file_current": false,
+        "pending_pdf": false,
+        "export_catalog_enabled": true,
+        "alias_leaf_observations": 15,
+        "record_sha256": "05eceac57071a0e30dc6d3099a3d08b898a730572f11689d69c443d50052aa29"
+      }
+    ],
+    "alias_leaf_predicates": 270,
+    "export_toolbar_observations": 18,
+    "export_toolbar_enabled": 12,
+    "export_toolbar_disabled": 6,
+    "compile_running_runtime_tested": false,
+    "safe_disabled_zoom_json_states": 4,
+    "safe_unknown_json_states": 4
+  },
+  "palette": {
+    "queries": 176,
+    "enabled_exact_rows": 132,
+    "disabled_exact_rows_absent": 44,
+    "label_paint_full": 132,
+    "chord_paint_full": 69,
+    "enabled_no_chord": 63,
+    "open_routes": {
+      "shortcut": 59,
+      "pointer": 59,
+      "AT": 58
+    },
+    "profiles": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "dirty-active",
+        "queries": 22,
+        "enabled_rows": 21,
+        "record_group_sha256": "714dccb7b37296b7ba9bc400d5e5e5cb51264d0107f8a1d5eaa55578bcbf7ce0"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "state": "dirty-hidden",
+        "queries": 22,
+        "enabled_rows": 20,
+        "record_group_sha256": "21abdcf289d308768ea87326991bb69b6a56ad851a26483772df3d1560884489"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "state": "no-project",
+        "queries": 22,
+        "enabled_rows": 4,
+        "record_group_sha256": "703db14f24955e4500a088052fc7b031413aa8b68018002b3a92e61c755f9afe"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "project-no-pdf",
+        "queries": 22,
+        "enabled_rows": 15,
+        "record_group_sha256": "bd7c7f1e13ceebdc48a179310b3bffe0a826641501f15c058131ead7e0a3066c"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-light-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "clean-pdf",
+        "queries": 22,
+        "enabled_rows": 19,
+        "record_group_sha256": "0a859b0ecdd431de2fa75ea389e451c67042d08a42297878ccef67f583867e3a"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1707,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "state": "clean-pdf",
+        "queries": 22,
+        "enabled_rows": 19,
+        "record_group_sha256": "25e1a55299cd4d3ce16cd30599486173756517dec6bb10da268a792992f3a9a6"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-150",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            2049,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "state": "no-active",
+        "queries": 22,
+        "enabled_rows": 15,
+        "record_group_sha256": "8b54cfd9717a2c46b090328255a45a78f4085eae8015c72b4b1897faaecf7184"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "state": "typst",
+        "queries": 22,
+        "enabled_rows": 19,
+        "record_group_sha256": "be33b576b1a3bb97afc7dade4d71cadc32327826e5f5efff63977c5fe51da45a"
+      }
+    ],
+    "activated": 0
+  },
+  "menu_1366": {
+    "root_inventories": 72,
+    "root_rows": 636,
+    "child_inventories": 228,
+    "child_leaves": 816,
+    "profiles": [
+      {
+        "case": {
+          "case": "workspace-1366x768-en-light-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "4dcb3186fc6cc174f715d1a28c4239986951a4f0405c1ef2b62417002f94c890"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "c2325408ce08c2a20ba27913a0dc691e8377e7dbb570e699b71f556b10183602"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "2d216b344494a7efca81a3bd2f6c823d0d1ed54650b762ae612ad112176bec32"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "45af384f0ed3b7a54d7a14cf97dd3a46528f24b3ceab98f721ab5ef06f565bba"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-light-125",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1707,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "0c5a4823a47e79de8e3fb38f24d8775994feb16b314e5251de2d4acfa057898e"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-125",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1707,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "5483a6c6b22034860c89b00225a9eae2d5479bbb865c3edd906a17ad63ba739f"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-125",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1707,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "27f9e4a8a0aedfc392ead309d9440c887724dc9b22325bba5eb7ad2d132492ff"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1707,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "68739d366cc3345af11f10e8fa3591a02c72040b1570c554db2c9a00417213b4"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-light-150",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            2049,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "c45f9b05998792bca3f0d48b3f6071be251f8c5a67c69dcb18fdc1b49ce4b0e3"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-150",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            2049,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "cce03cab227ea3582c3c0218e1b8b53dc822eaa68bd8782680d390e223293635"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            2049,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "866b17ea0d3ba51f37385073dfb20114c1c86c89bfff8c3d46596d5dbb086a7f"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            2049,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "root_inventories": 6,
+        "root_rows": 53,
+        "child_inventories": 19,
+        "child_leaves": 68,
+        "record_group_sha256": "7c5a774651f895e4b209c2f93f59a818f7aa516e22abe497135ce331a08f86ca"
+      }
+    ],
+    "checked_groups": 36,
+    "semantic_marks": 120,
+    "radio": 72,
+    "checkbox": 48,
+    "mark_record_hashes": [
+      "400df5148423f0097a051753958b9c7a66e4b7bf0e1c03553d90b84072618f72",
+      "58ced2d2cf9a279659082dcf4f3865ee50c3a4870572d10c2d3fe84e49f9dcd3",
+      "ae524c7f5d2bbc947b0dfc311edd8ca79bf462ff1c6480397b8ce837716e0f3c",
+      "781e0e79d94ef5868de7fade279f6c641cbc82e9ea9a2955ae0c3a868b22994b",
+      "6669f53959ce101c4a98da46f5129baa0713c1e0af47db05b5df216cd1423812",
+      "ca5849801c138adec7947294b61eab8dd471a81219014f9fa338b918da15b96f",
+      "d68f57ceaaa23ba3cf10ea5b2f176f29bd8157df3be3b7e881677b6ceabd7957",
+      "37523a52223ca9443bed1ac4e77b7e86c9c786162b763bdf6106a1e1884028b7",
+      "bc20abaf95bea18db574642c7c0479d4531a4a7e027fc053555846289abcae8c",
+      "5dd937c415422a7aa0a0e4cffd18648cda33c28f2bf62ec9b373b1c2868c7451",
+      "64a3cb25ed8ece96b6b9f495110021b503f842d8a5aa8418e2652f9167a748c2",
+      "60d481dad314f499f957537d5365efc840ca49e09fc6694a9e6fa8b03de6066d",
+      "13f91739f7a9e889db5ac05e483863a09943402654ee30efd1459ef14605673b",
+      "1c2718a4ce18fc3a7ff2695dd7926e2f97eaabc543255486478d579f5cc65fac",
+      "c9be08f344fef8af287738c1edb6d5b96039e87a4c270d1cb3c21fd2ec09eb1f",
+      "7a7c51cdaf34919b2619aeb63498772bdc3c0eb8247ac1460eaa5b323b195fbe",
+      "d5075181244b4bb4815c0c530af25d6451ad752f16e08b072b45628169d8b322",
+      "18c87ed8a6c89b32a9b86f050ea162f99b12513f543884b62aadfa5a423e6236",
+      "fa96f5978c3381c6ab0fa838391ab02ae1788a81b486cc6538e0e6116fd2110b",
+      "25ba815320249f071f893bd118b1a3ab8d6e0fed185594ee51be37216ec8427b",
+      "8d30ef4fe0d299f0c348004a32ee30d59f18264121a46277c3e1a0c14d0569ac",
+      "4e47b7317b9f84b70d39375284d5217c9ac41328c12fae72a8dc606355a00cbd",
+      "352a1b2179418459239be39b9c01703dc8a40a0b8937f7ff4da59986d3f68891",
+      "cf8ce3b385899f6f49075d8f513c87f8090d7804eb421de8b8570dd61f91f8f5",
+      "a9f6d91ec4afdca8a2829ced498c2e13d005140950559ac1cb2bc67cafcb2e97",
+      "9a9ee85a3e9caeb5b19f170d7f320df6592ec1f9ddeeaec4546a08bddabf2dae",
+      "fdb882902bd281c303df596f8640b21566688f9cb78f13136adc55cab3fb1354",
+      "8e82c96f1c745a49df63b0188e652435aab00729e4962a3b8f3f1cd483f7918e",
+      "a4acdda71e24e352efab4910a2f094a8bd59d9ce248a5ef8f1f15066dc1dcd05",
+      "da08cb8ebe0f94768e46e41989bc5b74264d4e27a45ba494096a75f30e6f5b9a",
+      "f93e9ef757612195346047efe0a7283a8a8f5bc187c0bb839b839fe4a4432186",
+      "b9b691a3a495292b46773dcd07ae7c406c67dc3bf83ae6699fb4dc426ffa3402",
+      "88fefa96e2bfd516d73c2e4021b0048de3af12f75610e1a7015261887ea4b21c",
+      "b6085c874ba9e41161cebe572ae2df242eb122250dc5e83f63a47865e9ae5451",
+      "918d291cce9a752abb01355f2b18ee8c4475b12a2a5ff73286f9b417b85d8622",
+      "64183d1d55d42c9842f3f78c177975911a64c4dc88a94c651ac12395c2d23119"
+    ]
+  },
+  "help": {
+    "records": 2,
+    "retained_mixed_key_rows_per_locale": 21,
+    "ctrl_k_retained_help": false,
+    "actual_modal_blocks_safe_F_K_G": true,
+    "record_hashes": [
+      "d75979168cb1369522a9822213838e9a576ec6edc7d88d63656829490558253f",
+      "7e33bcc6bc87485c47c08f741680b91eb748035133c0da8e7038abbcf224cbe6"
+    ]
+  },
+  "safe_route_equivalence": {
+    "positive_command_count": 9,
+    "profiles": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "MenuEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "MenuSpace"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "TopHistory"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 610,
+        "record_sha256": "87acb6c3f9f6b31b5a7da9ca525565c2f5296f044bb978352979fcad37868829"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "Rail"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 598,
+        "record_sha256": "c3908ffca16b3b27cfdc14ae88236151173acf7cd227cc7503e817278f6a9ccd"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 619,
+        "record_sha256": "1447581eb2bd99aa198e56519a47fa862caef6d9862f8ff2373dedba17ed5864"
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "TopHistory"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 0.9266666769981384
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 607,
+        "record_sha256": "09fdb82b7cbf0454f53ce9945d451c7695d0eeed1468398ca6660322dda3ec45"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-light-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "MenuEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "MenuSpace"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 611,
+        "record_sha256": "d23b365579233124443ce25e57cb29ac6ac7a4d91daf9b14d7500f5481cbded5"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "Rail"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "PalettePointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 650,
+        "record_sha256": "e6ed64c7b0d73dc64f9f2b862066e15d532b035cd1df47f8adb70c4adb8a47c9"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "TopHistory"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 566,
+        "record_sha256": "7f9205b4df892c663e75200ec1a69a765736e1f26ae373862ce6d9c374e5e614"
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "safe_command_pairs": [
+          {
+            "command": "editor.find",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.find",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": false,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.find",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "editor.replace",
+            "routes": [
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "editor.replace",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "find_open": true,
+                  "query_focus": true,
+                  "replacement_open": true,
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "editor.replace",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "project.search",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "project.search",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "query_focus": true,
+                  "side": "search",
+                  "typed_query_probe": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "project.search",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_pdf",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_pdf",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "preview",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_pdf",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.show_log",
+            "routes": [
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.show_log",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "focus_mode": false,
+                  "right_tab": "log",
+                  "split": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.show_log",
+                  "route": "PaletteEnter"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.history",
+            "routes": [
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.history",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "history_read_only": true
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.history",
+                  "route": "MenuPointer"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_in",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_in",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 1.2000000476837158
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_in",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.zoom_out",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.zoom_out",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": false,
+                  "page": 1,
+                  "zoom": 0.8333333134651184
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.zoom_out",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          },
+          {
+            "command": "ui.fit_width",
+            "routes": [
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": false,
+                  "id": "ui.fit_width",
+                  "route": "Json"
+                },
+                "source_private_guard": true
+              },
+              {
+                "outcome": {
+                  "fit_width": true,
+                  "page": 1,
+                  "zoom": 1.596666693687439
+                },
+                "route": {
+                  "actual_input": true,
+                  "id": "ui.fit_width",
+                  "route": "Shortcut"
+                },
+                "source_private_guard": true
+              }
+            ]
+          }
+        ],
+        "palette_space_query": true,
+        "audited_output_steps": 608,
+        "record_sha256": "dabb78c04ddaabe86a13667cb9eaba4b007427727d95beda00ab13e05d668173"
+      }
+    ],
+    "pairs": 72,
+    "actual_positive_route_outcomes": 144,
+    "routes": {
+      "Json": 72,
+      "MenuEnter": 2,
+      "MenuSpace": 2,
+      "MenuPointer": 18,
+      "Shortcut": 21,
+      "TopHistory": 3,
+      "PaletteEnter": 18,
+      "PalettePointer": 6,
+      "Rail": 2
+    },
+    "live_typed_query_owners": 48,
+    "craft_focus": 48,
+    "egui_root_focus": 0,
+    "visible_split_toolbar_log_back_pairs": 2,
+    "toolbar_record_hashes": [
+      "6b65e1b885ba48cd3237fdbc1b217667460d8e9e9ff1def7bee4dd4a1c12ce9a",
+      "3a17a24f0d44debb824c756f01713a8663761b1d3b206e90fe6255361f677089"
+    ]
+  },
+  "platform_output_audit": {
+    "per_group_completed_step_lower_bounds": {
+      "catalog": 4254,
+      "palette": 6306,
+      "1366_with_marks": 43320,
+      "help": 180,
+      "flow": 4869,
+      "toolbar": 60,
+      "word_count_prior_to_panic": 96
+    },
+    "completed_step_lower_bound": 59085,
+    "completed_output_commands": 0,
+    "word_count_failed_frame_not_completed": 4
+  },
+  "word_count_negative": {
+    "actual_failed_not_parity": 4,
+    "probes": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "completed_output_steps": 8,
+        "diagnostic": "No glyph for \"🔥\" (U+1F525) in Monospace. Installed fonts: [\"JetBrainsMono-Regular\", \"Hack\", \"Ubuntu-Light\", \"egui-icons\"]. Install a font that has it, add a `FontProvider` or `GlyphRasterizer` that can draw it, or allow tofu with `MissingGlyphPolicy::Tofu`.",
+        "failed_frame_not_completed": true,
+        "no_reentry_after_panic": true,
+        "route": "Json",
+        "source_private_unchanged_after_unwind": true,
+        "status": "actual-failure-not-parity",
+        "warn_on_id_clash": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "completed_output_steps": 27,
+        "diagnostic": "No glyph for \"🔥\" (U+1F525) in Monospace. Installed fonts: [\"JetBrainsMono-Regular\", \"Hack\", \"Ubuntu-Light\", \"egui-icons\"]. Install a font that has it, add a `FontProvider` or `GlyphRasterizer` that can draw it, or allow tofu with `MissingGlyphPolicy::Tofu`.",
+        "failed_frame_not_completed": true,
+        "no_reentry_after_panic": true,
+        "route": "MenuEnter",
+        "source_private_unchanged_after_unwind": true,
+        "status": "actual-failure-not-parity",
+        "warn_on_id_clash": true
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "completed_output_steps": 31,
+        "diagnostic": "No glyph for \"🔥\" (U+1F525) in Monospace. Installed fonts: [\"JetBrainsMono-Regular\", \"Hack\", \"Ubuntu-Light\", \"egui-icons\"]. Install a font that has it, add a `FontProvider` or `GlyphRasterizer` that can draw it, or allow tofu with `MissingGlyphPolicy::Tofu`.",
+        "failed_frame_not_completed": true,
+        "no_reentry_after_panic": true,
+        "route": "PaletteEnter",
+        "source_private_unchanged_after_unwind": true,
+        "status": "actual-failure-not-parity",
+        "warn_on_id_clash": true
+      },
+      {
+        "case": {
+          "case": "workspace-1366x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1366,
+            768
+          ],
+          "physical": [
+            1366,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "completed_output_steps": 30,
+        "diagnostic": "No glyph for \"🔥\" (U+1F525) in Monospace. Installed fonts: [\"JetBrainsMono-Regular\", \"Hack\", \"Ubuntu-Light\", \"egui-icons\"]. Install a font that has it, add a `FontProvider` or `GlyphRasterizer` that can draw it, or allow tofu with `MissingGlyphPolicy::Tofu`.",
+        "failed_frame_not_completed": true,
+        "no_reentry_after_panic": true,
+        "route": "MenuPointer",
+        "source_private_unchanged_after_unwind": true,
+        "status": "actual-failure-not-parity",
+        "warn_on_id_clash": true
+      }
+    ],
+    "backtrace_tested_head": "7cd06540d319ebce609e39e60fbc45c9efadb8d9",
+    "backtrace_log": {
+      "name": "dot-m2-7cd0654-backtrace.log",
+      "sha256": "30135f04f7ba3af06e5d921f63a40dc818e241bd516803ce8883331ae427e2cf",
+      "bytes": 981057
+    },
+    "cause": "actual differing-rect same-pass duplicate ID during WordCount Grid / Craft dialog measurement; egui ID-clash diagnostic emits U+1F525, strict glyph panic secondary. Debug/strict synthetic failure; release/native crash not proved. No suppressed ID warning or font-policy change. Separate local R1 candidate not implemented."
+  },
+  "focused_gate": {
+    "passed": 1,
+    "failed": 0,
+    "ignored_internal_child": 1,
+    "seconds": 73.14,
+    "ui_inventory": 506,
+    "known_negative_word_count_included": true
+  },
+  "safe_existing_regressions": {
+    "passed": 7,
+    "failed": 0,
+    "filters": [
+      "palette::tests::",
+      "shortcuts_share_the_palette_command_catalog",
+      "m1b_palette_pointer_open_escape_later_outside_click_and_shortcut",
+      "ctrl_k_opens_the_palette_without_editing_the_focused_editor"
+    ]
+  },
+  "strict_workspace_clippy": {
+    "passed": true,
+    "elapsed_seconds": 20.42,
+    "args": "cargo clippy --workspace --all-targets --locked --offline -j1 -- -D warnings"
+  },
+  "logs": {
+    "controls": {
+      "name": "dot-m2-cf3d5a5-controls.log",
+      "sha256": "784f2358f8b7f9f330fc466a20b7f201b38cc188c3abe9138c31ea903467460b",
+      "bytes": 1031936
+    },
+    "old_clippy": {
+      "name": "dot-m2-cf3d5a5-old-clippy.log",
+      "sha256": "0a7405ac8925ecbd428109949dde04c05944701e5a41e43cd4f6c668406912cc",
+      "bytes": 12639
+    }
+  },
+  "prior_diagnostics": {
+    "b22bf7f60484442a8a298f80c7e6b7d841e39b1d": {
+      "log": {
+        "sha256": "282840dcda2144c48537bf2b54fd054849c3572da8a92e1fa910813503d5e411",
+        "bytes": 2113
+      },
+      "actual": "harness compile failure: Help JSON missing boolean"
+    },
+    "64fa5c0ffbeed597ef51825f3b8eae89a0234950": {
+      "log": {
+        "sha256": "aec971cc5a8ab011f0e9a651d4a48f91303ebc9ac15c9d946d7dac26137069ed",
+        "bytes": 773
+      },
+      "actual": "harness compile failure: SideTab is not Debug"
+    },
+    "8bc7475c0de2a99faf4dae31960ff17edc41d1f3": {
+      "log": {
+        "sha256": "a788deabb98a52b205797d12092cb152ba1b2330c588e09c394fb14cf2f9d2f2",
+        "bytes": 950320
+      },
+      "actual": "all 396 catalog/176 palette/72 root/marks/Help pass, first safe flow proof incorrectly compared unchanged private previous-fixture ui.json to new in-memory preseed; harness corrected"
+    },
+    "7cd06540d319ebce609e39e60fbc45c9efadb8d9": {
+      "log": {
+        "sha256": "1137769f67888ee430af431f8d670c4ea0dfc9add8de40065685bc5c86697f29",
+        "bytes": 973584
+      },
+      "actual": "all inventory and 12 positive safe outcomes pass, actual WordCount strict ID clash diagnostic glyph panic; exact independent backtrace above"
+    }
+  },
+  "other_measured_distinctions": [
+    "Help 21 mixed chord rows omit Ctrl/⌘ K although actual palette shortcut works",
+    "actual pending PDF disables Export; stale cancelled accepted image retains catalog Export enabled but current PDF file check false; no export activation",
+    "Save Ctrl/⌘S source handler bypasses catalog predicate; read-only audit only"
+  ],
+  "out_of_scope": "No enabled compile/cancel-build/Save/native picker/Settings/keychain/provider/AI/external spelling/Git/MCP/install/export/Dashboard checkpoint/template preview, actual source edit/restore/replace, real user/network data, runtime/dependency/golden/raster/native/CI claim."
+}
