@@ -296,7 +296,7 @@ impl SearchHarness {
         let mut result = Vec::new();
         while let Some(node) = nodes.pop() {
             nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
-            let Some(label) = node.label().or_else(|| node.accesskit_node().value().map(|v| v.to_string())) else { continue };
+            let Some(label) = node.label().or_else(|| node.value()) else { continue };
             let (id, tree) = node.locate();
             // Do not equate a missing retained widget with clipping. Keep the
             // real AT node, even if this pass has no corresponding widget ID.
@@ -318,7 +318,7 @@ impl SearchHarness {
                 focused: node.is_focused(),
                 egui_focused: egui_id.map(|id| self.h.ctx.memory(|m| m.focused() == Some(id))),
                 craft_focused: egui_id.map(|id| pho_ui::runtime::focus::is_focused(&self.h.ctx, id)),
-                toggled: node.accesskit_node().toggled(),
+                toggled: node.toggled(),
             });
         }
         result
@@ -554,9 +554,11 @@ fn measured(h: &mut SearchHarness, role: Option<egui::Role>, label: &str, displa
 fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: Value, pending_seen: bool, initial_tail: Option<Value>) -> Value {
     let screen = h.h.ctx.content_rect();
     let no_project = view == View::NoProject;
-    let queries = h.h.query_all_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project"));
-    let query = (queries.len() == 1).then(|| queries[0].accesskit_node().value().map(str::to_owned)).flatten();
-    drop(queries);
+    let query = {
+        let mut queries = h.h.query_all_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project"));
+        let first = queries.next().and_then(|node| node.accesskit_node().value());
+        if queries.next().is_none() { first } else { None }
+    };
     let mut items = Vec::new();
     let display = query.as_ref().map(|q| if q.is_empty() { i18n::t("Search project") } else { q.as_str() });
     items.push(measured(h, Some(egui::Role::TextInput), i18n::t("Find in project"), display, Some(no_project)));
