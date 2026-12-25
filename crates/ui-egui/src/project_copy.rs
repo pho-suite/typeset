@@ -103,7 +103,7 @@ impl CopyDialog {
                         ui.label(egui::RichText::new(format!("{} · {} B", file.relative, file.bytes)).monospace());
                         ui.add(egui::Label::new(egui::RichText::new(&file.sha256).monospace().small().weak()).wrap());
                     }
-                    ui.separator();
+                    ui.add_space(crate::theme::spacing::SM);
                     ui.label(t("Excluded files and folders (not copied)"));
                     for name in plan.excluded() {
                         ui.label(egui::RichText::new(name).monospace().small());
@@ -217,6 +217,12 @@ impl PhoTypesetApp {
             return;
         };
         let was_cancelled = job.cancel.load(Ordering::Relaxed);
+        // Escape delivered while the busy dialog owned the window must not
+        // dismiss a just-arrived publication/error result in this frame.
+        ctx.input_mut(|input| {
+            input.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+        });
+        let _ = pho_ui::runtime::keys::with_window_intents(ctx, false, |intents| intents.take(pho_behavior::Intent::Cancel));
         self.copy_job = None;
         self.dialogs.cancel_by_id(ctx, pho_ui::dialog::dialog_id(KEY));
         match completion {
@@ -226,8 +232,15 @@ impl PhoTypesetApp {
             Completed::Preview(Ok(_)) => {}
             Completed::Preview(Err(error)) if !was_cancelled => self.copy_finished(error),
             Completed::Preview(Err(_)) => {}
-            Completed::Published(Ok(path)) => self.copy_finished(tf("Project copy created: {path}", &[("path", &path.display().to_string())])),
-            Completed::Published(Err(error)) => self.copy_finished(error),
+            Completed::Published(Ok(path)) => {
+                let message = tf("Project copy created: {path}", &[("path", &path.display().to_string())]);
+                self.notify(message.clone());
+                self.copy_finished(message);
+            }
+            Completed::Published(Err(error)) => {
+                self.notify_error(error.clone());
+                self.copy_finished(error);
+            }
         }
         ctx.request_repaint();
     }
