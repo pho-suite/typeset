@@ -419,23 +419,27 @@ impl Proof {
             }),
             "only expected private UI settings file may be written"
         );
-        fn has_file(dir: &Path) -> bool {
-            if !dir.exists() {
-                return false;
-            }
-            fs::read_dir(dir).unwrap().any(|e| {
-                let e = e.unwrap();
-                let t = e.file_type().unwrap();
-                !t.is_dir() || has_file(&e.path())
-            })
-        }
-        assert!(!has_file(&f.root.path().join("recovery")), "viewing created a recovery draft");
+        // Session::with_recovery creates its cooperating empty regular
+        // lock at project open even for clean buffers. Require just that
+        // one lock, no drafts, temporaries, links or other state files.
+        let recovery = f.root.path().join("recovery");
+        let mut entries = fs::read_dir(&recovery).unwrap();
+        let folder = entries.next().unwrap().unwrap();
+        assert!(folder.file_type().unwrap().is_dir() && entries.next().is_none());
+        let mut files = fs::read_dir(folder.path()).unwrap();
+        let lock = files.next().unwrap().unwrap();
+        assert!(
+            lock.file_name() == "lock" && lock.file_type().unwrap().is_file() && lock.metadata().unwrap().len() == 0 && files.next().is_none(),
+            "private recovery changed beyond cooperating empty lock"
+        );
+        assert_eq!(a.session.pending_recovery_count(), 0);
+        assert!(!a.session.needs_recovery_checkpoint());
         json!({"source_disk_file_set_revision_dirty_unchanged":true,"disk":f.before.iter().map(|(n,b)|json!({"relative":n,"content":digest(b)})).collect::<Vec<_>>(),
             "buffer":digest(self.text.as_bytes()),"revision":self.revision,"dirty":self.dirty,
             "caret_before":self.caret,"caret_after":a.cursor_char,"cursor_before":self.cursor,"cursor_after":a.cursor,
             "caret_and_selection_unchanged":(self.caret,self.cursor,&self.selection)==(a.cursor_char,a.cursor,&a.selection),
             "pdf_fingerprint":self.key.fingerprint,"pdf_generation":self.generation,"pdf_pages":pages,"pdf_texture_when_visible":visible,
-            "runtime_idle_untrusted_no_compiler_no_output":true,"private_ui_preferences":digest(&prefs),"private_pref_mode":persisted.editor_view.is_visual(),"private_pref_panel":persisted.show_left,"private_recovery_draft_absent":true})
+            "runtime_idle_untrusted_no_compiler_no_output":true,"private_ui_preferences":digest(&prefs),"private_pref_mode":persisted.editor_view.is_visual(),"private_pref_panel":persisted.show_left,"private_recovery_draft_absent":true,"private_recovery_regular_empty_lock_only":true})
     }
 }
 
@@ -905,6 +909,7 @@ fn anchor_observation(expected: (u32, f32, f32), actual: (u32, f32, f32)) -> Val
 fn multi_begin(h: &mut H, c: Case) -> Value {
     h.settle(c, 4);
     assert_eq!(h.raw.state().pdf.workspace_view().0, 1);
+    let fit_before = (h.raw.state().pdf.workspace_view().2, h.raw.state().pdf.fit_height);
     zoom_row(h, "Fit width");
     h.frames(24);
     h.settle(c, 4);
@@ -916,7 +921,7 @@ fn multi_begin(h: &mut H, c: Case) -> Value {
     assert_eq!(anchor.0, 2);
     assert!((anchor.2 - center.2).abs() > 20.0, "wheel did not alter actual non-centred reading point");
     assert!((anchor.2 - PAGE_SIZES[1].1 as f32 / 2.0).abs() > 20.0, "anchor unexpectedly page center");
-    json!({"route_next":next,"before_wheel":center,"reading_anchor":anchor})
+    json!({"route_next":next,"fit_width_before":fit_before.0,"fit_height_before":fit_before.1,"fit_width_after":true,"fit_height_after":false,"before_wheel":center,"reading_anchor":anchor})
 }
 
 #[test]
@@ -1160,7 +1165,7 @@ fn isolated_child(name: &str, out: Option<&Path>) {
         cmd.env("VUX6_FINAL_PICTURES", out).env("REQUIRE_SNAPSHOTS", "1");
         // Explicit renderer selection only; do not inherit credentials, user
         // paths/preferences, network/proxy vars or an UPDATE_SNAPSHOTS flag.
-        for k in ["VK_ICD_FILENAMES", "WGPU_BACKEND"] {
+        for k in ["VK_ICD_FILENAMES", "VK_DRIVER_FILES", "WGPU_BACKEND", "LP_NUM_THREADS"] {
             if let Some(v) = std::env::var_os(k) {
                 cmd.env(k, v);
             }
