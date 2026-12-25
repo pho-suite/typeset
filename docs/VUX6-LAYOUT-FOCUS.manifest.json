@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "evidence": "R1: real synthetic Layout opener, explicit cancellation; no new raster/native evidence",
+  "base_main": "95776f0c14f7c7dbd6d689cc390492855b3bbc10",
+  "test_only_red": "75547a4e0aff25834391a1cf0e9011a111736e6a",
+  "tested_head": "9ce333e6f9c67ff58600103c99abba98c6d889d7",
+  "tested_tree": "51577b66aa8ba25f4e211018100b7ee573841a9d",
+  "test_sources": {
+    "crates/ui-egui/src/shell.rs": {
+      "bytes": 88567,
+      "sha256": "cd45b28c57cf0d4941d3eb949d9c969feea5400a04ee17b5c4d8a17baa001dcb"
+    },
+    "crates/ui-egui/src/vux6_final_qa.rs": {
+      "bytes": 65948,
+      "sha256": "0eb6135053302254b29ab62998bfd6cba02d40f1e47b7b496f8d7e3a2cc4a82f"
+    },
+    "Cargo.lock": {
+      "bytes": 198921,
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3"
+    }
+  },
+  "historical_r0_manifest": {
+    "bytes": 1145532,
+    "sha256": "866cdf0ac84ef245701e0d13b9f6f1a09f15309c3e96a8171da65798d188bc1e"
+  },
+  "harness": "Actual integrated synthetic shell with exact opener/owned row, AccessKit focus, egui memory and Craft focus readings. Isolated child, private project/HOME/TMP/XDG/DBUS, no-executable fixture PATH, masked home, offline user/network namespace, serial build; no display/GPU.",
+  "private_logs": {
+    "red": {
+      "bytes": 748644,
+      "sha256": "f0f605b9cc664f890ed3c95bef19a9859b02bd849f07f0a7782f2190093bca74"
+    },
+    "green": {
+      "bytes": 750362,
+      "sha256": "a94333b3eb8a74f1c782570c70b9a5d3defcf47fa5090f960a251bfa71fc4a99"
+    },
+    "related": {
+      "bytes": 14395,
+      "sha256": "68f3728417a09704722b4455b6d500b730789fb0aa8c0d6e64316bcfb60ee580"
+    }
+  },
+  "matrix": {
+    "sizes": [
+      [
+        900,
+        600
+      ],
+      [
+        1024,
+        768
+      ],
+      [
+        1366,
+        768
+      ]
+    ],
+    "percent": [
+      100,
+      125,
+      150
+    ],
+    "locale": [
+      "en",
+      "vi"
+    ],
+    "theme": [
+      "light",
+      "dark"
+    ],
+    "cases": 36
+  },
+  "live": {
+    "red": {
+      "layout": {
+        "closed": 36,
+        "marker_live_focus_before_escape": 36,
+        "at_opener_focus": 0,
+        "egui_opener_focus": 0,
+        "craft_opener_focus": 0,
+        "live_return": 0
+      },
+      "more": {
+        "closed": 36,
+        "marker_live_focus_before_escape": 36,
+        "at_opener_focus": 36,
+        "egui_opener_focus": 36,
+        "craft_opener_focus": 36,
+        "live_return": 36
+      }
+    },
+    "green": {
+      "layout": {
+        "closed": 36,
+        "marker_live_focus_before_escape": 36,
+        "at_opener_focus": 36,
+        "egui_opener_focus": 36,
+        "craft_opener_focus": 36,
+        "live_return": 36
+      },
+      "more": {
+        "closed": 36,
+        "marker_live_focus_before_escape": 36,
+        "at_opener_focus": 36,
+        "egui_opener_focus": 36,
+        "craft_opener_focus": 36,
+        "live_return": 36
+      }
+    }
+  },
+  "layout_geometry_vs_historical_r0_and_red": {
+    "equal_case_owner_rect_and_all_control_role_label_hit_rects": 36,
+    "cases": 36,
+    "controls": 324,
+    "pixel_evidence": false
+  },
+  "source_pdf_and_private_state_proof_cases": 36,
+  "limits": [
+    "historical R0 docs and manifests untouched",
+    "no raster updates, native OS/accessibility, real compiler, file/indexer, picker, clipboard or user project exercised",
+    "unrelated Layout density, splitter localization and native acceptance remain open"
+  ],
+  "test_enforced_routes": {
+    "normal_mode_pointer_opens": 36,
+    "focus_mode_second_escape_exits": 36,
+    "focus_mode_enter_opens": 18,
+    "focus_mode_at_click_opens": 18,
+    "representative_outside_select_toggle_resize_palette": 2,
+    "top_only_real_guard_observer": {
+      "host_modal": 2,
+      "pending_confirmation": 2,
+      "scope": "remaining unconsumed Escape only; no modal render/dismiss claim"
+    },
+    "synthetic_system_style_wide": 1,
+    "actual_shortcuts_modal_wide_en_vi": 2
+  },
+  "related_tests": {
+    "m2_route_verification_isolated": 1,
+    "escape_dismisses_host_dialogs": 1,
+    "vux6_mixed_size_pdf_reading_matrix": 1
+  },
+  "private_diagnostic_logs": {
+    "pre_existing_Word_Count_strict_clash": {
+      "bytes": 7257,
+      "sha256": "165eecad1b52a2fdd691f7f8a1a4ef29567c74b66942fe4caf6326ca3456e993"
+    },
+    "About_measuring_label_clash": {
+      "bytes": 8051,
+      "sha256": "5cd06e7d5ee7f8378bf84b5005ebc1fba4feb1e4f83538ce5efbd844a65d0ccf"
+    },
+    "pre_shortcuts_route_green": {
+      "bytes": 750362,
+      "sha256": "a2f5aa2f535c2280666108d0b9af3ac77785bbbd64f44492245e83d10ddfc9a4"
+    }
+  },
+  "diagnostic_limits": "About debug warning path: Context::check_for_id_clash -> Label -> AppDialog::body -> Craft measured body. Not a native observation or a fix. Existing strict warning policy retained. Queued target switch ran no tests."
+}
