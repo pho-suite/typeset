@@ -1,0 +1,13 @@
+# VUX-5 Settings — R1 compact fit
+
+[Tiếng Việt](VUX5-SETTINGS-FIT.vi.md) · [Measured R0](VUX5-SETTINGS-R0.en.md) · [Historical R0 manifest](VUX5-SETTINGS-R0.manifest.json)
+
+**Prepared narrow candidate; execution, comparisons, integrated gate and CI pending.** Historical R0 was measured on the actual dialog host, with 168 clipped right-column controls and 72 clipped Save rectangles across the twelve 900×600 cases; in six Vietnamese Compiler cases, three switches and Save have zero visible intersection. The R0 test and evidence remain historical; no previous PNG or manifest is edited.
+
+Change only Settings' existing dialog overlay ContentCapped width share from default 0.8 to local 0.9 (810pt cap at 900pt). Height share stays 0.9; natural content fit, style, padding, layout, handlers and other dialogs remain unchanged. The wide measured maximum is 806.625pt. This candidate must be verified on the actual app; no global dialog, theme, pane, engine, preferences, source, keychain or persistence change.
+
+Checks to complete in the same isolated synthetic workflow:
+- A separate strict R1 wrapper runs its exact ignored child with the R0 synthetic fixture, not the live Settings entry. It repeats 168 geometry observations, 16 variant cases and 8 draft flows; ordinary R0 observation wrapper and historical evidence stay intact. Expect about 28 seconds extra for the strict test under the same machine/load; one normal test and one internal ignored child added.
+- Require full dialog/control/footer/nav interaction geometry in all 28 cases and observed text paint entirely in its actual clip. Measure switch track/thumb surfaces, selects' real trailing arrow/face and actual footer/field face paint separately. Preserve the known intentional Vietnamese Reference nav text elision, not use it to hide content clipping. All enabled controls retain hit bounds and real pointer ownership; all disabled semantics, selected tabs and source/private-state invariants stay exact.
+- Compact VI Compiler's previously unavailable Stop-on-error pointer actions must be fully reachable by real pointer, with no R0 no-hit AT recovery in the strict flow. No Save, key action, real build, reference or provider activation. Preserve 2 actual Cancel, 2 actual Close and 4 first-Escape dismissals, immediately discarded synthetic drafts and unchanged live/preferences/source/recovery/PDF.
+- Reuse the same 40 synthetic capture IDs in a fresh private ignored directory; compare actual before/after clip, paint and raster, and normalized 1024/wide geometry against the historical observations. No golden updates. Record exact observed deviations, not identical-layout or native acceptance claims without measurement.
