@@ -509,6 +509,10 @@ impl CopyRequest {
 
 impl CopyPlan {
     pub fn publish(&self, cancel: &AtomicBool) -> io::Result<PathBuf> {
+        self.publish_inner(cancel, |_| Ok(()))
+    }
+
+    fn publish_inner(&self, cancel: &AtomicBool, after_stage: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<PathBuf> {
         if self.claimed.swap(true, Ordering::AcqRel) {
             return Err(invalid("project copy confirmation was already used; preview again"));
         }
@@ -539,6 +543,7 @@ impl CopyPlan {
         };
         let stage = parent.copy_mkdir(OsStr::new(&stage_name), self.owner_uid).map_err(report)?;
         let stage_pin = stage.pin_identity().map_err(report)?;
+        after_stage(&stage_path).map_err(report)?;
         let work = || -> io::Result<()> {
             let mut made = BTreeMap::<PathBuf, RootIdentity>::new();
             for (relative, entry) in &self.files.files {
@@ -817,6 +822,28 @@ mod tests {
         fs::write(f.root.join("added.tex"), b"added").unwrap();
         assert!(plan.publish(&AtomicBool::new(false)).is_err());
         assert!(!plan.destination().exists());
+    }
+
+    #[test]
+    fn project_copy_cancel_after_stage_reports_retained_candidate_without_retry() {
+        let f = Fixture::new();
+        let source_before = fs::read(f.root.join("main.tex")).unwrap();
+        let plan = f.preview(&f.parent, "copy").unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut candidate = None;
+        let error = plan
+            .publish_inner(&cancel, |stage| {
+                candidate = Some(stage.to_owned());
+                cancel.store(true, Ordering::Relaxed);
+                Ok(())
+            })
+            .unwrap_err();
+        let candidate = candidate.unwrap();
+        assert!(candidate.is_dir());
+        assert!(error.to_string().contains(candidate.to_str().unwrap()));
+        assert!(!plan.destination().exists());
+        assert_eq!(fs::read(f.root.join("main.tex")).unwrap(), source_before);
+        assert!(plan.publish(&AtomicBool::new(false)).is_err(), "one-shot confirmation");
     }
 
     #[test]

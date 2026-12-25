@@ -80,7 +80,7 @@ impl CopyDialog {
                 {
                     *location = text.to_owned();
                 }
-                ui.label(t("Choose an existing folder outside this project. The copy must have a new name."));
+                ui.label(t("Choose a folder you own outside this project and a new name. Shared or network folders are unavailable."));
                 ui.horizontal_wrapped(|ui| {
                     if components::secondary_button(ui, t("Cancel")).clicked() {
                         action = Some(CopyAction::Cancel);

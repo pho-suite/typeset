@@ -1416,7 +1416,7 @@
 	External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.	Mỗi lần dùng trình biên dịch ngoài đều bắt đầu mới. Giữ thư mục tạm còn sót; chưa có cache tái sử dụng được xác minh để xóa.
 	Make a copy…	Tạo bản sao…
 	Only saved project sources will be copied. Resolve unsaved changes and drafts first.	Chỉ sao chép nguồn dự án đã lưu. Hãy xử lý các thay đổi chưa lưu và bản nháp trước.
-	Choose an existing folder outside this project. The copy must have a new name.	Chọn thư mục đã tồn tại bên ngoài dự án này. Bản sao phải có tên mới.
+	Choose a folder you own outside this project and a new name. Shared or network folders are unavailable.	Chọn thư mục thuộc sở hữu của bạn bên ngoài dự án và nhập tên mới. Không hỗ trợ thư mục chia sẻ hoặc trên mạng.
 	Preview copy	Xem trước bản sao
 	Source: {path}	Nguồn: {path}
 	Destination: {path}	Đích: {path}
