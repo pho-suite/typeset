@@ -1194,11 +1194,12 @@ fn m2_route_verification_isolated() {
 fn m2_word_count_routes_isolated() {
     // Each strict case has its own process/fixture/context. Run all four even
     // when one fails, but every child must actually finish for a passing gate.
-    let results: Vec<_> = (0..WORD_COUNT_PROFILES.len()).map(|i| run_isolated_child("m2_word_count_route_child", Some(i))).collect();
+    let results: Vec<_> =
+        (0..WORD_COUNT_PROFILES.len()).map(|i| run_isolated_child("m2_word_count_route_child", Some(("PHO_TEST_WORD_COUNT_PROFILE", i)))).collect();
     assert!(results.iter().all(|passed| *passed), "Word Count strict route results: {results:?}");
 }
 
-fn run_isolated_child(test: &str, profile: Option<usize>) -> bool {
+fn run_isolated_child(test: &str, profile: Option<(&str, usize)>) -> bool {
     let root = tempfile::tempdir().unwrap();
     for dir in ["tmp", "home", "cache", "config", "state", "data", "runtime"] {
         fs::create_dir(root.path().join(dir)).unwrap();
@@ -1221,8 +1222,11 @@ fn run_isolated_child(test: &str, profile: Option<usize>) -> bool {
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-session.sock").display()))
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-system.sock").display()))
         .env("LANG", "C.UTF-8");
-    if let Some(profile) = profile {
-        cmd.env("PHO_TEST_WORD_COUNT_PROFILE", profile.to_string());
+    if let Some((key, profile)) = profile {
+        cmd.env(key, profile.to_string());
+        if key == "PHO_TEST_ABOUT_PROFILE" {
+            cmd.env("RUST_BACKTRACE", "1");
+        }
     }
     #[cfg(windows)]
     if let Some(system_root) = std::env::var_os("SystemRoot") {
@@ -1245,4 +1249,105 @@ fn m2_route_verification_child() {
     flow_matrix();
     toolbar_log_pdf();
     assert!(i18n::set_language("en"));
+}
+
+// Test-only independent About diagnostic: no Layout popup or synthetic dialog
+// injection. Every attempt is a fresh process, fixture and strict context.
+#[test]
+fn about_audit_routes_isolated() {
+    let profiles = cases(&[(900, 600), (1366, 768)], &[100]);
+    let results =
+        (0..profiles.len() * 2).map(|i| run_isolated_child("about_audit_route_child", Some(("PHO_TEST_ABOUT_PROFILE", i)))).collect::<Vec<_>>();
+    eprintln!("ABOUT_AUDIT_RESULTS {}", json!({"strict_children":results,"passed":results.iter().filter(|ok|**ok).count(),"total":results.len()}));
+    assert!(results.iter().all(|ok| *ok), "strict About route diagnostic");
+}
+
+#[test]
+#[ignore = "internal exact child for isolated About audit, invoked by parent"]
+fn about_audit_route_child() {
+    let library = crate::library_directory().unwrap();
+    assert!(library.starts_with(std::env::temp_dir()) && !library.exists());
+    let i = std::env::var("PHO_TEST_ABOUT_PROFILE").unwrap().parse::<usize>().unwrap();
+    let case = cases(&[(900, 600), (1366, 768)], &[100])[i / 2];
+    let pointer = i % 2 == 0;
+    let route = if pointer { "HelpPointer" } else { "HelpEnter" };
+    let (f, mut h) = setup(case, State::Clean);
+    assert!(h.raw.ctx.options(|o| o.warn_on_id_clash), "strict widget IDs must stay enabled");
+    let proof = Proof::new(&h, &f);
+    for open in 1..=2 {
+        assert!(!h.raw.state().dialog_open() && !h.raw.state().palette.is_open());
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        let popup = h.open(RootMenu::Help);
+        let rows = h.menu(popup);
+        let target = row(&rows, "About PHO Typeset");
+        assert!(target.full_hit(h.raw.ctx.content_rect()));
+        if pointer {
+            assert!(h.hover(target));
+        } else {
+            h.at(target, Action::Focus);
+            assert!(h.menu(popup).iter().any(|r| r.widget.id == target.widget.id && r.focused));
+            assert_eq!(h.raw.ctx.memory(|m| m.focused()), Some(target.widget.id));
+        }
+        eprintln!(
+            "ABOUT_AUDIT_BEGIN {}",
+            json!({"case":case.metadata(),"route":route,"open":open,"warn_on_id_clash":true,
+            "actual_target":target.record(h.raw.ctx.content_rect()),"completed_steps":h.audited_steps})
+        );
+        let activation = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if pointer {
+                h.click_hovered(target);
+            } else {
+                h.key(egui::Key::Enter);
+            }
+            h.frames();
+        }));
+        if let Err(payload) = activation {
+            // Do not step or re-enter the failed UI context. Verify only the
+            // private fixture/state after unwinding, then propagate original
+            // failure; arbitrary failures never count as a successful test.
+            proof.unchanged(&h, &f, false);
+            eprintln!(
+                "ABOUT_AUDIT_UNWIND {}",
+                json!({"case":case.metadata(),"route":route,"open":open,
+                "source_private_unchanged":true,"completed_steps":h.audited_steps,"no_reentry":true})
+            );
+            std::panic::resume_unwind(payload);
+        }
+        assert!(h.raw.state().host_has_dialog(dialogs::ABOUT));
+        let modal = unique(&mut h, Role::Dialog, "About PHO Typeset");
+        let title = if case.language == "vi" { "Giới thiệu PHO Typeset" } else { "About PHO Typeset" };
+        assert_eq!(modal.label, title);
+        let modal_rect = modal.widget.map(|w| w.rect).or(modal.at_bounds).unwrap();
+        let all = observed(&mut h);
+        for label in ["PHO", "Typeset", if case.language == "vi" { "Trạng thái: bản thử nghiệm." } else { "Status: prototype." }] {
+            let cells = all
+                .iter()
+                .filter(|r| {
+                    r.role == Role::Label
+                        && r.label == label
+                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|rect| modal_rect.contains(rect.center()))
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(cells.len(), 1, "actual About label {label}");
+            let rect = cells[0].widget.map(|w| w.rect).or(cells[0].at_bounds).unwrap();
+            let paint = text_paint(&h, Some(rect), label);
+            assert!(paint["matches"].as_array().unwrap().iter().any(|v| v["inside_clip"] == true && v["elided"] == false));
+        }
+        for (key, shift) in [(egui::Key::F, false), (egui::Key::K, false), (egui::Key::G, true)] {
+            shortcut(&mut h, key, shift);
+            assert!(h.raw.state().host_has_dialog(dialogs::ABOUT) && !h.raw.state().palette.is_open());
+            assert!(h.raw.state().side_tab == SideTab::Files);
+            assert!(!observed(&mut h).iter().any(|r| r.role == Role::TextInput && r.label == i18n::t("Find")));
+        }
+        proof.unchanged(&h, &f, false);
+        h.key(egui::Key::Escape);
+        assert!(!h.raw.state().dialog_open() && !h.raw.state().about_open);
+        h.dismiss();
+        proof.unchanged(&h, &f, false);
+        eprintln!(
+            "ABOUT_AUDIT_PASS {}",
+            json!({"case":case.metadata(),"route":route,"open":open,
+            "actual_modal_title":title,"actual_labels_painted":true,"safe_chords_blocked":true,"escape_closed":true,"source_private_unchanged":true,"completed_steps":h.audited_steps})
+        );
+    }
 }
