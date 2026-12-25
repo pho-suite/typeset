@@ -1,6 +1,11 @@
 //! Byte ranges for the formulas and graphics of a LaTeX document, so structured edits touch
 //! only the formula body or image path and keep every other byte (delimiters, options, comments).
 
+// FP4b1 preparation only: the checked pure planner is exercised by tests
+// before it is connected to the separately reviewed structured-edit scope.
+#[cfg(test)]
+mod figure_caption;
+
 pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]

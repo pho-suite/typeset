@@ -1,0 +1,652 @@
+//! Conservative byte-range planner for a single plain caption of an existing
+//! figure (FP4b1). This is lexical, not a TeX interpreter. No file or asset
+//! access, document mutation, or command dispatch occurs here.
+//!
+//! The prepared plan accepts only the exact source that was reviewed. The
+//! eventual session integration must independently authorize the document,
+//! project/root identity, open epoch and revision, and consume its UI grant.
+
+use crate::tex_lexer::{self, TokenKind};
+use std::ops::Range;
+
+const MAX_SOURCE_BYTES: usize = 256 * 1024;
+const MAX_MARKER_STARTS: usize = 256;
+const MAX_FIGURE_BYTES: usize = 16 * 1024;
+const MAX_CAPTION_BYTES: usize = 4 * 1024;
+const MAX_CAPTIONS: usize = 128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Error {
+    TooLarge,
+    AmbiguousSource,
+    UnsupportedFigure,
+    UnsupportedCaption,
+    StaleSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Caption {
+    figure: Range<usize>,
+    /// Editable payload only, not the braces or surrounding horizontal spaces.
+    body: Range<usize>,
+    /// The decoded plain text that is safe to show in an edit field.
+    text: String,
+}
+
+/// Inert read-only snapshot. No identity or permission is implied by this
+/// structure; the later shared Session scope must supply that authority.
+struct ReviewedCaptions {
+    source: String,
+    captions: Vec<Caption>,
+}
+
+struct CaptionPlan {
+    before: String,
+    after: Option<String>,
+}
+
+impl ReviewedCaptions {
+    fn new(source: &str) -> Result<Self, Error> {
+        let captions = scan(source)?;
+        Ok(Self { source: source.to_owned(), captions })
+    }
+
+    fn captions(&self) -> &[Caption] {
+        &self.captions
+    }
+
+    /// The target must be the exact enclosing figure's start from this
+    /// snapshot, never a caption string search or a guessed neighboring object.
+    fn plan(&self, figure_start: usize, text: &str) -> Result<CaptionPlan, Error> {
+        let old = self.captions.iter().find(|caption| caption.figure.start == figure_start).ok_or(Error::UnsupportedFigure)?;
+        let replacement = encode(text)?;
+        if text == old.text {
+            return Ok(CaptionPlan { before: self.source.clone(), after: None });
+        }
+        let after = format!("{}{}{}", &self.source[..old.body.start], replacement, &self.source[old.body.end..]);
+        // Rescan the actual new bytes: the same exact figure and caption must
+        // remain recognizable after replacement, with only the expected size
+        // change. No unsupported output is offered for Apply.
+        let expected_end = old.body.start + replacement.len();
+        let expected_figure_end = old.figure.end - old.body.len() + replacement.len();
+        let next = scan(&after)?.into_iter().find(|caption| caption.figure.start == figure_start).ok_or(Error::UnsupportedFigure)?;
+        if next.body != (old.body.start..expected_end) || next.figure != (old.figure.start..expected_figure_end) || next.text != text {
+            return Err(Error::UnsupportedCaption);
+        }
+        Ok(CaptionPlan { before: self.source.clone(), after: Some(after) })
+    }
+}
+
+impl CaptionPlan {
+    /// Pure exact-before check. A nonempty changed buffer is returned, or
+    /// None for a no-op; a real Session transaction is outside this module.
+    fn apply(self, current: &str) -> Result<Option<String>, Error> {
+        if current != self.before {
+            return Err(Error::StaleSource);
+        }
+        Ok(self.after)
+    }
+}
+
+fn horizontal(ch: char) -> bool {
+    matches!(ch, ' ' | '\t')
+}
+
+fn trim_horizontal(text: &str) -> &str {
+    text.trim_matches(horizontal)
+}
+
+fn invalid_plain(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')
+}
+
+// Exact reversible subset of the existing Figure Designer's plain-prose
+// escapes. Raw TeX markup, comments, macros and math are not caption text.
+const ESCAPES: [(char, &str); 10] = [
+    ('\\', "\\textbackslash{}"),
+    ('~', "\\textasciitilde{}"),
+    ('^', "\\textasciicircum{}"),
+    ('&', "\\&"),
+    ('%', "\\%"),
+    ('$', "\\$"),
+    ('#', "\\#"),
+    ('_', "\\_"),
+    ('{', "\\{"),
+    ('}', "\\}"),
+];
+
+fn encode(text: &str) -> Result<String, Error> {
+    if text.len() > MAX_CAPTION_BYTES {
+        return Err(Error::TooLarge);
+    }
+    // No trimming or normalization of authored text. Existing source spaces
+    // outside the editable payload remain byte-identical; ambiguous new
+    // leading/trailing spaces and empty replacements are not this first slice.
+    if text.is_empty() || text.trim() != text || text.chars().any(invalid_plain) {
+        return Err(Error::UnsupportedCaption);
+    }
+    let mut encoded = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if let Some((_, escaped)) = ESCAPES.iter().find(|(literal, _)| *literal == ch) {
+            encoded.push_str(escaped);
+        } else {
+            encoded.push(ch);
+        }
+        if encoded.len() > MAX_CAPTION_BYTES {
+            return Err(Error::TooLarge);
+        }
+    }
+    Ok(encoded)
+}
+
+fn decode(raw: &str) -> Result<String, Error> {
+    if raw.len() > MAX_CAPTION_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let mut rest = raw;
+    let mut text = String::with_capacity(raw.len());
+    while !rest.is_empty() {
+        if let Some((literal, escape)) = ESCAPES.iter().find(|(_, escape)| rest.starts_with(*escape)) {
+            text.push(*literal);
+            rest = &rest[escape.len()..];
+        } else {
+            let Some(ch) = rest.chars().next() else { break };
+            if invalid_plain(ch) || ESCAPES.iter().any(|(literal, _)| *literal == ch) {
+                return Err(Error::UnsupportedCaption);
+            }
+            text.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    // The decoder never normalizes a source spelling or claims arbitrary
+    // LaTeX text is reversible plain prose.
+    if encode(&text)? != raw {
+        return Err(Error::UnsupportedCaption);
+    }
+    Ok(text)
+}
+
+/// Bound potentially expensive lexical scans before constructing their
+/// tokens. A degenerate file with thousands of unmatched math/environment
+/// openings remains editable in Code; it is not scanned here.
+fn screen_source(source: &str) -> Result<(), Error> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(Error::TooLarge);
+    }
+    let mut starts = 0usize;
+    for marker in ["$", "\\(", "\\[", "\\begin{", "\\verb"] {
+        for _ in source.match_indices(marker) {
+            starts += 1;
+            if starts > MAX_MARKER_STARTS {
+                return Err(Error::TooLarge);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn token_environment<'a>(raw: &'a str, prefix: &str) -> Option<&'a str> {
+    let name = raw.strip_prefix(prefix)?.strip_suffix('}')?;
+    (!name.is_empty() && name.bytes().all(|ch| ch.is_ascii_alphabetic() || ch == b'*')).then_some(name)
+}
+
+/// Fail closed for ambiguous outer lexical contexts. Well-formed ordinary
+/// text and commands outside a figure are not interpreted. Known active
+/// conditional/definition/catcode primitives could change even apparently
+/// standalone commands, so structured captions in those documents fall
+/// back to Code. This cannot certify arbitrary package/macro semantics.
+fn forbidden_command(raw: &str) -> bool {
+    let command = raw.strip_prefix('\\').unwrap_or(raw);
+    command.starts_with("if")
+        || matches!(
+            command,
+            "else"
+                | "or"
+                | "fi"
+                | "unless"
+                | "catcode"
+                | "csname"
+                | "endcsname"
+                | "def"
+                | "gdef"
+                | "edef"
+                | "xdef"
+                | "let"
+                | "futurelet"
+                | "newcommand"
+                | "renewcommand"
+                | "providecommand"
+                | "newenvironment"
+                | "renewenvironment"
+                | "newif"
+                | "expandafter"
+                | "aftergroup"
+                | "afterassignment"
+                | "scantokens"
+                | "global"
+                | "long"
+                | "outer"
+                | "begin"
+                | "end"
+                | "("
+                | ")"
+                | "["
+                | "]"
+        )
+}
+
+fn scan(source: &str) -> Result<Vec<Caption>, Error> {
+    screen_source(source)?;
+    let lexed = tex_lexer::lex(source);
+    let mut environments = Vec::new();
+    let mut depth = 0usize;
+    let mut square_depth = 0usize;
+    let mut captions = Vec::new();
+    for token in lexed.tokens {
+        let raw = &source[token.start..token.end];
+        match token.kind {
+            TokenKind::OpenBrace => depth += 1,
+            TokenKind::CloseBrace => depth = depth.checked_sub(1).ok_or(Error::AmbiguousSource)?,
+            TokenKind::Command if forbidden_command(raw) => return Err(Error::AmbiguousSource),
+            // Matched math is a separate token. A raw unmatched dollar or
+            // partial delimiter cannot authorize a nested figure.
+            TokenKind::Text if raw == "$" || raw == "$$" => return Err(Error::AmbiguousSource),
+            // A figure inside a multi-line optional argument is not a
+            // direct figure even where brace depth alone happens to be 0.
+            TokenKind::Text if depth == 0 => {
+                for ch in raw.chars() {
+                    match ch {
+                        '[' => square_depth += 1,
+                        ']' => square_depth = square_depth.checked_sub(1).ok_or(Error::AmbiguousSource)?,
+                        _ => (),
+                    }
+                }
+            }
+            TokenKind::EnvironmentBegin => {
+                let name = token_environment(raw, "\\begin{").ok_or(Error::AmbiguousSource)?;
+                let direct = depth == 0
+                    && square_depth == 0
+                    && name == "figure"
+                    && (environments.is_empty() || matches!(environments.as_slice(), [("document", _, 0, 0, _)]));
+                environments.push((name, token.start, depth, square_depth, direct));
+            }
+            TokenKind::EnvironmentEnd => {
+                let name = token_environment(raw, "\\end{").ok_or(Error::AmbiguousSource)?;
+                let Some((open, start, opened_depth, opened_square_depth, direct)) = environments.pop() else { return Err(Error::AmbiguousSource) };
+                if open != name || opened_depth != depth || opened_square_depth != square_depth {
+                    return Err(Error::AmbiguousSource);
+                }
+                if direct && let Some(caption) = parse_figure(source, start, token.start, token.end) {
+                    if captions.len() == MAX_CAPTIONS {
+                        return Err(Error::TooLarge);
+                    }
+                    captions.push(caption);
+                }
+            }
+            _ => (),
+        }
+    }
+    if depth != 0 || square_depth != 0 || !environments.is_empty() {
+        return Err(Error::AmbiguousSource);
+    }
+    Ok(captions)
+}
+
+fn line_start(source: &str, at: usize) -> usize {
+    source[..at].rfind('\n').map_or(0, |index| index + 1)
+}
+
+fn line_end(source: &str, at: usize) -> usize {
+    source[at..].find('\n').map_or(source.len(), |index| at + index)
+}
+
+fn line_without_cr(line: &str) -> &str {
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
+fn tail_is_inert(tail: &str) -> bool {
+    let tail = trim_horizontal(line_without_cr(tail));
+    tail.is_empty() || tail.starts_with('%')
+}
+
+fn skip_horizontal(text: &str) -> &str {
+    text.trim_start_matches(horizontal)
+}
+
+/// A balanced brace group on one physical line; return its interior and
+/// the suffix. The payload's own parser still validates every token.
+fn group(text: &str) -> Option<(&str, &str)> {
+    let rest = text.strip_prefix('{')?;
+    let mut depth = 1usize;
+    let mut chars = rest.char_indices();
+    while let Some((at, ch)) = chars.next() {
+        match ch {
+            '\\' => {
+                chars.next()?;
+            }
+            '%' => return None,
+            '{' => {
+                depth += 1;
+                if depth > 4 {
+                    return None;
+                }
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some((&rest[..at], &rest[at + 1..]));
+                }
+            }
+            ch if invalid_plain(ch) && ch != '\t' => return None,
+            _ => (),
+        }
+    }
+    None
+}
+
+fn bracket(text: &str) -> Option<(&str, &str)> {
+    let rest = text.strip_prefix('[')?;
+    let end = rest.find(']')?;
+    Some((&rest[..end], &rest[end + 1..]))
+}
+
+fn placement(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 5
+        && value.bytes().all(|ch| matches!(ch, b'h' | b't' | b'b' | b'p' | b'!'))
+        && value.bytes().all(|ch| value.bytes().filter(|candidate| *candidate == ch).count() == 1)
+}
+
+fn decimal(value: &str) -> bool {
+    let mut parts = value.split('.');
+    let first = parts.next().unwrap_or("");
+    let second = parts.next();
+    (!first.is_empty() || second.is_some_and(|part| !part.is_empty()))
+        && first.bytes().all(|ch| ch.is_ascii_digit())
+        && second.is_none_or(|part| !part.is_empty() && part.bytes().all(|ch| ch.is_ascii_digit()))
+        && parts.next().is_none()
+}
+
+fn width(value: &str) -> bool {
+    let Some(value) = value.strip_prefix("width=") else { return false };
+    if value.len() > 32 {
+        return false;
+    }
+    ["\\linewidth", "\\textwidth"].iter().any(|unit| value.strip_suffix(unit).is_some_and(|number| number.is_empty() || decimal(number)))
+        || ["cm", "mm", "in", "pt"].iter().any(|unit| value.strip_suffix(unit).is_some_and(decimal))
+}
+
+/// Lexical identification only, not file authority. Caption editing does
+/// not resolve/read the asset, and leaves this spelling exactly as written.
+fn literal_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1024
+        && path.split('/').all(|part| {
+            !part.is_empty()
+                && trim_horizontal(part) == part
+                && part != "."
+                && part != ".."
+                && part.bytes().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b' ' | b'.' | b'_' | b'-'))
+        })
+}
+
+fn graphic_line(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("\\includegraphics") else { return false };
+    let mut rest = skip_horizontal(rest);
+    if rest.starts_with('[') {
+        let Some((options, tail)) = bracket(rest) else { return false };
+        if !width(options) {
+            return false;
+        }
+        rest = skip_horizontal(tail);
+    }
+    let Some((path, tail)) = group(rest) else { return false };
+    let path = if let Some(inner) = path.strip_prefix("\\detokenize") {
+        let Some((value, "")) = group(inner) else { return false };
+        value
+    } else {
+        path
+    };
+    literal_path(path) && tail_is_inert(tail)
+}
+
+fn label_line(line: &str) -> bool {
+    line.strip_prefix("\\label").and_then(|rest| group(skip_horizontal(rest))).is_some_and(|(key, tail)| {
+        !key.is_empty()
+            && key.len() <= 256
+            && key.bytes().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b':' | b'.' | b'_' | b'-'))
+            && tail_is_inert(tail)
+    })
+}
+
+fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Option<Caption> {
+    if end - begin > MAX_FIGURE_BYTES || !trim_horizontal(&source[line_start(source, begin)..begin]).is_empty() {
+        return None;
+    }
+    let first_end = line_end(source, begin);
+    let last_start = line_start(source, end_start);
+    if first_end >= last_start || !trim_horizontal(&source[last_start..end_start]).is_empty() || !tail_is_inert(&source[end..line_end(source, end)]) {
+        return None;
+    }
+    let mut after_begin = skip_horizontal(source[begin..first_end].strip_prefix("\\begin{figure}")?);
+    if after_begin.starts_with('[') {
+        let (position, tail) = bracket(after_begin)?;
+        if !placement(position) {
+            return None;
+        }
+        after_begin = tail;
+    }
+    if !tail_is_inert(after_begin) {
+        return None;
+    }
+
+    let mut offset = first_end + 1;
+    let mut graphic = false;
+    let mut centering = false;
+    let mut label = false;
+    let mut caption = None;
+    for raw in source[offset..last_start].split_inclusive('\n') {
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        let line = line_without_cr(line);
+        let content = skip_horizontal(line);
+        let content_offset = offset + line.len() - content.len();
+        offset += raw.len();
+        if tail_is_inert(content) {
+            continue;
+        }
+        if let Some(tail) = content.strip_prefix("\\centering") {
+            if centering || !tail_is_inert(tail) {
+                return None;
+            }
+            centering = true;
+        } else if content.starts_with("\\includegraphics") {
+            if graphic || !graphic_line(content) {
+                return None;
+            }
+            graphic = true;
+        } else if content.starts_with("\\label") {
+            if label || !label_line(content) {
+                return None;
+            }
+            label = true;
+        } else if let Some(rest) = content.strip_prefix("\\caption") {
+            if caption.is_some() {
+                return None;
+            }
+            let group_text = skip_horizontal(rest);
+            let (payload, tail) = group(group_text)?;
+            if payload.len() > MAX_CAPTION_BYTES || !tail_is_inert(tail) {
+                return None;
+            }
+            // Preserve existing horizontal padding outside the edited value.
+            let trimmed = trim_horizontal(payload);
+            let leading = payload.len() - payload.trim_start_matches(horizontal).len();
+            let body_start = content_offset + content.len() - group_text.len() + 1 + leading;
+            let text = decode(trimmed).ok()?;
+            caption = Some(Caption { figure: begin..end, body: body_start..body_start + trimmed.len(), text });
+        } else {
+            return None;
+        }
+    }
+    graphic.then_some(caption).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIMPLE: &str = "\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=\\linewidth]{\\detokenize{figures/plot_1.png}}\n  \\caption{Old}\n  \\label{fig:plot_1}\n\\end{figure}\n";
+
+    fn one(source: &str) -> ReviewedCaptions {
+        let review = ReviewedCaptions::new(source).unwrap();
+        assert_eq!(review.captions().len(), 1, "{source:?}");
+        review
+    }
+
+    #[test]
+    fn caption_preserves_exact_utf8_crlf_and_all_other_bytes() {
+        let input = format!(
+            "\\documentclass{{article}}\n\\begin{{document}}\nTrước 🙂\n{}Sau\n\\end{{document}}\n",
+            SIMPLE.replace("\\caption{Old}", "\\caption {  Đồ thị \\& kết quả  } % keep")
+        )
+        .replace('\n', "\r\n");
+        let review = one(&input);
+        let caption = &review.captions()[0];
+        assert_eq!(caption.text, "Đồ thị & kết quả");
+        assert_eq!(&input[caption.body.clone()], "Đồ thị \\& kết quả");
+        let plan = review.plan(caption.figure.start, "Đo 3,5% & nhóm B (#2)").unwrap();
+        let actual = plan.apply(&input).unwrap().unwrap();
+        let expected = input.replacen("Đồ thị \\& kết quả", "Đo 3,5\\% \\& nhóm B (\\#2)", 1);
+        assert_eq!(actual, expected);
+        assert_eq!(one(&actual).captions()[0].text, "Đo 3,5% & nhóm B (#2)");
+    }
+
+    #[test]
+    fn caption_plain_graphic_and_comment_lines_are_preserved() {
+        let source = "% source note\n\\begin{figure} % keep placement\n  % image note\n  \\includegraphics[width=4cm]{figs/plot} % implicit extension unchanged\n  \\caption{Caption} % keep this too\n\\end{figure} % after\n";
+        let review = one(source);
+        let caption = &review.captions()[0];
+        let edited = review.plan(caption.figure.start, "Đã sửa").unwrap().apply(source).unwrap().unwrap();
+        assert_eq!(edited, source.replacen("Caption", "Đã sửa", 1));
+    }
+
+    #[test]
+    fn caption_unsupported_neighbor_does_not_become_a_candidate() {
+        let unsupported = SIMPLE.replace("Old", "\\emph{not plain}");
+        let source = format!("{unsupported}\n{SIMPLE}");
+        let review = one(&source);
+        let start = unsupported.len() + 1;
+        assert_eq!(review.captions()[0].figure.start, start);
+        assert!(matches!(review.plan(0, "No"), Err(Error::UnsupportedFigure)));
+        assert_eq!(review.plan(start, "Yes").unwrap().apply(&source).unwrap().unwrap(), format!("{unsupported}\n{}", SIMPLE.replace("Old", "Yes")));
+    }
+
+    #[test]
+    fn caption_canonical_escapes_are_reversible_and_noop_is_inert() {
+        let original = r"A \\ & % $ # _ { } ~ ^";
+        let escaped = encode(original).unwrap();
+        let source = SIMPLE.replace("Old", &escaped);
+        let review = one(&source);
+        assert_eq!(review.captions()[0].text, original);
+        assert_eq!(review.plan(review.captions()[0].figure.start, original).unwrap().apply(&source), Ok(None));
+        assert_eq!(decode(&escaped).unwrap(), original);
+    }
+
+    #[test]
+    fn caption_selects_exact_figure_even_if_payload_is_duplicated() {
+        let source = format!("Before\n{SIMPLE}\nMiddle\n{SIMPLE}\nAfter\n");
+        let review = ReviewedCaptions::new(&source).unwrap();
+        assert_eq!(review.captions().len(), 2);
+        let second = review.captions()[1].figure.start;
+        let result = review.plan(second, "Second").unwrap().apply(&source).unwrap().unwrap();
+        assert_eq!(result, format!("Before\n{SIMPLE}\nMiddle\n{}\nAfter\n", SIMPLE.replace("Old", "Second")));
+        assert!(matches!(review.plan(second + 1, "Wrong"), Err(Error::UnsupportedFigure)));
+    }
+
+    #[test]
+    fn caption_refuses_stale_full_snapshot_even_when_target_bytes_match() {
+        let review = one(SIMPLE);
+        let start = review.captions()[0].figure.start;
+        let changed_elsewhere = format!("{SIMPLE}% external edit\n");
+        assert_eq!(review.plan(start, "New").unwrap().apply(&changed_elsewhere), Err(Error::StaleSource));
+        assert_eq!(review.plan(start, "Old").unwrap().apply(&changed_elsewhere), Err(Error::StaleSource));
+        assert_eq!(review.plan(start, "New").unwrap().apply(&SIMPLE.replace("Old", "Other")), Err(Error::StaleSource));
+    }
+
+    #[test]
+    fn caption_rejects_inline_multiline_optional_duplicate_and_complex_figures() {
+        for source in [
+            SIMPLE.replace("\\begin{figure}", "\\begin{figure*}").replace("\\end{figure}", "\\end{figure*}"),
+            SIMPLE.replace("\\caption{Old}", "\\caption[Short]{Old}"),
+            SIMPLE.replace("\\caption{Old}", "\\caption*{Old}"),
+            SIMPLE.replace("Old", "two\nlines"),
+            SIMPLE.replace("Old", "nested {text}"),
+            SIMPLE.replace("Old", "\\textbf{markup}"),
+            SIMPLE.replace("Old", ""),
+            SIMPLE.replace("Old", "% comment"),
+            SIMPLE.replace("\\caption{Old}", "\\caption{Old} \\label{fig:second}"),
+            SIMPLE.replace("\\caption{Old}", "\\caption{Old}\n\\caption{Second}"),
+            SIMPLE.replace("\\centering", "\\begin{subfigure}\n\\end{subfigure}"),
+            SIMPLE.replace("\\centering", "\\unknown"),
+            SIMPLE.replace("\\centering", "\\includegraphics{second.png}"),
+            SIMPLE.replace("\\centering", "\\caption{Extra}"),
+            SIMPLE.replace("[htbp]", "[H]"),
+            SIMPLE.replace("[width=\\linewidth]", "[trim=0 1 2 3]"),
+            SIMPLE.replace("\\detokenize{figures/plot_1.png}", "\\detokenize{figures/plot_1.png}suffix"),
+            SIMPLE.replace("figures/plot_1.png", "../plot.png"),
+            SIMPLE.replace("figures/plot_1.png", "\\asset"),
+        ] {
+            let result = scan(&source);
+            assert!(result.is_err() || result.unwrap().is_empty(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn caption_ignores_hidden_or_nested_figures_and_bad_outer_context() {
+        let valid = SIMPLE.to_owned();
+        assert!(scan(&SIMPLE.lines().map(|line| format!("% {line}\n")).collect::<String>()).unwrap().is_empty());
+        assert!(scan(&format!("\\begin{{verbatim}}\n{valid}\\end{{verbatim}}\n")).unwrap().is_empty());
+        assert!(scan(&format!("\\begin{{minted}}{{tex}}\n{valid}\\end{{minted}}\n")).unwrap().is_empty());
+        assert!(scan(&format!("\\begin{{quote}}\n{valid}\\end{{quote}}\n")).unwrap().is_empty());
+        assert!(scan(&format!("\\section[\n{valid}]{{Title}}")).unwrap().is_empty());
+        for source in [
+            format!("\\newcommand{{\\fig}}{{\n{valid}}}"),
+            format!("\\iffalse\n{valid}\\fi"),
+            format!("\\catcode`\\%=12\n{valid}"),
+            format!("$\n{valid}"),
+            format!("\\[\n{valid}"),
+            format!("{{\n{valid}"),
+            format!("\\begin{{quote}}\n{valid}\\end{{document}}"),
+            SIMPLE.replace("\\end{figure}", "\\end{table}"),
+            SIMPLE.replace("\\end{figure}", ""),
+        ] {
+            assert!(scan(&source).is_err(), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn caption_only_allowed_input_and_scan_budgets() {
+        let review = one(SIMPLE);
+        for bad in ["", " leading", "trailing ", "new\nline", "new\rline", "line\u{2028}break", "bad\0"] {
+            assert!(review.plan(0, bad).is_err(), "{bad:?}");
+        }
+        assert!(review.plan(0, &"a".repeat(MAX_CAPTION_BYTES)).is_ok());
+        assert!(matches!(review.plan(0, &"a".repeat(MAX_CAPTION_BYTES + 1)), Err(Error::TooLarge)));
+        assert!(matches!(review.plan(0, &"\\%".repeat(MAX_CAPTION_BYTES / 2)), Err(Error::TooLarge)));
+        let oversized = SIMPLE.replace("Old", &"z".repeat(MAX_CAPTION_BYTES + 1));
+        assert!(scan(&oversized).unwrap().is_empty());
+        assert_eq!(scan(&"a".repeat(MAX_SOURCE_BYTES + 1)), Err(Error::TooLarge));
+        assert_eq!(scan(&"$".repeat(MAX_MARKER_STARTS + 1)), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn caption_input_markup_is_literal_escaped_not_executable_tex() {
+        let input = r"\end{figure} % \input{x}";
+        let review = one(SIMPLE);
+        let after = review.plan(0, input).unwrap().apply(SIMPLE).unwrap().unwrap();
+        assert_eq!(one(&after).captions()[0].text, input);
+        assert_eq!(after.matches("\\end{figure}").count(), 1);
+        assert_eq!(after.matches("\\input{x}").count(), 0);
+        assert!(after.contains("\\textbackslash{}end\\{figure\\} \\% \\textbackslash{}input\\{x\\}"));
+    }
+}
