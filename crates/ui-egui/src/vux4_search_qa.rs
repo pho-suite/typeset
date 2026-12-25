@@ -393,7 +393,7 @@ impl SearchHarness {
                 .as_ref()
                 .and_then(|(_, id)| egui::text_edit::TextEditState::load(&self.h.ctx, *id))
                 .and_then(|state| state.cursor.char_range())
-                .map(|range| range.primary.index);
+                .map(|range| usize::from(range.primary.index));
             eprintln!(
                 "VUX4_SEARCH_POINTER_PHASE {}",
                 json!({"label":target.label,"pressed":pressed,
