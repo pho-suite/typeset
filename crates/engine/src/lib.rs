@@ -3036,13 +3036,20 @@ impl Session {
                         let disk = (exists && document.path.canonicalize().ok().as_deref() == Some(document.path.as_path()))
                             .then(|| project.read_text(&document.path).ok())
                             .flatten();
+                        // Keep "changed" as the existing buffer/disk comparison.
+                        // A dirty conflict instead requires a readable sample
+                        // divergent from both the saved base and the buffer,
+                        // exactly the original-vs-current rule used by Save.
+                        let changed = disk.as_deref().is_some_and(|text| text != document.text);
+                        let dirty_conflict = document.dirty && changed && disk.as_deref().is_some_and(|text| text != document.original);
                         json!({
                             "index": index,
                             "path": document.path,
                             "dirty": document.dirty,
                             "deleted": !exists,
                             "unreadable": exists && disk.is_none(),
-                            "changed": disk.as_deref().is_some_and(|text| text != document.text),
+                            "changed": changed,
+                            "dirty_conflict": dirty_conflict,
                         })
                     })
                     .collect();
@@ -5725,6 +5732,17 @@ mod tests {
         assert_eq!(fs::read(&main).unwrap(), [0xff, 0xfe]);
         dirty(&session);
 
+        let oversized_bytes = pho_typeset_project::MAX_FILE_BYTES + 1;
+        fs::File::create(&main).unwrap().set_len(oversized_bytes).unwrap();
+        let oversized = row(&mut session);
+        assert_eq!(oversized["deleted"], false);
+        assert_eq!(oversized["unreadable"], true);
+        assert_eq!(oversized["changed"], false);
+        assert_eq!(oversized["dirty_conflict"], false);
+        assert!(session.save_active().is_err());
+        assert_eq!(fs::metadata(&main).unwrap().len(), oversized_bytes);
+        dirty(&session);
+
         fs::remove_file(&main).unwrap();
         let absent = row(&mut session);
         assert_eq!(absent["deleted"], true);
@@ -5734,8 +5752,43 @@ mod tests {
         assert!(session.save_active().is_err());
         assert!(!main.exists());
         dirty(&session);
+
+        // Non-regular paths keep the existing !is_file/"deleted" status.
+        fs::create_dir(&main).unwrap();
+        let directory = row(&mut session);
+        assert_eq!(directory["deleted"], true);
+        assert_eq!(directory["unreadable"], false);
+        assert_eq!(directory["changed"], false);
+        assert_eq!(directory["dirty_conflict"], false);
+        assert!(session.save_active().is_err());
+        assert!(main.is_dir());
+        dirty(&session);
+        fs::remove_dir(&main).unwrap();
+
         #[cfg(unix)]
         {
+            rustix::fs::mkfifoat(rustix::fs::CWD, &main, rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR).unwrap();
+            let fifo = row(&mut session);
+            assert_eq!(fifo["deleted"], true);
+            assert_eq!(fifo["unreadable"], false);
+            assert_eq!(fifo["changed"], false);
+            assert_eq!(fifo["dirty_conflict"], false);
+            dirty(&session);
+            fs::remove_file(&main).unwrap();
+
+            let unresolved = root.path().join("absent.tex");
+            std::os::unix::fs::symlink(&unresolved, &main).unwrap();
+            let dangling = row(&mut session);
+            assert_eq!(dangling["deleted"], true);
+            assert_eq!(dangling["unreadable"], false);
+            assert_eq!(dangling["changed"], false);
+            assert_eq!(dangling["dirty_conflict"], false);
+            assert!(session.save_active().is_err());
+            assert!(!unresolved.exists());
+            assert!(fs::symlink_metadata(&main).unwrap().file_type().is_symlink());
+            dirty(&session);
+            fs::remove_file(&main).unwrap();
+
             let outside = root.path().join("outside.tex");
             fs::write(&outside, "outside sentinel\n").unwrap();
             std::os::unix::fs::symlink(&outside, &main).unwrap();

@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// Only an explicit boolean false from the readable dirty/changed row
+/// suppresses the previous warning. Older/malformed replies preserve it.
+fn known_no_dirty_external_conflict(row: &serde_json::Value) -> bool {
+    row["dirty_conflict"].as_bool() == Some(false)
+}
+
+#[cfg(test)]
+#[test]
+fn r2_external_warning_requires_typed_false_to_suppress_legacy_warning() {
+    use serde_json::json;
+    assert!(!known_no_dirty_external_conflict(&json!({"dirty":true,"changed":true})));
+    for value in [json!(null), json!("false"), json!(0), json!({}), json!([]), json!(true)] {
+        assert!(!known_no_dirty_external_conflict(&json!({"dirty":true,"changed":true,"dirty_conflict":value})));
+    }
+    assert!(known_no_dirty_external_conflict(&json!({"dirty":true,"changed":true,"dirty_conflict":false})));
+}
+
 /// Measurements are logical points from the existing faces. A group either fits whole or
 /// falls into More; no measurements register a second input/AccessKit target.
 #[derive(Clone, Copy, Debug)]
@@ -399,6 +416,12 @@ impl PhoTypesetApp {
                 continue;
             }
             if row["dirty"] == true {
+                if known_no_dirty_external_conflict(row) {
+                    // Normal in-memory edits are not external divergence.
+                    // Leave the path out of still_changed so a real later
+                    // conflict can notify; never mark it clean or save it.
+                    continue;
+                }
                 still_changed.insert(path.clone());
                 if self.external_notified.insert(path.clone()) {
                     self.notify_error(i18n::tf(
