@@ -554,3 +554,6 @@ fn vux0b_editor_state_pictures() {
 
 #[path = "vux0b2_toolbar_qa.rs"]
 mod toolbar;
+
+#[path = "vux0b3_pdf_toolbar_qa.rs"]
+mod pdf_toolbar;
