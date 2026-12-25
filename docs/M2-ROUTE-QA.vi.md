@@ -1,0 +1,13 @@
+# M2 — kiểm tra đường lệnh hiện tại (R0)
+
+[English](M2-ROUTE-QA.en.md) · [Audit M0](OVERLEAF-MENU-LEDGER.vi.md) · [M1b File/Edit](M1B-FILE-EDIT.vi.md) · [M1b các root khác](M1B-OTHER-MENUS.vi.md)
+
+**Đã chuẩn bị ứng viên chỉ test; chưa có kết quả thật.** Main đối chiếu chính xác `16259d346902caeb4318ee161c2f93937a291840` (PR91). Không đổi sản phẩm, dependency, golden hay quyền. Giữ 22 ID/nhãn/chord public hiện tại, handler và guard gốc. Bảo toàn mọi manifest lịch sử làm bằng chứng trước.
+
+Kiểm tra thật với dữ liệu giả lập riêng dự kiến:
+- Contract độc lập tường minh 22 ID/EN/VI/chord và predicate so với catalog thật, JSON round-trip và đường âm an toàn unknown/zoom không khả dụng. Chín trạng thái fixture ×2 ngôn ngữ =396 bản ghi lệnh dự kiến, predicate alias menu thật. Compiler idle, không tuyên bố trạng thái build đang chạy giả lập. Quan sát PDF worker pending thật và Cancel với **chỉ PDF giả lập riêng** bị thay, phân biệt ảnh accepted cũ/file hiện tại/Export; không kích hoạt Export.
+- 8 cấu hình palette giả lập ×22 truy vấn stable ID (176); nhập có focus thật, hàng dịch/chord paint/AT giữ lại riêng với widget/hit thật. Hàng disabled vắng mặt theo thiết kế; không chọn lệnh trong inventory này. Không coi quan sát unknown/AT-only là hit thành công giả.
+- 12 cấu hình 1366×768 EN/VI sáng/tối @100/125/150 × sáu root menu thật: 72 inventory root với đường focus/Left/Right/Escape một tầng con hiện hữu, hàng/clip thật và semantic checked quan sát được. Không kích hoạt leaf khi inventory. Quan sát riêng 21 hàng phím tắt Help thật (khác contract palette). Dùng bằng chứng M1b trước cho 900/1024/wide.
+- 8 cấu hình đường thật EN/VI sáng/tối compact 900 và 1366: đại diện alias an toàn Find/chỉ mở Replace/tìm Project Search, Show PDF/Log, Zoom, History chỉ đọc và Word Count so với JSON có guard. Pointer/bàn phím/AT focus giả lập thật, query/Space/Enter palette thật, không lọt vào nguồn và ownership modal thật. Không kích hoạt đường bật không an toàn, gồm Save/Compile/CancelBuild, Settings/keychain, file/picker native, provider/AI, spelling bên ngoài, Git, MCP, install, xuất source/PDF, checkpoint Dashboard hoặc xem trước template. Không restore/edit hay ghi dữ liệu người dùng thật.
+
+Một test bình thường chạy đúng child ignored trong cùng binary với HOME/TMP/XDG riêng mới, môi trường được xóa; không thư viện/session người dùng thật hoặc secret provider. Kiểm tra nguồn/PDF accepted identity, buffer/revision/dirty, recovery và byte registry/settings riêng; chỉ cho phép ghi thiết lập layout riêng của test đã có và đúng chủ ý khi điều hướng. M2 chỉ test/bằng chứng, không raster/GPU hay tuyên bố nghiệm thu native. Ảnh giả lập VUX6 riêng.

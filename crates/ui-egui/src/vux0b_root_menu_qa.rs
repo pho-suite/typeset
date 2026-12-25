@@ -1463,3 +1463,6 @@ fn m1b_other_menu_group_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux_m2_qa.rs"]
+mod m2;
