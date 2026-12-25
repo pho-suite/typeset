@@ -377,3 +377,6 @@ mod settings_r0;
 
 #[path = "vux5_log_pdf_qa.rs"]
 mod log_pdf_r0;
+
+#[path = "vux6_final_qa.rs"]
+mod final_vux6;
