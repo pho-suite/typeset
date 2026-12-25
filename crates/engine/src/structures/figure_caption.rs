@@ -173,6 +173,12 @@ fn screen_source(source: &str) -> Result<(), Error> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(Error::TooLarge);
     }
+    // TeX processes ^^ before ordinary lexical analysis, including where
+    // a later lexer would see a comment. Never claim ownership of such a
+    // source using our byte-preserving lexical view.
+    if source.contains("^^") {
+        return Err(Error::AmbiguousSource);
+    }
     let mut starts = 0usize;
     for marker in ["$", "\\(", "\\[", "\\begin{", "\\verb"] {
         for _ in source.match_indices(marker) {
@@ -226,6 +232,15 @@ fn forbidden_command(raw: &str) -> bool {
                 | "global"
                 | "long"
                 | "outer"
+                // Explicit grouping and stream/document terminators are
+                // not represented by the lexical environment/brace stack.
+                | "begingroup"
+                | "endgroup"
+                | "bgroup"
+                | "egroup"
+                | "endinput"
+                | "bye"
+                | "stop"
                 | "begin"
                 | "end"
                 | "("
@@ -235,9 +250,43 @@ fn forbidden_command(raw: &str) -> bool {
         )
 }
 
+/// The shared lexer intentionally hides a complete math token. That is
+/// useful for locating figures but does not prove the math has no active
+/// context-changing TeX primitives. Conservatively refuse suspicious raw
+/// control words even if they appear inside a comment or literal; do not
+/// parse or execute math, and allow ordinary known math environments.
+fn suspicious_math(raw: &str) -> bool {
+    const INNER_MATH: [&str; 13] =
+        ["aligned", "alignedat", "gathered", "split", "array", "subarray", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "cases"];
+    raw.match_indices('\\').any(|(at, _)| {
+        let rest = &raw[at + 1..];
+        let length = rest.bytes().take_while(|ch| ch.is_ascii_alphabetic() || *ch == b'@').count();
+        let command = &rest[..length];
+        if command.is_empty() || command == "iff" {
+            return false;
+        }
+        if matches!(command, "begin" | "end") {
+            let name = rest[length..].strip_prefix('{').and_then(|tag| tag.split_once('}')).map(|(name, _)| name);
+            return !name.is_some_and(|name| tex_lexer::MATH_ENVIRONMENTS.contains(&name) || INNER_MATH.contains(&name));
+        }
+        forbidden_command(&raw[at..at + 1 + length])
+    })
+}
+
 fn scan(source: &str) -> Result<Vec<Caption>, Error> {
     screen_source(source)?;
     let lexed = tex_lexer::lex(source);
+    // An explicit document wrapper means source before its begin or after
+    // its end is not the document body. Included files with no wrapper may
+    // still offer a top-level figure.
+    let wrappers = lexed
+        .tokens
+        .iter()
+        .filter(|token| token.kind == TokenKind::EnvironmentBegin && &source[token.start..token.end] == "\\begin{document}")
+        .count();
+    if wrappers > 1 {
+        return Err(Error::AmbiguousSource);
+    }
     let mut environments = Vec::new();
     let mut depth = 0usize;
     let mut square_depth = 0usize;
@@ -248,6 +297,7 @@ fn scan(source: &str) -> Result<Vec<Caption>, Error> {
             TokenKind::OpenBrace => depth += 1,
             TokenKind::CloseBrace => depth = depth.checked_sub(1).ok_or(Error::AmbiguousSource)?,
             TokenKind::Command if forbidden_command(raw) => return Err(Error::AmbiguousSource),
+            TokenKind::Math(_) if suspicious_math(raw) => return Err(Error::AmbiguousSource),
             // Matched math is a separate token. A raw unmatched dollar or
             // partial delimiter cannot authorize a nested figure.
             TokenKind::Text if raw == "$" || raw == "$$" => return Err(Error::AmbiguousSource),
@@ -264,10 +314,13 @@ fn scan(source: &str) -> Result<Vec<Caption>, Error> {
             }
             TokenKind::EnvironmentBegin => {
                 let name = token_environment(raw, "\\begin{").ok_or(Error::AmbiguousSource)?;
+                if name == "document" && (!environments.is_empty() || depth != 0 || square_depth != 0) {
+                    return Err(Error::AmbiguousSource);
+                }
                 let direct = depth == 0
                     && square_depth == 0
                     && name == "figure"
-                    && (environments.is_empty() || matches!(environments.as_slice(), [("document", _, 0, 0, _)]));
+                    && if wrappers == 0 { environments.is_empty() } else { matches!(environments.as_slice(), [("document", _, 0, 0, _)]) };
                 environments.push((name, token.start, depth, square_depth, direct));
             }
             TokenKind::EnvironmentEnd => {
@@ -622,6 +675,63 @@ mod tests {
         ] {
             assert!(scan(&source).is_err(), "{source:?}");
         }
+    }
+
+    #[test]
+    fn caption_refuses_explicit_groups_terminators_and_tex_preprocessing() {
+        for source in [
+            format!("\\endinput\n{SIMPLE}"),
+            format!("\\bye\n{SIMPLE}"),
+            format!("\\stop\n{SIMPLE}"),
+            format!("\\begingroup\n{SIMPLE}\\endgroup"),
+            format!("\\bgroup\n{SIMPLE}\\egroup"),
+            format!("^^5ciffalse\n{SIMPLE}\\fi"),
+            format!("% even a raw ^^ sequence in comments is outside scope\n{SIMPLE}"),
+        ] {
+            assert_eq!(scan(&source), Err(Error::AmbiguousSource), "{source:?}");
+        }
+        // Plain carets typed into the caption field are escaped, not raw TeX
+        // preprocessing sequences, and remain reversible.
+        let review = one(SIMPLE);
+        let next = review.plan(0, "Exponent ^^ marks").unwrap().apply(SIMPLE).unwrap().unwrap();
+        assert!(!next.contains("^^"));
+        assert_eq!(one(&next).captions()[0].text, "Exponent ^^ marks");
+    }
+
+    #[test]
+    fn caption_refuses_suspicious_raw_math_context_but_allows_ordinary_math() {
+        let valid_math = format!("$x \\iff y$\n\\[ \\frac{{a}}{{b}} \\]\n\\begin{{align}} a &= b \\end{{align}}\n{SIMPLE}");
+        assert_eq!(one(&valid_math).captions()[0].text, "Old");
+        for math in [
+            r"$\def\foo{a} x$",
+            r"$\gdef\foo{a} x$",
+            r"$\begingroup x \endgroup$",
+            r"$\bgroup x \egroup$",
+            r"$\endinput$",
+            r"$\iffalse x \fi$",
+            r"$\end{document}$",
+            r"$\end {document}$",
+            r"$\begin{figure} x \end{figure}$",
+        ] {
+            let source = format!("{math}\n{SIMPLE}");
+            assert_eq!(scan(&source), Err(Error::AmbiguousSource), "{source:?}");
+        }
+    }
+
+    #[test]
+    fn caption_only_document_body_when_wrapper_present() {
+        let source = format!("{SIMPLE}\n\\begin{{document}}\n{SIMPLE}\\end{{document}}\n{SIMPLE}");
+        let review = one(&source);
+        let start = source.find("\\begin{document}").unwrap() + "\\begin{document}\n".len();
+        assert_eq!(review.captions()[0].figure.start, start);
+        assert!(matches!(review.plan(0, "Outside"), Err(Error::UnsupportedFigure)));
+        let after_document = source.rfind("\\begin{figure}").unwrap();
+        assert!(matches!(review.plan(after_document, "Outside"), Err(Error::UnsupportedFigure)));
+        assert_eq!(scan(&format!("\\begin{{document}}\n\\end{{document}}\n{SIMPLE}")), Ok(vec![]));
+        assert_eq!(
+            scan(&format!("\\begin{{document}}\n\\end{{document}}\n\\begin{{document}}\n{SIMPLE}\\end{{document}}")),
+            Err(Error::AmbiguousSource)
+        );
     }
 
     #[test]
