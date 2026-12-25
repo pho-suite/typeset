@@ -392,6 +392,27 @@ impl HistoryHarness {
         }
     }
 
+    fn tooltip_paint(&mut self, item: &Item, expected: &str) -> Value {
+        let screen = self.raw.ctx.content_rect();
+        assert!(item.part.is_none() && item.full_hit(screen));
+        let pos = item.rect().center();
+        self.event(egui::Event::PointerMoved(pos));
+        assert!(self.raw.ctx.read_response(item.widget.id).is_some_and(|r| r.hovered()));
+        let mut record = painted(self.raw.output(), expected, screen);
+        // Genuine idle pointer/frames let the native tooltip delay elapse;
+        // no fake tooltip or direct state manipulation. Negative paint
+        // remains a measurement, not a pass.
+        for _ in 0..100 {
+            if record["full_paint"] == true {
+                break;
+            }
+            step(&mut self.raw);
+            record = painted(self.raw.output(), expected, screen);
+        }
+        self.event(egui::Event::PointerMoved(screen.center_top() + vec2(0.0, 1.0)));
+        record
+    }
+
     fn access(&mut self, item: &Item, action: egui::accesskit::Action) {
         self.event(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
             action,
@@ -667,6 +688,22 @@ fn vux4_history_real_pointer_keyboard_compare_and_cancel() {
         let mut h = HistoryHarness::new(case, app, false);
         let proof = HistoryProof::new(&h, &f);
         h.open_history();
+        // Measure actual hover content for the abbreviated file and long
+        // timeline row (stored ID and count are synthetic fixture facts).
+        let timeline = h.version(2);
+        let count = h.raw.state().session.history_snapshot_files(&f.versions[1]).unwrap().len().to_string();
+        let tip = format!(
+            "{}
+{}
+{}",
+            timeline.label,
+            i18n::tf("{count} files", &[("count", &count)]),
+            f.versions[1]
+        );
+        let timeline_tip = h.tooltip_paint(&timeline, &tip);
+        let file = h.item(egui::Role::ListItem, &format!("{} · {}", NEW_PATH, i18n::t("To only")));
+        let file_tip = h.tooltip_paint(&file, &file.label);
+        eprintln!("VUX4 HISTORY TOOLTIPS {}", json!({"case":case.metadata(),"timeline":timeline_tip,"file":file_tip}));
         let ids = [h.version(1).node, h.version(2).node, h.version(3).node];
         h.radio("From", true);
         let oldest = h.version(1);
