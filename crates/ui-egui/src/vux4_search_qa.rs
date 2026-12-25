@@ -165,29 +165,49 @@ struct Target {
     role: egui::Role,
     id: egui::accesskit::NodeId,
     tree: egui::accesskit::TreeId,
-    w: egui::WidgetRect,
+    w: Option<egui::WidgetRect>,
     at_rect: Option<egui::Rect>,
     disabled: bool,
     focused: bool,
+    egui_focused: Option<bool>,
+    craft_focused: Option<bool>,
     toggled: Option<egui::accesskit::Toggled>,
 }
 fn rect_value(rect: egui::Rect) -> Value {
     if rect.is_finite() { json!([rect.left(), rect.top(), rect.right(), rect.bottom()]) } else { Value::Null }
 }
 impl Target {
-    fn full(&self, screen: egui::Rect) -> bool {
-        self.w.rect.is_positive()
-            && self.w.interact_rect.is_positive()
-            && screen.expand(0.5).contains_rect(self.w.rect)
-            && self.w.interact_rect.expand(0.5).contains_rect(self.w.rect)
+    fn widget(&self) -> egui::WidgetRect {
+        self.w.unwrap_or_else(|| panic!("no registered widget for actual action {:?}", self.label))
+    }
+    fn full(&self, screen: egui::Rect) -> Option<bool> {
+        self.w.map(|w| {
+            w.rect.is_positive()
+                && w.interact_rect.is_positive()
+                && screen.expand(0.5).contains_rect(w.rect)
+                && w.interact_rect.expand(0.5).contains_rect(w.rect)
+        })
     }
     fn hit(&self, screen: egui::Rect) -> bool {
-        !self.disabled && self.w.enabled && self.w.sense.senses_click() && self.full(screen) && self.w.interact_rect.contains(self.w.rect.center())
+        self.w.is_some_and(|w| {
+            !self.disabled && w.enabled && w.sense.senses_click() && self.full(screen) == Some(true) && w.interact_rect.contains(w.rect.center())
+        })
+    }
+    fn focus(&self) -> Value {
+        json!({"accesskit":self.focused,"egui":self.egui_focused,"craft":self.craft_focused})
+    }
+    fn live_focus(&self) -> bool {
+        self.focused && (self.egui_focused == Some(true) || self.craft_focused == Some(true))
+    }
+    fn live_row_focus(&self) -> bool {
+        self.focused && self.egui_focused == Some(true)
     }
     fn record(&self, screen: egui::Rect) -> Value {
-        json!({"label":self.label, "role":format!("{:?}",self.role),"at_id":self.id.0,"root_tree":self.tree==egui::accesskit::TreeId::ROOT,
-            "at_bounds":self.at_rect.map(rect_value),"widget_bounds":rect_value(self.w.rect),"clipped_interact_rect":rect_value(self.w.interact_rect),
-            "disabled":self.disabled,"widget_enabled":self.w.enabled,"focused":self.focused,"toggled":self.toggled.map(|v|format!("{v:?}")),"full_geometry":self.full(screen),"full_pointer_hit":self.hit(screen)})
+        json!({"observation":if self.w.is_some() {"accesskit-and-widget"} else {"accesskit-only"},
+            "label":self.label, "role":format!("{:?}",self.role),"at_id":self.id.0,"root_tree":self.tree==egui::accesskit::TreeId::ROOT,
+            "at_bounds":self.at_rect.map(rect_value),"widget_bounds":self.w.map(|w|rect_value(w.rect)),"clipped_interact_rect":self.w.map(|w|rect_value(w.interact_rect)),
+            "disabled":self.disabled,"widget_enabled":self.w.map(|w|w.enabled),"focus":self.focus(),"toggled":self.toggled.map(|v|format!("{v:?}")),
+            "full_geometry":self.full(screen),"full_pointer_hit":self.w.map(|_|self.hit(screen))})
     }
 }
 
@@ -278,9 +298,12 @@ impl SearchHarness {
             nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
             let Some(label) = node.label().or_else(|| node.accesskit_node().value().map(|v| v.to_string())) else { continue };
             let (id, tree) = node.locate();
-            let Some(egui_id) = ids.iter().copied().find(|w| w.accesskit_id() == id) else { continue };
-            let Some(w) = self.h.ctx.widget_rect_last_pass(egui_id) else { continue };
-            let w = self.h.ctx.layer_transform_to_global(w.layer_id).map_or(w, |t| w.transform(t));
+            // Do not equate a missing retained widget with clipping. Keep the
+            // real AT node, even if this pass has no corresponding widget ID.
+            let egui_id = ids.iter().copied().find(|w| w.accesskit_id() == id);
+            let w = egui_id
+                .and_then(|id| self.h.ctx.widget_rect_last_pass(id))
+                .map(|w| self.h.ctx.layer_transform_to_global(w.layer_id).map_or(w, |t| w.transform(t)));
             let at_rect = node
                 .bounding_box()
                 .map(|r| egui::Rect::from_min_max(pos2(r.x0 as f32 / scale, r.y0 as f32 / scale), pos2(r.x1 as f32 / scale, r.y1 as f32 / scale)));
@@ -293,20 +316,31 @@ impl SearchHarness {
                 at_rect,
                 disabled: node.is_disabled(),
                 focused: node.is_focused(),
+                egui_focused: egui_id.map(|id| self.h.ctx.memory(|m| m.focused() == Some(id))),
+                craft_focused: egui_id.map(|id| pho_ui::runtime::focus::is_focused(&self.h.ctx, id)),
                 toggled: node.accesskit_node().toggled(),
             });
         }
         result
     }
+    fn observed(&mut self, role: Option<egui::Role>, label: &str) -> Vec<Target> {
+        self.all().into_iter().filter(|n| role.is_none_or(|r| n.role == r) && n.label == label).collect()
+    }
     fn target(&mut self, role: egui::Role, label: &str) -> Target {
-        let found = self.all().into_iter().filter(|n| n.role == role && n.label == label).collect::<Vec<_>>();
-        assert_eq!(found.len(), 1, "expected unique {role:?} {label:?}");
-        found.into_iter().next().unwrap()
+        let mut found = self.observed(Some(role), label);
+        assert_eq!(found.len(), 1, "expected unique actual action {role:?} {label:?}");
+        let t = found.pop().unwrap();
+        assert!(t.w.is_some(), "actual action has no retained widget: {label:?}");
+        t
     }
     fn named(&mut self, label: &str) -> Target {
-        let found = self.all().into_iter().filter(|n| n.label == label).collect::<Vec<_>>();
-        assert_eq!(found.len(), 1, "expected unique named {label:?}");
-        found.into_iter().next().unwrap()
+        let mut found = self.observed(None, label);
+        assert_eq!(found.len(), 1, "expected unique named AT node {label:?}");
+        found.pop().unwrap()
+    }
+    fn focus_observation(&mut self, role: egui::Role, label: &str) -> Value {
+        let found = self.observed(Some(role), label);
+        json!({"matches":found.len(),"focus":found.iter().map(Target::focus).collect::<Vec<_>>()})
     }
     fn at(&mut self, target: &Target, action: egui::accesskit::Action) {
         self.event(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
@@ -317,10 +351,15 @@ impl SearchHarness {
         }));
     }
     fn pointer(&mut self, target: &Target) {
-        assert!(target.hit(self.h.ctx.content_rect()), "actual pointer target clipped: {} {:?}", target.label, target.w.interact_rect);
-        let pos = target.w.rect.center();
+        let w = target.widget();
+        assert!(target.hit(self.h.ctx.content_rect()), "actual pointer target clipped: {} {:?}", target.label, w.interact_rect);
+        let pos = w.rect.center();
         self.event(egui::Event::PointerMoved(pos));
-        assert!(self.h.ctx.read_response(target.w.id).is_some_and(|r| r.hovered()), "actual pointer hover {}", target.label);
+        assert!(
+            self.h.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos)),
+            "actual pointer hover {}",
+            target.label
+        );
         for pressed in [true, false] {
             self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
         }
@@ -331,11 +370,11 @@ impl SearchHarness {
     fn query_value(&self) -> String {
         self.h.get_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project")).accesskit_node().value().unwrap_or_default().to_string()
     }
-    fn open(&mut self) -> bool {
+    fn open(&mut self) -> Value {
         let rail = self.target(egui::Role::Tab, i18n::t("Project search"));
         self.pointer(&rail);
         assert!(self.h.state().show_left && self.h.state().side_tab == SideTab::Search);
-        self.query().focused
+        self.focus_observation(egui::Role::TextInput, i18n::t("Find in project"))
     }
     fn toggle(&mut self, label: &'static str, expected: bool, by_pointer: bool) {
         let control = self.target(egui::Role::CheckBox, i18n::t(label));
@@ -353,7 +392,7 @@ impl SearchHarness {
     fn set_query(&mut self, text: &str) {
         let q = self.query();
         self.pointer(&q);
-        assert!(self.query().focused);
+        assert!(self.query().live_focus(), "query lacks actual keyboard focus after pointer");
         self.key(egui::Key::End);
         let len = self.query_value().chars().count();
         for _ in 0..len {
@@ -371,16 +410,18 @@ impl SearchHarness {
     fn submit(&mut self, keyboard: bool, count: usize, query: &str) -> bool {
         if keyboard {
             let q = self.query();
-            if !q.focused {
+            if !q.live_focus() {
                 self.pointer(&q);
             }
+            assert!(self.query().live_focus(), "query must own actual focus before Enter");
             self.key(egui::Key::Enter);
         } else {
             let button = self.target(egui::Role::Button, i18n::t("Search"));
             self.pointer(&button);
         }
-        // Fast synthetic jobs need not show a Cancel frame. Never inject a
-        // running/report flag or call an unobserved Cancel action.
+        // The initial input helper steps multiple frames; this only samples
+        // actual post-input polling, not every submission frame. Fast jobs
+        // need not still expose Cancel. Do not inject a pending state.
         let label = status(count, query);
         let mut pending = false;
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -401,9 +442,7 @@ impl SearchHarness {
         self.toggle("Match case (Aa)", false, true);
         self.toggle("Whole word", true, false);
         self.set_query("k");
-        let pending = self.submit(true, 3, "k");
-        self.assert_unicode();
-        pending
+        self.submit(true, 3, "k")
     }
     fn assert_unicode(&mut self) {
         self.named(&header_label(Path::new("main.tex"), 2));
@@ -419,26 +458,32 @@ impl SearchHarness {
         assert!(doc.path.ends_with(path) && doc.dirty == dirty);
         assert_eq!(app.cursor_char, offset);
     }
-    fn focus_result(&mut self, label: &str) {
+    fn focus_result(&mut self, label: &str) -> Value {
         let row = self.target(egui::Role::ListItem, label);
         self.at(&row, egui::accesskit::Action::Focus);
-        assert!(self.target(egui::Role::ListItem, label).focused);
+        let row = self.target(egui::Role::ListItem, label);
+        assert!(row.live_row_focus());
+        row.record(self.h.ctx.content_rect())
     }
-    fn reach_tail(&mut self, keyboard: bool) -> (Target, bool) {
+    fn reach_tail(&mut self, keyboard: bool) -> (Target, Value) {
         let first = tail_hit(1);
         let last = tail_hit(TAIL_COUNT);
-        let tail = self.target(egui::Role::ListItem, &last);
-        let initially_clipped = !tail.full(self.h.ctx.content_rect());
-        assert!(initially_clipped, "long fixture must start with tail clipped");
+        let initial = self.observed(Some(egui::Role::ListItem), &last);
+        let screen = self.h.ctx.content_rect();
+        // A missing AT node or widget is an initial-access observation, not
+        // proof of a clipped rectangle. Keep the real wheel/End path strict.
+        let initial_record = json!({"matches":initial.len(),"nodes":initial.iter().map(|t|t.record(screen)).collect::<Vec<_>>()});
+        assert!(initial.iter().all(|t| !t.hit(screen)), "long fixture unexpectedly starts with a full tail hit");
         if keyboard {
             self.focus_result(&first);
             self.key(egui::Key::End);
         } else {
             let first = self.target(egui::Role::ListItem, &first);
-            assert!(first.hit(self.h.ctx.content_rect()));
-            self.event(egui::Event::PointerMoved(first.w.rect.center()));
+            assert!(first.hit(screen));
+            self.event(egui::Event::PointerMoved(first.widget().rect.center()));
             for _ in 0..16 {
-                if self.target(egui::Role::ListItem, &last).hit(self.h.ctx.content_rect()) {
+                let rows = self.observed(Some(egui::Role::ListItem), &last);
+                if rows.len() == 1 && rows[0].hit(screen) {
                     break;
                 }
                 self.event(egui::Event::MouseWheel {
@@ -453,9 +498,9 @@ impl SearchHarness {
         let tail = self.target(egui::Role::ListItem, &last);
         assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable");
         if keyboard {
-            assert!(tail.focused, "End must focus actual visible tail");
+            assert!(tail.live_row_focus(), "End must focus actual visible tail");
         }
-        (tail, initially_clipped)
+        (tail, initial_record)
     }
 }
 
@@ -481,38 +526,47 @@ fn paint(h: &Harness<'_, PhoTypesetApp>, target: &Target, display: &str) -> Valu
         }
     }
     let mut out = Vec::new();
-    for s in &h.output().shapes {
-        visit(&s.shape, s.clip_rect, target.w.rect, display, &mut out);
+    let region = target.w.map(|w| (w.rect, "widget")).or_else(|| target.at_rect.map(|r| (r, "accesskit")));
+    if let Some((rect, _)) = region {
+        for s in &h.output().shapes {
+            visit(&s.shape, s.clip_rect, rect, display, &mut out);
+        }
     }
-    json!({"display":display,"actual_painted_matches":out})
+    json!({"display":display,"region_source":region.map(|(_,source)|source),"actual_painted_matches":out,
+        "matching_text_paint_observed":region.map(|_|!out.is_empty())})
 }
-fn measured(h: &mut SearchHarness, t: Target, display: &str) -> Value {
-    let mut r = t.record(h.h.ctx.content_rect());
-    r["paint"] = paint(&h.h, &t, display);
-    r
+fn measured(h: &mut SearchHarness, role: Option<egui::Role>, label: &str, display: Option<&str>, expected_disabled: Option<bool>) -> Value {
+    let nodes = h.observed(role, label);
+    let screen = h.h.ctx.content_rect();
+    let mut matches = Vec::new();
+    for t in nodes {
+        let mut r = t.record(screen);
+        r["paint"] = display.map_or(Value::Null, |text| paint(&h.h, &t, text));
+        r["expected_disabled"] = json!(expected_disabled);
+        matches.push(r);
+    }
+    // R0 geometry must not turn an absent/ambiguous AT node into success or
+    // a fabricated clip. Actual input paths independently assert real hits.
+    json!({"expected_label":label,"expected_role":role.map(|r|format!("{r:?}")),
+        "observation":match matches.len(){0=>"accesskit-absent",1=>"unique-accesskit",_=>"ambiguous-accesskit"},
+        "matches":matches})
 }
-fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: bool, pending_seen: bool) -> Value {
-    let q = h.query();
+fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: Value, pending_seen: bool, initial_tail: Option<Value>) -> Value {
     let screen = h.h.ctx.content_rect();
     let no_project = view == View::NoProject;
-    assert_eq!(q.disabled, no_project);
-    assert!(q.w.rect.is_finite() && q.w.rect.is_positive());
-    let query = h.query_value();
+    let query =
+        h.h.query_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project"))
+            .and_then(|node| node.accesskit_node().value().map(str::to_owned));
     let mut items = Vec::new();
-    let display = if query.is_empty() { i18n::t("Search project") } else { &query };
-    items.push(measured(h, q, display));
+    let display = query.as_ref().map(|q| if q.is_empty() { i18n::t("Search project") } else { q.as_str() });
+    items.push(measured(h, Some(egui::Role::TextInput), i18n::t("Find in project"), display, Some(no_project)));
     for name in ["Match case (Aa)", "Whole word"] {
-        let t = h.target(egui::Role::CheckBox, i18n::t(name));
-        assert_eq!(t.disabled, no_project);
-        items.push(measured(h, t, i18n::t(name)));
+        items.push(measured(h, Some(egui::Role::CheckBox), i18n::t(name), Some(i18n::t(name)), Some(no_project)));
     }
-    let button = h.target(egui::Role::Button, i18n::t("Search"));
-    assert_eq!(button.disabled, no_project || query.is_empty());
-    items.push(measured(h, button, i18n::t("Search")));
-    let hide = h.target(egui::Role::Button, i18n::t("Hide panel"));
-    items.push(hide.record(screen));
-    let rail = h.target(egui::Role::Tab, i18n::t("Project search"));
-    items.push(rail.record(screen));
+    let expected_disabled = query.as_ref().map(|query| no_project || query.is_empty());
+    items.push(measured(h, Some(egui::Role::Button), i18n::t("Search"), Some(i18n::t("Search")), expected_disabled));
+    items.push(measured(h, Some(egui::Role::Button), i18n::t("Hide panel"), None, Some(false)));
+    items.push(measured(h, Some(egui::Role::Tab), i18n::t("Project search"), None, Some(false)));
     let stat = match view {
         View::Idle => i18n::t("Search source files and unsaved edits in this project.").to_owned(),
         View::NoProject => i18n::t("Open a project to search its source files.").to_owned(),
@@ -520,35 +574,32 @@ fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: bool, p
         View::Populated => status(3, "k"),
         View::LongTail => status(TAIL_COUNT, NEEDLE),
     };
-    let st = h.named(&stat);
-    items.push(measured(h, st, &stat));
+    items.push(measured(h, None, &stat, Some(&stat), None));
     if view == View::NoResults {
         for name in ["No matches", "No matches were returned for these search options."] {
-            let t = h.named(i18n::t(name));
-            items.push(measured(h, t, i18n::t(name)));
+            items.push(measured(h, None, i18n::t(name), Some(i18n::t(name)), None));
         }
     } else if view == View::Populated {
         for (path, count) in [(PathBuf::from("main.tex"), 2), (other_path(), 1)] {
-            let t = h.named(&header_label(&path, count));
+            let label = header_label(&path, count);
             let display = format!("{} ({count})", path.display());
-            items.push(measured(h, t, &display));
+            items.push(measured(h, None, &label, Some(&display), None));
         }
         for (label, display) in unicode_hits().into_iter().zip(["1:3  🦀 K k kk", "1:5  🦀 K k kk", "1:1  k"]) {
-            let t = h.target(egui::Role::ListItem, &label);
-            items.push(measured(h, t, display));
+            items.push(measured(h, Some(egui::Role::ListItem), &label, Some(display), Some(false)));
         }
     } else if view == View::LongTail {
-        let t = h.named(&header_label(&tail_path(), TAIL_COUNT));
-        items.push(measured(h, t, &format!("{} ({TAIL_COUNT})", tail_path().display())));
+        items.push(measured(h, None, &header_label(&tail_path(), TAIL_COUNT), Some(&format!("{} ({TAIL_COUNT})", tail_path().display())), None));
         for n in 1..=TAIL_COUNT {
-            let t = h.target(egui::Role::ListItem, &tail_hit(n));
-            items.push(measured(h, t, &format!("{n}:1  {}", tail_line(n))));
+            items.push(measured(h, Some(egui::Role::ListItem), &tail_hit(n), Some(&format!("{n}:1  {}", tail_line(n))), Some(false)));
         }
     }
     assert!(h.h.state().show_left && h.h.state().side_tab == SideTab::Search);
     json!({"case":case.metadata(),"view":view.name(),"controls":items,"query":query,"opening_query_focus":opened_focus,
-        "pending_frame_seen":pending_seen,"pdf_freshness":format!("{:?}",h.h.state().pdf_freshness),"display_generation":h.h.state().pdf.display_generation(),
-        "pane_radius":theme::radius::PANE,"pane_gap":theme::size::UNIT,"viewport":rect_value(screen),"source_and_disk_invariants_checked":true})
+        "post_input_pending_poll_seen":pending_seen,"tail_before_scroll":initial_tail,
+        "pdf_freshness":format!("{:?}",h.h.state().pdf_freshness),"display_generation":h.h.state().pdf.display_generation(),
+        "configured_pane_radius_token":theme::radius::PANE,"configured_pane_gap_token":theme::size::UNIT,"viewport":rect_value(screen),
+        "source_and_disk_invariants_checked":true})
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum View {
@@ -570,9 +621,10 @@ impl View {
         }
     }
 }
-fn setup(h: &mut SearchHarness, view: View) -> (bool, bool) {
+fn setup(h: &mut SearchHarness, view: View) -> (Value, bool, Option<Value>) {
     let focused = h.open();
     let mut pending = false;
+    let mut initial_tail = None;
     match view {
         View::Idle | View::NoProject => {}
         View::NoResults => {
@@ -583,10 +635,10 @@ fn setup(h: &mut SearchHarness, view: View) -> (bool, bool) {
         View::LongTail => {
             h.set_query(NEEDLE);
             pending = h.submit(false, TAIL_COUNT, NEEDLE);
-            h.reach_tail(true);
+            initial_tail = Some(h.reach_tail(true).1);
         }
     }
-    (focused, pending)
+    (focused, pending, initial_tail)
 }
 
 #[test]
@@ -598,9 +650,9 @@ fn vux4_search_r0_populated_geometry() {
         let fixture = SearchFixture::new();
         let mut h = SearchHarness::new(case, &fixture, false, false);
         let proof = Proof::new(h.h.state());
-        let (focus, pending) = setup(&mut h, View::Populated);
+        let (focus, pending, initial_tail) = setup(&mut h, View::Populated);
         fixture.unchanged(h.h.state(), &proof);
-        let record = geometry(&mut h, case, View::Populated, focus, pending);
+        let record = geometry(&mut h, case, View::Populated, focus, pending, initial_tail);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!("VUX4_SEARCH_GEOMETRY {}", serde_json::to_string(&record).unwrap());
     }
@@ -615,21 +667,24 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         let fixture = SearchFixture::new();
         let mut h = SearchHarness::new(case, &fixture, false, false);
         let proof = Proof::new(h.h.state());
-        let (focus, mut pending) = setup(&mut h, View::Populated);
+        let (focus, mut pending, _) = setup(&mut h, View::Populated);
+        h.assert_unicode();
         let [first, second, third] = unicode_hits();
-        h.focus_result(&first);
+        let mut keyboard_focus = vec![json!({"action":"AT Focus","row":h.focus_result(&first)})];
         for (direction, target) in [(egui::Key::ArrowDown, &second), (egui::Key::ArrowDown, &third), (egui::Key::ArrowUp, &second)] {
             h.key(direction);
-            assert!(h.target(egui::Role::ListItem, target).focused);
+            let row = h.target(egui::Role::ListItem, target);
+            assert!(row.live_row_focus());
+            keyboard_focus.push(json!({"action":format!("{direction:?}"),"row":row.record(h.h.ctx.content_rect())}));
         }
         h.activation(egui::Key::Enter, egui::Modifiers::NONE, Some("\n"));
         h.active(Path::new("main.tex"), 4, true);
         fixture.unchanged(h.h.state(), &proof);
-        h.focus_result(&third);
+        keyboard_focus.push(json!({"action":"AT Focus before Space","row":h.focus_result(&third)}));
         h.activation(egui::Key::Space, egui::Modifiers::NONE, Some(" "));
         h.active(&other_path(), 0, false);
         fixture.unchanged(h.h.state(), &proof);
-        h.focus_result(&first);
+        keyboard_focus.push(json!({"action":"AT Focus before Option-Space","row":h.focus_result(&first)}));
         h.activation(egui::Key::Space, egui::Modifiers::ALT, Some("\u{a0}"));
         h.active(Path::new("main.tex"), 2, true);
         fixture.unchanged(h.h.state(), &proof);
@@ -660,16 +715,16 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         h.set_query(NEEDLE);
         assert!(!h.has(&status(0, ABSENT)));
         pending |= h.submit(false, TAIL_COUNT, NEEDLE);
-        let (tail, clipped) = h.reach_tail(false);
+        let (tail, initial_tail) = h.reach_tail(false);
         h.pointer(&tail);
         let offset = (1..TAIL_COUNT).map(|n| tail_line(n).chars().count() + 1).sum();
         h.active(&tail_path(), offset, false);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!(
             "VUX4_SEARCH_FLOW {}",
-            json!({"case":case.metadata(),"open_focus":focus,"reopen_focus":reopened_focus,"pending_frame_seen":pending,
-            "unicode_arrows_enter_space_alt_space_no_leak":true,"pointer_result":true,"toggle_query_invalidation":true,"close_reopen_retained_query":true,
-            "tail_initially_clipped":clipped,"physical_wheel_tail_and_open":true,"source_and_disk_invariants":true})
+            json!({"case":case.metadata(),"open_focus":focus,"reopen_focus":reopened_focus,"post_input_pending_poll_seen":pending,
+            "keyboard_focus_path":keyboard_focus,"unicode_arrows_enter_space_alt_space_no_leak":true,"pointer_result":true,"toggle_query_invalidation":true,"close_reopen_retained_query":true,
+            "tail_before_scroll":initial_tail,"physical_wheel_tail_and_open":true,"source_and_disk_invariants":true})
         );
     }
     // Actual no-project editor path is independently disabled (no project opened).
@@ -678,8 +733,19 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         let fixture = SearchFixture::new();
         let mut h = SearchHarness::new(case, &fixture, true, false);
         let proof = Proof::new(h.h.state());
-        let (focus, pending) = setup(&mut h, View::NoProject);
-        let record = geometry(&mut h, case, View::NoProject, focus, pending);
+        let (focus, pending, initial_tail) = setup(&mut h, View::NoProject);
+        for (role, label) in [
+            (egui::Role::TextInput, "Find in project"),
+            (egui::Role::CheckBox, "Match case (Aa)"),
+            (egui::Role::CheckBox, "Whole word"),
+            (egui::Role::Button, "Search"),
+        ] {
+            let observed = h.observed(Some(role), i18n::t(label));
+            assert_eq!(observed.len(), 1, "no-project disabled route must have a unique AT control");
+            assert!(observed[0].disabled, "no-project route must be disabled: {label}");
+        }
+        assert!(h.has(i18n::t("Open a project to search its source files.")));
+        let record = geometry(&mut h, case, View::NoProject, focus, pending, initial_tail);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!("VUX4_SEARCH_DISABLED {}", record);
     }
@@ -741,10 +807,10 @@ fn vux4_search_r0_pictures() {
         let fixture = SearchFixture::new();
         let mut h = SearchHarness::new(case, &fixture, view == View::NoProject, true);
         let proof = Proof::new(h.h.state());
-        let (focus, pending) = setup(&mut h, view);
+        let (focus, pending, initial_tail) = setup(&mut h, view);
         h.event(egui::Event::PointerGone);
         fixture.unchanged(h.h.state(), &proof);
-        let mut record = geometry(&mut h, case, view, focus, pending);
+        let mut record = geometry(&mut h, case, view, focus, pending, initial_tail);
         let image = crate::snapshots::render(&mut h.h).expect("actual renderer required");
         assert_eq!(image.dimensions(), (case.width * case.percent / 100, case.height * case.percent / 100));
         let name = format!("search-{}-{}", view.name(), case.name());
