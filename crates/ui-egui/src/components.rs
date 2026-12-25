@@ -271,10 +271,16 @@ pub(crate) fn bounded_file_menu(ui: &mut Ui, salt: &'static str, contents: impl 
 /// The tuples are translated label and existing shortcut chord (if present). Reserve
 /// an arrow column as well so a category can never overlap its own label.
 fn fit_grouped_menu(ui: &mut Ui, salt: &'static str, rows: &[(&'static str, Option<&'static str>)], contents: impl FnOnce(&mut Ui)) {
+    let rows: Vec<_> = rows.iter().map(|&(label, chord)| (i18n::t(label), chord)).collect();
+    fit_grouped_menu_localized(ui, salt, &rows, contents);
+}
+
+/// Language names are displayed in their own language, not translated keys.
+fn fit_grouped_menu_localized(ui: &mut Ui, salt: &'static str, rows: &[(&str, Option<&'static str>)], contents: impl FnOnce(&mut Ui)) {
     let measure = |text: egui::WidgetText, style| text.into_galley(ui, None, f32::INFINITY, style).size().x;
     let gap = theme::spacing::SM;
     let preferred = rows.iter().fold(200.0_f32, |width, (label, chord)| {
-        let label = measure(egui::WidgetText::from(i18n::t(label)), egui::TextStyle::Body);
+        let label = measure(egui::WidgetText::from(*label), egui::TextStyle::Body);
         let keys = chord.map_or(14.0, |key| gap + measure(egui::RichText::new(self::chord(key)).small().into(), egui::TextStyle::Small));
         width.max(label + 3.0 * gap + 14.0 + keys + 2.0)
     });
@@ -284,7 +290,7 @@ fn fit_grouped_menu(ui: &mut Ui, salt: &'static str, rows: &[(&'static str, Opti
     bounded_file_menu(ui, salt, contents);
 }
 
-/// Editor File/Edit use the native egui menu stack, including menu-bar hover switching.
+/// Editor root menus use the native egui menu stack, including menu-bar hover switching.
 /// An explicit Escape in a child goes back to the category; an Escape at the root
 /// closes only this root menu and restores its actual opener.
 pub(crate) fn grouped_root_menu(
@@ -317,6 +323,19 @@ pub(crate) fn grouped_submenu(
     salt: &'static str,
     label: &str,
     rows: &[(&'static str, Option<&'static str>)],
+    close_on_pick: bool,
+    contents: impl FnOnce(&mut Ui),
+) {
+    let rows: Vec<_> = rows.iter().map(|&(source, chord)| (i18n::t(source), chord)).collect();
+    grouped_submenu_localized(ui, salt, label, &rows, close_on_pick, contents);
+}
+
+/// Same native stack and focus behavior for already localized names.
+pub(crate) fn grouped_submenu_localized(
+    ui: &mut Ui,
+    salt: &'static str,
+    label: &str,
+    rows: &[(&str, Option<&'static str>)],
     close_on_pick: bool,
     contents: impl FnOnce(&mut Ui),
 ) {
@@ -363,7 +382,7 @@ pub(crate) fn grouped_submenu(
         } else {
             egui::PopupCloseBehavior::CloseOnClickOutside
         });
-        egui::menu::SubMenu::new().config(config).show(ui, &response, |ui| fit_grouped_menu(ui, salt, rows, contents));
+        egui::menu::SubMenu::new().config(config).show(ui, &response, |ui| fit_grouped_menu_localized(ui, salt, rows, contents));
     }
     let expanded = egui::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(child));
     if opened && !expanded && response.has_focus() && !pointer_changed {

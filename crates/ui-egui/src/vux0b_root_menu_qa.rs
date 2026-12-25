@@ -36,6 +36,7 @@ enum MenuState {
     Latex,
     Typst,
     NoActive,
+    NoProject,
 }
 
 impl MenuState {
@@ -44,6 +45,7 @@ impl MenuState {
             Self::Latex => "latex",
             Self::Typst => "typst",
             Self::NoActive => "no-active-tab",
+            Self::NoProject => "no-project",
         }
     }
 }
@@ -82,7 +84,7 @@ impl MenuHarness {
     fn new(case: Case, fixture: &Fixture, state: MenuState, raster: bool) -> Self {
         assert!(i18n::set_language(case.language));
         let ctx = crate::snapshots::context();
-        crate::window_chrome::configure_for_test(&ctx, true, false);
+        crate::window_chrome::configure_for_test(&ctx, state != MenuState::NoProject, false);
         let builder = Harness::builder()
             .with_context(ctx)
             .with_size(vec2(case.width as f32, case.height as f32))
@@ -104,7 +106,7 @@ impl MenuHarness {
                     *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
                 }
             },
-            fixture.app(),
+            if state == MenuState::NoProject { PhoTypesetApp::empty() } else { fixture.app() },
         );
         let viewport = raw.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
         viewport.native_pixels_per_point = Some(case.scale());
@@ -113,7 +115,9 @@ impl MenuHarness {
         viewport.fullscreen = Some(false);
         viewport.focused = Some(true);
         viewport.monitor_size = Some(vec2(2560.0, 1440.0));
-        settled(&mut raw, case);
+        if state != MenuState::NoProject {
+            settled(&mut raw, case);
+        }
         if state == MenuState::NoActive {
             // Synthetic setup only: close the one clean buffer, retaining P
             // and the adopted Unverified PDF. Real old release/no-P guards
@@ -121,8 +125,8 @@ impl MenuHarness {
             assert!(raw.state_mut().session.close_document(0));
             raw.state_mut().activate_document();
         }
-        assert!(raw.state().session.project().is_some());
-        assert_eq!(raw.state().session.active_document().is_none(), state == MenuState::NoActive);
+        assert_eq!(raw.state().session.project().is_none(), state == MenuState::NoProject);
+        assert_eq!(raw.state().session.active_document().is_none(), matches!(state, MenuState::NoActive | MenuState::NoProject));
         assert_eq!(raw.state().is_typst(), state == MenuState::Typst);
         let mut h = Self { raw, capture, ids };
         h.frames();
@@ -322,7 +326,7 @@ fn row<'a>(rows: &'a [Row], label: &'static str) -> &'a Row {
 // menus. All three scenarios have a real accepted but Unverified PDF, a
 // project, no pending recovery and clean buffers; NoActive lacks only D.
 fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
-    let d = state != MenuState::NoActive;
+    let d = !matches!(state, MenuState::NoActive | MenuState::NoProject);
     let latex = state != MenuState::Typst;
     match root {
         RootMenu::File => {
@@ -359,66 +363,47 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
         RootMenu::Insert => {
             let mut rows = Vec::new();
             if latex {
-                rows.extend([("Citation…", false), ("Refresh bibliography", true)]);
+                rows.push(("Citation…", false));
+            } else {
+                rows.push(("Math", true));
             }
-            rows.extend([
-                ("Find references…", true),
-                ("Import DOI…", true),
-                ("Import from Zotero…", true),
-                ("Import bibliography file…", true),
-                ("Math", true),
-                ("Link", true),
-                ("Cross reference", true),
-                ("Figure", true),
-                ("Table", true),
-                ("Equation", true),
-                ("Snippets…", true),
-            ]);
+            rows.extend([("Link", true), ("Cross reference", true)]);
+            if !latex {
+                rows.extend([("Figure", true), ("Table", true), ("Equation", true)]);
+            }
+            rows.push(("Snippets…", true));
             if latex {
-                rows.extend([("Figure designer…", true), ("Table designer…", true), ("Equation designer…", true), ("Symbol…", true)]);
+                rows.push(("Symbol…", true));
+            }
+            rows.push(("References", true));
+            if latex {
+                rows.extend([("Math", true), ("Figure & Table", true)]);
             }
             rows
         }
-        RootMenu::View => {
+        RootMenu::View => vec![
+            ("Command palette…", true),
+            ("Vim keys", true),
+            ("Present", state != MenuState::NoProject),
+            ("Language", true),
+            ("Theme", true),
+            ("Editor tools", true),
+            ("Review", true),
+            ("Layout", true),
+            ("PDF zoom & navigation", true),
+        ],
+        RootMenu::Format => {
             let mut rows = vec![
-                ("Command palette…", true),
-                ("Symbol info", d),
-                ("Review comments", true),
-                ("Comments…", true),
-                ("Table cells…", d && latex),
-                ("Headings…", d && latex),
-                ("Vim keys", true),
-                ("System", true),
-                ("Light", true),
-                ("Dark", true),
-                ("Language", true),
-                ("Split view", true),
-                ("Editor only", true),
-                ("PDF only", true),
-                ("Focus mode", true),
-                ("Reset layout", true),
-                ("Project and outline", true),
-                ("Show breadcrumbs", true),
-                ("Show equation preview", true),
-                ("Use system title bar", true),
-                ("Zoom in", true),
-                ("Zoom out", true),
-                ("Present", true),
-                ("Fit width", true),
-                ("Go to definition", d),
-                ("Find references", d),
+                ("Bold", d),
+                ("Italics", d),
+                ("Bullet list", d),
+                ("Numbered list", d),
+                ("Increase indentation", d),
+                ("Decrease indentation", d),
+                ("Styles", true),
             ];
             if latex {
-                rows.push(("Jump PDF to cursor", false));
-            }
-            rows
-        }
-        RootMenu::Format => {
-            let mut rows =
-                vec![("Bold", d), ("Italics", d), ("Bullet list", d), ("Numbered list", d), ("Increase indentation", d), ("Decrease indentation", d)];
-            rows.extend(format::HEADING_LABELS.iter().map(|&label| (label, d)));
-            if latex {
-                rows.extend([("Center", d), ("Flush left", d), ("Flush right", d)]);
+                rows.push(("Alignment", true));
             }
             rows
         }
@@ -429,7 +414,7 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
 type GroupRows = (&'static str, Vec<(&'static str, bool)>);
 
 fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
-    let d = state != MenuState::NoActive;
+    let d = !matches!(state, MenuState::NoActive | MenuState::NoProject);
     match root {
         RootMenu::File => vec![
             ("New project", vec![("New LaTeX project…", true), ("New Typst project…", true), ("New from template…", true)]),
@@ -443,6 +428,65 @@ fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
             ("Search", vec![("Find and replace…", d), ("Replace in open files…", d), ("Find in project…", true), ("Find in PDF…", true)]),
             ("Preferences", vec![("Autosave", true), ("Settings…", true), ("AI settings…", true)]),
         ],
+        RootMenu::Insert => {
+            let latex = state != MenuState::Typst;
+            let p = state != MenuState::NoProject;
+            let mut references = Vec::new();
+            if latex {
+                references.push(("Refresh bibliography", true));
+            }
+            references.extend([("Find references…", p), ("Import DOI…", p), ("Import from Zotero…", p), ("Import bibliography file…", p)]);
+            let mut groups = vec![("References", references)];
+            if latex {
+                groups.extend([
+                    ("Math", vec![("Math", true), ("Equation", true), ("Equation designer…", true)]),
+                    ("Figure & Table", vec![("Figure", true), ("Table", true), ("Figure designer…", true), ("Table designer…", true)]),
+                ]);
+            }
+            groups
+        }
+        RootMenu::View => {
+            let p = state != MenuState::NoProject;
+            let latex = state != MenuState::Typst;
+            let mut tools = vec![("Symbol info", d), ("Table cells…", d && latex), ("Headings…", d && latex)];
+            if p {
+                tools.extend([("Go to definition", d), ("Find references", d)]);
+            }
+            let mut layout = vec![
+                ("Split view", true),
+                ("Editor only", true),
+                ("PDF only", true),
+                ("Focus mode", true),
+                ("Reset layout", true),
+                ("Project and outline", true),
+                ("Show breadcrumbs", true),
+                ("Show equation preview", true),
+            ];
+            if p {
+                // The synthetic no-project case also models ineligible native chrome.
+                layout.push(("Use system title bar", true));
+            }
+            let mut navigation = vec![("Zoom in", p), ("Zoom out", p), ("Fit width", p)];
+            if latex && p {
+                navigation.push(("Jump PDF to cursor", false)); // unverified PDF, not current build.
+            }
+            assert_eq!(i18n::languages(), vec![("en".to_owned(), "English".to_owned()), ("vi".to_owned(), "Tiếng Việt".to_owned())]);
+            vec![
+                ("Language", vec![("English", true), ("Tiếng Việt", true)]),
+                ("Theme", vec![("System", true), ("Light", true), ("Dark", true)]),
+                ("Editor tools", tools),
+                ("Review", vec![("Review comments", p), ("Comments…", p)]),
+                ("Layout", layout),
+                ("PDF zoom & navigation", navigation),
+            ]
+        }
+        RootMenu::Format => {
+            let mut groups = vec![("Styles", format::HEADING_LABELS.iter().map(|&label| (label, d)).collect())];
+            if state != MenuState::Typst {
+                groups.push(("Alignment", vec![("Center", d), ("Flush left", d), ("Flush right", d)]));
+            }
+            groups
+        }
         _ => Vec::new(),
     }
 }
@@ -472,6 +516,13 @@ fn assert_grouped_label_room(h: &MenuHarness, row: &Row, source: &str, arrow: bo
         "Find…" => Some("F"),
         "Find and replace…" => Some("Shift+F"),
         "Find in project…" => Some("Shift+G"),
+        "Command palette…" => Some("K"),
+        "Bold" => Some("B"),
+        "Italics" => Some("I"),
+        "Focus mode" | "Exit focus mode" => Some("Shift+M"),
+        "Zoom in" => Some("="),
+        "Zoom out" => Some("-"),
+        "Fit width" => Some("0"),
         _ => None,
     };
     let trailing = if arrow { 14.0 } else { keys.map_or(0.0, |key| measure(&components::chord(key), egui::TextStyle::Small)) };
@@ -491,7 +542,17 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
     match root {
         RootMenu::File => assert_eq!(leaf_count, if cfg!(windows) { 22 } else { 23 }),
         RootMenu::Edit => assert_eq!(leaf_count, 15),
-        _ => return Value::Null,
+        RootMenu::Insert => assert_eq!(leaf_count, if state == MenuState::Typst { 11 } else { 17 }),
+        RootMenu::View => assert_eq!(
+            leaf_count,
+            match state {
+                MenuState::Typst => 27,
+                MenuState::NoProject => 24,
+                _ => 28,
+            }
+        ),
+        RootMenu::Format => assert_eq!(leaf_count, if state == MenuState::Typst { 12 } else { 15 }),
+        RootMenu::Help => return Value::Null,
     }
     let mut records = Vec::new();
     for (group, leaves) in groups {
@@ -518,7 +579,9 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
             assert_eq!(!item.disabled, enabled, "wrong predicate {group}/{label}");
             assert!(item.full_geometry(screen), "clipped child row {group}/{label}");
             assert_grouped_label_room(h, item, label, false);
-            assert!(!root_rows.iter().any(|r| r.label == item.label), "duplicate flat leaf {group}/{label}");
+            // Math is both a category and an existing action. The opener
+            // is navigation, not a second copy of its own child action.
+            assert!(!root_rows.iter().any(|r| r.label == item.label && r.widget.id != opener.widget.id), "duplicate flat leaf {group}/{label}");
         }
         records.push(json!({"group": group, "bounds": bounds(rect), "rows": items.iter().map(|r| r.record(screen)).collect::<Vec<_>>()}));
         if let Some(last) = items.iter().rev().find(|r| !r.disabled) {
@@ -533,6 +596,7 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
             assert_eq!(h.raw.ctx.pointer_hover_pos(), pointer);
             assert!(h.menu(child).is_empty(), "stationary hover reopened child after Left: {group}");
             assert!(row(&h.menu(popup), group).focused, "Left did not return focus: {group}");
+            assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(opener.widget.id), "live native category focus after Left {group}");
             h.key(egui::Key::ArrowRight);
             assert_eq!(h.menu(child).len(), items.len(), "Right did not reopen child after Left: {group}");
         }
@@ -540,6 +604,7 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
         assert!(h.menu(child).is_empty(), "Escape left child open {group}");
         assert!(egui::Popup::is_id_open(&h.raw.ctx, popup), "Escape closed the whole parent instead of {group}");
         assert!(row(&h.menu(popup), group).focused, "Escape did not return focus to category {group}");
+        assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(opener.widget.id), "live native category focus after Escape {group}");
         h.key(egui::Key::ArrowRight);
         assert_eq!(h.menu(child).len(), items.len(), "focused Right did not reopen {group}");
         h.key(egui::Key::Escape);
@@ -565,9 +630,17 @@ fn inventory(h: &MenuHarness, case: Case, state: MenuState, root: RootMenu, popu
     let rect = h.raw.ctx.memory(|memory| memory.area_rect(popup)).expect("actual popup area");
     assert!(rect.is_finite() && rect.is_positive());
     let screen = h.raw.ctx.content_rect();
-    if matches!(root, RootMenu::File | RootMenu::Edit) {
+    {
         assert!(screen.expand(0.5).contains_rect(rect));
         assert!(rect.width() <= 420.0, "editor root menu wider than content: {root:?} {rect:?}");
+        if matches!(root, RootMenu::Insert | RootMenu::View | RootMenu::Format | RootMenu::Help) {
+            let groups = grouped_leaves(root, state);
+            for (label, _) in expected(root, state) {
+                let item = row(rows, label);
+                assert!(item.full_geometry(screen), "clipped editor root row {root:?}/{label}");
+                assert_grouped_label_room(h, item, label, groups.iter().any(|(group, _)| *group == label));
+            }
+        }
     }
     json!({
         "case": case.metadata(), "state": state.name(), "menu": root.label(),
@@ -694,25 +767,19 @@ fn run_root(h: &mut MenuHarness, case: Case, state: MenuState, root: RootMenu, p
             }
         }
         RootMenu::Insert => {
-            if visible_pick(h, popup, "Snippets…") {
-                assert!(h.raw.state().host_has_dialog("snippets"));
-                h.key(egui::Key::Escape);
-                assert!(!h.raw.state().host_has_dialog("snippets"));
-                results.insert("snippets_open_escape".into(), json!("pointer"));
-            } else {
-                results.insert("snippets_open_escape".into(), json!("clipped_or_unreachable"));
-            }
+            assert!(visible_pick(h, popup, "Snippets…"));
+            assert!(h.raw.state().host_has_dialog("snippets"));
+            h.key(egui::Key::Escape);
+            assert!(!h.raw.state().host_has_dialog("snippets"));
+            results.insert("snippets_open_escape".into(), json!("pointer"));
             h.dismiss();
             if state != MenuState::Typst {
                 let popup = h.open(root);
-                if visible_pick(h, popup, "Symbol…") {
-                    assert!(h.raw.state().host_has_dialog(dialogs::SYMBOL));
-                    h.key(egui::Key::Escape);
-                    assert!(!h.raw.state().symbol_open && !h.raw.state().host_has_dialog(dialogs::SYMBOL));
-                    results.insert("symbol_open_escape".into(), json!("pointer"));
-                } else {
-                    results.insert("symbol_open_escape".into(), json!("clipped_or_unreachable"));
-                }
+                assert!(visible_pick(h, popup, "Symbol…"));
+                assert!(h.raw.state().host_has_dialog(dialogs::SYMBOL));
+                h.key(egui::Key::Escape);
+                assert!(!h.raw.state().symbol_open && !h.raw.state().host_has_dialog(dialogs::SYMBOL));
+                results.insert("symbol_open_escape".into(), json!("pointer"));
             }
         }
         RootMenu::View => {
@@ -760,25 +827,21 @@ fn run_root(h: &mut MenuHarness, case: Case, state: MenuState, root: RootMenu, p
                 h.at(bold, egui::accesskit::Action::Click);
                 assert!(h.raw.state().session.active_document().is_none());
                 results.insert("disabled_bold_click_inert".into(), json!(true));
-            } else if bold.full_hit(h.raw.ctx.content_rect()) {
+            } else {
+                assert!(bold.full_hit(h.raw.ctx.content_rect()));
                 h.at(bold, egui::accesskit::Action::Focus);
                 let rows = h.menu(popup);
                 assert!(row(&rows, "Bold").focused);
                 results.insert("bold_focus_only".into(), json!(true));
-            } else {
-                results.insert("bold_focus_only".into(), json!("clipped_or_unreachable"));
             }
         }
         RootMenu::Help => {
             let (label, key) = if case.width == 1920 { ("About PHO Typeset", dialogs::ABOUT) } else { ("Keyboard shortcuts", dialogs::SHORTCUTS_ID) };
-            if visible_pick(h, popup, label) {
-                assert!(h.raw.state().host_has_dialog(key));
-                h.key(egui::Key::Escape);
-                assert!(!h.raw.state().host_has_dialog(key));
-                results.insert("help_open_escape".into(), json!(label));
-            } else {
-                results.insert("help_open_escape".into(), json!("clipped_or_unreachable"));
-            }
+            assert!(visible_pick(h, popup, label));
+            assert!(h.raw.state().host_has_dialog(key));
+            h.key(egui::Key::Escape);
+            assert!(!h.raw.state().host_has_dialog(key));
+            results.insert("help_open_escape".into(), json!(label));
         }
     }
     h.dismiss();
@@ -796,7 +859,7 @@ fn control_case(case: Case, state: MenuState) {
         let rows = h.menu(popup);
         let mut record = inventory(&h, case, state, root, popup, &rows);
         record["roots"] = json!(roots);
-        let popup = if matches!(root, RootMenu::File | RootMenu::Edit) {
+        let popup = if !matches!(root, RootMenu::Help) {
             record["groups"] = grouped_inventory(&mut h, root, state);
             h.open(root)
         } else {
@@ -929,11 +992,15 @@ fn m1b_grouped_short_viewport_paint_and_native_back() {
         let fixture = Fixture::new();
         let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
         let proof = SourceProof::new(h.raw.state());
-        for root in [RootMenu::File, RootMenu::Edit] {
+        for root in RootMenu::ALL {
             let popup = h.open(root);
             let rows = h.menu(popup);
             inventory(&h, case, MenuState::Latex, root, popup, &rows);
-            grouped_inventory(&mut h, root, MenuState::Latex);
+            if matches!(root, RootMenu::Help) {
+                h.dismiss();
+            } else {
+                grouped_inventory(&mut h, root, MenuState::Latex);
+            }
             proof.unchanged(&h, &fixture, case);
         }
     }
@@ -974,6 +1041,129 @@ fn m1b_grouped_file_edit_safe_leaf_pointer_and_accesskit() {
         h.key(egui::Key::Escape);
         assert!(!h.raw.state().host_has_dialog("replace-project"));
         proof.unchanged(&h, &fixture, case);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// Open a category by actual pointer hover or AT activation. The child
+/// must be the native popup layer owned by this exact live opener.
+fn open_group(h: &mut MenuHarness, root: RootMenu, group: &'static str, pointer: bool) -> Id {
+    let popup = h.open(root);
+    let rows = h.menu(popup);
+    let opener = row(&rows, group);
+    let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+    if pointer {
+        assert!(h.hover(opener), "actual category is not reachable {group}");
+    } else {
+        h.at(opener, egui::accesskit::Action::Click);
+    }
+    assert!(!h.menu(child).is_empty(), "actual child did not open {group}");
+    child
+}
+
+#[test]
+fn m1b_other_menus_without_project_or_native_chrome() {
+    let case = Case { width: 900, height: 600, percent: 125, language: "vi", theme: egui::Theme::Dark };
+    let fixture = Fixture::new();
+    let mut h = MenuHarness::new(case, &fixture, MenuState::NoProject, false);
+    for root in [RootMenu::Insert, RootMenu::View, RootMenu::Format, RootMenu::Help] {
+        let popup = h.open(root);
+        let rows = h.menu(popup);
+        inventory(&h, case, MenuState::NoProject, root, popup, &rows);
+        if matches!(root, RootMenu::Help) {
+            h.dismiss();
+        } else {
+            grouped_inventory(&mut h, root, MenuState::NoProject);
+        }
+    }
+    let child = open_group(&mut h, RootMenu::Format, "Styles", true);
+    let rows = h.menu(child);
+    let leaf = row(&rows, "Subsection");
+    assert!(leaf.disabled);
+    h.at(leaf, egui::accesskit::Action::Click);
+    h.dismiss();
+    let app = h.raw.state();
+    assert!(app.session.project().is_none() && app.session.active_document().is_none() && app.loaded_pdf.is_none());
+    assert!(!app.build_trusted && !app.session.status().is_running() && !app.dialog_open() && !app.palette.is_open());
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_other_menus_safe_leaf_activation_and_layout_alias() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 600, percent: 125, language, theme };
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+        let child = open_group(&mut h, RootMenu::Insert, "References", true);
+        let rows = h.menu(child);
+        h.pointer(row(&rows, "Import DOI…"));
+        assert!(h.raw.state().host_has_dialog(dialogs::DOI));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert!(h.raw.state().doi_fetch.is_none(), "opening DOI started a provider request");
+        h.key(egui::Key::Escape);
+        assert!(!h.raw.state().doi_open && !h.raw.state().host_has_dialog(dialogs::DOI));
+        proof.unchanged(&h, &fixture, case);
+
+        let child = open_group(&mut h, RootMenu::View, "Layout", false);
+        let rows = h.menu(child);
+        h.at(row(&rows, "Editor only"), egui::accesskit::Action::Click);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert_eq!(h.raw.state().pane_layout, PaneLayout::EditorOnly);
+        // Restore using the separate top Layout button, not another View
+        // child. The same implementation still exposes all layout leaves.
+        let rows = h.collect();
+        let top = rows.iter().find(|r| r.role == egui::Role::Button && r.label == i18n::t("Layout")).expect("existing top Layout button");
+        let response = h.raw.ctx.read_response(top.widget.id).unwrap();
+        let popup = egui::Popup::default_response_id(&response);
+        h.pointer(top);
+        assert!(egui::Popup::is_id_open(&h.raw.ctx, popup));
+        let rows = h.menu(popup);
+        h.pointer(row(&rows, "Split view"));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        proof.unchanged(&h, &fixture, case);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_other_menus_styles_edit_exactly_once_and_undo() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 600, percent: 125, language, theme };
+        for state in [MenuState::Latex, MenuState::Typst] {
+            let mut fixture = fixture(state);
+            let main = if state == MenuState::Typst { "main.typ" } else { "main.tex" };
+            fs::write(fixture.project.join(main), b"Method").unwrap();
+            fixture.before.iter_mut().find(|(name, _)| name == main).unwrap().1 = b"Method".to_vec();
+            let mut h = MenuHarness::new(case, &fixture, state, false);
+            let before = h.raw.state().session.revision();
+            let child = open_group(&mut h, RootMenu::Format, "Styles", language == "en");
+            let rows = h.menu(child);
+            let subsection = row(&rows, "Subsection");
+            assert!(subsection.full_hit(h.raw.ctx.content_rect()));
+            if language == "en" {
+                h.pointer(subsection);
+            } else {
+                h.at(subsection, egui::accesskit::Action::Focus);
+                assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(subsection.widget.id));
+                h.key(egui::Key::Enter);
+            }
+            assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+            let app = h.raw.state();
+            let expected = if state == MenuState::Typst { "== Method" } else { r"\subsection{Method}" };
+            assert_eq!(app.session.active_document().unwrap().text, expected);
+            assert!(app.session.active_document().unwrap().dirty);
+            assert_eq!(app.session.revision(), before + 1, "exactly one heading edit");
+            let popup = h.open(RootMenu::Edit);
+            assert!(visible_pick(&mut h, popup, "Undo"));
+            let app = h.raw.state();
+            assert_eq!(app.session.active_document().unwrap().text, "Method");
+            assert_eq!(app.session.revision(), before + 2);
+            assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
+            for (name, bytes) in &fixture.before {
+                assert_eq!(&fs::read(fixture.project.join(name)).unwrap(), bytes);
+            }
+        }
     }
     assert!(i18n::set_language("en"));
 }
@@ -1169,6 +1359,72 @@ fn m1b_file_edit_grouped_pictures() {
         record["elapsed_ms"] = json!(start.elapsed().as_millis());
         write_json(&out.join(format!("{name}.json")), &record);
         eprintln!("M1b capture PASS {name} {}x{}", image.width(), image.height());
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+#[ignore = "writes synthetic M1b-2 child menu evidence to fresh private ignored output"]
+fn m1b_other_menu_group_pictures() {
+    assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
+    assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
+    let out = private_root_menu_output();
+    let matrix = [
+        Case { width: 900, height: 600, percent: 100, language: "en", theme: egui::Theme::Light },
+        Case { width: 900, height: 600, percent: 100, language: "vi", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "en", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "vi", theme: egui::Theme::Light },
+    ];
+    let roots = [RootMenu::Insert, RootMenu::View, RootMenu::Format];
+    let mut plan = Vec::new();
+    for case in matrix {
+        for root in roots {
+            for (index, (group, _)) in grouped_leaves(root, MenuState::Latex).into_iter().enumerate() {
+                plan.push(json!({"case":case.metadata(), "root":root.label(), "group":group,
+                    "name":format!("{}-group-{index}", picture_name(root,case))}));
+            }
+        }
+    }
+    assert_eq!(plan.len(), 44);
+    write_json(&out.join("plan.json"), &json!(plan));
+    let _gpu = crate::snapshots::gpu_lock();
+    for case in matrix {
+        for root in roots {
+            let groups = grouped_leaves(root, MenuState::Latex);
+            for (index, (group, leaves)) in groups.into_iter().enumerate() {
+                let fixture = Fixture::new();
+                let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, true);
+                let proof = SourceProof::new(h.raw.state());
+                let child = open_group(&mut h, root, group, true);
+                let items = h.menu(child);
+                assert_eq!(items.len(), leaves.len());
+                let screen = h.raw.ctx.content_rect();
+                let rect = h.raw.ctx.memory(|memory| memory.area_rect(child)).expect("owned submenu area");
+                assert!(screen.expand(0.5).contains_rect(rect) && rect.width() <= 380.0);
+                for (label, enabled) in leaves {
+                    let item = row(&items, label);
+                    assert_eq!(!item.disabled, enabled);
+                    assert!(item.full_geometry(screen));
+                    assert_grouped_label_room(&h, item, label, false);
+                }
+                let image = crate::snapshots::render(&mut h.raw).expect("actual renderer for child menus");
+                assert_eq!(image.dimensions(), (case.width, case.height));
+                let name = format!("{}-group-{index}", picture_name(root, case));
+                let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join(format!("{name}.png"))).unwrap();
+                image.write_to(&mut file, image::ImageFormat::Png).unwrap();
+                file.flush().unwrap();
+                write_json(
+                    &out.join(format!("{name}.json")),
+                    &json!({
+                        "case":case.metadata(), "root":root.label(), "group":group, "area":bounds(rect),
+                        "rows":items.iter().map(|r| r.record(screen)).collect::<Vec<_>>()
+                    }),
+                );
+                h.dismiss();
+                proof.unchanged(&h, &fixture, case);
+                eprintln!("M1b-2 group capture PASS {name} {group}");
+            }
+        }
     }
     assert!(i18n::set_language("en"));
 }

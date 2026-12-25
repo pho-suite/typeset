@@ -2076,11 +2076,11 @@ fn heading_menu_inner(ui: &mut Ui, action_scope: Option<egui::Id>) -> Option<for
     chosen
 }
 
-pub(crate) fn format_menu(ui: &mut Ui, typst: bool) -> Option<format::FormatAction> {
+pub(crate) fn format_menu(ui: &mut Ui, typst: bool, enabled: bool) -> Option<format::FormatAction> {
     let mut chosen = None;
     // Ctrl/⌘ B and I, as Overleaf binds them.
     for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italics", format::FormatAction::Italic, "I")] {
-        if components::menu_item_key(ui, i18n::t(label), &components::chord(key), true).clicked() {
+        if components::menu_item_key(ui, i18n::t(label), &components::chord(key), enabled).clicked() {
             chosen = Some(action);
             ui.close();
         }
@@ -2092,27 +2092,42 @@ pub(crate) fn format_menu(ui: &mut Ui, typst: bool) -> Option<format::FormatActi
         ("Increase indentation", format::FormatAction::Indent),
         ("Decrease indentation", format::FormatAction::Outdent),
     ] {
-        if components::menu_item(ui, i18n::t(label), true).clicked() {
+        if components::menu_item(ui, i18n::t(label), enabled).clicked() {
             chosen = Some(action);
             ui.close();
         }
     }
     components::menu_separator(ui);
-    if let Some(action) = heading_menu(ui) {
-        chosen = Some(action);
-    }
-    if !typst {
-        components::menu_separator(ui);
-        for (label, action) in [
-            ("Center", format::FormatAction::Center),
-            ("Flush left", format::FormatAction::FlushLeft),
-            ("Flush right", format::FormatAction::FlushRight),
-        ] {
-            if components::menu_item(ui, i18n::t(label), true).clicked() {
+    let headings = format::HEADING_LABELS.map(|label| (label, None));
+    // Categories are navigation only; even without D their children are
+    // visible with the same disabled action predicates as the old flat menu.
+    components::grouped_submenu(ui, "format-styles", i18n::t("Styles"), &headings, false, |ui| {
+        ui.add_enabled_ui(enabled, |ui| {
+            if let Some(action) = heading_menu(ui) {
                 chosen = Some(action);
-                ui.close();
             }
-        }
+        });
+    });
+    if !typst {
+        components::grouped_submenu(
+            ui,
+            "format-alignment",
+            i18n::t("Alignment"),
+            &[("Center", None), ("Flush left", None), ("Flush right", None)],
+            false,
+            |ui| {
+                for (label, action) in [
+                    ("Center", format::FormatAction::Center),
+                    ("Flush left", format::FormatAction::FlushLeft),
+                    ("Flush right", format::FormatAction::FlushRight),
+                ] {
+                    if components::menu_item(ui, i18n::t(label), enabled).clicked() {
+                        chosen = Some(action);
+                        ui.close();
+                    }
+                }
+            },
+        );
     }
     chosen
 }
