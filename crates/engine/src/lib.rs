@@ -5608,6 +5608,209 @@ mod tests {
         assert_eq!(fs::read_to_string(main).unwrap(), "another external edit");
     }
 
+    /// The pre-existing "changed" contract is disk vs current buffer; a
+    /// dirty conflict is a separate fact from the same checked disk sample.
+    #[test]
+    fn r2_external_warning_distinguishes_local_edit_conflict_convergence_and_save() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let other = root.path().join("other.tex");
+        let base = "đề gốc\n";
+        let ours = "mine đề gốc\n";
+        fs::write(&main, base).unwrap();
+        fs::write(&other, "other\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&other).unwrap();
+        session.open_file(&main).unwrap();
+        let status = |session: &mut Session| session.execute("file.external_status", &json!({})).unwrap();
+        let initial = status(&mut session);
+        assert_eq!(initial["documents"].as_array().unwrap().len(), 2);
+        assert_eq!(initial["documents"][0]["changed"], false);
+        assert_eq!(initial["documents"][1]["changed"], false);
+        let main_path = session.active_document().unwrap().path.clone();
+        assert_eq!(initial["documents"][0]["path"], json!(main_path));
+
+        session.execute("file.insert", &json!({"text":"mine "})).unwrap();
+        let revision = session.revision();
+        let assert_dirty = |session: &Session, disk: &str| {
+            let doc = session.active_document().unwrap();
+            assert_eq!((&doc.path, doc.text.as_str(), doc.original.as_str(), doc.dirty), (&main_path, ours, base, true));
+            assert_eq!(session.revision(), revision);
+            assert_eq!(fs::read_to_string(&main).unwrap(), disk);
+            assert_eq!(fs::read_to_string(&other).unwrap(), "other\n");
+            assert_eq!(session.documents().len(), 2);
+        };
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], true, "legacy buffer-difference field must remain true");
+        assert_eq!(row["dirty_conflict"], false, "memory-only edit must not be a dirty external conflict: {row}");
+        assert_eq!(row["dirty"], true);
+        assert_eq!(row["deleted"], false);
+        assert_eq!(row["unreadable"], false);
+        assert_eq!(row["index"], 0);
+        assert_eq!(row["path"], json!(main_path));
+        assert_dirty(&session, base);
+
+        fs::write(&main, "external\n").unwrap();
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], true);
+        assert_eq!(row["dirty_conflict"], true);
+        assert_dirty(&session, "external\n");
+        assert!(matches!(session.save_active(), Err(EngineError::SourceChanged(_))));
+        assert_dirty(&session, "external\n");
+
+        fs::write(&main, base).unwrap();
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], true);
+        assert_eq!(row["dirty_conflict"], false);
+        assert_dirty(&session, base);
+
+        fs::write(&main, ours).unwrap();
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], false);
+        assert_eq!(row["dirty_conflict"], false);
+        assert_eq!(row["dirty"], true, "poll may not mark converged source saved");
+        assert_dirty(&session, ours);
+        // Explicit save remains the only operation that acknowledges this
+        // content and updates original/dirty/revision.
+        session.save_active().unwrap();
+        let doc = session.active_document().unwrap();
+        assert_eq!((doc.text.as_str(), doc.original.as_str(), doc.dirty), (ours, ours, false));
+        assert_ne!(session.revision(), revision);
+        assert_eq!(fs::read_to_string(&main).unwrap(), ours);
+
+        fs::write(&main, "clean external\n").unwrap();
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], true);
+        assert_eq!(row["dirty_conflict"], false);
+        assert!(!session.active_document().unwrap().dirty);
+        assert!(session.reload_clean_document(0).unwrap());
+        assert_eq!(session.active_document().unwrap().original, "clean external\n");
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], false);
+        assert_eq!(row["dirty_conflict"], false);
+        session.execute("file.insert", &json!({"text":"next "})).unwrap();
+        let row = status(&mut session)["documents"][0].clone();
+        assert_eq!(row["changed"], true);
+        assert_eq!(row["dirty_conflict"], false);
+        assert_eq!(session.active_document().unwrap().text, "next clean external\n");
+        assert_eq!(fs::read_to_string(&main).unwrap(), "clean external\n");
+    }
+
+    #[test]
+    fn r2_external_warning_preserves_unreadable_deleted_and_symlink_guards() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("project");
+        fs::create_dir(&project).unwrap();
+        let main = project.join("main.tex");
+        fs::write(&main, "original\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(&project).unwrap();
+        session.execute("file.insert", &json!({"text":"mine "})).unwrap();
+        let revision = session.revision();
+        let dirty = |session: &Session| {
+            let doc = session.active_document().unwrap();
+            assert_eq!((doc.text.as_str(), doc.original.as_str(), doc.dirty), ("mine original\n", "original\n", true));
+            assert_eq!(session.revision(), revision);
+        };
+        let row = |session: &mut Session| session.execute("file.external_status", &json!({})).unwrap()["documents"][0].clone();
+
+        fs::write(&main, [0xff, 0xfe]).unwrap();
+        let invalid = row(&mut session);
+        assert_eq!(invalid["deleted"], false);
+        assert_eq!(invalid["unreadable"], true);
+        assert_eq!(invalid["changed"], false);
+        assert_eq!(invalid["dirty_conflict"], false);
+        assert!(session.save_active().is_err());
+        assert_eq!(fs::read(&main).unwrap(), [0xff, 0xfe]);
+        dirty(&session);
+
+        fs::remove_file(&main).unwrap();
+        let absent = row(&mut session);
+        assert_eq!(absent["deleted"], true);
+        assert_eq!(absent["unreadable"], false);
+        assert_eq!(absent["changed"], false);
+        assert_eq!(absent["dirty_conflict"], false);
+        assert!(session.save_active().is_err());
+        assert!(!main.exists());
+        dirty(&session);
+        #[cfg(unix)]
+        {
+            let outside = root.path().join("outside.tex");
+            fs::write(&outside, "outside sentinel\n").unwrap();
+            std::os::unix::fs::symlink(&outside, &main).unwrap();
+            let linked = row(&mut session);
+            assert_eq!(linked["deleted"], false);
+            assert_eq!(linked["unreadable"], true);
+            assert_eq!(linked["changed"], false);
+            assert_eq!(linked["dirty_conflict"], false);
+            assert!(matches!(session.save_active(), Err(EngineError::SourceChanged(_))));
+            assert!(fs::symlink_metadata(&main).unwrap().file_type().is_symlink());
+            assert_eq!(fs::read_to_string(&outside).unwrap(), "outside sentinel\n");
+            dirty(&session);
+        }
+    }
+
+    #[test]
+    fn r2_external_warning_uses_restored_and_merged_original_baselines() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let base = "1\n2\n3\n4\n5\n6\n7\n8\n";
+        let ours = "mine 1\n2\n3\n4\n5\n6\n7\n8\n";
+        let theirs = "1\n2\n3\n4\n5\n6\nSEVEN\n8\n";
+        let merged = "mine 1\n2\n3\n4\n5\n6\nSEVEN\n8\n";
+        fs::write(&main, base).unwrap();
+        let mut first = Session::with_recovery(storage.path().into());
+        first.open_project(root.path()).unwrap();
+        first.execute("file.insert", &json!({"text":"mine "})).unwrap();
+        first.execute("recovery.checkpoint", &json!({})).unwrap();
+        drop(first);
+        let mut session = Session::with_recovery(storage.path().into());
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.execute("recovery.restore", &json!({})).unwrap()["conflicts"], 0);
+        let row = |session: &mut Session| session.execute("file.external_status", &json!({})).unwrap()["documents"][0].clone();
+        let recovered_revision = session.revision();
+        assert_eq!(row(&mut session)["changed"], true);
+        assert_eq!(row(&mut session)["dirty_conflict"], false);
+        let doc = session.active_document().unwrap();
+        assert_eq!((doc.text.as_str(), doc.original.as_str(), doc.dirty), (ours, base, true));
+        assert_eq!(session.revision(), recovered_revision);
+        assert_eq!(fs::read_to_string(&main).unwrap(), base);
+
+        fs::write(&main, theirs).unwrap();
+        assert_eq!(row(&mut session)["dirty_conflict"], true);
+        assert!(matches!(session.save_active(), Err(EngineError::SourceChanged(_))));
+        assert_eq!(session.revision(), recovered_revision);
+        assert_eq!(fs::read_to_string(&main).unwrap(), theirs);
+        let preview = session.execute("file.merge_preview", &json!({})).unwrap();
+        assert_eq!(preview["conflict"], false);
+        assert_eq!(preview["merged"], merged);
+        let token = preview["token"].as_u64().unwrap();
+        assert_eq!(session.execute("file.merge_apply", &json!({"token":token})).unwrap()["changed"], true);
+        let merged_revision = session.revision();
+        let doc = session.active_document().unwrap();
+        assert_eq!((doc.text.as_str(), doc.original.as_str(), doc.dirty), (merged, theirs, true));
+        assert_eq!(fs::read_to_string(&main).unwrap(), theirs);
+        assert_eq!(row(&mut session)["changed"], true);
+        assert_eq!(row(&mut session)["dirty_conflict"], false);
+        assert_eq!(session.revision(), merged_revision);
+
+        fs::write(&main, "later external\n").unwrap();
+        assert_eq!(row(&mut session)["dirty_conflict"], true);
+        assert!(matches!(session.save_active(), Err(EngineError::SourceChanged(_))));
+        assert_eq!(session.active_document().unwrap().text, merged);
+        assert_eq!(session.active_document().unwrap().original, theirs);
+        assert_eq!(session.revision(), merged_revision);
+        assert_eq!(fs::read_to_string(&main).unwrap(), "later external\n");
+        fs::write(&main, theirs).unwrap();
+        assert_eq!(row(&mut session)["dirty_conflict"], false);
+        session.save_active().unwrap();
+        assert_eq!(fs::read_to_string(&main).unwrap(), merged);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(session.active_document().unwrap().original, merged);
+    }
+
     #[test]
     fn external_changes_and_deletion_never_overwrite_dirty_source_on_save() {
         let root = tempfile::tempdir().unwrap();
