@@ -406,6 +406,18 @@ pub fn menu_item_key(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool) ->
     menu_row(ui, label, Some(shortcut), None, false, enabled, None)
 }
 
+/// A source-editing leaf in the editor root menus. Enter/Space belongs
+/// to the focused menu row, not to the editor that receives focus once
+/// the action has updated its cursor. Match the adaptive toolbar ownership
+/// without changing ordinary menus, categories, or global shortcuts.
+pub(crate) fn editor_menu_edit(ui: &mut Ui, label: &str, shortcut: Option<&str>, enabled: bool) -> bool {
+    let response = menu_row(ui, label, shortcut, None, false, enabled, None);
+    if response.clicked() && response.has_focus() {
+        crate::review_panel::consume_activation_text(ui);
+    }
+    response.clicked()
+}
+
 /// The existing row face with a stable explicit action ID, for adaptive editor
 /// popups only. Other menu controls retain the same ID and input handling.
 pub(crate) fn toolbar_menu_item(ui: &mut Ui, id: egui::Id, label: &str, shortcut: Option<&str>) -> Response {

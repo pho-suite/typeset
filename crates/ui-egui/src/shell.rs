@@ -916,11 +916,11 @@ impl PhoTypesetApp {
                 ui.close();
             }
         }
-        if components::menu_item(ui, i18n::t("Link"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Link"), None, true) {
             self.apply_format(format::FormatAction::Link);
             ui.close();
         }
-        if components::menu_item(ui, i18n::t("Cross reference"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Cross reference"), None, true) {
             self.apply_format(format::FormatAction::CrossReference);
             ui.close();
         }
@@ -1037,28 +1037,28 @@ impl PhoTypesetApp {
     }
 
     fn insert_math_item(&mut self, ui: &mut Ui) {
-        if components::menu_item(ui, i18n::t("Math"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Math"), None, true) {
             self.apply_format(format::FormatAction::Math);
             ui.close();
         }
     }
 
     fn insert_figure_item(&mut self, ui: &mut Ui) {
-        if components::menu_item(ui, i18n::t("Figure"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Figure"), None, true) {
             self.insert_text_at_cursor(if self.is_typst() { TYPST_FIGURE } else { LATEX_FIGURE });
             ui.close();
         }
     }
 
     fn insert_table_item(&mut self, ui: &mut Ui) {
-        if components::menu_item(ui, i18n::t("Table"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Table"), None, true) {
             self.insert_text_at_cursor(if self.is_typst() { TYPST_TABLE } else { LATEX_TABLE });
             ui.close();
         }
     }
 
     fn insert_equation_item(&mut self, ui: &mut Ui) {
-        if components::menu_item(ui, i18n::t("Equation"), true).clicked() {
+        if components::editor_menu_edit(ui, i18n::t("Equation"), None, true) {
             self.insert_text_at_cursor(if self.is_typst() { TYPST_EQUATION } else { LATEX_EQUATION });
             ui.close();
         }

@@ -1151,7 +1151,7 @@ fn m1b_other_menus_styles_edit_exactly_once_and_undo() {
             assert!(!egui::Popup::is_any_open(&h.raw.ctx));
             let app = h.raw.state();
             let expected = if state == MenuState::Typst { "== Method" } else { r"\subsection{Method}" };
-            assert_eq!(app.session.active_document().unwrap().text, expected);
+            assert_eq!(app.session.active_document().unwrap().text, expected, "Styles {language}/{state:?}");
             assert!(app.session.active_document().unwrap().dirty);
             assert_eq!(app.session.revision(), before + 1, "exactly one heading edit");
             let popup = h.open(RootMenu::Edit);
@@ -1166,6 +1166,41 @@ fn m1b_other_menus_styles_edit_exactly_once_and_undo() {
         }
     }
     assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_other_menus_math_keyboard_owns_activation_text() {
+    for state in [MenuState::Latex, MenuState::Typst] {
+        let case = Case { width: 900, height: 600, percent: 125, language: "en", theme: egui::Theme::Light };
+        let mut fixture = fixture(state);
+        let main = if state == MenuState::Typst { "main.typ" } else { "main.tex" };
+        fs::write(fixture.project.join(main), b"Method").unwrap();
+        fixture.before.iter_mut().find(|(name, _)| name == main).unwrap().1 = b"Method".to_vec();
+        let mut h = MenuHarness::new(case, &fixture, state, false);
+        assert_eq!(h.raw.state().cursor_char, 0);
+        assert_eq!(h.raw.state().session.active_document().unwrap().text, "Method");
+        let before = h.raw.state().session.revision();
+        let popup = if state == MenuState::Typst { h.open(RootMenu::Insert) } else { open_group(&mut h, RootMenu::Insert, "Math", false) };
+        let rows = h.menu(popup);
+        let math = row(&rows, "Math");
+        h.at(math, egui::accesskit::Action::Focus);
+        assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(math.widget.id));
+        h.key(egui::Key::Enter);
+        let app = h.raw.state();
+        assert_eq!(app.session.active_document().unwrap().text, "$$Method", "Math {state:?}");
+        assert_eq!(app.session.revision(), before + 1);
+        assert!(app.session.active_document().unwrap().dirty);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        let popup = h.open(RootMenu::Edit);
+        assert!(visible_pick(&mut h, popup, "Undo"));
+        let app = h.raw.state();
+        assert_eq!(app.session.active_document().unwrap().text, "Method");
+        assert_eq!(app.session.revision(), before + 2);
+        assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
+        for (name, bytes) in &fixture.before {
+            assert_eq!(&fs::read(fixture.project.join(name)).unwrap(), bytes);
+        }
+    }
 }
 
 fn private_root_menu_output() -> PathBuf {

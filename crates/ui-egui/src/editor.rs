@@ -2066,7 +2066,7 @@ fn heading_menu_inner(ui: &mut Ui, action_scope: Option<egui::Id>) -> Option<for
             components::menu_item(ui, i18n::t(label), true)
         };
         if response.clicked() && (action_scope.is_none() || chosen.is_none()) {
-            if action_scope.is_some() && response.has_focus() {
+            if response.has_focus() {
                 crate::review_panel::consume_activation_text(ui);
             }
             chosen = Some(format::FormatAction::Heading(level as u8));
@@ -2080,7 +2080,7 @@ pub(crate) fn format_menu(ui: &mut Ui, typst: bool, enabled: bool) -> Option<for
     let mut chosen = None;
     // Ctrl/⌘ B and I, as Overleaf binds them.
     for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italics", format::FormatAction::Italic, "I")] {
-        if components::menu_item_key(ui, i18n::t(label), &components::chord(key), enabled).clicked() {
+        if components::editor_menu_edit(ui, i18n::t(label), Some(&components::chord(key)), enabled) {
             chosen = Some(action);
             ui.close();
         }
@@ -2092,7 +2092,7 @@ pub(crate) fn format_menu(ui: &mut Ui, typst: bool, enabled: bool) -> Option<for
         ("Increase indentation", format::FormatAction::Indent),
         ("Decrease indentation", format::FormatAction::Outdent),
     ] {
-        if components::menu_item(ui, i18n::t(label), enabled).clicked() {
+        if components::editor_menu_edit(ui, i18n::t(label), None, enabled) {
             chosen = Some(action);
             ui.close();
         }
@@ -2121,7 +2121,7 @@ pub(crate) fn format_menu(ui: &mut Ui, typst: bool, enabled: bool) -> Option<for
                     ("Flush left", format::FormatAction::FlushLeft),
                     ("Flush right", format::FormatAction::FlushRight),
                 ] {
-                    if components::menu_item(ui, i18n::t(label), enabled).clicked() {
+                    if components::editor_menu_edit(ui, i18n::t(label), None, enabled) {
                         chosen = Some(action);
                         ui.close();
                     }
