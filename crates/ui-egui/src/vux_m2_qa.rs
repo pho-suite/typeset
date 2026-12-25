@@ -879,7 +879,7 @@ fn activate(h: &mut MenuHarness, command: C, route: Route) -> Value {
         }
         Route::Rail => {
             assert_eq!(command, C::FindInProject);
-            let t = unique(h, Role::Button, "Project search");
+            let t = unique(h, Role::Tab, "Project search");
             click(h, &t);
         }
         Route::TopHistory => {
@@ -913,7 +913,7 @@ fn outcome(h: &mut MenuHarness, c: C) -> Value {
         }
         C::ZoomIn | C::ZoomOut | C::FitWidth => {
             let (p, z, fit) = h.raw.state().pdf.workspace_view();
-            assert_eq!(p, 0);
+            assert_eq!(p, 1);
             if c == C::FitWidth {
                 assert!(fit);
             } else {
@@ -928,8 +928,40 @@ fn outcome(h: &mut MenuHarness, c: C) -> Value {
         }
         C::WordCount => {
             assert!(h.raw.state().host_has_dialog(dialogs::WORD_COUNT));
-            assert!(observed(h).iter().any(|r| r.role == Role::Label && r.label == "Words"));
-            json!({"word_count_read_only":true})
+            let Some(dialogs::AppDialog::WordCount { stats }) =
+                h.raw.state().dialogs.get_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::WORD_COUNT))
+            else {
+                panic!("actual WordCount host")
+            };
+            let words = stats.words;
+            let modal = unique(h, Role::Dialog, "Word count");
+            let modal_bounds = modal.widget.map(|w| w.rect).or(modal.at_bounds).expect("actual modal region");
+            let all = observed(h);
+            let label = all
+                .iter()
+                .find(|r| {
+                    r.role == Role::Label
+                        && r.label == i18n::t("Total words")
+                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|b| modal_bounds.contains(b.center()))
+                })
+                .expect("actual localized total words row");
+            let label_bounds = label.widget.map(|w| w.rect).or(label.at_bounds).unwrap();
+            let value = all
+                .iter()
+                .find(|r| {
+                    r.role == Role::Label
+                        && r.label == words.to_string()
+                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|b| {
+                            modal_bounds.contains(b.center())
+                                && (b.center().y - label_bounds.center().y).abs() < 3.0
+                                && b.center().x > label_bounds.center().x
+                        })
+                })
+                .expect("actual total words value in row");
+            let region = value.widget.map(|w| w.rect).or(value.at_bounds);
+            let paint = text_paint(h, region, &words.to_string());
+            assert_eq!(paint["matching_paint_observed"], true);
+            json!({"word_count_read_only":true,"total_words":words,"actual_localized_label":label.label,"actual_value_paint":true})
         }
         _ => panic!("unsafe outcome"),
     }
@@ -943,7 +975,7 @@ fn reset_for_route(h: &mut MenuHarness, c: C) {
     a.right_tab = if c == C::ShowPdf { RightTab::Log } else { RightTab::Preview };
     a.side_tab = SideTab::Files;
     a.show_left = true;
-    a.pdf.restore_workspace_view((0, 1.0, false));
+    a.pdf.restore_workspace_view((1, 1.0, false));
     h.frames();
 }
 fn cleanup(h: &mut MenuHarness, c: C) {
@@ -953,7 +985,7 @@ fn cleanup(h: &mut MenuHarness, c: C) {
             for (key, shift) in [(egui::Key::F, false), (egui::Key::K, false), (egui::Key::G, true)] {
                 shortcut(h, key, shift);
                 assert!(h.raw.state().host_has_dialog(dialogs::WORD_COUNT) && !h.raw.state().palette.is_open());
-                assert_eq!(h.raw.state().side_tab, SideTab::Files);
+                assert!(h.raw.state().side_tab == SideTab::Files);
                 assert!(!observed(h).iter().any(|r| r.role == Role::TextInput && r.label == i18n::t("Find")));
             }
         }
