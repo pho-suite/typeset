@@ -329,11 +329,22 @@ pub(crate) fn grouped_submenu(
     if ui.is_rect_visible(arrow) {
         ui.painter().add(egui::menu::SubMenuButton::arrow_shape(arrow, theme::tokens(ui).text_primary));
     }
-    let suppressed = response.id.with("escape-hover-suppression");
+    let suppressed = response.id.with("keyboard-back-hover-suppression");
     let pointer_changed = ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO || input.pointer.any_click());
-    let explicit_open = response.clicked() || (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::ArrowRight)));
+    let (open_key, back_key) =
+        if ui.style().right_to_left { (egui::Key::ArrowLeft, egui::Key::ArrowRight) } else { (egui::Key::ArrowRight, egui::Key::ArrowLeft) };
+    let explicit_open = response.clicked() || (response.has_focus() && ui.input(|input| input.key_pressed(open_key)));
     if pointer_changed || explicit_open {
         ui.data_mut(|data| data.remove::<bool>(suppressed));
+    }
+    // Native SubMenu handles the arrow towards its parent. Record only a
+    // real back-key in this owned child's live focus layer, without
+    // consuming the key or closing the native stack ourselves. In a
+    // repeated pass the pointer can still be stationary over the opener.
+    let child_focused =
+        ui.memory(|memory| memory.focused()).and_then(|id| ui.ctx().read_response(id)).is_some_and(|focused| focused.layer_id.id == child);
+    if opened && child_focused && !pointer_changed && ui.input(|input| input.key_pressed(back_key)) {
+        ui.data_mut(|data| data.insert_temp(suppressed, true));
     }
     let escape = opened && response.enabled() && widgets::escape_pressed(ui);
     let clipped = !response.interact_rect.is_positive() || !response.interact_rect.expand(0.5).contains_rect(response.rect);
@@ -344,7 +355,9 @@ pub(crate) fn grouped_submenu(
             // Prevent a stationary pointer over the category from reopening the menu on the next pass.
             ui.data_mut(|data| data.insert_temp(suppressed, true));
         }
-    } else if !clipped && !ui.data(|data| data.get_temp::<bool>(suppressed).unwrap_or(false)) {
+    } else if !clipped && (opened || !ui.data(|data| data.get_temp::<bool>(suppressed).unwrap_or(false))) {
+        // While open, let native SubMenu complete the Left/Right close and
+        // focus transfer. The suppression affects only a later hover-open.
         let config = egui::menu::MenuConfig::new().close_behavior(if close_on_pick {
             egui::PopupCloseBehavior::CloseOnClick
         } else {
@@ -353,6 +366,11 @@ pub(crate) fn grouped_submenu(
         egui::menu::SubMenu::new().config(config).show(ui, &response, |ui| fit_grouped_menu(ui, salt, rows, contents));
     }
     let expanded = egui::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(child));
+    if opened && !expanded && response.has_focus() && !pointer_changed {
+        // The native stack completed a focus-return dismissal; a stationary
+        // pointer must not undo it even if the original key was consumed.
+        ui.data_mut(|data| data.insert_temp(suppressed, true));
+    }
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_has_popup(egui::accesskit::HasPopup::Menu);
         node.set_expanded(expanded);

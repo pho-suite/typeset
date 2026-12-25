@@ -310,7 +310,7 @@ trước polish:
    **Engine clean reload:** thêm `reload_clean_document(index)`; nội dung không đổi là no-op,
    thay đổi cập nhật original/text/revision và indexes; dirty/deleted/unreadable giữ buffer.
    Regression Unicode/dirty/deletion, workspace tests/clippy/fmt đạt, diff review không finding.
-   **Explicit UI reload:** File → Reload clean file from disk, disabled cho dirty/pending draft;
+   **Explicit UI reload:** File → File on disk → Reload clean file from disk, disabled cho dirty/pending draft;
    dùng command `file.reload_clean`, reset Source/line/Visual undo và stale Find match khi đổi
    nội dung, deferred Source undo reset nếu editor chưa render. Không tự polling mỗi frame.
    Đã sửa findings stale Find/PDF-only undo và test path canonicalization; review lại sạch,

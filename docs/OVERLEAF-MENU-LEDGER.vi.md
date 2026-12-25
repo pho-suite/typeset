@@ -12,6 +12,8 @@ Không cấp quyền build, thay đổi quyền, gọi mạng, schema lưu trữ
 
 **Trạng thái hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md). M0 #54 đã merge chỉ kiểm kê. Mục 1–7 giữ bản rà lịch sử và vị trí đề xuất. Mục 8 mới đối chiếu runtime đã merge đến #60 tại main chính xác `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; dùng predicate và ranh giới handler hiện tại ở đó, rồi kiểm lại ứng viên M1 thực trước khi thêm alias hay bỏ đường cũ.
 
+**Ghi chú đường vào M1b-1 (candidate):** File và Edit có cách nhóm gọn chỉ ở editor trong [M1b File/Edit](M1B-FILE-EDIT.vi.md); khi thay đổi merge, dùng đường vào một cấp ở đó thay các đường vào phẳng cũ bên dưới (đặc biệt File → File on disk và Edit → Search). Giữ nguyên phần kiểm kê lịch sử, guard và bằng chứng trước.
+
 ## 1. Cách đọc bảng
 
 Tên file code trong tài liệu thuộc `crates/ui-egui/src/` tại SHA đã kiểm kê.

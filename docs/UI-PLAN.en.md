@@ -313,7 +313,7 @@ before polish:
    **Engine clean reload:** added `reload_clean_document(index)`; unchanged content is a no-op,
    changes update original/text/revision and indexes; dirty/deleted/unreadable keep buffer.
    Unicode/dirty/deletion regression, workspace tests/clippy/fmt pass, diff review no findings.
-   **Explicit UI reload:** File → Reload clean file from disk, disabled for dirty/pending draft;
+   **Explicit UI reload:** File → File on disk → Reload clean file from disk, disabled for dirty/pending draft;
    uses command `file.reload_clean`, resets Source/line/Visual undo and stale Find match when content
    changes, deferred Source undo reset if editor has not rendered. No per-frame polling.
    Fixed stale Find/PDF-only undo findings and test path canonicalization; re-review clean,

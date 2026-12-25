@@ -447,6 +447,40 @@ fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
     }
 }
 
+/// The existing styled menu row paints its label after a mark column,
+/// with the shortcut or category arrow at the trailing inset. Independently
+/// measure the complete translated text and the painted trailing element
+/// against the *actual* widget rect, not just the accessibility name.
+fn assert_grouped_label_room(h: &MenuHarness, row: &Row, source: &str, arrow: bool) {
+    if row.role == egui::Role::CheckBox {
+        // Experimental retex is the unchanged native craft checkbox, not
+        // the menu_row face. Its actual hit rect is covered separately.
+        return;
+    }
+    let style = h.raw.ctx.global_style();
+    let measure = |text: &str, style_name: egui::TextStyle| {
+        let font = style_name.resolve(&style);
+        h.raw.ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER).size().x)
+    };
+    let keys = match source {
+        "Save" => Some("S"),
+        "Save all" => Some("Shift+S"),
+        "Open project…" => Some("O"),
+        "Undo" => Some("Z"),
+        "Redo" => Some("Shift+Z"),
+        "Select all" => Some("A"),
+        "Find…" => Some("F"),
+        "Find and replace…" => Some("Shift+F"),
+        "Find in project…" => Some("Shift+G"),
+        _ => None,
+    };
+    let trailing = if arrow { 14.0 } else { keys.map_or(0.0, |key| measure(&components::chord(key), egui::TextStyle::Small)) };
+    let rect = row.widget.rect;
+    let label_right = rect.left() + 2.0 * theme::spacing::SM + 14.0 + measure(&row.label, egui::TextStyle::Body);
+    let trailing_left = rect.right() - theme::spacing::SM - trailing;
+    assert!(label_right <= trailing_left + 0.5, "readable label/shortcut/arrow room {} {label_right} > {trailing_left} ({rect:?})", row.label);
+}
+
 /// Real submenu layer, using the actual opener's retained identity and stock
 /// hierarchy. Every leaf must be drawn exactly once at the approved path;
 /// do not accept a second flat copy or use an AT-only click as proof of geometry.
@@ -464,6 +498,9 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
         h.dismiss();
         let popup = h.open(root);
         let root_rows = h.menu(popup);
+        for (label, _) in &expected_root {
+            assert_grouped_label_room(h, row(&root_rows, label), label, grouped_leaves(root, state).iter().any(|(group, _)| group == label));
+        }
         let opener = row(&root_rows, group);
         h.at(opener, egui::accesskit::Action::Focus);
         let root_rows = h.menu(popup);
@@ -480,12 +517,24 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
             let item = row(&items, label);
             assert_eq!(!item.disabled, enabled, "wrong predicate {group}/{label}");
             assert!(item.full_geometry(screen), "clipped child row {group}/{label}");
+            assert_grouped_label_room(h, item, label, false);
             assert!(!root_rows.iter().any(|r| r.label == item.label), "duplicate flat leaf {group}/{label}");
         }
         records.push(json!({"group": group, "bounds": bounds(rect), "rows": items.iter().map(|r| r.record(screen)).collect::<Vec<_>>()}));
         if let Some(last) = items.iter().rev().find(|r| !r.disabled) {
             h.at(last, egui::accesskit::Action::Focus);
             assert!(h.menu(child).iter().any(|r| r.widget.id == last.widget.id && r.focused));
+            // The pointer has deliberately remained over the category while
+            // AT moved focus into its actual child. Left must return through
+            // the native stack without reopening on that stationary pointer.
+            let pointer = h.raw.ctx.pointer_hover_pos();
+            assert!(pointer.is_some_and(|pos| opener.widget.rect.contains(pos)));
+            h.key(egui::Key::ArrowLeft);
+            assert_eq!(h.raw.ctx.pointer_hover_pos(), pointer);
+            assert!(h.menu(child).is_empty(), "stationary hover reopened child after Left: {group}");
+            assert!(row(&h.menu(popup), group).focused, "Left did not return focus: {group}");
+            h.key(egui::Key::ArrowRight);
+            assert_eq!(h.menu(child).len(), items.len(), "Right did not reopen child after Left: {group}");
         }
         h.key(egui::Key::Escape);
         assert!(h.menu(child).is_empty(), "Escape left child open {group}");
@@ -869,6 +918,24 @@ fn m1b_palette_pointer_open_escape_later_outside_click_and_shortcut() {
         h.key(egui::Key::Escape);
         assert_palette_closed(&h);
         proof.unchanged(&h, &fixture, case);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_grouped_short_viewport_paint_and_native_back() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 480, percent: 125, language, theme };
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+        for root in [RootMenu::File, RootMenu::Edit] {
+            let popup = h.open(root);
+            let rows = h.menu(popup);
+            inventory(&h, case, MenuState::Latex, root, popup, &rows);
+            grouped_inventory(&mut h, root, MenuState::Latex);
+            proof.unchanged(&h, &fixture, case);
+        }
     }
     assert!(i18n::set_language("en"));
 }
