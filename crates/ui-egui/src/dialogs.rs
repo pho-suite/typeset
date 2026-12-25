@@ -3724,6 +3724,14 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) -> Option<AppDialogResult
                 t("Stop TeX at the first error instead of trying to finish the PDF"),
                 latex,
             );
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(t("External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear."))
+                        .small()
+                        .weak(),
+                )
+                .wrap(),
+            );
         }
         SettingsTab::Appearance => {
             field_row(ui, t("Theme"), t("Light, dark, or follow the system"), |ui| {

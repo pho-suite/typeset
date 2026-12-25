@@ -422,29 +422,10 @@ fn check_path(root: &Path, path: &Path, directory: bool) -> Result<(), BuildErro
     Ok(())
 }
 
-/// Run a trusted plan, poll for cancellation, and publish only this invocation's artifacts.
-/// Name prefix of the staging directory a build writes into before publishing.
+/// Name prefix of the fresh directory owned by this run's TempDir.
 const STAGE_PREFIX: &str = ".pho-typeset-build-";
-const STAGE_MARKER: &str = ".pho-typeset-stage-owner";
-/// Staging directories older than this were left by a build whose process was killed; no build
-/// runs this long, so they are removed before the next one.
-const STALE_STAGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Removes leftover staging directories in `dir` last modified more than `age` ago. Symlinks and
-/// files are left alone, and errors are ignored: a stale stage is only clutter.
-fn sweep_stale_stages(dir: &Path, age: Duration) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let is_stage = entry.file_name().to_str().is_some_and(|name| name.starts_with(STAGE_PREFIX));
-        let Ok(meta) = entry.path().symlink_metadata() else { continue };
-        let old = meta.modified().ok().and_then(|time| time.elapsed().ok()).is_some_and(|elapsed| elapsed > age);
-        let owned = entry.path().join(STAGE_MARKER).is_file();
-        if is_stage && owned && meta.is_dir() && old {
-            let _ = fs::remove_dir_all(entry.path());
-        }
-    }
-}
-
+/// Run a trusted plan, poll for cancellation, and publish only this invocation's artifacts.
 pub fn run(plan: &BuildPlan, cancel: Arc<AtomicBool>) -> Result<BuildOutcome, BuildError> {
     let started = Instant::now();
     if cancel.load(Ordering::Relaxed) {
@@ -462,9 +443,10 @@ pub fn run(plan: &BuildPlan, cancel: Arc<AtomicBool>) -> Result<BuildOutcome, Bu
     check_path(&plan.cwd, output_dir, true)?;
     // ponytail: build from scratch to avoid trusting latexmk's incremental no-op state. Add caching
     // only when dependency/command validation can prove that reused output matches this invocation.
-    sweep_stale_stages(output_dir, STALE_STAGE);
+    // A name prefix, an old timestamp or a marker does not prove ownership of an
+    // existing directory. Never inspect or sweep siblings, including stages from
+    // another process or a previous crash. Only this run's TempDir owns cleanup.
     let stage = tempfile::Builder::new().prefix(STAGE_PREFIX).tempdir_in(output_dir).map_err(output_error)?;
-    fs::write(stage.path().join(STAGE_MARKER), b"pho-typeset build staging\n").map_err(output_error)?;
     if !typst {
         for dir in &plan.tex_source_dirs {
             fs::create_dir_all(stage.path().join(dir)).map_err(output_error)?;
@@ -1033,28 +1015,6 @@ mod tests {
         assert!(error.to_string().contains("output exceeded"), "{error}");
     }
 
-    #[test]
-    fn sweeps_only_old_staging_directories() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join(".pho-typeset-build-old")).unwrap();
-        fs::write(dir.path().join(".pho-typeset-build-old/.pho-typeset-stage-owner"), "owned").unwrap();
-        fs::write(dir.path().join(".pho-typeset-build-old/main.aux"), "x").unwrap();
-        fs::create_dir(dir.path().join(".pho-typeset-build-user")).unwrap();
-        fs::write(dir.path().join(".pho-typeset-build-user/keep.txt"), "x").unwrap();
-        fs::write(dir.path().join(".pho-typeset-build-file"), "x").unwrap();
-        fs::create_dir(dir.path().join("sections")).unwrap();
-        // Everything counts as old with a zero age; only the staging directory goes.
-        sweep_stale_stages(dir.path(), Duration::ZERO);
-        assert!(!dir.path().join(".pho-typeset-build-old").exists());
-        assert!(dir.path().join(".pho-typeset-build-user").exists());
-        assert!(dir.path().join(".pho-typeset-build-file").exists());
-        assert!(dir.path().join("sections").exists());
-        // A fresh stage survives the real threshold.
-        fs::create_dir(dir.path().join(".pho-typeset-build-new")).unwrap();
-        sweep_stale_stages(dir.path(), STALE_STAGE);
-        assert!(dir.path().join(".pho-typeset-build-new").exists());
-    }
-
     use super::*;
 
     fn project() -> (tempfile::TempDir, Project) {
@@ -1109,6 +1069,232 @@ mod tests {
             assert_eq!(plan.engine, Engine::Latexmk, "{engine:?}");
             assert!(plan.args.iter().any(|arg| arg == flag), "{engine:?}: {:?}", plan.args);
         }
+    }
+
+    #[cfg(unix)]
+    fn age_directory(path: &Path) {
+        // Set directory mtime itself, not a child's mtime. No 24-hour sleep.
+        let old = std::time::SystemTime::now() - Duration::from_secs(48 * 60 * 60);
+        File::open(path).unwrap().set_times(fs::FileTimes::new().set_modified(old)).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn stage_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join(name);
+        fs::write(
+            &script,
+            format!("#!/bin/sh\nset -eu\nfor a; do case $a in -outdir=*) out=${{a#-outdir=}};; esac; done\n[ -d \"$out\" ]\n{body}\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    #[cfg(unix)]
+    fn stage_directory_after_ready(root: &Path, ready: &str) -> Option<PathBuf> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Ok(path) = fs::read_to_string(root.join(ready)) {
+                let path = PathBuf::from(path.trim_end());
+                if path.parent() == Some(root) && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(STAGE_PREFIX)) {
+                    return Some(path);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fp3b_never_sweeps_old_marker_or_unknown_siblings_during_fresh_compile() {
+        use std::os::unix::fs::symlink;
+        let (dir, project) = project();
+        let tools = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let source = fs::read(project.main()).unwrap();
+        let mut plan = plan(&project, &toolchain(), None).unwrap();
+        let root = plan.pdf_path.parent().unwrap();
+        fs::create_dir_all(root).unwrap();
+        let forged = root.join(".pho-typeset-build-forged");
+        let linked = root.join(".pho-typeset-build-linked-marker");
+        let unknown = root.join(".pho-typeset-build-unowned");
+        let recent = root.join(".pho-typeset-build-recent");
+        let linked_dir = root.join(".pho-typeset-build-linkdir");
+        let user_file = root.join(".pho-typeset-build-user-file");
+        for stage in [&forged, &linked, &unknown, &recent] {
+            fs::create_dir_all(stage.join("nested/deep")).unwrap();
+            fs::write(stage.join("nested/deep/user.tex"), b"do not remove source-like data").unwrap();
+            fs::write(stage.join("main.aux"), b"pre-existing auxiliary file").unwrap();
+        }
+        fs::write(forged.join(".pho-typeset-stage-owner"), b"pho-typeset build staging\n").unwrap();
+        fs::write(recent.join(".pho-typeset-stage-owner"), b"pho-typeset build staging\n").unwrap();
+        let marker = outside.path().join("marker");
+        fs::write(&marker, b"outside marker").unwrap();
+        symlink(&marker, linked.join(".pho-typeset-stage-owner")).unwrap();
+        symlink(outside.path(), &linked_dir).unwrap();
+        fs::write(&user_file, b"user file").unwrap();
+        for stage in [&forged, &linked, &unknown] {
+            age_directory(stage);
+        }
+        let recovery = dir.path().join(".test-recovery/draft.tex");
+        fs::create_dir_all(recovery.parent().unwrap()).unwrap();
+        fs::write(&recovery, b"unsaved recovery fixture").unwrap();
+        plan.program = stage_script(
+            tools.path(),
+            "fresh-compiler",
+            r#"
+[ ! -e "$out/main.aux" ]
+[ ! -e "$out/main.pdf" ]
+echo "$out" > fresh-stage
+printf 'new PDF' > "$out/main.pdf"
+printf 'new log' > "$out/main.log"
+printf 'new SyncTeX' > "$out/main.synctex.gz"
+printf 'new aux' > "$out/main.aux"
+"#,
+        );
+        let outcome = run(&plan, Arc::new(AtomicBool::new(false))).unwrap();
+        assert!(outcome.success && outcome.pdf_ready && outcome.synctex_ready);
+        assert_eq!(fs::read(&plan.pdf_path).unwrap(), b"new PDF");
+        assert_eq!(fs::read(&plan.log_path).unwrap(), b"new log");
+        assert_eq!(fs::read(&plan.synctex_path).unwrap(), b"new SyncTeX");
+        let first = PathBuf::from(fs::read_to_string(dir.path().join("fresh-stage")).unwrap().trim_end());
+        assert_eq!(first.parent(), Some(root));
+        assert!(!first.exists(), "only the completed invocation's staging folder is cleaned");
+        let again = run(&plan, Arc::new(AtomicBool::new(false))).unwrap();
+        assert!(again.success && again.pdf_ready);
+        let next = PathBuf::from(fs::read_to_string(dir.path().join("fresh-stage")).unwrap().trim_end());
+        assert_ne!(first, next);
+        assert!(!next.exists());
+        for stage in [&forged, &linked, &unknown, &recent] {
+            assert_eq!(fs::read(stage.join("nested/deep/user.tex")).unwrap(), b"do not remove source-like data");
+            assert_eq!(fs::read(stage.join("main.aux")).unwrap(), b"pre-existing auxiliary file");
+        }
+        assert_eq!(fs::read(forged.join(".pho-typeset-stage-owner")).unwrap(), b"pho-typeset build staging\n");
+        assert_eq!(fs::read_link(linked.join(".pho-typeset-stage-owner")).unwrap(), marker);
+        assert_eq!(fs::read(marker).unwrap(), b"outside marker");
+        assert_eq!(fs::read_link(linked_dir).unwrap(), outside.path());
+        assert_eq!(fs::read(user_file).unwrap(), b"user file");
+        assert_eq!(fs::read(project.main()).unwrap(), source);
+        assert_eq!(fs::read(recovery).unwrap(), b"unsaved recovery fixture");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fp3b_running_other_build_is_not_swept_and_cancel_keeps_last_good_outputs() {
+        let (dir, project) = project();
+        let tools = tempfile::tempdir().unwrap();
+        let mut running = plan(&project, &toolchain(), None).unwrap();
+        let mut second = plan(&project, &toolchain(), None).unwrap();
+        // The legacy marker is deliberately forged *inside* this synthetic active
+        // stage, then the test advances its mtime. It is not deletion authority.
+        running.program = stage_script(
+            tools.path(),
+            "waiting",
+            r#"
+printf 'unfinished PDF' > "$out/main.pdf"
+printf 'unfinished SyncTeX' > "$out/main.synctex.gz"
+printf 'live aux' > "$out/main.aux"
+printf 'pho-typeset build staging\n' > "$out/.pho-typeset-stage-owner"
+printf '%s\n' "$out" > ready-tmp
+mv ready-tmp ready
+n=0
+while [ "$n" -lt 1000 ]; do sleep .02; n=$((n+1)); done
+exit 1
+"#,
+        );
+        second.program = stage_script(
+            tools.path(),
+            "second",
+            r#"
+[ ! -e "$out/main.aux" ]
+printf 'accepted PDF' > "$out/main.pdf"
+printf 'accepted SyncTeX' > "$out/main.synctex.gz"
+printf 'accepted log' > "$out/main.log"
+printf '%s\n' "$out" > second-stage
+"#,
+        );
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let worker = std::thread::spawn(move || run(&running, worker_cancel));
+        let root = second.pdf_path.parent().unwrap();
+        let stage = stage_directory_after_ready(root, "ready");
+        if stage.is_none() {
+            cancel.store(true, Ordering::Relaxed);
+            let _ = worker.join();
+            panic!("fake compiler did not reach a live staging directory");
+        }
+        let stage = stage.unwrap();
+        age_directory(&stage);
+        let outcome = run(&second, Arc::new(AtomicBool::new(false)));
+        // Cancel and join on every assertion path after the second run, so a
+        // failing regression cannot leave a fake process running.
+        let untouched = fs::read(stage.join("main.aux")).ok().as_deref() == Some(b"live aux");
+        let second_stage = fs::read_to_string(dir.path().join("second-stage")).ok();
+        let still_running = !worker.is_finished();
+        cancel.store(true, Ordering::Relaxed);
+        let cancelled = worker.join().unwrap().unwrap();
+        let outcome = outcome.unwrap();
+        assert!(outcome.success && outcome.pdf_ready && outcome.synctex_ready);
+        assert!(untouched && still_running, "the active stage and process must survive the other build");
+        assert!(cancelled.cancelled && !cancelled.success && !cancelled.pdf_ready && !cancelled.synctex_ready);
+        assert!(!stage.exists(), "cancel cleans only its own stage");
+        let second_stage = PathBuf::from(second_stage.unwrap().trim_end());
+        assert_ne!(second_stage, stage);
+        assert!(!second_stage.exists());
+        assert_eq!(fs::read(&second.pdf_path).unwrap(), b"accepted PDF");
+        assert_eq!(fs::read(&second.synctex_path).unwrap(), b"accepted SyncTeX");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fp3b_typst_failed_run_preserves_prior_pdf_and_leftover_stage() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("main.typ");
+        fs::write(&main, b"= test").unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let tools = tempfile::tempdir().unwrap();
+        let compiler = tools.path().join("typst");
+        fs::write(
+            &compiler,
+            r#"#!/bin/sh
+set -eu
+for a; do out="$a"; done
+[ ! -e "$out" ]
+printf '%s\n' "$out" > seen-output
+if [ -f fail ]; then printf 'broken' > "$out"; exit 1; fi
+printf 'new PDF' > "$out"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
+        let chain = Toolchain { typst: Some(Tool { path: compiler, version: "typst 0.14.0".into() }), ..Default::default() };
+        let plan = plan(&project, &chain, None).unwrap();
+        let left = plan.pdf_path.parent().unwrap().join(".pho-typeset-build-old-typst");
+        fs::create_dir_all(&left).unwrap();
+        fs::write(left.join(".pho-typeset-stage-owner"), b"pho-typeset build staging\n").unwrap();
+        fs::write(left.join("main.pdf"), b"unknown existing bytes").unwrap();
+        age_directory(&left);
+        let first = run(&plan, Arc::new(AtomicBool::new(false))).unwrap();
+        assert!(first.success && first.pdf_ready);
+        let output = PathBuf::from(fs::read_to_string(dir.path().join("seen-output")).unwrap().trim_end());
+        let stage = output.parent().unwrap();
+        assert!(!stage.exists());
+        fs::write(dir.path().join("fail"), b"fail").unwrap();
+        let failure = run(&plan, Arc::new(AtomicBool::new(false))).unwrap();
+        assert!(!failure.success && !failure.pdf_ready && !failure.synctex_ready);
+        let next = PathBuf::from(fs::read_to_string(dir.path().join("seen-output")).unwrap().trim_end());
+        assert_ne!(output, next);
+        assert!(!next.parent().unwrap().exists());
+        assert_eq!(fs::read(&plan.pdf_path).unwrap(), b"new PDF");
+        assert_eq!(fs::read(left.join("main.pdf")).unwrap(), b"unknown existing bytes");
+        assert_eq!(fs::read(main).unwrap(), b"= test");
+        let before = fs::read(dir.path().join("seen-output")).unwrap();
+        let early = run(&plan, Arc::new(AtomicBool::new(true))).unwrap();
+        assert!(early.cancelled && !early.pdf_ready);
+        assert_eq!(fs::read(dir.path().join("seen-output")).unwrap(), before, "pre-cancelled build must not invoke a compiler");
     }
 
     /// A stand-in for pdfLaTeX: counts its runs in the project root, writes a label to the `.aux`

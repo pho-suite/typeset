@@ -868,6 +868,7 @@ fn geometry(h: &mut H, case: Case, variant: Variant) -> Value {
                 label(desc);
                 control(Role::Switch, key, None, disabled);
             }
+            label("External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.");
         }
         SettingsTab::Appearance => {
             label("Theme");
@@ -1202,6 +1203,30 @@ fn real_draft_controls_and_cancel_routes(strict_fit: bool) {
             json!({"case":case.metadata(),"actions":actions,"dismissal":dismissal,
             "live_preferences_source_and_private_state_unchanged":true,"synthetic_reopen_discarded_draft":true})
         );
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn fp3b_compiler_settings_note_is_passive_and_visible() {
+    for (width, height, language, theme) in [(900, 600, "vi", egui::Theme::Dark), (1366, 768, "en", egui::Theme::Light)] {
+        let case = Case { width, height, percent: 100, language, theme };
+        for variant in [Variant::Normal, Variant::Typst] {
+            let f = SettingsFixture::new(variant);
+            let (mut h, proof) = H::new(case, &f, SettingsTab::Compiler, false, true);
+            let label = i18n::t("External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.");
+            let all = h.collect();
+            let matches = all.iter().filter(|t| t.label.as_deref() == Some(label) && t.in_settings).collect::<Vec<_>>();
+            assert_eq!(matches.len(), 1, "one factual note in the actual Compiler page");
+            let note = matches[0];
+            assert_eq!(note.role, Role::Label);
+            assert!(note.widget.is_some_and(|w| !w.sense.senses_click() && w.visible));
+            assert_eq!(note.full(h.raw.ctx.content_rect()), Some(true), "the read-only note must not be clipped");
+            assert!(!h.raw.state().session.has_build_worker() && !h.raw.state().build_trusted);
+            proof.unchanged(&h, &f);
+            h.cancel();
+            proof.unchanged(&h, &f);
+        }
     }
     assert!(i18n::set_language("en"));
 }

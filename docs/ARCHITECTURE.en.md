@@ -85,8 +85,10 @@ diagnostics.
 
 - Runs in the background; a new build cancels the running one. A failed PDF does not replace the
   last good one.
-- Staging folders left behind (app killed) and older than 24 hours are cleaned before the next
-  build.
+- Each external build creates a fresh private staging directory. The current invocation cleans
+  its own TempDir normally, including cancellation. Never sweep older sibling directories:
+  a name, marker, or timestamp cannot prove ownership. Crash leftovers are preserved; there is
+  no verified persistent external-build cache to clear. See [FP3b](FP3B-FRESH-COMPILE.en.md).
 - `-shell-escape` only when the project is trusted and opts in in `pho-typeset.toml`.
 - **retex (experimental, Unix-only; Linux first):** `pho-typeset-cli retex` spawns a worker process
   from the binary itself (calls `worker_entry` at the top of `main`), sandboxes the project,
