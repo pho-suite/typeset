@@ -651,6 +651,7 @@ fn close_popup(h: &mut H, id: egui::Id, opener: &'static str, role: egui::Role, 
     let row_widget = row.widget.unwrap();
     let row_focus =
         row.focused && (h.raw.ctx.memory(|m| m.has_focus(row_widget.id)) || pho_ui::runtime::focus::is_focused(&h.raw.ctx, row_widget.id));
+    assert!(row_focus, "actual marker must own focus before Escape");
     h.key(egui::Key::Escape);
     assert!(!egui::Popup::is_id_open(&h.raw.ctx, id) && !egui::Popup::is_any_open(&h.raw.ctx), "Escape did not close current popup");
     let trigger = h.target(egui::Role::Button, i18n::t(opener));
@@ -660,6 +661,96 @@ fn close_popup(h: &mut H, id: egui::Id, opener: &'static str, role: egui::Role, 
     let craft = pho_ui::runtime::focus::is_focused(&h.raw.ctx, w.id);
     json!({"closed":true,"marker_live_focus_before_escape":row_focus,"at_opener_focus":trigger.focused,"egui_opener_focus":egui_focus,"craft_opener_focus":craft,"live_return":trigger.focused&&(egui_focus||craft)})
 }
+fn all_focus_returned(result: &Value) -> bool {
+    ["closed", "at_opener_focus", "egui_opener_focus", "craft_opener_focus"].iter().all(|key| result[*key] == true)
+}
+
+fn no_layout_focus(h: &mut H) {
+    let opener = h.target(egui::Role::Button, i18n::t("Layout"));
+    let id = opener.widget.unwrap().id;
+    assert!(!opener.focused && !h.raw.ctx.memory(|m| m.has_focus(id)) && !pho_ui::runtime::focus::is_focused(&h.raw.ctx, id));
+}
+
+// Representative compact/wide cases in the same private shell/fixture proof.
+fn layout_other_dismissals(h: &mut H, case: Case) {
+    let open = |h: &mut H| open_popup(h, i18n::t("Layout")).1;
+
+    let id = open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    let p = egui::pos2(100.0, case.height as f32 - 45.0);
+    assert!(!popup_area(h, id).contains(p));
+    h.mouse(p, true);
+    h.mouse(p, false);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id));
+    no_layout_focus(h);
+
+    let id = open(h);
+    let row = h.target(egui::Role::MenuItemRadio, i18n::t("Editor only"));
+    h.at(&row, Action::Focus);
+    h.at(&row, Action::Click);
+    assert_eq!(h.raw.state().pane_layout, PaneLayout::EditorOnly);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id));
+    no_layout_focus(h);
+    open(h);
+    h.click(egui::Role::MenuItemRadio, i18n::t("Split view"), false);
+    assert_eq!(h.raw.state().pane_layout, PaneLayout::Split);
+
+    let id = open(h);
+    h.button("Layout", false);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id), "opener toggle closes");
+    let code = h.target(egui::Role::RadioButton, i18n::t("Code"));
+    h.at(&code, Action::Focus);
+    h.frames(4);
+    no_layout_focus(h);
+
+    let old = open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    let swapped = if case.width == 900 { (1366.0, 768.0) } else { (900.0, 600.0) };
+    h.raw.set_size(vec2(swapped.0, swapped.1));
+    h.frames(8);
+    no_layout_focus(h); // a resize alone must not schedule a return
+    let current = h.target(egui::Role::Button, i18n::t("Layout"));
+    let current_id = popup_id(h, &current);
+    if current_id != old && !egui::Popup::is_id_open(&h.raw.ctx, current_id) {
+        h.key(egui::Key::Escape);
+        no_layout_focus(h); // no focus transfer to the replacement opener
+    }
+    if egui::Popup::is_any_open(&h.raw.ctx) {
+        let outside = egui::pos2(100.0, swapped.1 - 45.0);
+        h.mouse(outside, true);
+        h.mouse(outside, false);
+    }
+    h.raw.set_size(vec2(case.width as f32, case.height as f32));
+    h.frames(8);
+
+    for owner in ["palette", "dialog", "lifecycle"] {
+        open(h);
+        let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+        h.at(&row, Action::Focus);
+        match owner {
+            "palette" => h.raw.state_mut().palette.open(),
+            "dialog" => h.raw.state_mut().open_word_count(),
+            _ => {
+                let ctx = h.raw.ctx.clone();
+                h.raw.state_mut().confirm(&ctx, Confirmation::RecoverDrafts);
+            }
+        }
+        h.frames(4);
+        assert!(h.raw.state().palette.is_open() || h.raw.state().dialog_open());
+        h.key(egui::Key::Escape);
+        assert!(!h.raw.state().palette.is_open() && !h.raw.state().dialog_open(), "{owner} did not receive its Escape");
+        no_layout_focus(h);
+        // The overlay owns Escape; a retained stock popup is dismissed by an
+        // outside click, not by a second Escape falsely credited to that overlay.
+        if egui::Popup::is_any_open(&h.raw.ctx) {
+            h.mouse(p, true);
+            h.mouse(p, false);
+        }
+    }
+}
+
 fn selected(h: &mut H, label: &'static str) -> Target {
     let t = h.target(egui::Role::RadioButton, i18n::t(label));
     assert_eq!(t.toggled, Some(egui::accesskit::Toggled::True));
@@ -775,13 +866,8 @@ fn vux6_shell_child() {
         more["escape"] = close_popup(&mut h, id, "More editor toolbar items", egui::Role::Button, "Math");
         let (mut layout, id) = popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode");
         layout["escape"] = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Focus mode");
-        let returned = |result: &Value| {
-            ["closed", "at_opener_focus", "egui_opener_focus", "craft_opener_focus"]
-                .iter()
-                .all(|key| result["escape"][*key] == true)
-        };
-        assert!(returned(&more), "unrelated toolbar popup lost its live opener");
-        restored += usize::from(returned(&layout));
+        assert!(all_focus_returned(&more["escape"]), "unrelated toolbar popup lost its live opener");
+        restored += usize::from(all_focus_returned(&layout["escape"]));
         h.button("Hide panel", true);
         assert!(!h.raw.state().show_left);
         let hidden = geometry(&mut h, egui::Role::Tab, i18n::t("File tree"), false);
@@ -798,13 +884,32 @@ fn vux6_shell_child() {
         h.click(egui::Role::MenuItem, i18n::t("Focus mode"), false);
         assert!(h.raw.state().focus_mode);
         let focus = geometry(&mut h, egui::Role::RadioButton, i18n::t("Code"), true);
+        let opener = h.target(egui::Role::Button, i18n::t("Layout"));
+        let id = popup_id(&h, &opener);
+        if case.theme == egui::Theme::Light {
+            h.at(&opener, Action::Focus);
+            h.key(egui::Key::Enter);
+        } else {
+            h.at(&opener, Action::Click);
+        }
+        popup_area(&h, id);
+        let returned = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Exit focus mode");
+        assert!(all_focus_returned(&returned) && h.raw.state().focus_mode, "first Escape belongs only to Layout");
         h.key(egui::Key::Escape);
         assert!(!h.raw.state().focus_mode);
         assert_eq!(h.raw.state().workspace_panels, panels);
         h.settle(case, 1);
         assert_eq!(h.raw.state().pane_layout, PaneLayout::Split);
         assert!(h.raw.state().show_left);
+        if matches!(
+            (case.width, case.percent, case.language, case.theme),
+            (900, 100, "en", egui::Theme::Light) | (1366, 125, "vi", egui::Theme::Dark)
+        ) {
+            layout_other_dismissals(&mut h, case);
+            h.settle(case, 1);
+        }
         let proof = proof.check(&h, &f, 1, true);
+        assert_eq!(proof["caret_and_selection_unchanged"], true);
         eprintln!(
             "VUX6 SHELL {}",
             json!({"case":case_metadata(case),"shell":shell,"style":styled,"more":more,"layout":layout,"hidden_rail":hidden,"visual":visual,"focus":focus,"proof":proof})
