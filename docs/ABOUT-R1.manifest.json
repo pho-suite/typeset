@@ -1,0 +1,4295 @@
+{
+  "scope": "R1 About measurement only, strict private synthetic route evidence, no native/raster claim",
+  "base": {
+    "head": "5a5575b7439539222380eb21b2512e0145ad44b7",
+    "tree": "5ecd31a9b00fc86595833a6863dedf6e12c87975"
+  },
+  "historical_independent_audit": {
+    "head": "c149f36affefdac673435f7140959f6f32b6cd94",
+    "tree": "315f1ccd7550d76b9116f7343f14a8784edddaa0",
+    "exit": 101,
+    "totals": {
+      "passed_profiles": 12,
+      "strict_failed_profiles": 4,
+      "completed_opens": 24,
+      "successful_audited_steps": 2244,
+      "pre_failure_completed_steps": 98,
+      "safe_chords_blocked": 72
+    }
+  },
+  "expanded_test_red": {
+    "head": "171c8bed9916342112a39c0676ec0c17f00a95bb",
+    "tree": "5faca678b845de4939a1a036a98613aec928b845",
+    "exit": 101,
+    "totals": {
+      "passed_profiles": 12,
+      "strict_failed_profiles": 4,
+      "completed_opens": 24,
+      "successful_audited_steps": 2244,
+      "pre_failure_completed_steps": 98,
+      "safe_chords_blocked": 72
+    }
+  },
+  "green": {
+    "head": "e36fb63d1a27e77ab1f0badea2d7437bcecddab5",
+    "tree": "dd130604eead78bd7b9af4a8ffa3b1b8f7a0cbb7",
+    "exit": 0,
+    "totals": {
+      "passed_profiles": 16,
+      "strict_failed_profiles": 0,
+      "completed_opens": 32,
+      "successful_audited_steps": 2992,
+      "pre_failure_completed_steps": 0,
+      "safe_chords_blocked": 96
+    }
+  },
+  "geometry_content_ids_identical_before_after": {
+    "opens": 24,
+    "fields": [
+      "actual_modal_title",
+      "actual_modal_id",
+      "modal_rect",
+      "wordmark_image_id",
+      "wordmark_image_rect",
+      "body"
+    ],
+    "differences": 0
+  },
+  "green_content": {
+    "body_labels_painted": 256,
+    "title_paints": 32,
+    "wordmark_areas_observed_by_accesskit": 32,
+    "modal_plus_image_plus_body_ids_stable_on_reopen": true
+  },
+  "failed_cases_red": [
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 26,
+      "no_reentry": true,
+      "open": 1,
+      "route": "HelpPointer",
+      "source_private_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 23,
+      "no_reentry": true,
+      "open": 1,
+      "route": "HelpEnter",
+      "source_private_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 26,
+      "no_reentry": true,
+      "open": 1,
+      "route": "HelpPointer",
+      "source_private_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 23,
+      "no_reentry": true,
+      "open": 1,
+      "route": "HelpEnter",
+      "source_private_unchanged": true
+    }
+  ],
+  "green_cases": [
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            604.96875,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            206.625,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            765.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            421.3125,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            802.71875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            391.8125,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-en-dark-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        808.71875,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            141.0,
+            214.5,
+            192.8125,
+            243.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            196.8125,
+            214.5,
+            287.5,
+            243.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            97.0,
+            261.0,
+            642.3125,
+            277.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            97.0,
+            289.0,
+            265.53125,
+            305.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            97.0,
+            309.0,
+            803.65625,
+            341.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            97.0,
+            345.0,
+            429.1875,
+            361.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            97.0,
+            373.0,
+            763.6875,
+            389.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            97.0,
+            401.0,
+            428.25,
+            417.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        91.0,
+        162.0,
+        809.65625,
+        439.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        97.0,
+        209.0,
+        137.0,
+        249.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-light-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-light-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-light-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-light-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "About PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            366.0,
+            306.5,
+            417.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            421.8125,
+            306.5,
+            512.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "A local-first LaTeX authoring environment for researchers, students and engineers.",
+          "painted": true,
+          "rect": [
+            322.0,
+            353.0,
+            829.96875,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Status: prototype.",
+          "painted": true,
+          "rect": [
+            322.0,
+            381.0,
+            431.625,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+          "painted": true,
+          "rect": [
+            322.0,
+            401.0,
+            1044.5,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "PDF preview uses the shared craft-pdf / hayro stack.",
+          "painted": true,
+          "rect": [
+            322.0,
+            421.0,
+            646.3125,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+          "painted": true,
+          "rect": [
+            322.0,
+            449.0,
+            1027.71875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "License: MIT OR Apache-2.0 (application code).",
+          "painted": true,
+          "rect": [
+            322.0,
+            477.0,
+            616.8125,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        316.0,
+        254.0,
+        1050.5,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        322.0,
+        301.0,
+        362.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 95,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 186,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpPointer",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 96,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 1,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    },
+    {
+      "actual_labels_painted": true,
+      "actual_modal_id": 7138279847485894133,
+      "actual_modal_title": "Giới thiệu PHO Typeset",
+      "body": [
+        {
+          "at_id": 13605563828976407544,
+          "label": "PHO",
+          "painted": true,
+          "rect": [
+            347.0,
+            306.5,
+            398.8125,
+            335.5
+          ]
+        },
+        {
+          "at_id": 4346179611520306100,
+          "label": "Typeset",
+          "painted": true,
+          "rect": [
+            402.8125,
+            306.5,
+            493.5,
+            335.5
+          ]
+        },
+        {
+          "at_id": 16312545209084593515,
+          "label": "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+          "painted": true,
+          "rect": [
+            303.0,
+            353.0,
+            848.3125,
+            369.0
+          ]
+        },
+        {
+          "at_id": 5854149497572247526,
+          "label": "Trạng thái: bản thử nghiệm.",
+          "painted": true,
+          "rect": [
+            303.0,
+            381.0,
+            471.53125,
+            397.0
+          ]
+        },
+        {
+          "at_id": 9201159227005582567,
+          "label": "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+          "painted": true,
+          "rect": [
+            303.0,
+            401.0,
+            1062.28125,
+            417.0
+          ]
+        },
+        {
+          "at_id": 11154145135508836647,
+          "label": "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung.",
+          "painted": true,
+          "rect": [
+            303.0,
+            421.0,
+            635.1875,
+            437.0
+          ]
+        },
+        {
+          "at_id": 4059801708192780492,
+          "label": "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+          "painted": true,
+          "rect": [
+            303.0,
+            449.0,
+            969.6875,
+            465.0
+          ]
+        },
+        {
+          "at_id": 12512247815795574070,
+          "label": "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng).",
+          "painted": true,
+          "rect": [
+            303.0,
+            477.0,
+            634.25,
+            493.0
+          ]
+        }
+      ],
+      "case": {
+        "case": "workspace-1366x768-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "completed_steps": 188,
+      "escape_closed": true,
+      "modal_rect": [
+        297.0,
+        254.0,
+        1068.28125,
+        515.0
+      ],
+      "open": 2,
+      "route": "HelpEnter",
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true,
+      "wordmark_image_id": 6318686626418136673,
+      "wordmark_image_rect": [
+        303.0,
+        301.0,
+        343.0,
+        341.0
+      ]
+    }
+  ],
+  "tested_files_sha256": {
+    "crates/ui-egui/src/dialogs.rs": "75ae250b0631d727ad2cb0de408d68130e1ce572ebf723c48253deaf6ee87d45",
+    "crates/ui-egui/src/vux_m2_qa.rs": "7c3497b4604fd8619df977ac1c300ab3ccaaec448292ce19f56fe5cc32c771a7",
+    "scripts/ui-check.sh": "086fc3b1c3018194487f80379b8b860893d41755e2dc51ad896ff6acc9a4ee99"
+  },
+  "production_patch_sha256": "b6e5996f3da92dd6bf0425cfdc5c7d224985bbc32a8d20af46eea95a5dfc89d5",
+  "full_tested_patch_sha256": "a057c3360b0d635597e09ae82b4224b9f69d858ac3420d6e2928815aeda0e216",
+  "raw_logs": {
+    "audit": {
+      "name": "dot-about-r0-c149f36-audit.log",
+      "sha256": "a4cb79148117ef6f3d359be002afb0449b0084acb57077088148c3032340aad0"
+    },
+    "red": {
+      "name": "dot-about-r1-171c8be-red.log",
+      "sha256": "c78f0b766262af719e9bba0f8f8d517d3cf0c0d60a1606d73a721c25622258a6"
+    },
+    "green": {
+      "name": "dot-about-r1-e36fb63-green.log",
+      "sha256": "a0dcd585a759bba29f5778262c8db04a65640c38f2272022161c90873fea9f00"
+    },
+    "geometry": {
+      "name": "dot-about-r1-e36fb63-comparison.log",
+      "sha256": "fe6ecc870bde372ec755e7d2655b7ce6d731c9b4431761851aba31996871fb22"
+    },
+    "related": {
+      "name": "dot-about-r1-e36fb63-related.log",
+      "sha256": "2c7ac23bfd8e76987c0d7fa8b8fdf12dbcb930231d51f3e355facf140ab22755"
+    }
+  },
+  "related_tests_passed": [
+    "tests::vux0a_qa::root_menu::m2::m2_word_count_routes_isolated",
+    "tests::word_count_dialog_lists_overleaf_figures",
+    "tests::escape_dismisses_host_dialogs",
+    "tests::vux0a_qa::final_vux6::vux6_shell_supplemental_compact_1366_matrix",
+    "tests::vux0a_qa::settings_r0::vux5_settings_fit_r1_actual_controls_isolated",
+    "tests::vux0a_qa::settings_r0::vux5_settings_r0_actual_controls_isolated"
+  ],
+  "checks": [
+    "unchanged UI policy prefix through cargo fmt --all --check, including i18n checks",
+    "strict workspace all-target Clippy -D warnings"
+  ],
+  "not_claimed": [
+    "native/release crash",
+    "native window management/AT/IME",
+    "three-OS/package acceptance",
+    "GPU/raster/pixel comparison"
+  ]
+}
