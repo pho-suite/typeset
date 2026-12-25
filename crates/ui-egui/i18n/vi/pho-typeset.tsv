@@ -1414,3 +1414,22 @@
 	Unsaved search input exceeds 64 MiB. No search was run.	Nội dung chưa lưu vượt 64 MiB. Chưa thực hiện tìm kiếm.
 	Search result changed or is unavailable. Search again.	Kết quả đã thay đổi hoặc không còn truy cập được. Hãy tìm lại.
 	External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.	Mỗi lần dùng trình biên dịch ngoài đều bắt đầu mới. Giữ thư mục tạm còn sót; chưa có cache tái sử dụng được xác minh để xóa.
+	Make a copy…	Tạo bản sao…
+	Only saved project sources will be copied. Resolve unsaved changes and drafts first.	Chỉ sao chép nguồn dự án đã lưu. Hãy xử lý các thay đổi chưa lưu và bản nháp trước.
+	Choose an existing folder outside this project. The copy must have a new name.	Chọn thư mục đã tồn tại bên ngoài dự án này. Bản sao phải có tên mới.
+	Preview copy	Xem trước bản sao
+	Source: {path}	Nguồn: {path}
+	Destination: {path}	Đích: {path}
+	Main: {file}	Tệp chính: {file}
+	{count} files, {bytes} bytes	{count} tệp, {bytes} byte
+	Review the exact list. Build settings and source files may contain sensitive text or executable configuration. The copy is not trusted or compiled automatically.	Kiểm tra danh sách chính xác. Cấu hình biên dịch và nguồn có thể chứa dữ liệu nhạy cảm hoặc cấu hình thực thi. Bản sao không tự được cấp tin cậy hay biên dịch.
+	Excluded files and folders (not copied)	Các tệp và thư mục bị loại trừ (không sao chép)
+	No source, project history, review, recovery, registry or existing destination will be changed.	Không thay đổi nguồn, lịch sử, phản hồi, phục hồi, danh sách dự án hay đích đã tồn tại.
+	Create copy	Tạo bản sao
+	Cancelling copy…	Đang hủy sao chép…
+	Creating verified copy…	Đang tạo bản sao có xác minh…
+	Preparing copy preview…	Đang chuẩn bị xem trước bản sao…
+	Resolve unsaved changes and active work before copying.	Xử lý thay đổi chưa lưu và công việc đang chạy trước khi sao chép.
+	Private application folders could not be verified.	Không thể xác minh thư mục dữ liệu riêng của ứng dụng.
+	Copy worker stopped; inspect the selected destination before retrying.	Tiến trình sao chép đã dừng; kiểm tra đích trước khi thử lại.
+	Project copy created: {path}	Đã tạo bản sao dự án: {path}

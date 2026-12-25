@@ -56,6 +56,10 @@ pub(crate) const SETUP: &str = "setup";
 
 #[derive(Clone)]
 pub(crate) enum AppDialog {
+    #[cfg(target_os = "linux")]
+    ProjectCopy {
+        state: crate::project_copy::CopyDialog,
+    },
     NewProject {
         state: crate::project_flow::NewProject,
     },
@@ -364,6 +368,8 @@ pub(crate) enum ConfirmChoice {
 impl AppDialog {
     fn key(&self) -> &'static str {
         match self {
+            #[cfg(target_os = "linux")]
+            AppDialog::ProjectCopy { .. } => "project-copy",
             AppDialog::NewProject { .. } => NEW_PROJECT,
             AppDialog::MainResolver { .. } => MAIN_RESOLVER,
             AppDialog::MainSelector { .. } => MAIN_SELECTOR,
@@ -419,6 +425,8 @@ impl AppDialog {
 
     fn title(&self) -> String {
         match self {
+            #[cfg(target_os = "linux")]
+            AppDialog::ProjectCopy { .. } => t("Make a copy…").to_owned(),
             AppDialog::NewProject { .. } => t("New project").to_owned(),
             AppDialog::MainResolver { .. } => t("Choose main document").to_owned(),
             AppDialog::MainSelector { .. } => t("Main document").to_owned(),
@@ -543,6 +551,8 @@ pub(crate) enum ConflictAction {
 }
 
 pub(crate) enum AppDialogResult {
+    #[cfg(target_os = "linux")]
+    ProjectCopy(crate::project_copy::CopyAction),
     NewProject(crate::project_flow::NewProject),
     NewProjectCancelled(crate::project_flow::NewProject),
     MainSelected(std::path::PathBuf, std::path::PathBuf),
@@ -704,6 +714,8 @@ pub(crate) enum SpellAction {
 impl AppDialogResult {
     pub(crate) fn key(&self) -> &'static str {
         match self {
+            #[cfg(target_os = "linux")]
+            AppDialogResult::ProjectCopy(_) => "project-copy",
             AppDialogResult::NewProject(_) | AppDialogResult::NewProjectCancelled(_) => NEW_PROJECT,
             AppDialogResult::MainSelected(..) | AppDialogResult::MainResetSelected(..) => MAIN_RESOLVER,
             AppDialogResult::MainReset(..) => MAIN_SELECTOR,
@@ -822,7 +834,7 @@ impl StackDialog for AppDialog {
             // results are dropped.
             if pho_ui::runtime::measure::active(ui.ctx()) {
                 let mut copy = self.clone();
-                if matches!(copy, Self::WordCount { .. } | Self::About) {
+                if matches!(copy, Self::WordCount { .. } | Self::About) || copy.key() == "project-copy" {
                     // Craft can sweep these bodies more than once at different widths
                     // in one pass. Give each measuring copy its own widget IDs;
                     // reset the ordinal each show so measurement IDs remain bounded.
@@ -866,6 +878,8 @@ impl AppDialog {
     /// outside). Edits held in stateful dialogs are kept instead of silently discarded.
     fn cancel_result(&self) -> DialogResult<AppDialogResult> {
         match self {
+            #[cfg(target_os = "linux")]
+            AppDialog::ProjectCopy { .. } => DialogResult::Ok(AppDialogResult::ProjectCopy(crate::project_copy::CopyAction::Cancel)),
             AppDialog::NewProject { state } => DialogResult::Ok(AppDialogResult::NewProjectCancelled(state.clone())),
             AppDialog::Comments { list, scope, dirty: true, copy_only: false, .. } => {
                 DialogResult::Ok(AppDialogResult::Comments(list.clone(), scope.clone()))
@@ -892,6 +906,10 @@ impl AppDialog {
         let mut cancelled = false;
         let mut result = None;
         match self {
+            #[cfg(target_os = "linux")]
+            AppDialog::ProjectCopy { state } => {
+                result = state.show(ui).map(AppDialogResult::ProjectCopy);
+            }
             AppDialog::Setup { state } => {
                 let mut action = None;
                 crate::setup_view::show(ui, state, &mut action, &mut cancelled);

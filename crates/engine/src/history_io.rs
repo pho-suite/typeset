@@ -104,6 +104,28 @@ impl RootIdentity {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn copy_mount(file: &File) -> io::Result<u64> {
+    use rustix::fs::{AtFlags, StatxFlags, statx};
+    let stat = statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID)?;
+    if stat.stx_mask & StatxFlags::MNT_ID.bits() == 0 {
+        return Err(io::Error::other("project copy cannot verify mount identity"));
+    }
+    Ok(stat.stx_mnt_id)
+}
+
+#[cfg(target_os = "linux")]
+impl RootIdentity {
+    pub(crate) fn copy_single_link(&self, mount: u64) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        let meta = self.0.metadata()?;
+        if !meta.is_file() || meta.nlink() != 1 || copy_mount(&self.0)? != mount {
+            return Err(io::Error::other("project copy refuses hardlinks or mounted files"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(all(test, unix))]
 impl RootIdentity {
     /// Demonstrate that an unlinked synthetic file is still held by the actual
@@ -518,6 +540,96 @@ impl Directory {
             return Err(invalid());
         }
         Ok(CheckedFile { bytes, identity: expected, permissions: meta.permissions() })
+    }
+
+    // FP3a, Linux only: keep all copy traversal and creation relative to
+    // already verified directory descriptors. No delete/overwrite fallback.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_entries(&self, limit: usize) -> io::Result<Vec<(String, rustix::fs::FileType)>> {
+        use rustix::fs::{AtFlags, Dir, FileType, statat};
+        use std::os::unix::ffi::OsStrExt;
+        self.verify()?;
+        let mut entries = Vec::new();
+        for entry in Dir::read_from(&self.handle)? {
+            let entry = entry?;
+            let bytes = entry.file_name().to_bytes();
+            if matches!(bytes, b"." | b"..") {
+                continue;
+            }
+            if entries.len() >= limit {
+                return Err(io::Error::other("project copy exceeds the entry limit"));
+            }
+            let name = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+            let metadata = statat(&self.handle, OsStr::from_bytes(bytes), AtFlags::SYMLINK_NOFOLLOW)?;
+            entries.push((name.to_owned(), FileType::from_raw_mode(metadata.st_mode)));
+        }
+        self.verify()?;
+        entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        Ok(entries)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_directory_identity(&self) -> io::Result<(u64, u64, u64)> {
+        self.verify()?;
+        let (dev, inode) = identity(&self.handle)?;
+        Ok((dev, inode, copy_mount(&self.handle)?))
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_mkdir(&self, name: &OsStr) -> io::Result<Self> {
+        use rustix::fs::{Mode, mkdirat};
+        self.require_absent(name)?;
+        mkdirat(&self.handle, name, Mode::RUSR | Mode::WUSR | Mode::XUSR)?;
+        let dir = self.subdirectory(Path::new(name))?;
+        if copy_mount(&dir.handle)? != copy_mount(&self.handle)? {
+            return Err(invalid());
+        }
+        self.sync()?;
+        Ok(dir)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_create_file(&self, name: &OsStr, bytes: &[u8]) -> io::Result<()> {
+        use rustix::fs::{Mode, OFlags, openat};
+        use std::io::Write as _;
+        let _ = self.checked_name(name)?;
+        self.verify()?;
+        let mut file = File::from(openat(
+            &self.handle,
+            name,
+            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )?);
+        self.verify_regular_handle(name, &file)?;
+        RootIdentity(file.try_clone()?).copy_single_link(copy_mount(&self.handle)?)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        self.verify_regular_handle(name, &file)?;
+        RootIdentity(file.try_clone()?).copy_single_link(copy_mount(&self.handle)?)?;
+        self.sync()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn copy_publish_directory(&self, stage: &OsStr, target: &OsStr, pin: &RootIdentity) -> io::Result<()> {
+        self.copy_publish_directory_inner(stage, target, pin, || Ok(()))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn copy_publish_directory_inner(
+        &self,
+        stage: &OsStr,
+        target: &OsStr,
+        pin: &RootIdentity,
+        before_rename: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        use rustix::fs::{RenameFlags, renameat_with};
+        self.subdirectory(Path::new(stage))?.verify_identity(pin)?;
+        self.require_absent(target)?;
+        before_rename()?;
+        renameat_with(&self.handle, stage, &self.handle, target, RenameFlags::NOREPLACE)?;
+        self.sync()?;
+        self.subdirectory(Path::new(target))?.verify_identity(pin)?;
+        self.verify()
     }
 
     /// Refuse any existing directory entry without opening its contents.
@@ -997,5 +1109,29 @@ mod tests {
         stage.file.write_all(b"collision").unwrap();
         assert!(stage.publish_new(OsStr::new("old.json")).is_err());
         assert_eq!(fs::read_to_string(root.join("old.json")).unwrap(), "original");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod project_copy_publication_tests {
+    use super::*;
+
+    #[test]
+    fn project_copy_noreplace_rejects_directory_created_after_absence_check() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let parent = Directory::open(&root).unwrap();
+        let stage = parent.copy_mkdir(OsStr::new("stage")).unwrap();
+        stage.copy_create_file(OsStr::new("main.tex"), b"verified").unwrap();
+        let pin = stage.pin_identity().unwrap();
+        let error = parent
+            .copy_publish_directory_inner(OsStr::new("stage"), OsStr::new("copy"), &pin, || {
+                fs::create_dir(root.join("copy"))?;
+                fs::write(root.join("copy/user.txt"), b"keep")
+            })
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(root.join("copy/user.txt")).unwrap(), b"keep");
+        assert_eq!(fs::read(root.join("stage/main.tex")).unwrap(), b"verified");
     }
 }

@@ -433,7 +433,15 @@ fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
             ("Import", vec![("Import project from ZIP…", true), ("Import file…", true)]),
             ("Export", vec![("Export PDF…", true), ("Download source (.zip)…", true)]),
             ("File on disk", vec![("Compare file with disk", d), ("Reload clean file from disk", d)]),
-            ("Project tools", vec![("History…", true), ("Version control…", true), ("Check for submission…", true)]),
+            (
+                "Project tools",
+                vec![
+                    ("History…", true),
+                    ("Version control…", true),
+                    ("Check for submission…", true),
+                    ("Make a copy…", cfg!(target_os = "linux") && state != MenuState::NoProject),
+                ],
+            ),
         ],
         RootMenu::Edit => vec![
             ("Search", vec![("Find and replace…", d), ("Replace in open files…", d), ("Find in project…", true), ("Find in PDF…", true)]),
@@ -551,7 +559,7 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
     let expected_root = expected(root, state);
     let leaf_count = expected_root.len() - groups.len() + groups.iter().map(|(_, leaves)| leaves.len()).sum::<usize>();
     match root {
-        RootMenu::File => assert_eq!(leaf_count, if cfg!(windows) { 22 } else { 23 }),
+        RootMenu::File => assert_eq!(leaf_count, if cfg!(windows) { 23 } else { 24 }),
         RootMenu::Edit => assert_eq!(leaf_count, 15),
         RootMenu::Insert => assert_eq!(leaf_count, if state == MenuState::Typst { 11 } else { 17 }),
         RootMenu::View => assert_eq!(

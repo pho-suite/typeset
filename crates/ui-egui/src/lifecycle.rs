@@ -6,6 +6,10 @@ use super::*;
 impl PhoTypesetApp {
     /// A modal decision or an approved quit owns the window; other requests wait.
     pub(crate) fn lifecycle_blocked(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.copy_job.is_some() {
+            return true;
+        }
         self.pending.is_some() || self.quit_approved
     }
 

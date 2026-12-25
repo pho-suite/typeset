@@ -34,6 +34,8 @@ mod pdf_annotations;
 mod pdf_pane;
 mod pdf_text;
 mod perf;
+#[cfg(target_os = "linux")]
+mod project_copy;
 mod project_flow;
 mod project_search;
 mod review_decision;
@@ -786,6 +788,8 @@ pub struct PhoTypesetApp {
     /// Install compilers, while open (and while an install runs).
     setup: Option<setup_view::SetupState>,
     dialogs: pho_ui::dialog::DialogHost,
+    #[cfg(target_os = "linux")]
+    copy_job: Option<project_copy::CopyJob>,
     loaded_pdf: Option<PathBuf>,
     /// The accepted displayed preview and actual checked file authority.
     loaded_pdf_fingerprint: Option<String>,
@@ -1058,6 +1062,8 @@ impl PhoTypesetApp {
             shortcuts_open: false,
             setup: None,
             dialogs: pho_ui::dialog::DialogHost::new(),
+            #[cfg(target_os = "linux")]
+            copy_job: None,
             loaded_pdf: None,
             loaded_pdf_fingerprint: None,
             loaded_pdf_file: None,

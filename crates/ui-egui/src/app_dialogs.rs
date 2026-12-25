@@ -690,6 +690,8 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_dialogs(&mut self, ui: &mut Ui) {
+        #[cfg(target_os = "linux")]
+        self.poll_project_copy(ui.ctx());
         // Preserve typed stale annotation text for explicit copying/cancel, not
         // a Save against a new preview generation.
         if let Some(dialogs::AppDialog::PdfAnnotation { generation, stale, .. }) =
@@ -838,6 +840,8 @@ impl PhoTypesetApp {
             _ => None,
         });
         match result {
+            #[cfg(target_os = "linux")]
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::ProjectCopy(action)) => self.apply_project_copy(action),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::NewProject(state)) => {
                 self.new_project_draft = Some(state.clone());
                 match state.target() {
@@ -1647,6 +1651,8 @@ impl PhoTypesetApp {
                 }
             },
             pho_ui::dialog::DialogResult::Cancel => match key {
+                #[cfg(target_os = "linux")]
+                Some("project-copy") => self.apply_project_copy(crate::project_copy::CopyAction::Cancel),
                 // The host-level Escape path bypasses the dialog body's
                 // generation-bearing cancellation result.
                 Some("feedback-v2") => {
