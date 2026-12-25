@@ -376,8 +376,36 @@ impl SearchHarness {
             json!({"label":target.label,"pos":[pos.x,pos.y],"egui_hover":egui_hover,"craft_owner_hover":craft_hover})
         );
         for pressed in [true, false] {
-            self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            self.h.input_mut().events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            // Inspect the actual press/release frame, before an idle pass
+            // clears the native response's click flag. The next frames
+            // settle the result's caret and enabled focus owner.
+            step(&mut self.h);
+            let response = self.h.ctx.read_response(w.id);
+            let app = self.h.state();
+            let editor_state_caret = app
+                .editor_id
+                .as_ref()
+                .and_then(|(_, id)| egui::text_edit::TextEditState::load(&self.h.ctx, *id))
+                .and_then(|state| state.cursor.char_range())
+                .map(|range| range.primary.index);
+            eprintln!(
+                "VUX4_SEARCH_POINTER_PHASE {}",
+                json!({"label":target.label,"pressed":pressed,
+                "clicked_by_primary":response.as_ref().map(|r|r.clicked_by(egui::PointerButton::Primary)),
+                "button_down_on":response.as_ref().map(egui::Response::is_pointer_button_down_on),
+                "actual_egui_focus":self.h.ctx.memory(|m|m.focused().map(|id|id.accesskit_id().0)),
+                "target_at_id":target.id.0,
+                "editor_focus_id":app.editor_id.as_ref().map(|(_,id)|id.accesskit_id().0),
+                "active":app.session.active_document().map(|doc|doc.relative.as_str()),"cursor_char":app.cursor_char,"editor_state_caret":editor_state_caret})
+            );
         }
+        self.frames();
     }
     fn query(&mut self) -> Target {
         self.target(egui::Role::TextInput, i18n::t("Find in project"))
@@ -591,22 +619,28 @@ fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: Value, 
         View::Populated => status(3, "k"),
         View::LongTail => status(TAIL_COUNT, NEEDLE),
     };
-    items.push(measured(h, None, &stat, Some(&stat), None));
+    items.push(measured(h, Some(egui::Role::Label), &stat, Some(&stat), None));
     if view == View::NoResults {
         for name in ["No matches", "No matches were returned for these search options."] {
-            items.push(measured(h, None, i18n::t(name), Some(i18n::t(name)), None));
+            items.push(measured(h, Some(egui::Role::Label), i18n::t(name), Some(i18n::t(name)), None));
         }
     } else if view == View::Populated {
         for (path, count) in [(PathBuf::from("main.tex"), 2), (other_path(), 1)] {
             let label = header_label(&path, count);
             let display = format!("{} ({count})", path.display());
-            items.push(measured(h, None, &label, Some(&display), None));
+            items.push(measured(h, Some(egui::Role::Label), &label, Some(&display), None));
         }
         for (label, display) in unicode_hits().into_iter().zip(["1:3  đ K k kk", "1:5  đ K k kk", "1:1  k"]) {
             items.push(measured(h, Some(egui::Role::ListItem), &label, Some(display), Some(false)));
         }
     } else if view == View::LongTail {
-        items.push(measured(h, None, &header_label(&tail_path(), TAIL_COUNT), Some(&format!("{} ({TAIL_COUNT})", tail_path().display())), None));
+        items.push(measured(
+            h,
+            Some(egui::Role::Label),
+            &header_label(&tail_path(), TAIL_COUNT),
+            Some(&format!("{} ({TAIL_COUNT})", tail_path().display())),
+            None,
+        ));
         for n in 1..=TAIL_COUNT {
             items.push(measured(h, Some(egui::Role::ListItem), &tail_hit(n), Some(&format!("{n}:1  {}", tail_line(n))), Some(false)));
         }
