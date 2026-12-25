@@ -59,12 +59,11 @@ fn assert_live_focus(h: &H, label: &str, control: Control) {
 }
 
 fn key(h: &mut H, key: egui::Key, modifiers: egui::Modifiers) {
+    event(h, egui::Event::ModifiersChanged(modifiers));
     for pressed in [true, false] {
-        h.input_mut().modifiers = modifiers;
         event(h, egui::Event::Key { key, pressed, physical_key: None, repeat: false, modifiers });
     }
-    h.input_mut().modifiers = egui::Modifiers::NONE;
-    settle(h);
+    event(h, egui::Event::ModifiersChanged(egui::Modifiers::NONE));
 }
 
 #[test]
