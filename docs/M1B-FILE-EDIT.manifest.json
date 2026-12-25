@@ -1,0 +1,2527 @@
+{
+  "controls": {
+    "child_inventories": 256,
+    "child_leaf_observations": 704,
+    "command_catalog_rust_passed": 2,
+    "ctrl_k_rust_passed": 1,
+    "geometry": {
+      "Edit": {
+        "extent_logical_pt": {
+          "height": [
+            356.0,
+            356.0
+          ],
+          "width": [
+            217.0,
+            290.0
+          ]
+        },
+        "initial_clipped_root_rows": [
+          0
+        ]
+      },
+      "File": {
+        "extent_logical_pt": {
+          "height": [
+            400.0,
+            400.0
+          ],
+          "width": [
+            275.0,
+            277.21875
+          ]
+        },
+        "initial_clipped_root_rows": [
+          3
+        ]
+      },
+      "child_clipped_rows": 0,
+      "child_extent_logical_pt": {
+        "height": [
+          74.0,
+          138.0
+        ],
+        "width": [
+          214.0,
+          281.0
+        ]
+      },
+      "fully_disabled_child_cases": 2
+    },
+    "m1a_elapsed_seconds": 1.18,
+    "m1a_rust_passed": 4,
+    "matrix_cases": 32,
+    "native_acceptance": false,
+    "ordinary_grouped_test_elapsed_seconds": 3.24,
+    "ordinary_grouped_tests_passed": 2,
+    "pdf_find_fixed_rust_passed": 2,
+    "pdf_find_observation_rust_passed": 1,
+    "root_inventories": 192,
+    "root_matrix_elapsed_seconds": 60.88,
+    "root_matrix_rust_ignored": 1,
+    "root_matrix_rust_passed": 2,
+    "strict_clippy": "pass",
+    "ui_inventory_discovered": 468
+  },
+  "fixtures": {
+    "sample_sources": {
+      "main.tex": {
+        "bytes": 626,
+        "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412"
+      },
+      "pho-typeset.toml": {
+        "bytes": 37,
+        "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6"
+      },
+      "sections/method.tex": {
+        "bytes": 332,
+        "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e"
+      }
+    },
+    "synthetic_pdf": {
+      "bytes": 1455,
+      "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79"
+    }
+  },
+  "historical_manifest": {
+    "base_main": "b54085bbc1243ed1fea98fcdf5ee5bc93a7062b8",
+    "bytes": 49964,
+    "file": "VUX0B-ROOT-MENU.manifest.json",
+    "sha256": "911c202a5d480dc9b1cdcbe1c24fc5ded67ba4314c3fdec1f4154cee6f37316b",
+    "tested_source": "756a02811cab33c855f9db7c3a97330ae7ccd2ce"
+  },
+  "pictures": [
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "elapsed_ms": 553,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 17098,
+          "sha256": "3918dbf67c33129b63b1c19c3507c414c8366bf7fdbbc7c52f9f38e94f5b4dff"
+        },
+        "png": {
+          "bytes": 86912,
+          "sha256": "885c1f485e201a85e29427dd2bf2401944a98f7e49806ce4ab49f4fbf95d09c2"
+        },
+        "popup_bounds": [
+          60.0,
+          46.0,
+          660.0,
+          446.0
+        ],
+        "root_rows": 23,
+        "root_rows_outside_clip": 11
+      },
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 11943,
+        "sha256": "85916dbc95b43e263cb4df966267848bfb39a95f64a6ca2ec1cde4f5e1b5a57f"
+      },
+      "menu": "File",
+      "name": "root-menu-file-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 128023,
+        "sha256": "cc39f6da61e16c4010154750ae25be5672b3a3aaf024be5a6cf53a6947e9b727"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          110.0,
+          551.0,
+          216.0
+        ],
+        "focused_leaf": "New from template…",
+        "leaf_labels": [
+          "New LaTeX project…",
+          "New Typst project…",
+          "New from template…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 319,
+      "group": "New project",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13884,
+        "sha256": "7904e9e5c345d2ab3f4b398ae1e77ce0aaf587b9f4ab3d3df1b5cd2801859f21"
+      },
+      "menu": "File",
+      "name": "root-menu-file-new-project-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 123804,
+        "sha256": "86b5424d4e9d093aeb88a51c485f1c6e9653ba005983d205c8c6b673990c24be"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          142.0,
+          551.0,
+          248.0
+        ],
+        "focused_leaf": "Open sample",
+        "leaf_labels": [
+          "Open project…",
+          "Open file…",
+          "Open sample"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 320,
+      "group": "Open",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13846,
+        "sha256": "42ff0fb6ca84eae664e1581a4c8c7696003711dc992b46143a533fd5ccc9de72"
+      },
+      "menu": "File",
+      "name": "root-menu-file-open-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 118852,
+        "sha256": "dbf2112b1b10a2cb7f2d5a7538ce6953b55d73c86eebc4521ecb41768c67f614"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          174.0,
+          558.0,
+          248.0
+        ],
+        "focused_leaf": "Import file…",
+        "leaf_labels": [
+          "Import project from ZIP…",
+          "Import file…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 321,
+      "group": "Import",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13299,
+        "sha256": "d18d5704e52ae428274cff9b866e758aec33f4d2dd337b1a8811583dff19f74b"
+      },
+      "menu": "File",
+      "name": "root-menu-file-import-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 123758,
+        "sha256": "0496499ecf83ddf6d481554bb49e9ccfc249903c28ee295803024e97b6d51120"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          206.0,
+          559.0,
+          280.0
+        ],
+        "focused_leaf": "Download source (.zip)…",
+        "leaf_labels": [
+          "Export PDF…",
+          "Download source (.zip)…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 310,
+      "group": "Export",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13306,
+        "sha256": "8b9de28e8cc2cf186f8f3878bd21c3fde8c839089948979a4958c3d87249c2e8"
+      },
+      "menu": "File",
+      "name": "root-menu-file-export-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 125189,
+        "sha256": "0390a57f0c9eb3842f53c48fd88992c9a7ef83ca8b31fb31474a2d13656e0acf"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          315.0,
+          568.0,
+          389.0
+        ],
+        "focused_leaf": "Reload clean file from disk",
+        "leaf_labels": [
+          "Compare file with disk",
+          "Reload clean file from disk"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 309,
+      "group": "File on disk",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13326,
+        "sha256": "7b267831ac3d9e025757a9050e602d1cca784f36e3a62ad87f36d21257fd89f3"
+      },
+      "menu": "File",
+      "name": "root-menu-file-file-on-disk-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 131188,
+        "sha256": "39299c3958aed7da0158daf03519ecc242815c5ba8478cd1fd3829df9b349e77"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          347.0,
+          551.0,
+          453.0
+        ],
+        "focused_leaf": "Check for submission…",
+        "leaf_labels": [
+          "History…",
+          "Version control…",
+          "Check for submission…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 311,
+      "group": "Project tools",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13883,
+        "sha256": "addbd60fa00834c4cd03ff5e4fd75c75c35eae7f4665654459362929dea99cc8"
+      },
+      "menu": "File",
+      "name": "root-menu-file-project-tools-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 124358,
+        "sha256": "1681d9cbb97ae1394ca263aa467f83aae9206c59e34e25def9e770a49da08b2f"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "elapsed_ms": 263,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 12502,
+          "sha256": "424ac74006dbc3ee1d95455d29516658b6cd3b524d5b2bb483bcc63fd5f8d74d"
+        },
+        "png": {
+          "bytes": 69299,
+          "sha256": "80b0e3073e5ecb4c74949ea7ea062d9f07144bf31010696ac14e66a510d2ca6d"
+        },
+        "popup_bounds": [
+          94.0,
+          46.0,
+          694.0,
+          562.0
+        ],
+        "root_rows": 15,
+        "root_rows_outside_clip": 0
+      },
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 9686,
+        "sha256": "5e2981e603f95e6001ce587b2eb3a49b342dc4f7c6f4758d444a84a6c9c06f59"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 132294,
+        "sha256": "6c43343d78714c7c6ac2f7b855ad9629fcdb35c19d79d948cd72e8375d424d91"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          313.0,
+          219.0,
+          558.0,
+          357.0
+        ],
+        "focused_leaf": "Find in PDF…",
+        "leaf_labels": [
+          "Find and replace…",
+          "Replace in open files…",
+          "Find in project…",
+          "Find in PDF…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 307,
+      "group": "Search",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 12189,
+        "sha256": "ee06469fac4810458b4005b276c02c35dabea768c3e137b71356e259f50c0f69"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-search-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 129982,
+        "sha256": "97fe51963e1b3d2280cd243d7b14002b341a641709ed6054e7a3685288be4d76"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          313.0,
+          360.0,
+          527.0,
+          466.0
+        ],
+        "focused_leaf": "AI settings…",
+        "leaf_labels": [
+          "Autosave",
+          "Settings…",
+          "AI settings…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 305,
+      "group": "Preferences",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 11603,
+        "sha256": "e37d611488bdd41cfb5e79584c192365b29db9a24522d583a52a569769830767"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-preferences-workspace-900x600-en-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 121645,
+        "sha256": "1c7167d8ab43294927726d71d8dbec4f6463f929cf6ab7a333797e89c6988bca"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "elapsed_ms": 279,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 17252,
+          "sha256": "88c57e10cbdf385426d565092b4a65d217b3fbffb8930d111ba7ce75dc2e0a4a"
+        },
+        "png": {
+          "bytes": 88006,
+          "sha256": "21742733f847fe1dfc73cf2cac06267ad0a2f2c530a30b2cb0ae9495f9fb4397"
+        },
+        "popup_bounds": [
+          60.0,
+          46.0,
+          660.0,
+          446.0
+        ],
+        "root_rows": 23,
+        "root_rows_outside_clip": 11
+      },
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 12036,
+        "sha256": "d8e0f8704479fd9a84a8891df71c8e8e634251d06b7bd41c1cc3623088a4a243"
+      },
+      "menu": "File",
+      "name": "root-menu-file-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 128936,
+        "sha256": "1181b95c97e058db741998dd6d2e720d5834167844631212cea8756759321033"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          110.0,
+          553.0,
+          216.0
+        ],
+        "focused_leaf": "Tạo từ mẫu…",
+        "leaf_labels": [
+          "Dự án LaTeX mới…",
+          "Dự án Typst mới…",
+          "Tạo từ mẫu…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 319,
+      "group": "New project",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13981,
+        "sha256": "afbf8a9787c38eb612019acc4439c68c22a95953caad9ee76e85dcbd291cecf9"
+      },
+      "menu": "File",
+      "name": "root-menu-file-new-project-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 123360,
+        "sha256": "bc93d6838ae14779489a0b52c223eb8cb7394f25d4bdcf35f6883e24eee0e151"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          142.0,
+          553.0,
+          248.0
+        ],
+        "focused_leaf": "Mở dự án mẫu",
+        "leaf_labels": [
+          "Mở dự án…",
+          "Mở tệp…",
+          "Mở dự án mẫu"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 328,
+      "group": "Open",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13957,
+        "sha256": "26a55d75943b0fba2c13a2785b7a42d463d941761e37916e786a8432b42e91f6"
+      },
+      "menu": "File",
+      "name": "root-menu-file-open-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 119684,
+        "sha256": "5d1150f7a8be0c9de53d54b9310c42290d72b1e96fa2a57d594a444f0044c29a"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          174.0,
+          553.0,
+          248.0
+        ],
+        "focused_leaf": "Nhập tệp…",
+        "leaf_labels": [
+          "Nhập dự án từ tệp ZIP…",
+          "Nhập tệp…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 332,
+      "group": "Import",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13401,
+        "sha256": "21b2da8232ef384ed263a0ed6df86ca1d253fdd7e455e8c1f9733a10f7ef9c99"
+      },
+      "menu": "File",
+      "name": "root-menu-file-import-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 125309,
+        "sha256": "6acefea2ee6ff802da0f1c82872ca646fdc9d65dfbc1610ac99b1352a3b4b8b7"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          206.0,
+          553.0,
+          280.0
+        ],
+        "focused_leaf": "Tải mã nguồn (.zip)…",
+        "leaf_labels": [
+          "Xuất PDF…",
+          "Tải mã nguồn (.zip)…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 330,
+      "group": "Export",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13403,
+        "sha256": "15197bc12b5ef27cc6363cf51302068ad0e94e5e272ea6e3eac2d0f29248667e"
+      },
+      "menu": "File",
+      "name": "root-menu-file-export-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 125447,
+        "sha256": "82c235cf5020007a68924cabe7654467a053a9776b8faf146229fedd2ce3fc1a"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          315.0,
+          620.0,
+          389.0
+        ],
+        "focused_leaf": "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa",
+        "leaf_labels": [
+          "So sánh tệp với ổ đĩa",
+          "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 333,
+      "group": "File on disk",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13477,
+        "sha256": "c38dbe91ac7bdc53f9cf506699d1f0636895825aaab5b5d908158e78351a8ba7"
+      },
+      "menu": "File",
+      "name": "root-menu-file-file-on-disk-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 133548,
+        "sha256": "aa2cea3c9cdb27da561ece60e75061da49e98b4181e91e4204094d9a65266a9e"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          347.0,
+          554.0,
+          453.0
+        ],
+        "focused_leaf": "Kiểm tra trước khi nộp…",
+        "leaf_labels": [
+          "Lịch sử…",
+          "Quản lý phiên bản…",
+          "Kiểm tra trước khi nộp…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 331,
+      "group": "Project tools",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 14006,
+        "sha256": "caadf0985c90313006b8a38334ced93a2399cabeaa55f049be4042f1dc2e2e27"
+      },
+      "menu": "File",
+      "name": "root-menu-file-project-tools-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 125668,
+        "sha256": "392eb37d393c1976d1120523237909f8edf3d872462f57a61af43d0ba50632ab"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "elapsed_ms": 279,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 12641,
+          "sha256": "b30ac1ac9143588db16db9d8b2827aed2a175339fd227d8dd536ff4b513e751f"
+        },
+        "png": {
+          "bytes": 77516,
+          "sha256": "60384499158767959192a1befd554fb15d1e74bfae29d4cdebcda614a366efeb"
+        },
+        "popup_bounds": [
+          95.0,
+          46.0,
+          695.0,
+          562.0
+        ],
+        "root_rows": 15,
+        "root_rows_outside_clip": 0
+      },
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 9794,
+        "sha256": "76cc3b70838f94bdd47a1f5d075dd6c98339bf8c7e450b133a2dc494a90cc206"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 119632,
+        "sha256": "82d378d5929d061f2bd13db571faccfc0f67b310dfb99f5efcb0e5534d3b46eb"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          387.0,
+          219.0,
+          640.0,
+          357.0
+        ],
+        "focused_leaf": "Tìm trong PDF…",
+        "leaf_labels": [
+          "Tìm và thay thế…",
+          "Thay trong các tệp đang mở…",
+          "Tìm trong dự án…",
+          "Tìm trong PDF…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 315,
+      "group": "Search",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 12321,
+        "sha256": "c1b71c18a5996e836295f459205d8ade8ea1206e5718d2c04e5c1370bab48ce3"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-search-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 127531,
+        "sha256": "cdb3677c38391d5ae7b9483544f990b2fe6b376ad6da2944e2620a18bc58ac1c"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          387.0,
+          360.0,
+          601.0,
+          466.0
+        ],
+        "focused_leaf": "Cài đặt AI…",
+        "leaf_labels": [
+          "Tự động lưu",
+          "Cài đặt…",
+          "Cài đặt AI…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 327,
+      "group": "Preferences",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 11729,
+        "sha256": "453ccb7bf831b071bf6bc8ddabf5f567fcf466b53e960e3036b235f6c0e718c6"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-preferences-workspace-900x600-vi-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 117547,
+        "sha256": "deb4e4583271f3b211ab46407e667f69fbb4b44219085309cb6fee7eafbd6293"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "elapsed_ms": 439,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 17104,
+          "sha256": "cd0c9f1d9fc71f7c848a9ab7b2fbfb4a1a04dd1f63fb1f53ac44eb37be3a6d5a"
+        },
+        "png": {
+          "bytes": 172433,
+          "sha256": "c56fbeb81c721b52eabbe53c4537cd75b6416bb6d16e4ab0436b6e05b56d88b1"
+        },
+        "popup_bounds": [
+          60.0,
+          46.0,
+          660.0,
+          446.0
+        ],
+        "root_rows": 23,
+        "root_rows_outside_clip": 11
+      },
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 11949,
+        "sha256": "4f54374db721847062aa67ad78ee671da632455584eb002c03619eea31f3f0a6"
+      },
+      "menu": "File",
+      "name": "root-menu-file-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 223601,
+        "sha256": "8724ca3ed154a210dba0ea0e700fa52a4e5a3cc1e6f110295d33666d4915d590"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          110.0,
+          551.0,
+          216.0
+        ],
+        "focused_leaf": "New from template…",
+        "leaf_labels": [
+          "New LaTeX project…",
+          "New Typst project…",
+          "New from template…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 477,
+      "group": "New project",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13890,
+        "sha256": "16d118393b8c58e5f3d2fa86cb54938fcd5530ab4baf818fffbe10b24541ed43"
+      },
+      "menu": "File",
+      "name": "root-menu-file-new-project-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 218211,
+        "sha256": "db1532ca8144988a0a0fa76e9a105a9dd7bb108da7c9310cfb18c01c07f44c72"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          142.0,
+          551.0,
+          248.0
+        ],
+        "focused_leaf": "Open sample",
+        "leaf_labels": [
+          "Open project…",
+          "Open file…",
+          "Open sample"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 486,
+      "group": "Open",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13852,
+        "sha256": "860e16bb27c7952c45d0cffcbace26739d2863dae6790eb44bf1b62734361710"
+      },
+      "menu": "File",
+      "name": "root-menu-file-open-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 212780,
+        "sha256": "25c4d399a53de3b22e831e02111aafa3d19876d33f2bce014e74e3a817e9601f"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          174.0,
+          558.0,
+          248.0
+        ],
+        "focused_leaf": "Import file…",
+        "leaf_labels": [
+          "Import project from ZIP…",
+          "Import file…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 474,
+      "group": "Import",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13305,
+        "sha256": "9cb6dc34d55cb86f4fd8ae785fd7b0962956dea4114dfac9c5c7cd639a87ed3d"
+      },
+      "menu": "File",
+      "name": "root-menu-file-import-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 217200,
+        "sha256": "0adbe9254fe78a2578cd34c90469dbfb791f374fe91584a4e0e8aa8c7fd2b541"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          206.0,
+          559.0,
+          280.0
+        ],
+        "focused_leaf": "Download source (.zip)…",
+        "leaf_labels": [
+          "Export PDF…",
+          "Download source (.zip)…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 481,
+      "group": "Export",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13312,
+        "sha256": "24411f5968f02a367d2d0771e17792678559cfe7bbce00df65d830727253b02e"
+      },
+      "menu": "File",
+      "name": "root-menu-file-export-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 219654,
+        "sha256": "4fcdf80602f9125c03adb04c38c00c65ae8c9b766bbe8c8d62e37fa70b7a8bde"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          315.0,
+          568.0,
+          389.0
+        ],
+        "focused_leaf": "Reload clean file from disk",
+        "leaf_labels": [
+          "Compare file with disk",
+          "Reload clean file from disk"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 469,
+      "group": "File on disk",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13332,
+        "sha256": "2c145fea18dfb5bd3eeff4cf4129cd3e8ae4bcc4c9a5f3f25394631b7525b6ca"
+      },
+      "menu": "File",
+      "name": "root-menu-file-file-on-disk-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 223429,
+        "sha256": "996154a54a3c84c051ecdc84853b31a4516ca12298c093e12d7a168c9bdb3aa9"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          337.0,
+          347.0,
+          551.0,
+          453.0
+        ],
+        "focused_leaf": "Check for submission…",
+        "leaf_labels": [
+          "History…",
+          "Version control…",
+          "Check for submission…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 472,
+      "group": "Project tools",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Compile with retex (experimental)",
+        "Dashboard",
+        "Quit"
+      ],
+      "inventory": {
+        "bytes": 13889,
+        "sha256": "bb60fef1585687beeb0ceb6e583c52f44e5b4dcda633df1245eb14f1f41e0c1b"
+      },
+      "menu": "File",
+      "name": "root-menu-file-project-tools-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 215682,
+        "sha256": "ead130837489e882ff1e4562ca7035ddd6a222bdd697aa44d2c3a90aeb5bb90d"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        335.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "elapsed_ms": 401,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 12508,
+          "sha256": "fda459180c451bf813500098c700ba52c994cfb35ad413ba3353485cae09b3eb"
+        },
+        "png": {
+          "bytes": 149792,
+          "sha256": "436355019a713d34f67d6554ce085b5f74f605c842a2d89d084526d8a9f1b61c"
+        },
+        "popup_bounds": [
+          94.0,
+          46.0,
+          694.0,
+          562.0
+        ],
+        "root_rows": 15,
+        "root_rows_outside_clip": 0
+      },
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 9692,
+        "sha256": "e012c0c3fccc1bcc63805adc2575804971502cad1dc0cb2c9d7d015101a986c3"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 218709,
+        "sha256": "8feb1aa6f2a8bcd982ddeb449b397dfcbd922c2fabd0dbff901b0ccf230759cb"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          313.0,
+          219.0,
+          558.0,
+          357.0
+        ],
+        "focused_leaf": "Find in PDF…",
+        "leaf_labels": [
+          "Find and replace…",
+          "Replace in open files…",
+          "Find in project…",
+          "Find in PDF…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 473,
+      "group": "Search",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 12195,
+        "sha256": "6bb9c7ac7dfb4c2c75785ab4a926f2cbbb4bf6957660b367af40de636f8f1b0e"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-search-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 215628,
+        "sha256": "aff7fb289c4e9dc443cb76ae3f357b8b3790a67d05e5c88d4790a1e29395b486"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          313.0,
+          360.0,
+          527.0,
+          466.0
+        ],
+        "focused_leaf": "AI settings…",
+        "leaf_labels": [
+          "Autosave",
+          "Settings…",
+          "AI settings…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 475,
+      "group": "Preferences",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 11609,
+        "sha256": "93c913446944f8bc828546cedf6e86d9739cd53953358a19446909e7e48fdf88"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-preferences-workspace-1920x1080-en-dark-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 209042,
+        "sha256": "4ca886531550720d8697585e858a5f8fc686477cba2f96a250b915a3e2686871"
+      },
+      "popup_bounds": [
+        94.0,
+        46.0,
+        311.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "elapsed_ms": 420,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 17262,
+          "sha256": "ce73dd5b49ffc74a7bd3fae81a3ad8fa48d8fc781d36a1ee01cb20cd3abb931d"
+        },
+        "png": {
+          "bytes": 176544,
+          "sha256": "4ec9bcbd2b6c672a22664ea984a4bb3d841b246f0bc20a71c404af87d634b354"
+        },
+        "popup_bounds": [
+          60.0,
+          46.0,
+          660.0,
+          446.0
+        ],
+        "root_rows": 23,
+        "root_rows_outside_clip": 11
+      },
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 12046,
+        "sha256": "3cd5ccddf0bddba13746be22f36b1f1d3957bd8202fa273854f82c869c6ba7d9"
+      },
+      "menu": "File",
+      "name": "root-menu-file-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 228649,
+        "sha256": "00218a97e44fe301c9f7c99b3a14ec8d0e2559432a7c5fca26f6b0a5bfbc256c"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          110.0,
+          553.0,
+          216.0
+        ],
+        "focused_leaf": "Tạo từ mẫu…",
+        "leaf_labels": [
+          "Dự án LaTeX mới…",
+          "Dự án Typst mới…",
+          "Tạo từ mẫu…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 479,
+      "group": "New project",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13991,
+        "sha256": "eb06a742cadc0c908d2bede35103ac4d17a5aef012c0d45a47f5b591e6287655"
+      },
+      "menu": "File",
+      "name": "root-menu-file-new-project-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 220835,
+        "sha256": "7bb939789c99f705e300c545b24b2c9d85cd1def7ad30a53b7bdff1ffbd94707"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          142.0,
+          553.0,
+          248.0
+        ],
+        "focused_leaf": "Mở dự án mẫu",
+        "leaf_labels": [
+          "Mở dự án…",
+          "Mở tệp…",
+          "Mở dự án mẫu"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 479,
+      "group": "Open",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13967,
+        "sha256": "b0d5a19c8ef814d1fcf6068b8f78acd8d0db33687302469dfa46882046e3aa51"
+      },
+      "menu": "File",
+      "name": "root-menu-file-open-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 216357,
+        "sha256": "f34e49848dea58fb92fecea5a5612e0cbb260580d76d4794932fe59abddd9815"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          174.0,
+          553.0,
+          248.0
+        ],
+        "focused_leaf": "Nhập tệp…",
+        "leaf_labels": [
+          "Nhập dự án từ tệp ZIP…",
+          "Nhập tệp…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 475,
+      "group": "Import",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13411,
+        "sha256": "61830defe66ea25e7b55f2c891369f4a602d70695b6a3ebb58bbb2afe6016d61"
+      },
+      "menu": "File",
+      "name": "root-menu-file-import-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 222193,
+        "sha256": "b37b23f28b7bcadfb60e04a97e29a2e6cb0a8310fd9bf8e6f4a98a59da8eee36"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          206.0,
+          553.0,
+          280.0
+        ],
+        "focused_leaf": "Tải mã nguồn (.zip)…",
+        "leaf_labels": [
+          "Xuất PDF…",
+          "Tải mã nguồn (.zip)…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 467,
+      "group": "Export",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13413,
+        "sha256": "dc0a4eef121117b54de4d76f571280e4fdefd91bb45ef9cf8a5d7bfa0adb3f08"
+      },
+      "menu": "File",
+      "name": "root-menu-file-export-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 223558,
+        "sha256": "ccb2b5905971a7edec318c0e82ff940b2c461ee30803abd3909d608ed69d6fe3"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          315.0,
+          620.0,
+          389.0
+        ],
+        "focused_leaf": "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa",
+        "leaf_labels": [
+          "So sánh tệp với ổ đĩa",
+          "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 470,
+      "group": "File on disk",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 13487,
+        "sha256": "a4e9bcbb524e57f9f0153866ac5c044a14589052a7263296f1592b977587429c"
+      },
+      "menu": "File",
+      "name": "root-menu-file-file-on-disk-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 228733,
+        "sha256": "6739c9125ba14bfb1fbff862a48ec59b095b82f8cd4efb34795cb10119699eb2"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          339.0,
+          347.0,
+          554.0,
+          453.0
+        ],
+        "focused_leaf": "Kiểm tra trước khi nộp…",
+        "leaf_labels": [
+          "Lịch sử…",
+          "Quản lý phiên bản…",
+          "Kiểm tra trước khi nộp…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 449,
+      "group": "Project tools",
+      "initial_root_rows": 14,
+      "initial_root_rows_outside_clip": [
+        "Biên dịch bằng retex (thử nghiệm)",
+        "Bảng điều khiển",
+        "Thoát"
+      ],
+      "inventory": {
+        "bytes": 14016,
+        "sha256": "b05a5f4d5ece36d0534ecf4a75a7da64bb2bb6e1ae41cc8c06ed9754669e1422"
+      },
+      "menu": "File",
+      "name": "root-menu-file-project-tools-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 220584,
+        "sha256": "cebf543b196b2da7ff2fd2854e52ab8080d577ed4afe62ec22bfe875f016d2cc"
+      },
+      "popup_bounds": [
+        60.0,
+        46.0,
+        337.0,
+        446.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "elapsed_ms": 407,
+      "group": null,
+      "historical_geometry_pair": {
+        "inventory": {
+          "bytes": 12651,
+          "sha256": "238a86defa57b8482ca77fec83eaa45dc1b125d79567b192207206fd8f41b13a"
+        },
+        "png": {
+          "bytes": 160275,
+          "sha256": "73dba025e710b38ea76aa53de989c18eb8fe77cd8b724053c6ccc50449fb98f3"
+        },
+        "popup_bounds": [
+          95.0,
+          46.0,
+          695.0,
+          562.0
+        ],
+        "root_rows": 15,
+        "root_rows_outside_clip": 0
+      },
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 9804,
+        "sha256": "17434830d290da9369ab07f863d2b49b40f38d3bb4e1c263fb9e9cbd394fca42"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 222938,
+        "sha256": "68ca2601ba34775ddaabc30b034ae97879c671d57c0a9d366b5a53e9be756c60"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          387.0,
+          219.0,
+          640.0,
+          357.0
+        ],
+        "focused_leaf": "Tìm trong PDF…",
+        "leaf_labels": [
+          "Tìm và thay thế…",
+          "Thay trong các tệp đang mở…",
+          "Tìm trong dự án…",
+          "Tìm trong PDF…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 468,
+      "group": "Search",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 12331,
+        "sha256": "eab5a6f01f2600fa0c39fe0a5e60a346f0f9466c297391b27b53fbfcc94afc22"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-search-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 221715,
+        "sha256": "2c16fe7fcab5807a2caa92e26260a837b387c033dea94959baa1780bcb7f8a9e"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    },
+    {
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "child": {
+        "all_leaf_rows_fully_hit": true,
+        "bounds": [
+          387.0,
+          360.0,
+          601.0,
+          466.0
+        ],
+        "focused_leaf": "Cài đặt AI…",
+        "leaf_labels": [
+          "Tự động lưu",
+          "Cài đặt…",
+          "Cài đặt AI…"
+        ],
+        "left_focus_return_stationary_pointer": true
+      },
+      "elapsed_ms": 470,
+      "group": "Preferences",
+      "initial_root_rows": 10,
+      "initial_root_rows_outside_clip": [],
+      "inventory": {
+        "bytes": 11739,
+        "sha256": "acb7228ad8b87b7589b72354ba531d25a4afe4bd23650a6139ed4559b52d7f92"
+      },
+      "menu": "Edit",
+      "name": "root-menu-edit-preferences-workspace-1920x1080-vi-light-100",
+      "pdf_freshness": "Unverified",
+      "png": {
+        "bytes": 211529,
+        "sha256": "21338cb122b99976d324574caa75d529609f0d7f44141b4191639b01f15d111f"
+      },
+      "popup_bounds": [
+        95.0,
+        46.0,
+        385.0,
+        402.0
+      ],
+      "root_focus_return": true,
+      "source_and_disk_unchanged": true
+    }
+  ],
+  "plan": {
+    "bytes": 14903,
+    "sha256": "18cf2e74f82b5ac0bed3bc7db3bccb9aa3798a9f7f71847bf307240bc4148fac"
+  },
+  "private_log_hashes": {
+    "dot-m1b-2a74b62-clippy.log": {
+      "bytes": 190,
+      "sha256": "d813646d5a5944830aa163d72ef30b2d3a8e13b8efa1edc8a48e99b884042957"
+    },
+    "dot-m1b-2a74b62-raster-compile.log": {
+      "bytes": 1591,
+      "sha256": "53b8f9bdf331b8818bd030f219e124e1fb9007353fdfdd4f70bcde9e66ce0bdf"
+    },
+    "dot-m1b-2a74b62-raster.log": {
+      "bytes": 5878,
+      "sha256": "1e61d4f83be835fdee316ad47db50db9e6b036f502ee129cb60f0c6a65822cf8"
+    },
+    "dot-m1b-d87e70b-clippy.log": {
+      "bytes": 1597,
+      "sha256": "2c337e024fe644359438916b748749c0307c8825af2bc1b26c8a1324f65b9e2c"
+    },
+    "dot-m1b-d87e70b-command_catalog.log": {
+      "bytes": 2749,
+      "sha256": "057df1cccf3e449fc52f354ece38b017e5521210d19300c7965476faf567ab4c"
+    },
+    "dot-m1b-d87e70b-ctrl_k_opens_the_palette.log": {
+      "bytes": 2677,
+      "sha256": "b97cfb998846c44ff6b7abd638e8c1c996be4dc11b5654f9623e13c08a40a63d"
+    },
+    "dot-m1b-d87e70b-list.log": {
+      "bytes": 77750,
+      "sha256": "38397d1caab5ebb1c0fff1714fc89f7be1ffe6f26b9c7006a02cd840ad841635"
+    },
+    "dot-m1b-d87e70b-m1a_.log": {
+      "bytes": 2972,
+      "sha256": "50d38bd56a0fffb61ed5a427e88083c4b0ba7e16c13893ea23fdcac00c3e54da"
+    },
+    "dot-m1b-d87e70b-m1b_grouped_.log": {
+      "bytes": 3427,
+      "sha256": "c70a2170be7deac6074ae39c49e13da4b623218aac2dfb6a9f649a931a088bbb"
+    },
+    "dot-m1b-d87e70b-shortcuts_share_the_palette.log": {
+      "bytes": 2661,
+      "sha256": "cc4dc8dd15f2721f7ea4a679d3179451b90436684bcb92896485f1edd8ac3ace"
+    },
+    "dot-m1b-d87e70b-vux0b2b_root_menu.log": {
+      "bytes": 1743404,
+      "sha256": "cc7a2468bf8bad8349a0081682c0ab449078883032234b7e041c0c1945c372ca"
+    },
+    "dot-m1b-d87e70b-vux0b3b_compact_pdf_find.log": {
+      "bytes": 17914,
+      "sha256": "3ca8de5d3050429989abfd359ce531889506cc74aecf1550dbdd9501d419cc9e"
+    },
+    "dot-m1b-d87e70b-vux2c_pdf_find.log": {
+      "bytes": 3402,
+      "sha256": "075778738d38f08502e5dee4e71beca051bf844d4f90ba80a581d659adaa7f5c"
+    }
+  },
+  "raster": {
+    "captures": 40,
+    "elapsed_seconds": 16.3,
+    "historical_id_pairs": 8,
+    "new_child_only": 32,
+    "passed_explicit_ignored_test": 1,
+    "strict_clippy_after_test_addition": "pass",
+    "ui_filtered": 468,
+    "visual_review": "10 contact sheets with all 40 menu-region crops plus compact/wide whole frames; no observed label/shortcut or submenu overlap, focused child ring visible, File 400pt bound initially clips 3 root rows (tail still reachable in tests). No source/disk/rounded pane style/golden change."
+  },
+  "renderer": {
+    "backend": "Vulkan via WGPU_BACKEND=vulkan",
+    "harness": "egui_kittest wgpu actual offscreen render/readback",
+    "icd": "lvp_icd.json (VK_DRIVER_FILES and VK_ICD_FILENAMES)",
+    "require_snapshots": true,
+    "update_snapshots": false
+  },
+  "schema": 1,
+  "scope": "M1b-1 File/Edit one-level menu grouping. All images actual headless synthetic app. Eight historical ID pairs compare popup geometry only, not attribution of pixel differences: historical PR70 test source precedes adaptive PR71. 32 child images are current only.",
+  "source_hashes": {
+    "crates/ui-egui/i18n/vi/pho-typeset.tsv": {
+      "bytes": 102249,
+      "sha256": "7fa9d52a9bee7cb0d5cf2101c8d84d6422330dd8f95e8a13119fcadd17e6fb6f"
+    },
+    "crates/ui-egui/src/components.rs": {
+      "bytes": 54973,
+      "sha256": "94dfeaf06e936a5e82a52cd6f63d97e176a46bcc57bbf70d849cccd134b66c8d"
+    },
+    "crates/ui-egui/src/editor.rs": {
+      "bytes": 116359,
+      "sha256": "a2a4c0d9d27804e0197424a171ba6d6cc202cc6d0a3f22c5d90d6e8fcd57f449"
+    },
+    "crates/ui-egui/src/shell.rs": {
+      "bytes": 81383,
+      "sha256": "11e2d1cfd50441e8468d6f55d083a403a1fa15d3946c749f56105c7f3c399a62"
+    },
+    "crates/ui-egui/src/tests_m1a.rs": {
+      "bytes": 36970,
+      "sha256": "b2df4c0cc37a89c36e3b467717ea99e0d19d748109ba31fee21a7012c43f4163"
+    },
+    "crates/ui-egui/src/vux0b3b_pdf_find_qa.rs": {
+      "bytes": 9417,
+      "sha256": "c8d6875ae3e548ad63552d89fc6d067c7dd3b5da701d262eb4ff773b7d1c8a93"
+    },
+    "crates/ui-egui/src/vux0b_root_menu_qa.rs": {
+      "bytes": 55125,
+      "sha256": "0eb9f349bcf86110e0d250ace3d606b1a0a8403bd59647dc3c0cb17a48ac455b"
+    }
+  },
+  "tested_base": "ee43a3b089b9b489e8d53f4dd2b84e5872e3e56d",
+  "tested_control_source": "d87e70b2dbcefa9dbc96a8838f1da27fec29be0f",
+  "tested_control_tree": "c5d1df368ef6f46949d95fd2ee8838eb639aa157",
+  "tested_raster_source": "2a74b6290b44e9ed98e0833aa3d9d29662ce4864",
+  "tested_raster_tree": "0b535b9fe3c0fb44ec10dcb0f3fbcdc4ad2eb219"
+}
