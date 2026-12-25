@@ -211,7 +211,7 @@ fn setup(case: Case, state: State) -> (Fixture, MenuHarness) {
     if state.facts().pdf {
         settled(&mut raw, case);
     }
-    let mut h = MenuHarness { raw, capture, ids };
+    let mut h = MenuHarness { raw, capture, ids, audit_outputs: true, audited_steps: 0 };
     match state {
         State::DirtyActive | State::DirtyHidden => {
             if state == State::DirtyHidden {
@@ -340,8 +340,16 @@ impl Proof {
             expected.pane_layout = app.saved_settings.pane_layout;
             expected.show_left = app.saved_settings.show_left;
             assert_eq!(expected, app.saved_settings, "only existing private layout settings can change");
-            assert_eq!(without_ui_json(self.private.clone()), without_ui_json(tree(&self.library)), "private non-UI preference files changed");
-            if let Some(bytes) = tree(&self.library).and_then(|mut t| t.remove(Path::new("ui.json"))).flatten() {
+            let after = tree(&self.library);
+            assert_eq!(without_ui_json(self.private.clone()), without_ui_json(after.clone()), "private non-UI preference files changed");
+            let old_ui = self.private.as_ref().and_then(|t| t.get(Path::new("ui.json"))).cloned().flatten();
+            let new_ui = after.and_then(|mut t| t.remove(Path::new("ui.json"))).flatten();
+            // This child owns its private library, but different synthetic
+            // fixtures start with matching in-memory saved preferences. An
+            // unchanged private ui.json may still contain the previous
+            // fixture's values. Prove the actual write only if bytes changed.
+            if old_ui != new_ui {
+                let bytes = new_ui.expect("layout did not remove private preferences");
                 let written: crate::settings::UiSettings = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(written, app.saved_settings, "existing test-only layout write matches actual preferences");
             }
@@ -379,7 +387,7 @@ impl Observed {
 }
 fn observed(h: &mut MenuHarness) -> Vec<Observed> {
     h.capture.set(true);
-    step(&mut h.raw);
+    h.audited_step();
     h.capture.set(false);
     let ids = h.ids.borrow();
     let scale = h.raw.ctx.pixels_per_point();
@@ -499,11 +507,15 @@ fn observe_alias(h: &mut MenuHarness, popup: Id, label: &'static str, enabled: b
             })
             .collect::<Vec<_>>();
         return json!({"label":label,"expected_enabled":enabled,"observation":if found.is_empty(){"absent-from-widget-inventory"}else{"ambiguous"},
-            "widget_inventory_matches":found.len(),"retained_at_candidates":retained.iter().map(|r|r.record(h)).collect::<Vec<_>>()});
+            "widget_inventory_matches":found.len(),"retained_at_candidates":retained.iter().map(|r| {
+                let mut record=r.record(h);
+                record["in_current_popup"]=json!(r.widget.map(|w|w.layer_id.id==popup));
+                record
+            }).collect::<Vec<_>>()});
     }
     let row = found[0];
     assert_eq!(!row.disabled, enabled, "actual alias predicate {label}");
-    json!({"label":label,"expected_enabled":enabled,"observed":row.record(h.raw.ctx.content_rect())})
+    json!({"label":label,"expected_enabled":enabled,"in_current_menu_popup":true,"observed":row.record(h.raw.ctx.content_rect())})
 }
 fn alias_group(h: &mut MenuHarness, r: RootMenu, group: Option<&'static str>, leaves: &[(&'static str, bool)]) -> Value {
     h.dismiss();
@@ -581,10 +593,16 @@ fn catalog_matrix() {
                     &[("Zoom in", facts.pdf), ("Zoom out", facts.pdf), ("Fit width", facts.pdf)],
                 ),
             ];
+            let toolbar = observed(&mut h).into_iter().filter(|r| r.role == Role::Button && r.label == i18n::t("Export PDF")).collect::<Vec<_>>();
+            if toolbar.len() == 1 {
+                assert_eq!(!toolbar[0].disabled, facts.export, "actual PDF toolbar Export guard");
+            }
             proof.unchanged(&h, &f, false);
             eprintln!(
                 "M2_CATALOG {}",
-                json!({"case":case.metadata(),"state":state.name(),"catalog":records,"aliases":aliases,"pdf_file_current":facts.current_pdf,"export_catalog_enabled":facts.export,"pending_pdf":facts.pending,"running_compiler":false})
+                json!({"case":case.metadata(),"state":state.name(),"catalog":records,"aliases":aliases,
+                    "toolbar_export_observations":toolbar.iter().map(|r|r.record(&h)).collect::<Vec<_>>(),"pdf_file_current":facts.current_pdf,
+                    "export_catalog_enabled":facts.export,"pending_pdf":facts.pending,"running_compiler":false,"audited_output_steps":h.audited_steps})
             );
             if state == State::PendingPdf {
                 // End only this actual private PDF load after preserving
@@ -653,8 +671,17 @@ fn palette_matrix() {
                 .map(|r| {
                     assert!(!r.disabled);
                     let region = r.widget.map(|w| w.rect).or(r.at_bounds);
-                    json!({"row":r.record(&h),"label_paint":text_paint(&h,region,s.label(language)),
-                    "chord_paint":s.chord().as_deref().map(|chord|text_paint(&h,region,chord))})
+                    let label_paint = text_paint(&h, region, s.label(language));
+                    let chord_paint = s.chord().as_deref().map(|chord| text_paint(&h, region, chord));
+                    // The initial measured R0 inventory proved full paint
+                    // for all 132 enabled cases. Require actual paint when
+                    // geometry exists, not a synthetic label/width estimate.
+                    assert_eq!(label_paint["matching_paint_observed"], true);
+                    for measured in std::iter::once(&label_paint).chain(chord_paint.iter()) {
+                        assert_eq!(measured["matching_paint_observed"], true);
+                        assert!(measured["matches"].as_array().unwrap().iter().all(|m| m["inside_clip"] == true && m["elided"] == false));
+                    }
+                    json!({"row":r.record(&h),"label_paint":label_paint,"chord_paint":chord_paint})
                 })
                 .collect::<Vec<_>>();
             // All queried command rows, including unsafe enabled rows, are
@@ -665,7 +692,7 @@ fn palette_matrix() {
             eprintln!(
                 "M2_PALETTE {}",
                 json!({"case":case.metadata(),"state":state.name(),"id":s.id,"expected_enabled":expected,"open_route":(i+j)%3,"rows":matches,
-                "activated":false,"source_unchanged":true})
+                "activated":false,"source_unchanged":true,"audited_output_steps":h.audited_steps})
             );
         }
     }
@@ -674,9 +701,8 @@ fn matrix_1366() {
     let matrix = cases(&[(1366, 768)], &[100, 125, 150]);
     assert_eq!(matrix.len(), 12);
     for case in matrix {
-        let f = Fixture::new();
-        let mut h = MenuHarness::new(case, &f, MenuState::Latex, false);
-        let proof = SourceProof::new(h.raw.state());
+        let (f, mut h) = setup(case, State::Clean);
+        let proof = Proof::new(&h, &f);
         for root in RootMenu::ALL {
             let popup = h.open(root);
             let rows = h.menu(popup);
@@ -685,7 +711,9 @@ fn matrix_1366() {
                 record["groups"] = grouped_inventory(&mut h, root, MenuState::Latex);
             }
             h.dismiss();
-            proof.unchanged(&h, &f, case);
+            proof.source.unchanged(&h, &f, case);
+            proof.unchanged(&h, &f, false);
+            record["audited_output_steps"] = json!(h.audited_steps);
             eprintln!("M2_1366 {}", record);
         }
         // Actual checked/selected values, not inferred from the current
@@ -736,8 +764,12 @@ fn matrix_1366() {
                 marks.push(record);
             }
             h.dismiss();
-            proof.unchanged(&h, &f, case);
-            eprintln!("M2_MARKS {}", json!({"case":case.metadata(),"group":group,"marks":marks,"activated":false}));
+            proof.source.unchanged(&h, &f, case);
+            proof.unchanged(&h, &f, false);
+            eprintln!(
+                "M2_MARKS {}",
+                json!({"case":case.metadata(),"group":group,"marks":marks,"activated":false,"audited_output_steps":h.audited_steps})
+            );
         }
     }
 }
@@ -787,7 +819,7 @@ fn help_inventory() {
         proof.unchanged(&h, &f, false);
         eprintln!(
             "M2_HELP {}",
-            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog":true})
+            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog":true,"audited_output_steps":h.audited_steps})
         );
     }
 }
@@ -891,20 +923,42 @@ fn activate(h: &mut MenuHarness, command: C, route: Route) -> Value {
     h.frames();
     json!({"route":format!("{route:?}"),"id":s.id,"actual_input":!matches!(route,Route::Json)})
 }
+fn prove_query_owner(h: &mut MenuHarness, label: &'static str) {
+    let owned = |h: &MenuHarness, n: &Observed| {
+        let w = n.widget.expect("live registered query widget");
+        let egui = h.raw.ctx.memory(|m| m.focused()) == Some(w.id);
+        let craft = pho_ui::runtime::focus::is_focused(&h.raw.ctx, w.id);
+        assert!(n.focused && (egui || craft), "actual query input owner {label}");
+        (egui, craft)
+    };
+    let field = unique(h, Role::TextInput, label);
+    owned(h, &field);
+    h.key(egui::Key::End);
+    let field = unique(h, Role::TextInput, label);
+    let (egui, craft) = owned(h, &field);
+    let before = field.value.unwrap_or_default();
+    let marker = "m2-flow-probe";
+    h.event(egui::Event::Text(marker.into()));
+    let after = unique(h, Role::TextInput, label);
+    owned(h, &after);
+    assert_eq!(after.value.as_deref(), Some(format!("{before}{marker}").as_str()), "actual query marker reached its live field");
+    eprintln!(
+        "M2_QUERY_OWNER {}",
+        json!({"label":label,"egui_focus":egui,"craft_focus":craft,"before":before,"after":after.value,"typed_in_query":true})
+    );
+}
 fn outcome(h: &mut MenuHarness, c: C) -> Value {
     match c {
         C::Find | C::FindReplace => {
-            let field = unique(h, Role::TextInput, "Find");
-            assert!(field.focused, "real find query owner");
+            prove_query_owner(h, "Find");
             let replacement = observed(h).into_iter().filter(|n| n.role == Role::TextInput && n.label == i18n::t("Replace with")).count();
             assert_eq!(replacement, usize::from(c == C::FindReplace));
-            json!({"find_open":true,"replacement_open":replacement==1,"query_focus":true})
+            json!({"find_open":true,"replacement_open":replacement==1,"query_focus":true,"typed_query_probe":true})
         }
         C::FindInProject => {
             assert!(h.raw.state().show_left && h.raw.state().side_tab == SideTab::Search && !h.raw.state().focus_mode);
-            let field = unique(h, Role::TextInput, "Find in project");
-            assert!(field.focused);
-            json!({"side":"search","query_focus":true,"focus_mode":false})
+            prove_query_owner(h, "Find in project");
+            json!({"side":"search","query_focus":true,"typed_query_probe":true,"focus_mode":false})
         }
         C::ShowPdf | C::ShowLog => {
             let expected = if c == C::ShowPdf { RightTab::Preview } else { RightTab::Log };
@@ -1050,11 +1104,30 @@ fn flow_matrix() {
         proof.unchanged(&h, &f, false);
         eprintln!(
             "M2_FLOW {}",
-            json!({"case":case.metadata(),"safe_equivalence":records,"palette_space_query":true,"modal_safe_shortcuts_blocked":true})
+            json!({"case":case.metadata(),"safe_equivalence":records,"palette_space_query":true,"modal_safe_shortcuts_blocked":true,"audited_output_steps":h.audited_steps})
         );
     }
 }
 
+fn toolbar_log_pdf() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 1366, height: 768, percent: 100, language, theme };
+        let (f, mut h) = setup(case, State::Clean);
+        let proof = Proof::new(&h, &f);
+        assert!(h.raw.state().pane_layout == PaneLayout::Split && h.raw.state().right_tab == RightTab::Preview);
+        let log = unique(&mut h, Role::Button, "Compile log");
+        let log_click = click(&mut h, &log);
+        assert!(h.raw.state().right_tab == RightTab::Log);
+        let back = unique(&mut h, Role::Button, "Back to PDF");
+        let back_click = click(&mut h, &back);
+        assert!(h.raw.state().right_tab == RightTab::Preview);
+        proof.unchanged(&h, &f, false);
+        eprintln!(
+            "M2_TOOLBAR {}",
+            json!({"case":case.metadata(),"visible_split_precondition":true,"compile_log_click":log_click,"back_to_pdf_click":back_click,"audited_output_steps":h.audited_steps})
+        );
+    }
+}
 #[test]
 fn m2_route_verification_isolated() {
     let root = tempfile::tempdir().unwrap();
@@ -1099,5 +1172,6 @@ fn m2_route_verification_child() {
     matrix_1366();
     help_inventory();
     flow_matrix();
+    toolbar_log_pdf();
     assert!(i18n::set_language("en"));
 }
