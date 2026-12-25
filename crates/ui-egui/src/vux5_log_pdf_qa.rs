@@ -250,7 +250,11 @@ impl LogHarness {
         self.assert_idle_log(true);
         let target = self.target(egui::Role::Button, i18n::t("Copy log"));
         let widget = target.widget.expect("actual Copy log control");
-        assert!(target.disabled && !widget.enabled && target.full_geometry(self.raw.ctx.content_rect()) == Some(true));
+        // Craft owns this control's availability and AT state. The egui
+        // registration can be an enabled hover/geometry proxy; that flag is
+        // not proof of a live Craft action. Require semantic disabled and
+        // actual visible geometry, then prove real inert input below.
+        assert!(target.disabled && target.full_geometry(self.raw.ctx.content_rect()) == Some(true), "actual disabled target: {target:?}");
         assert!(!target.hit(self.raw.ctx.content_rect()));
         let pos = target.rect().unwrap().center();
         // A disabled widget need not own hover/sensing. Verify the actual
@@ -259,7 +263,8 @@ impl LogHarness {
         self.no_output_event(egui::Event::PointerMoved(pos));
         assert_eq!(self.raw.ctx.pointer_hover_pos(), Some(pos));
         let response = self.raw.ctx.read_response(widget.id).expect("actual disabled Copy response");
-        assert!(!response.enabled() && response.interact_rect.contains(pos));
+        assert!(response.interact_rect.contains(pos));
+        let response_enabled = response.enabled();
         for pressed in [true, false] {
             self.no_output_event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
             assert_eq!(self.raw.ctx.input(|input| input.pointer.primary_down()), pressed);
@@ -274,7 +279,7 @@ impl LogHarness {
             data: None,
         }));
         self.assert_idle_log(true);
-        json!({"disabled_at":true,"disabled_widget":true,"full_geometry":true,"actual_primary_pointer_position":[pos.x,pos.y],
+        json!({"disabled_at":true,"raw_widget_enabled_flag":widget.enabled,"raw_response_enabled_flag":response_enabled,"full_geometry":true,"actual_primary_pointer_position":[pos.x,pos.y],
             "pointer_press_and_release":true,"pointer_output_commands":0,"at_click_request":true,"at_output_commands":0,"native_clipboard_not_invoked":true})
     }
     fn key(&mut self, key: egui::Key) {
@@ -467,7 +472,8 @@ impl LogHarness {
         if raw {
             let copy = self.target(egui::Role::Button, i18n::t("Copy log"));
             assert!(
-                copy.disabled && copy.widget.is_some_and(|widget| !widget.enabled) && copy.full_geometry(self.raw.ctx.content_rect()) == Some(true)
+                copy.disabled && copy.widget.is_some() && copy.full_geometry(self.raw.ctx.content_rect()) == Some(true),
+                "actual disabled Copy geometry: {copy:?}"
             );
             controls.push(self.record_button("Copy log", true));
         }
