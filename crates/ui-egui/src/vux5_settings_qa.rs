@@ -868,6 +868,7 @@ fn geometry(h: &mut H, case: Case, variant: Variant) -> Value {
                 label(desc);
                 control(Role::Switch, key, None, disabled);
             }
+            label("External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.");
         }
         SettingsTab::Appearance => {
             label("Theme");
@@ -1202,6 +1203,46 @@ fn real_draft_controls_and_cancel_routes(strict_fit: bool) {
             json!({"case":case.metadata(),"actions":actions,"dismissal":dismissal,
             "live_preferences_source_and_private_state_unchanged":true,"synthetic_reopen_discarded_draft":true})
         );
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn fp3b_compiler_settings_note_is_passive_and_visible() {
+    isolated_controls("fp3b_compiler_settings_note_child");
+}
+
+#[test]
+#[ignore = "run through the isolated FP3b parent test"]
+fn fp3b_compiler_settings_note_child() {
+    for (width, height, language, theme) in [(900, 600, "vi", egui::Theme::Dark), (1366, 768, "en", egui::Theme::Light)] {
+        let case = Case { width, height, percent: 100, language, theme };
+        for variant in [Variant::Normal, Variant::Typst] {
+            let f = SettingsFixture::new(variant);
+            let (mut h, proof) = H::new(case, &f, SettingsTab::Compiler, false, true);
+            let label = i18n::t("External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.");
+            let all = h.collect();
+            let matches = all.iter().filter(|t| t.label.as_deref() == Some(label) && t.in_settings).collect::<Vec<_>>();
+            assert_eq!(matches.len(), 1, "one factual note in the actual Compiler page");
+            let note = matches[0];
+            assert_eq!(note.role, Role::Label);
+            // Passive labels often have AT bounds rather than a retained WidgetRect.
+            // Require actual unelided glyph paint inside those bounds and the clip,
+            // not merely a synthetic/retained accessible label.
+            assert!(note.widget.is_none_or(|w| !w.sense.senses_click()));
+            let painted = paint(&h, note, label);
+            let glyphs = painted["matches"].as_array().unwrap();
+            assert!(!glyphs.is_empty(), "actual note glyphs expected: {painted}");
+            assert!(
+                glyphs.iter().all(|g| g["inside_region"] == true && g["inside_clip"] == true && g["elided"] == false),
+                "the note must actually be visible and not truncated: {painted}"
+            );
+            eprintln!("FP3B_NOTE {}", json!({"case":case.metadata(),"typst":variant==Variant::Typst,"node":note.record(&h.raw.ctx),"paint":painted}));
+            assert!(!h.raw.state().session.has_build_worker() && !h.raw.state().build_trusted);
+            proof.unchanged(&h, &f);
+            h.cancel();
+            proof.unchanged(&h, &f);
+        }
     }
     assert!(i18n::set_language("en"));
 }

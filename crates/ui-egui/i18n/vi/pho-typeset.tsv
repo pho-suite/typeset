@@ -1413,3 +1413,4 @@
 	Use one nonempty line of up to 4096 UTF-8 bytes.	Hãy nhập một dòng không rỗng, tối đa 4096 byte UTF-8.
 	Unsaved search input exceeds 64 MiB. No search was run.	Nội dung chưa lưu vượt 64 MiB. Chưa thực hiện tìm kiếm.
 	Search result changed or is unavailable. Search again.	Kết quả đã thay đổi hoặc không còn truy cập được. Hãy tìm lại.
+	External compiles start fresh. Leftover staging is kept; there is no verified reusable cache to clear.	Mỗi lần dùng trình biên dịch ngoài đều bắt đầu mới. Giữ thư mục tạm còn sót; chưa có cache tái sử dụng được xác minh để xóa.

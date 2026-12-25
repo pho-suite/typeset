@@ -78,7 +78,10 @@ Nếu file trên đĩa đã đổi kể từ khi mở, lưu bị từ chối (`S
 `.pho-typeset-build-*` → publish PDF/log/SyncTeX tốt → phân tích log thành diagnostic.
 
 - Chạy nền; build mới huỷ build đang chạy. PDF lỗi không thay bản tốt gần nhất.
-- Staging bị bỏ lại (app bị kill) và cũ hơn 24 giờ được dọn trước build sau.
+- Mỗi lần dùng trình biên dịch ngoài tạo staging mới. TempDir của chính lượt build này tự dọn
+  khi kết thúc bình thường, kể cả hủy. Không quét xóa thư mục bên cạnh đã tồn tại: tên, marker
+  hay tuổi thư mục không chứng minh quyền sở hữu. Giữ lại staging còn sót do crash; chưa có
+  cache build ngoài tái sử dụng được xác minh để xóa. Xem [FP3b](FP3B-FRESH-COMPILE.vi.md).
 - `-shell-escape` chỉ khi project tin cậy và tự bật trong `pho-typeset.toml`.
 - **retex (thử nghiệm, Unix-only; Linux trước):** `pho-typeset-cli retex` spawn worker process từ chính
   binary (gọi `worker_entry` đầu `main`), sandbox dự án, `Downloads::Never`, shell-escape tắt,
