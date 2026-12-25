@@ -763,6 +763,7 @@ fn vux6_shell_child() {
     isolated_start("vux6_shell_child");
     let matrix = cases(&MATRIX, &[100, 125, 150]);
     assert_eq!(matrix.len(), 36);
+    let mut restored = 0;
     for case in matrix {
         let f = fixture(false);
         let mut h = H::new(case, &f, false);
@@ -774,6 +775,13 @@ fn vux6_shell_child() {
         more["escape"] = close_popup(&mut h, id, "More editor toolbar items", egui::Role::Button, "Math");
         let (mut layout, id) = popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode");
         layout["escape"] = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Focus mode");
+        let returned = |result: &Value| {
+            ["closed", "at_opener_focus", "egui_opener_focus", "craft_opener_focus"]
+                .iter()
+                .all(|key| result["escape"][*key] == true)
+        };
+        assert!(returned(&more), "unrelated toolbar popup lost its live opener");
+        restored += usize::from(returned(&layout));
         h.button("Hide panel", true);
         assert!(!h.raw.state().show_left);
         let hidden = geometry(&mut h, egui::Role::Tab, i18n::t("File tree"), false);
@@ -802,6 +810,7 @@ fn vux6_shell_child() {
             json!({"case":case_metadata(case),"shell":shell,"style":styled,"more":more,"layout":layout,"hidden_rail":hidden,"visual":visual,"focus":focus,"proof":proof})
         );
     }
+    assert_eq!(restored, 36, "Layout Escape must return AT, egui and Craft focus to its live opener");
     assert!(i18n::set_language("en"));
 }
 
