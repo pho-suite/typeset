@@ -2,17 +2,17 @@
 
 [English](FAST-AUTO-COMPILE.en.md) · [Roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md) · [SDLC an toàn](SECURE-SDLC.vi.md)
 
-**Quyết định ngày 25/12/2026:** bổ sung Fast Auto Compile vào kế hoạch sản phẩm local-first, sau FP3. Đây là quyết định tài liệu R0, không cấp quyền triển khai cơ chế build, cache, quyền hay backend mới. FP3b vẫn là phần dọn cache sinh ra và build lại rõ ràng, phạm vi riêng; FP3c không mở rộng quyền xóa của FP3b.
+**Quyết định ngày 25/12/2026:** bổ sung Fast Auto Compile vào kế hoạch sản phẩm local-first, sau FP3. Đây là quyết định tài liệu R0, không cấp quyền triển khai cơ chế build, cache, quyền hay backend mới. FP3b là lát an toàn riêng, chỉ giữ dữ liệu: bỏ quét staging cũ và marker không còn cần, giữ thư mục còn sót và tiếp tục build ngoài với staging mới. Không cấp quyền xóa cache hay build lại đặc biệt; cache riêng được xác minh trong tương lai cần thiết kế và duyệt riêng.
 
 **Mục tiêu:** soạn tài liệu LaTeX và Typst dài vẫn phản hồi nhanh, đưa bản PDF đúng của phiên bản vừa lưu lên màn hình sớm hơn. Giữ chính xác toàn tài liệu, an toàn dữ liệu và tài nguyên có giới hạn. Render trang nhanh không đồng nghĩa compiler nhanh; trang cũ hoặc tạm thời không được coi là bản toàn tài liệu đúng vừa biên dịch.
 
-## 1. Pipeline hiện có (main `23750955b7d5dc1c480c3b1f2976a9d19c291152`)
+## 1. Pipeline hiện có (main quan sát `23750955b7d5dc1c480c3b1f2976a9d19c291152`; chỉnh an toàn FP3b bên dưới)
 
 | Giai đoạn | Mã nguồn và hành vi hiện tại |
 |---|---|
 | Sửa → lưu → đặt build | `crates/ui-egui/src/lib.rs::{autosave_tick,save,request_build}`: autosave là tùy chọn riêng, đợi 1,5 giây sau thay đổi revision. Build-on-save mặc định tắt; autosave thành công chỉ tự build với dự án đã trust và không có draft phục hồi/tham chiếu chưa xử lý. Compile thủ công khi dirty vẫn theo luồng xác nhận/lưu cũ. |
 | Hàng đợi/hủy | `crates/engine/src/lib.rs::{start_build_run,poll_build,cancel_build}`: một job đang chạy, tối đa một yêu cầu chờ mới nhất có thể bị thay; yêu cầu mới hủy job chạy, báo cáo cũ không được nhận vào model. Stop bỏ yêu cầu chờ. Phải rà riêng việc xuất file trong race/hủy; bỏ báo cáo cũ chưa chứng minh thao tác ghi file là vô hại. |
-| Compiler ngoài | `crates/build/src/lib.rs::run`: mỗi lượt build dùng staging mới có marker; chủ ý không tin cache incremental/no-op chưa xác minh của latexmk. Engine TeX trực tiếp chạy nhiều pass có giới hạn và xử lý bibliography; Typst dùng CLI ngoài. Log, PDF và SyncTeX nếu có qua đường dẫn được kiểm tra. |
+| Compiler ngoài | `crates/build/src/lib.rs::run`: mỗi lượt build dùng staging mới; chủ ý không tin cache incremental/no-op chưa xác minh của latexmk. FP3b bỏ quét thư mục staging bên cạnh và marker cũ; các thư mục còn sót được giữ lại. Engine TeX trực tiếp chạy nhiều pass có giới hạn và xử lý bibliography; Typst dùng CLI ngoài. Log, PDF và SyncTeX nếu có qua đường dẫn được kiểm tra. |
 | Compiler thử nghiệm | `crates/tex/src/lib.rs`, `engine::start_build_with_policy`: worker retex opt-in chỉ cho LaTeX trên Unix hỗ trợ, sống qua các lượt build nên giữ được snapshot preamble; tắt download và kiểm tra confinement. Không mặc định, không phải worker Typst, không có trên Windows. |
 | Xem trước | `crates/ui-egui/src/{pdf.rs,pdf_pane.rs}`: nạp PDF bất đồng bộ có giới hạn, định danh PDF/source được nhận và generation, render trang đang xem/thumbnail riêng; cache tối đa 24 texture trang/160 thumbnail, nhận generation mới thì xóa texture cũ. PDF tốt gần nhất và nhãn mới/cũ tách khỏi quyền sử dụng file hiện tại. |
 

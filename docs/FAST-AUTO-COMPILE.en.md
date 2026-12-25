@@ -2,17 +2,17 @@
 
 [Tiếng Việt](FAST-AUTO-COMPILE.vi.md) · [Feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) · [Secure SDLC](SECURE-SDLC.en.md)
 
-**Decision, 25 December 2026:** add Fast Auto Compile to the planned local-first product, after FP3. This is an R0 documentation decision, not approval to implement any new build, cache, permission or backend behavior. FP3b remains a separately scoped, explicit generated-cache cleanup and rebuild; this plan does not broaden its deletion authority.
+**Decision, 25 December 2026:** add Fast Auto Compile to the planned local-first product, after FP3. This is an R0 documentation decision, not approval to implement any new build, cache, permission or backend behavior. FP3b is the separately scoped preserve-only safety slice: retire the older-stage sweep and unused marker, keep leftover directories, and retain fresh external compilation. It grants no cache deletion or special rebuild authority; a future verified private cache requires a separate approved design.
 
 **Goal:** make editing long LaTeX and Typst documents feel responsive by showing the first correct PDF preview of the latest saved revision sooner. Keep full-document correctness, data safety and predictable resource use. A faster page raster is not a faster compiler; a stale or provisional page is never a newly compiled correct full-document result.
 
-## 1. Existing pipeline (main `23750955b7d5dc1c480c3b1f2976a9d19c291152`)
+## 1. Existing pipeline (observed main `23750955b7d5dc1c480c3b1f2976a9d19c291152`; FP3b safety correction below)
 
 | Stage | Source and present behavior |
 |---|---|
 | Edit → save → trigger | `crates/ui-egui/src/lib.rs::{autosave_tick,save,request_build}`: autosave is separately optional and debounced 1.5 s after revision change. Build-on-save is off by default; successful autosave can start compilation only for a trusted project with no unresolved recovery/reference draft. Dirty manual Compile follows the existing confirmation/save flow. |
 | Queue/cancel | `crates/engine/src/lib.rs::{start_build_run,poll_build,cancel_build}`: one running job, at most one replaceable latest queued request; new work cancels the running job, and stale reports are not adopted. Stop clears queued work. Audit publication itself under cancellation/races separately; rejecting a report is not proof that its filesystem writes were harmless. |
-| External compiler | `crates/build/src/lib.rs::run`: each invocation gets fresh marked staging, intentionally not latexmk's unverified incremental/no-op state. Direct TeX engines use bounded repeated passes and bibliography handling; Typst uses the external CLI. Logs, PDF and available SyncTeX are published through checked paths. |
+| External compiler | `crates/build/src/lib.rs::run`: each invocation gets fresh staging, intentionally not latexmk's unverified incremental/no-op state. FP3b retires the legacy sibling sweep and its marker; leftover directories are preserved. Direct TeX engines use bounded repeated passes and bibliography handling; Typst uses the external CLI. Logs, PDF and available SyncTeX are published through checked paths. |
 | Experimental compiler | `crates/tex/src/lib.rs`, `engine::start_build_with_policy`: existing opt-in LaTeX-only retex worker on supported Unix platforms survives builds, preserving its preamble snapshot; downloads disabled and confinement checked. Not default, not a Typst worker and not available on Windows. |
 | Preview | `crates/ui-egui/src/{pdf.rs,pdf_pane.rs}`: bounded asynchronous PDF load, accepted PDF/source identity and generation, separately scheduled visible-page and thumbnail rasters; caches retain up to 24 page textures/160 thumbnails, and new accepted generations clear old textures. Existing last-good PDF and freshness indicators stay separate from current file authority. |
 
