@@ -168,6 +168,9 @@ struct H {
 }
 impl H {
     fn new(case: Case, f: &Fixture, raster: bool) -> Self {
+        Self::build(case, f, raster, None)
+    }
+    fn build(case: Case, f: &Fixture, raster: bool, top_escape_observer: Option<Rc<Cell<bool>>>) -> Self {
         assert!(i18n::set_language(case.language));
         let ctx = crate::snapshots::context();
         crate::window_chrome::configure_for_test(&ctx, true, false);
@@ -186,8 +189,24 @@ impl H {
         let mut raw = builder.build_ui_state(
             move |ui, app: &mut PhoTypesetApp| {
                 let mark = want.get().then(|| ui.ctx().pass_mark());
-                app.logic(ui.ctx(), &mut frame);
-                app.ui(ui, &mut frame);
+                if let Some(observer) = &top_escape_observer {
+                    // Separate pass-level guard proof: register the *real* top bar and
+                    // observe the unconsumed Escape at the next dispatch position.
+                    // Do not measure/render a host modal or assert its dismissal here.
+                    crate::window_chrome::sync(ui.ctx());
+                    ui.scope(|ui| {
+                        if app.lifecycle_blocked() {
+                            ui.disable();
+                        }
+                        app.show_top_bar(ui);
+                    });
+                    if widgets::escape_pressed(ui) {
+                        observer.set(true);
+                    }
+                } else {
+                    app.logic(ui.ctx(), &mut frame);
+                    app.ui(ui, &mut frame);
+                }
                 if let Some(mark) = mark {
                     *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
                 }
@@ -725,30 +744,18 @@ fn layout_other_dismissals(h: &mut H, case: Case) {
     h.raw.set_size(vec2(case.width as f32, case.height as f32));
     h.frames(8);
 
-    for owner in ["palette", "about", "lifecycle"] {
-        eprintln!("R1 Layout: {} {owner} guard", case.name());
-        open(h);
-        let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
-        h.at(&row, Action::Focus);
-        match owner {
-            "palette" => h.raw.state_mut().palette.open(),
-            "about" => h.raw.state_mut().about_open = true,
-            _ => {
-                let ctx = h.raw.ctx.clone();
-                h.raw.state_mut().confirm(&ctx, Confirmation::RecoverDrafts);
-            }
-        }
-        h.frames(4);
-        assert!(h.raw.state().palette.is_open() || h.raw.state().dialog_open());
-        h.key(egui::Key::Escape);
-        assert!(!h.raw.state().palette.is_open() && !h.raw.state().dialog_open(), "{owner} did not receive its Escape");
-        no_layout_focus(h);
-        // The overlay owns Escape; a retained stock popup is dismissed by an
-        // outside click, not by a second Escape falsely credited to that overlay.
-        if egui::Popup::is_any_open(&h.raw.ctx) {
-            h.mouse(p, true);
-            h.mouse(p, false);
-        }
+    open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    h.raw.state_mut().palette.open();
+    h.frames(4);
+    assert!(h.raw.state().palette.is_open());
+    h.key(egui::Key::Escape);
+    assert!(!h.raw.state().palette.is_open(), "palette owns Escape");
+    no_layout_focus(h);
+    if egui::Popup::is_any_open(&h.raw.ctx) {
+        h.mouse(p, true);
+        h.mouse(p, false);
     }
     // Exercise the other real top-bar route without opening a native window.
     if case.width == 1366 {
@@ -761,6 +768,39 @@ fn layout_other_dismissals(h: &mut H, case: Case) {
         crate::window_chrome::configure_for_test(&h.raw.ctx, true, false);
         h.frames(6);
         assert!(crate::window_chrome::active(&h.raw.ctx));
+    }
+}
+
+// A modal or lifecycle owner must still be able to consume its own Escape.
+fn layout_guard_probes(case: Case) {
+    for lifecycle in [false, true] {
+        let f = fixture(false);
+        let remaining = Rc::new(Cell::new(false));
+        let mut h = H::build(case, &f, false, Some(remaining.clone()));
+        h.frames(8);
+        let (_, id) = open_popup(&mut h, i18n::t("Layout"));
+        let marker = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+        assert_eq!(marker.widget.unwrap().layer_id.id, id);
+        h.at(&marker, Action::Focus);
+        if lifecycle {
+            let ctx = h.raw.ctx.clone();
+            h.raw.state_mut().confirm(&ctx, Confirmation::RecoverDrafts);
+            assert!(h.raw.state().lifecycle_blocked());
+        } else {
+            h.raw.state_mut().dialogs.open(dialogs::AppDialog::About);
+            assert!(h.raw.state().dialog_open() && !h.raw.state().lifecycle_blocked());
+        }
+        assert!(egui::Popup::is_id_open(&h.raw.ctx, id));
+        assert!(!remaining.get());
+        h.key(egui::Key::Escape);
+        assert!(remaining.get(), "top Layout consumed the overlay's Escape");
+        no_layout_focus(&mut h);
+        assert!(h.raw.state().dialog_open());
+        let active = h.raw.state().session.active_document().unwrap();
+        assert!(!active.dirty && active.text.as_bytes() == f.before[0].1);
+        for (name, bytes) in &f.before {
+            assert_eq!(&fs::read(f.project.join(name)).unwrap(), bytes);
+        }
     }
 }
 
@@ -918,6 +958,7 @@ fn vux6_shell_child() {
             (case.width, case.percent, case.language, case.theme),
             (900, 100, "en", egui::Theme::Light) | (1366, 125, "vi", egui::Theme::Dark)
         ) {
+            layout_guard_probes(case);
             layout_other_dismissals(&mut h, case);
             h.settle(case, 1);
         }
