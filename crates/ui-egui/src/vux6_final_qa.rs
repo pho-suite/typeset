@@ -44,7 +44,7 @@ fn contrast_rgb(a: [u8; 3], b: [u8; 3]) -> f32 {
         let n = f32::from(n) / 255.0;
         if n <= 0.04045 { n / 12.92 } else { ((n + 0.055) / 1.055).powf(2.4) }
     };
-    let luminance = |[r, g, b]| 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    let luminance = |[r, g, b]: [u8; 3]| 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
