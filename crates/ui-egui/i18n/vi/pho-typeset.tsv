@@ -1404,3 +1404,12 @@
 	PDF zoom & navigation	Thu phóng và điều hướng PDF
 	Styles	Kiểu đoạn
 	Alignment	Căn lề
+	Regular expression (.*)	Biểu thức chính quy (.*)
+	Regex finds text within each line. Empty matches are skipped.	Tìm bằng biểu thức chính quy trong từng dòng. Bỏ qua kết quả khớp rỗng.
+	Invalid search pattern. Edit it and search again.	Mẫu tìm kiếm không hợp lệ. Hãy sửa mẫu rồi tìm lại.
+	Search pattern exceeds the compile limit. Simplify it and search again.	Mẫu tìm kiếm vượt giới hạn biên dịch. Hãy rút gọn mẫu rồi tìm lại.
+	Regex work limit reached. Narrow the pattern or search literally.	Đã đạt giới hạn xử lý biểu thức chính quy. Hãy thu hẹp mẫu hoặc tìm theo văn bản.
+	Empty matches were skipped.	Đã bỏ qua kết quả khớp rỗng.
+	Use one nonempty line of up to 4096 UTF-8 bytes.	Hãy nhập một dòng không rỗng, tối đa 4096 byte UTF-8.
+	Unsaved search input exceeds 64 MiB. No search was run.	Nội dung chưa lưu vượt 64 MiB. Chưa thực hiện tìm kiếm.
+	Search result changed or is unavailable. Search again.	Kết quả đã thay đổi hoặc không còn truy cập được. Hãy tìm lại.

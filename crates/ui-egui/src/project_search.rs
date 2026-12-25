@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use egui::{ScrollArea, Ui};
-use pho_typeset_engine::{SearchReport, Session};
+use pho_typeset_engine::{EngineError, PatternError, SearchReport, Session};
 use serde_json::json;
 
 /// A validated Search result and whether it was activated by an actual primary
@@ -15,6 +15,7 @@ pub(crate) struct ProjectSearch {
     query: String,
     match_case: bool,
     whole_word: bool,
+    regex: bool,
     focus_query: bool,
     running: bool,
     report: Option<SearchReport>,
@@ -28,6 +29,7 @@ impl Default for ProjectSearch {
             query: String::new(),
             match_case: true,
             whole_word: false,
+            regex: false,
             focus_query: false,
             running: false,
             report: None,
@@ -37,7 +39,21 @@ impl Default for ProjectSearch {
     }
 }
 
+fn error_text(error: EngineError) -> String {
+    match error {
+        EngineError::InvalidProjectSearchQuery => crate::i18n::t("Use one nonempty line of up to 4096 UTF-8 bytes.").to_owned(),
+        EngineError::ProjectSearchBufferLimit => crate::i18n::t("Unsaved search input exceeds 64 MiB. No search was run.").to_owned(),
+        EngineError::StaleSearchResult => crate::i18n::t("Search result changed or is unavailable. Search again.").to_owned(),
+        other => other.to_string(),
+    }
+}
+
 impl ProjectSearch {
+    #[cfg(test)]
+    pub(crate) fn displayed_generation(&self) -> Option<u64> {
+        self.report.as_ref().map(|r| r.generation)
+    }
+
     pub fn focus(&mut self) {
         self.focus_query = true;
     }
@@ -71,8 +87,19 @@ impl ProjectSearch {
                 let options_changed = ui
                     .add_enabled_ui(available, |ui| {
                         let case_changed = crate::components::checkbox(ui, crate::i18n::t("Match case (Aa)"), &mut self.match_case);
-                        let word_changed = crate::components::checkbox(ui, crate::i18n::t("Whole word"), &mut self.whole_word);
-                        case_changed || word_changed
+                        let word_changed = ui
+                            .add_enabled_ui(!self.regex, |ui| crate::components::checkbox(ui, crate::i18n::t("Whole word"), &mut self.whole_word))
+                            .inner;
+                        let regex_changed = crate::components::checkbox(ui, crate::i18n::t("Regular expression (.*)"), &mut self.regex);
+                        if self.regex {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(crate::i18n::t("Regex finds text within each line. Empty matches are skipped.")).small(),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        case_changed || word_changed || regex_changed
                     })
                     .inner;
                 let changed = field.changed || options_changed;
@@ -108,28 +135,28 @@ impl ProjectSearch {
             // Old results must not appear to match the newly edited search criteria.
             self.report = None;
             self.error = None;
-            if start || self.running {
-                let result = if start {
-                    self.submitted.clone_from(&self.query);
-                    session.execute(
-                        "project.search",
-                        &json!({
-                            "query": self.submitted,
-                            "match_case": self.match_case,
-                            "whole_word": self.whole_word,
-                        }),
-                    )
-                } else {
-                    session.execute("project.search.cancel", &json!({}))
-                };
-                self.running = match result {
-                    Ok(_) => start,
-                    Err(error) => {
-                        self.error = Some(error.to_string());
-                        false
-                    }
-                };
-            }
+            // Retire the published receipt as well as the displayed rows, even when idle.
+            let result = if start {
+                self.submitted.clone_from(&self.query);
+                session.execute(
+                    "project.search",
+                    &json!({
+                        "query": self.submitted,
+                        "match_case": self.match_case,
+                        "whole_word": self.whole_word && !self.regex,
+                        "regex": self.regex,
+                    }),
+                )
+            } else {
+                session.execute("project.search.cancel", &json!({}))
+            };
+            self.running = match result {
+                Ok(_) => start,
+                Err(error) => {
+                    self.error = Some(error_text(error));
+                    false
+                }
+            };
         }
         if self.running {
             match session.execute("project.search.poll", &json!({})) {
@@ -145,7 +172,7 @@ impl ProjectSearch {
                 }
                 Err(error) => {
                     self.running = false;
-                    self.error = Some(error.to_string());
+                    self.error = Some(error_text(error));
                 }
             }
         }
@@ -153,11 +180,25 @@ impl ProjectSearch {
             error.clone()
         } else if self.running {
             crate::i18n::t("Searching project…").to_owned()
+        } else if let Some(pattern_error) = self.report.as_ref().and_then(|report| report.pattern_error.as_ref()) {
+            match pattern_error {
+                PatternError::Invalid => crate::i18n::t("Invalid search pattern. Edit it and search again."),
+                PatternError::TooLarge => crate::i18n::t("Search pattern exceeds the compile limit. Simplify it and search again."),
+            }
+            .to_owned()
         } else if let Some(report) = &self.report {
             let query = self.submitted.chars().take(80).collect::<String>();
             let mut text = crate::i18n::tf("{count} matches for “{query}”", &[("count", &report.hits.len().to_string()), ("query", &query)]);
             if report.limited {
                 text = crate::i18n::tf("Partial results: {text}", &[("text", &text)]);
+            }
+            if report.work_limited {
+                text.push(' ');
+                text.push_str(crate::i18n::t("Regex work limit reached. Narrow the pattern or search literally."));
+            }
+            if report.ignored_empty {
+                text.push(' ');
+                text.push_str(crate::i18n::t("Empty matches were skipped."));
             }
             if report.skipped > 0 {
                 text.push_str(&crate::i18n::tf("; {count} files skipped", &[("count", &report.skipped.to_string())]));
@@ -172,7 +213,13 @@ impl ProjectSearch {
         ui.ctx().accesskit_node_builder(status.id, |node| node.set_live(egui::accesskit::Live::Polite));
 
         let report = self.report.as_ref()?;
-        if report.hits.is_empty() && self.error.is_none() && !self.running {
+        if report.hits.is_empty()
+            && !report.limited
+            && !report.ignored_empty
+            && report.pattern_error.is_none()
+            && self.error.is_none()
+            && !self.running
+        {
             crate::components::empty_state(
                 ui,
                 crate::icons::SEARCH,
@@ -227,13 +274,19 @@ impl ProjectSearch {
                 selected
             })
             .inner?;
-        match session.execute("project.search.open", &json!({"file": selected.file, "line": selected.line, "column": selected.column})) {
+        match session.execute(
+            "project.search.open",
+            &json!({"file": selected.file, "line": selected.line, "column": selected.column, "generation":report.generation}),
+        ) {
             Ok(result) => Some(OpenedResult {
                 cursor: (PathBuf::from(result["path"].as_str()?), usize::try_from(result["offset"].as_u64()?).ok()?),
                 primary_click,
             }),
             Err(error) => {
-                self.error = Some(error.to_string());
+                if matches!(error, EngineError::StaleSearchResult) {
+                    self.report = None;
+                }
+                self.error = Some(error_text(error));
                 None
             }
         }

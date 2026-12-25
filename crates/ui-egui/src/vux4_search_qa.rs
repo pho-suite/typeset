@@ -916,6 +916,66 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
     assert!(i18n::set_language("en"));
 }
 
+// FP2: interact with the real project-search panel; not native screen-reader/IME acceptance.
+#[test]
+fn fp2_project_regex_keyboard_accesskit_and_literal_restore() {
+    for (width, height, language, theme) in [(900, 600, "vi", egui::Theme::Dark), (1366, 768, "en", egui::Theme::Light)] {
+        let case = Case { width, height, percent: 100, language, theme };
+        let fixture = SearchFixture::new();
+        let mut h = SearchHarness::new(case, &fixture, false, false);
+        let proof = Proof::new(h.h.state());
+        h.open();
+        h.toggle("Whole word", true, true);
+        let regex = h.target(egui::Role::CheckBox, i18n::t("Regular expression (.*)"));
+        assert!(regex.hit(h.h.ctx.content_rect()));
+        if width == 900 {
+            h.at(&regex, egui::accesskit::Action::Focus);
+            h.key(egui::Key::Space);
+        } else {
+            h.toggle("Regular expression (.*)", true, false);
+        }
+        assert_eq!(h.target(egui::Role::CheckBox, i18n::t("Regular expression (.*)")).toggled, Some(egui::accesskit::Toggled::True));
+        assert!(h.target(egui::Role::CheckBox, i18n::t("Whole word")).disabled);
+        assert!(h.has(i18n::t("Regex finds text within each line. Empty matches are skipped.")));
+        h.set_query("^đ");
+        h.submit(true, 1, "^đ");
+        let generation = h.h.state().project_search.displayed_generation().unwrap();
+        let first = hit_label(Path::new("main.tex"), 1, 1, DIRTY_INSERT);
+        h.focus_result(&first);
+        h.activation(egui::Key::Space, egui::Modifiers::ALT, Some("\u{a0}"));
+        h.active(Path::new("main.tex"), 0, true);
+        fixture.unchanged(h.h.state(), &proof);
+        h.set_query("[");
+        assert!(!h.has(&first));
+        assert!(
+            matches!(
+                h.h.state_mut().session.execute("project.search.open", &json!({"file":"main.tex","line":1,"column":1,"generation":generation})),
+                Err(pho_typeset_engine::EngineError::StaleSearchResult)
+            ),
+            "idle query edit must also withdraw the engine receipt"
+        );
+        h.key(egui::Key::Enter);
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !h.has(i18n::t("Invalid search pattern. Edit it and search again.")) {
+            assert!(Instant::now() < deadline, "no pattern error on the actual project search panel");
+            h.frames();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        assert!(!h.has(i18n::t("No matches")));
+        h.toggle("Regular expression (.*)", false, true);
+        assert!(!h.has(i18n::t("Invalid search pattern. Edit it and search again.")));
+        let word = h.target(egui::Role::CheckBox, i18n::t("Whole word"));
+        assert!(!word.disabled);
+        assert_eq!(word.toggled, Some(egui::accesskit::Toggled::True));
+        h.submit(true, 0, "[");
+        fixture.unchanged(h.h.state(), &proof);
+        let mut absent = SearchHarness::new(case, &fixture, true, false);
+        absent.open();
+        assert!(absent.target(egui::Role::CheckBox, i18n::t("Regular expression (.*)")).disabled);
+    }
+    assert!(i18n::set_language("en"));
+}
+
 /// R1: both actual Code backends (default LineEditor and fallback TextEdit),
 /// same-file and cross-file primary clicks, then real ordinary click-away.
 /// No source input/save, synthetic state injection, or warning workaround.
