@@ -150,6 +150,7 @@ struct Item {
     node: egui::accesskit::NodeId,
     tree: egui::accesskit::TreeId,
     widget: egui::WidgetRect,
+    part: Option<(pho_behavior::PartRef, [bool; 5])>,
     at_bounds: Option<egui::Rect>,
     disabled: bool,
     focused: bool,
@@ -160,13 +161,20 @@ fn rect_json(rect: egui::Rect) -> Value {
 }
 
 impl Item {
+    fn rect(&self) -> egui::Rect {
+        if self.part.is_some() { self.at_bounds.expect("actual radio part target") } else { self.widget.rect }
+    }
+
     fn full_geometry(&self, viewport: egui::Rect) -> bool {
-        let r = self.widget.rect;
-        r.is_positive() && viewport.expand(0.5).contains_rect(r) && self.widget.interact_rect.expand(0.5).contains_rect(r)
+        let r = self.rect();
+        r.is_positive()
+            && viewport.expand(0.5).contains_rect(r)
+            && self.widget.interact_rect.expand(0.5).contains_rect(r)
+            && self.part.is_none_or(|(_, samples)| samples.into_iter().all(|hit| hit))
     }
 
     fn full_hit(&self, viewport: egui::Rect) -> bool {
-        !self.disabled && self.widget.enabled && self.widget.sense.senses_click() && self.full_geometry(viewport)
+        !self.disabled && self.widget.enabled && (self.part.is_some() || self.widget.sense.senses_click()) && self.full_geometry(viewport)
     }
 }
 
@@ -272,20 +280,41 @@ impl HistoryHarness {
             nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
             let Some(label) = node.label() else { continue };
             let (at, tree) = node.locate();
-            // Craft parts (such as a Segmented radio) may be registered
-            // after the app's pass mark. Resolve their own real focus
-            // candidate, not a parent rect or nominal AT geometry.
+            let at_bounds = node
+                .bounding_box()
+                .map(|r| egui::Rect::from_min_max(pos2(r.x0 as f32 / scale, r.y0 as f32 / scale), pos2(r.x1 as f32 / scale, r.y1 as f32 / scale)));
             let id = ids.iter().copied().find(|id| id.accesskit_id() == at).or_else(|| {
                 self.raw.ctx.memory(|memory| {
                     memory.focus_candidates().iter().find(|candidate| candidate.id.accesskit_id() == at).map(|candidate| candidate.id)
                 })
             });
-            let Some(id) = id else { continue };
-            let Some(widget) = self.raw.ctx.widget_rect_last_pass(id) else { continue };
+            let (widget, part) = if let Some(widget) = id.and_then(|id| self.raw.ctx.widget_rect_last_pass(id)) {
+                (widget, None)
+            } else if node.role() == egui::Role::RadioButton {
+                // Native Craft Segmented radio parts have no egui widget
+                // of their own. Match their actual sensing shape to the
+                // retained AT subnode ID rather than inventing a widget.
+                // Record owner clip and five actual hit samples separately.
+                let Some(rect) = at_bounds.filter(|r| r.is_positive()) else { continue };
+                let Some((owner, part)) = pho_ui::runtime::pointer::shapes_at(&self.raw.ctx, rect.center()).into_iter().find_map(|(owner, part)| {
+                    part.filter(|p| pho_ui::runtime::access::sub_node_id(owner, *p).accesskit_id() == at).map(|p| (owner, p))
+                }) else {
+                    continue;
+                };
+                let Some(widget) = self.raw.ctx.widget_rect_last_pass(owner) else { continue };
+                let sample = [
+                    rect.center(),
+                    pos2(rect.left() + 2.0, rect.center().y),
+                    pos2(rect.right() - 2.0, rect.center().y),
+                    pos2(rect.center().x, rect.top() + 2.0),
+                    pos2(rect.center().x, rect.bottom() - 2.0),
+                ]
+                .map(|p| pho_ui::runtime::pointer::shapes_at(&self.raw.ctx, p).contains(&(owner, Some(part))));
+                (widget, Some((part, sample)))
+            } else {
+                continue;
+            };
             let widget = self.raw.ctx.layer_transform_to_global(widget.layer_id).map_or(widget, |transform| widget.transform(transform));
-            let at_bounds = node
-                .bounding_box()
-                .map(|r| egui::Rect::from_min_max(pos2(r.x0 as f32 / scale, r.y0 as f32 / scale), pos2(r.x1 as f32 / scale, r.y1 as f32 / scale)));
             items.push(Item {
                 label,
                 value: node.value(),
@@ -293,6 +322,7 @@ impl HistoryHarness {
                 node: at,
                 tree,
                 widget,
+                part,
                 at_bounds,
                 disabled: node.is_disabled(),
                 focused: node.is_focused(),
@@ -346,12 +376,19 @@ impl HistoryHarness {
     fn pointer(&mut self, item: &Item) {
         let screen = self.raw.ctx.content_rect();
         assert!(item.full_hit(screen), "actual target clipped: {item:?}");
-        let pos = item.widget.rect.center();
+        let pos = item.rect().center();
         self.event(egui::Event::PointerMoved(pos));
-        let response = self.raw.ctx.read_response(item.widget.id).unwrap();
-        assert!(response.hovered() && response.interact_rect.contains(pos), "actual hover failed: {item:?}");
+        if let Some((part, _)) = item.part {
+            assert_eq!(pho_ui::runtime::pointer::active_part(&self.raw.ctx, item.widget.id), Some(part), "actual Craft radio hover winner");
+        } else {
+            let response = self.raw.ctx.read_response(item.widget.id).unwrap();
+            assert!(response.hovered() && response.interact_rect.contains(pos), "actual hover failed: {item:?}");
+        }
         for pressed in [true, false] {
             self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            if pressed && let Some((part, _)) = item.part {
+                assert_eq!(pho_ui::runtime::pointer::pressed_part(&self.raw.ctx, item.widget.id), Some(part), "actual Craft radio press winner");
+            }
         }
     }
 
@@ -475,9 +512,11 @@ fn display_label(item: &Item) -> String {
 
 fn record_item(h: &HistoryHarness, item: &Item, paint_text: &str) -> Value {
     json!({"label":item.label, "role":format!("{:?}",item.role), "at_id":item.node.0,
-      "widget":rect_json(item.widget.rect), "interaction_clip":rect_json(item.widget.interact_rect), "at_bounds":item.at_bounds.map(rect_json),
+      "owner_widget":rect_json(item.widget.rect), "owner_interaction_clip":rect_json(item.widget.interact_rect), "at_bounds":item.at_bounds.map(rect_json),"target_bounds":rect_json(item.rect()),
+      "geometry_kind":if item.part.is_some() {"craft-part AT bounds + actual sensing samples inside owner clip"} else {"egui widget"},
+      "part_hit_samples":item.part.map(|(_,samples)|samples),
       "full_geometry":item.full_geometry(h.raw.ctx.content_rect()), "full_hit":item.full_hit(h.raw.ctx.content_rect()),
-      "disabled":item.disabled, "focused":item.focused, "paint":painted(h.raw.output(),paint_text,item.widget.rect)})
+      "disabled":item.disabled, "focused":item.focused, "paint":painted(h.raw.output(),paint_text,item.rect())})
 }
 
 fn populated_geometry(h: &mut HistoryHarness, case: Case) -> Value {
