@@ -3111,6 +3111,457 @@ fn painted_toolbar_controls_answer_accesskit_clicks() {
     assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::BuildTrust { .. })));
 }
 
+/// VUX2b's pure planner uses measured face widths rather than the old pane-width magic number.
+#[test]
+fn editor_toolbar_plan_admits_whole_groups_monotonically_at_measured_boundaries() {
+    use crate::editor::{EditorToolbarWidths, editor_toolbar_plan};
+    for widths in [
+        EditorToolbarWidths { icon: 24.0, heading: 34.0, switch_min: 84.0, switch_preferred: 124.0 },
+        EditorToolbarWidths { icon: 24.0, heading: 42.0, switch_min: 112.0, switch_preferred: 152.0 },
+    ] {
+        let direct = |width| {
+            let plan = editor_toolbar_plan(width, widths);
+            [plan.heading, plan.emphasis, plan.settings, plan.lists]
+        };
+        assert!(editor_toolbar_plan(widths.minimum_core() - 1.0, widths).two_rows);
+        assert!(!editor_toolbar_plan(widths.minimum_core(), widths).two_rows);
+        assert_eq!(direct(widths.minimum_core()), [false; 4]);
+        let mut threshold = widths.preferred_core();
+        for (index, cost) in widths.increments().into_iter().enumerate() {
+            threshold += cost;
+            assert_eq!(direct(threshold - 1.0), std::array::from_fn(|group| group < index));
+            assert_eq!(direct(threshold), std::array::from_fn(|group| group <= index));
+            assert_eq!(direct(threshold + 1.0), std::array::from_fn(|group| group <= index));
+        }
+        assert_eq!(direct(1920.0), [true; 4]);
+    }
+}
+
+/// Exercise the actual editor (not a duplicate mock menu) at both measured partitions.
+/// The existing split/heading regression below also drives the full app shell.
+#[test]
+fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    assert!(i18n::set_language("en"));
+    let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        crate::fonts::pho_input(&harness.ctx);
+        harness.step();
+    };
+    // AccessKit event and popup layout may publish Math on a following
+    // pass. Send exactly one click, then bound the settle without retrying
+    // activation or accepting a lost, hidden or duplicate route.
+    let open_more = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        assert!(!egui::Popup::is_any_open(&harness.ctx));
+        assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_none());
+        let before = harness.state().session.active_document().unwrap();
+        let (source, dirty, revision) = (before.text.clone(), before.dirty, harness.state().session.revision());
+        harness.get_by_role_and_label(egui::Role::Button, "More editor toolbar items").click_accesskit();
+        let mut first_open = false;
+        for frame in 1..=6 {
+            step(harness);
+            let opened = egui::Popup::is_any_open(&harness.ctx);
+            if frame == 1 {
+                first_open = opened;
+            }
+            let active = harness.state().session.active_document().unwrap();
+            assert_eq!(active.text, source);
+            assert_eq!(active.dirty, dirty);
+            assert_eq!(harness.state().session.revision(), revision);
+            let count = harness.query_all_by_role_and_label(egui::Role::Button, "Math").count();
+            assert!(count <= 1, "More created duplicate Math nodes");
+            if count == 1 {
+                assert!(opened, "Math appeared without the real More popup");
+                assert!(!harness.get_by_role_and_label(egui::Role::Button, "Math").accesskit_node().is_disabled());
+                eprintln!("adaptive toolbar More single click: popup open at first pass={first_open}, Math ready at pass={frame}");
+                return;
+            }
+        }
+        panic!(
+            "one real More Click did not expose Math within six passes; popup open at first pass={first_open}, final={}",
+            egui::Popup::is_any_open(&harness.ctx)
+        );
+    };
+    let select = |harness: &mut Harness<'_, PhoTypesetApp>, count| {
+        let (path, id) = harness.state().editor_id.clone().unwrap();
+        let mut state = egui::text_edit::TextEditState::load(&harness.ctx, id).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(count))));
+        state.store(&harness.ctx, id);
+        harness.ctx.memory_mut(|memory| memory.request_focus(id));
+        step(harness);
+        assert_eq!(harness.state().selection.as_ref(), Some(&(path, 0, count)));
+    };
+    for (name, expected) in [("main.tex", r"\textbf{Mở đầu}"), ("main.typ", "*Mở đầu*")] {
+        for (mode, use_line_editor) in [(EditorMode::Source, true), (EditorMode::Source, false), (EditorMode::Visual, true)] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join(name);
+            let source = "Mở đầu";
+            std::fs::write(&path, source).unwrap();
+            let state_dir = tempfile::tempdir().unwrap();
+            let mut app = PhoTypesetApp::empty();
+            app.session = Session::with_recovery(state_dir.path().join("recovery"));
+            app.autosave = false;
+            app.build_on_save = false;
+            app.line_editor = use_line_editor.then(line_editor::LineEditor::default);
+            assert!(app.open_project(root.path().into(), None, false));
+            app.editor_mode = mode;
+            let ctx = crate::snapshots::context();
+            let mut harness = Harness::builder().with_context(ctx).with_size(vec2(1200.0, 650.0)).build_ui_state(|ui, app| app.show_editor(ui), app);
+            step(&mut harness);
+            step(&mut harness);
+            let count = source.chars().count();
+            select(&mut harness, count);
+            let revision = harness.state().session.revision();
+            // A real mouse click on the direct action changes only the selected buffer once.
+            harness.query_by_role_and_label(egui::Role::Button, "Bold").unwrap().click();
+            step(&mut harness);
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, expected, "{name} {mode:?} {use_line_editor}");
+            assert_eq!(harness.state().session.revision(), revision + 1);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+            harness.query_by_role_and_label(egui::Role::Button, "Undo").unwrap().click_accesskit();
+            step(&mut harness);
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, source);
+            let revision = harness.state().session.revision();
+            let dirty = harness.state().session.active_document().unwrap().dirty;
+            // Lists have a direct route when wide; they must not also exist in More.
+            harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
+            open_more(&mut harness);
+            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
+            let math = harness.query_by_role_and_label(egui::Role::Button, "Math").unwrap();
+            let (old_target, old_tree) = math.accesskit_node().locate();
+            // Resizing across a partition closes only its old popup; an old AccessKit action
+            // cannot select a different newly arranged action or touch the source.
+            harness.set_size(vec2(280.0, 650.0));
+            step(&mut harness);
+            step(&mut harness);
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_none());
+            harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: old_target,
+                target_tree: old_tree,
+                data: None,
+            }));
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, source);
+            assert_eq!(harness.state().session.revision(), revision);
+            assert_eq!(harness.state().session.active_document().unwrap().dirty, dirty);
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bold").is_none());
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "Bullet list").is_none());
+            let code = harness.query_by_role_and_label(egui::Role::RadioButton, "Code").unwrap().rect();
+            let visual = harness.query_by_role_and_label(egui::Role::RadioButton, "Visual").unwrap().rect();
+            assert!(code.width() > 0.0 && visual.width() > 0.0 && code.right() <= visual.left() + 0.5 && visual.right() <= 280.5);
+            harness.query_by_role_and_label(egui::Role::Button, "Find in file").unwrap();
+            select(&mut harness, count);
+            open_more(&mut harness);
+            let bold = harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap();
+            assert!(!bold.accesskit_node().is_disabled());
+            harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
+            let cite = harness.query_by_role_and_label(egui::Role::Button, "Citation").unwrap();
+            assert_eq!(cite.accesskit_node().is_disabled(), name.ends_with(".typ"));
+            assert_eq!(harness.query_by_role_and_label(egui::Role::Button, "Symbol").is_some(), name.ends_with(".tex"));
+            // Opening and cancelling the More menu must not change the selection or source.
+            harness.key_press(egui::Key::Escape);
+            step(&mut harness);
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, source);
+            assert_eq!(harness.state().session.revision(), revision);
+            assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
+            // The same action through an overflow AccessKit row produces the same existing
+            // format/Undo result. The earlier pointer path and this AT path share one intent.
+            select(&mut harness, count);
+            open_more(&mut harness);
+            harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap().click_accesskit();
+            step(&mut harness);
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, expected);
+            assert_eq!(harness.state().session.revision(), revision + 1);
+            harness.query_by_role_and_label(egui::Role::Button, "Undo").unwrap().click_accesskit();
+            step(&mut harness);
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, source);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+            assert!(!harness.state().build_trusted && !harness.state().session.status().is_running());
+            if name == "main.tex" && mode == EditorMode::Source && use_line_editor {
+                // The promoted pair uses the same existing whole-line action in either place.
+                let listed = "\\begin{itemize}\n  \\item Mở đầu\n\\end{itemize}";
+                select(&mut harness, count);
+                open_more(&mut harness);
+                harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap().click_accesskit();
+                step(&mut harness);
+                step(&mut harness);
+                assert_eq!(harness.state().session.active_document().unwrap().text, listed);
+                harness.query_by_role_and_label(egui::Role::Button, "Undo").unwrap().click_accesskit();
+                step(&mut harness);
+                step(&mut harness);
+                assert_eq!(harness.state().session.active_document().unwrap().text, source);
+                harness.set_size(vec2(1200.0, 650.0));
+                step(&mut harness);
+                step(&mut harness);
+                select(&mut harness, count);
+                harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap().click();
+                step(&mut harness);
+                step(&mut harness);
+                assert_eq!(harness.state().session.active_document().unwrap().text, listed);
+                harness.query_by_role_and_label(egui::Role::Button, "Undo").unwrap().click_accesskit();
+                step(&mut harness);
+                step(&mut harness);
+                assert_eq!(harness.state().session.active_document().unwrap().text, source);
+                // The focused overflow row owns Space and its raw text companion; a source
+                // caret restored by that action must not receive an extra space.
+                harness.set_size(vec2(280.0, 650.0));
+                step(&mut harness);
+                select(&mut harness, count);
+                let revision = harness.state().session.revision();
+                open_more(&mut harness);
+                harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").unwrap().focus();
+                step(&mut harness);
+                harness.input_mut().events.extend([
+                    egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE },
+                    egui::Event::Text(" ".to_owned()),
+                ]);
+                step(&mut harness);
+                step(&mut harness);
+                assert_eq!(harness.state().session.active_document().unwrap().text, expected);
+                assert_eq!(harness.state().session.revision(), revision + 1);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+            }
+        }
+    }
+}
+
+/// Keep a raw overflow node ID across both a changed group partition and a
+/// changed active tab, then reopen the popup before replaying the request.
+/// A delayed accessibility activation must not format another row or buffer.
+#[test]
+fn adaptive_editor_toolbar_rejects_retired_row_targets_after_reopening() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    let main_source = r"\section{First}";
+    let other_source = r"\section{Second}";
+    std::fs::write(&main, main_source).unwrap();
+    std::fs::write(&other, other_source).unwrap();
+    let state_dir = tempfile::tempdir().unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(state_dir.path().join("recovery"));
+    app.autosave = false;
+    app.build_on_save = false;
+    app.line_editor = Some(line_editor::LineEditor::default());
+    assert!(app.open_project(root.path().into(), Some("main.tex".into()), false));
+    app.open_file_at(&other, 1);
+    assert_eq!(app.session.documents().len(), 2);
+    app.set_active_document(0);
+    let mut harness =
+        Harness::builder().with_context(crate::snapshots::context()).with_size(vec2(280.0, 650.0)).build_ui_state(|ui, app| app.show_editor(ui), app);
+    let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        for _ in 0..3 {
+            crate::fonts::pho_input(&harness.ctx);
+            harness.step();
+        }
+    };
+    let snapshot = |harness: &Harness<'_, PhoTypesetApp>| {
+        (
+            harness.state().session.revision(),
+            harness.state().session.documents().iter().map(|doc| (doc.relative.clone(), doc.text.clone(), doc.dirty)).collect::<Vec<_>>(),
+        )
+    };
+    let open_more = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").unwrap().click_accesskit();
+        step(harness);
+    };
+    let replay = |harness: &mut Harness<'_, PhoTypesetApp>, (target_node, target_tree)| {
+        harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree,
+            data: None,
+        }));
+        step(harness);
+    };
+    step(&mut harness);
+    assert!(harness.query_by_role_and_label(egui::Role::Button, "H").is_none());
+    let compact_width = 280.0;
+    // Find a genuine intermediate partition from actual controls, not a
+    // mock planner. The first two More rows here are Bold and Italic.
+    let mut found = false;
+    for width in (285..=550).step_by(5) {
+        harness.set_size(vec2(width as f32, 650.0));
+        step(&mut harness);
+        if harness.query_by_role_and_label(egui::Role::Button, "H").is_some() && harness.query_by_role_and_label(egui::Role::Button, "Bold").is_none()
+        {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "no measured H-direct/emphasis-overflow partition");
+    let before = snapshot(&harness);
+    open_more(&mut harness);
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none());
+    let retired = harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").unwrap().accesskit_node().locate();
+    harness.set_size(vec2(compact_width, 650.0));
+    step(&mut harness);
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Italic").is_none(), "old More still open after resize");
+    open_more(&mut harness);
+    // These rows now occupy a substantially different menu partition.
+    for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic"]) {
+        let live = harness.query_by_role_and_label(egui::Role::MenuItem, label).unwrap().accesskit_node().locate();
+        assert_ne!(retired, live, "retired Italic reused by {label}");
+    }
+    replay(&mut harness, retired);
+    assert_eq!(snapshot(&harness), before, "delayed retired row edited the source");
+
+    // Hold a request from the same compact partition, switch the active
+    // document with a real tab action while More is open, then reopen.
+    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none() {
+        open_more(&mut harness);
+    }
+    let old_main = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();
+    harness.query_by_role_and_label(egui::Role::Tab, "other.tex").unwrap().click_accesskit();
+    step(&mut harness);
+    assert_eq!(harness.state().session.active_document().unwrap().relative, "other.tex");
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none(), "old document's popup stayed open");
+    assert_eq!(snapshot(&harness), before);
+    open_more(&mut harness);
+    let current = harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().accesskit_node().locate();
+    assert_ne!(old_main, current);
+    replay(&mut harness, old_main);
+    assert_eq!(snapshot(&harness), before, "retired main.tex row edited other.tex");
+    if harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").is_none() {
+        open_more(&mut harness);
+    }
+    harness.query_by_role_and_label(egui::Role::MenuItem, "Normal").unwrap().click_accesskit();
+    step(&mut harness);
+    // A current row still performs its existing formatting action exactly once.
+    assert_eq!(harness.state().session.active_document().unwrap().text, "Second");
+    assert_eq!(harness.state().session.revision(), before.0 + 1);
+    assert_eq!(harness.state().session.documents()[0].text, main_source);
+    assert!(!harness.state().session.documents()[0].dirty);
+    assert_eq!(std::fs::read_to_string(main).unwrap(), main_source);
+    assert_eq!(std::fs::read_to_string(other).unwrap(), other_source);
+}
+
+/// Inspect the full application's actual popup at a supported compact viewport,
+/// in both translations and three effective scales. The final overflow action
+/// must not merely have an accessible name outside its visible hit region.
+#[test]
+fn adaptive_editor_toolbar_compact_popup_keeps_last_action_pointer_reachable() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        for scale in [1.0, 1.25, 1.5] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("main.tex");
+            let source = "Mở đầu";
+            std::fs::write(&path, source).unwrap();
+            let state = tempfile::tempdir().unwrap();
+            let mut app = PhoTypesetApp::empty();
+            app.session = Session::with_recovery(state.path().join("recovery"));
+            app.autosave = false;
+            app.build_on_save = false;
+            app.line_editor = Some(line_editor::LineEditor::default());
+            assert!(app.open_project(root.path().into(), None, false));
+            app.screen = Screen::Editor;
+            app.pane_layout = PaneLayout::Split;
+            app.show_left = true;
+            app.toast = None;
+            let ctx = crate::snapshots::context();
+            crate::window_chrome::configure_for_test(&ctx, true, false);
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut harness = Harness::builder()
+                .with_context(ctx)
+                .with_size(vec2(900.0, 600.0))
+                .with_pixels_per_point(scale)
+                .with_theme(egui::Theme::Light)
+                .build_ui_state(|ui, app: &mut PhoTypesetApp| app.ui(ui, &mut frame), app);
+            harness.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(scale);
+            let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
+                for _ in 0..4 {
+                    crate::fonts::pho_input(&harness.ctx);
+                    harness.step();
+                }
+            };
+            step(&mut harness);
+            assert!((harness.ctx.pixels_per_point() - scale).abs() < 0.001);
+            assert_eq!(harness.ctx.viewport_rect().size(), vec2(900.0, 600.0));
+            let direct_heading = harness.query_by_role_and_label(egui::Role::Button, "H").is_some();
+            let direct_bold = harness.query_by_role_and_label(egui::Role::Button, i18n::t("Bold")).is_some();
+            assert_eq!(direct_bold, harness.query_by_role_and_label(egui::Role::Button, i18n::t("Italic")).is_some());
+            for label in ["Bullet list", "Numbered list"] {
+                assert!(
+                    harness.query_by_role_and_label(egui::Role::Button, i18n::t(label)).is_none(),
+                    "{language} {scale}: expected compact lists in More"
+                );
+            }
+            let revision = harness.state().session.revision();
+            harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).unwrap().click_accesskit();
+            step(&mut harness);
+            let mut bounds = Vec::new();
+            let mut record = |role: egui::Role, label: &'static str| {
+                let node = harness.query_by_role_and_label(role, i18n::t(label)).unwrap_or_else(|| panic!("{language} {scale}: missing {label}"));
+                assert!(!node.accesskit_node().is_disabled(), "{label} disabled");
+                let rect = node.rect();
+                assert!(
+                    rect.is_finite()
+                        && rect.width() > 0.0
+                        && rect.height() > 0.0
+                        && rect.left() >= -0.5
+                        && rect.top() >= -0.5
+                        && rect.right() <= 900.5
+                        && rect.bottom() <= 600.5,
+                    "{language} {scale}: {label} outside the viewport {rect:?}"
+                );
+                bounds.push((label.to_owned(), rect));
+            };
+            for label in format::HEADING_LABELS {
+                if direct_heading {
+                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_none());
+                } else {
+                    record(egui::Role::MenuItem, label);
+                }
+            }
+            for label in ["Bold", "Italic"] {
+                if direct_bold {
+                    assert!(harness.query_by_role_and_label(egui::Role::MenuItem, i18n::t(label)).is_none());
+                } else {
+                    record(egui::Role::MenuItem, label);
+                }
+            }
+            for label in ["Math", "Symbol", "Link", "Cross reference", "Citation", "Figure", "Table", "Bullet list", "Numbered list"] {
+                record(egui::Role::Button, label);
+            }
+            for (index, (a, rect_a)) in bounds.iter().enumerate() {
+                for (b, rect_b) in &bounds[..index] {
+                    assert!(!rect_a.shrink(0.5).intersects(rect_b.shrink(0.5)), "{language} {scale}: {a} and {b} overlap");
+                }
+            }
+            harness.query_by_role_and_label(egui::Role::Button, i18n::t("Numbered list")).unwrap().click();
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, "\\begin{enumerate}\n  \\item Mở đầu\n\\end{enumerate}");
+            assert_eq!(harness.state().session.revision(), revision + 1);
+            assert!(harness.state().session.active_document().unwrap().dirty);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+            harness.query_by_role_and_label(egui::Role::Button, i18n::t("Undo")).unwrap().click_accesskit();
+            step(&mut harness);
+            assert_eq!(harness.state().session.active_document().unwrap().text, source);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+            assert!(!harness.state().build_trusted && !harness.state().session.status().is_running());
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
 /// In a narrow split, heading levels must be directly reachable in More (not a second,
 /// independent popup). An AccessKit action on the heading changes only the unsaved source.
 #[test]
@@ -3127,7 +3578,7 @@ fn compact_toolbar_heading_is_accessible_and_formats_source() {
     app.show_left = true;
     let mut frame = eframe::Frame::_new_kittest();
     let mut step = |app: &mut PhoTypesetApp, events| {
-        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0)));
+        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(720.0, 600.0)));
         crate::fonts::pho_input(&ctx);
         let mut output = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| app.ui(ui, &mut frame));
         output.textures_delta.clear();

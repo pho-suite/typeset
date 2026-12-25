@@ -184,11 +184,21 @@ pub fn chord(keys: &str) -> String {
 
 /// One menu row: a mark column (check or radio dot), the label, and the shortcut at the end.
 /// Rows share the item states of lists; a disabled row stays readable. Returns the row's response.
-fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>, radio: bool, enabled: bool) -> Response {
+fn menu_row(ui: &mut Ui, label: &str, shortcut: Option<&str>, mark: Option<bool>, radio: bool, enabled: bool, id: Option<egui::Id>) -> Response {
     let tokens = theme::tokens(ui);
     let width = ui.available_width().max(200.0);
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, theme::size::CONTROL), sense);
+    let size = egui::vec2(width, theme::size::CONTROL);
+    // Toolbar overflow rows can move as the pane is resized. Use their semantic
+    // target ID, not the automatic slot which might have represented another action.
+    let (rect, response) = if let Some(id) = id {
+        let (_, rect) = ui.allocate_space(size);
+        let mut response = ui.interact(rect, id, sense);
+        response.set_intrinsic_size(size);
+        (rect, response)
+    } else {
+        ui.allocate_exact_size(size, sense)
+    };
     let role = match (mark, radio) {
         (Some(_), true) => egui::Role::MenuItemRadio,
         (Some(_), false) => egui::Role::MenuItemCheckBox,
@@ -256,17 +266,23 @@ pub(crate) fn bounded_file_menu(ui: &mut Ui, salt: &'static str, contents: impl 
 
 /// A menu command.
 pub fn menu_item(ui: &mut Ui, label: &str, enabled: bool) -> Response {
-    menu_row(ui, label, None, None, false, enabled)
+    menu_row(ui, label, None, None, false, enabled, None)
 }
 
 /// A menu command with its shortcut shown at the end (`chord("S")`).
 pub fn menu_item_key(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool) -> Response {
-    menu_row(ui, label, Some(shortcut), None, false, enabled)
+    menu_row(ui, label, Some(shortcut), None, false, enabled, None)
+}
+
+/// The existing row face with a stable explicit action ID, for adaptive editor
+/// popups only. Other menu controls retain the same ID and input handling.
+pub(crate) fn toolbar_menu_item(ui: &mut Ui, id: egui::Id, label: &str, shortcut: Option<&str>) -> Response {
+    menu_row(ui, label, shortcut, None, false, true, Some(id))
 }
 
 /// A menu toggle with a check mark; flips `on` when picked. Returns whether it changed.
 pub fn menu_check(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
-    let picked = menu_row(ui, label, None, Some(*on), false, true).clicked();
+    let picked = menu_row(ui, label, None, Some(*on), false, true, None).clicked();
     if picked {
         *on = !*on;
     }
@@ -275,7 +291,7 @@ pub fn menu_check(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
 
 /// One choice of a group in a menu, marked with a dot when it is the current one.
 pub fn menu_radio(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    menu_row(ui, label, None, Some(selected), true, true)
+    menu_row(ui, label, None, Some(selected), true, true, None)
 }
 
 /// A hairline between groups of a menu.
@@ -344,6 +360,16 @@ pub(crate) fn ghost_icon_button_width(ui: &Ui, label: &str, icon: &'static str) 
 /// heading level). `room_for` keeps one width while the label changes ("400%").
 pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOutput {
     menu_button_face(label, room_for).show(ui)
+}
+
+/// Measure the exact compact menu face without allocating or activating a widget.
+pub(crate) fn menu_button_width(ui: &Ui, label: &str) -> f32 {
+    menu_button_face(label, None).measure_in(ui, pho_behavior::Proposal::Ideal).x
+}
+
+/// The same menu face with a stable toolbar identity when adjacent items move.
+pub(crate) fn toolbar_menu_button(ui: &mut Ui, id: egui::Id, label: &str) -> ButtonOutput {
+    menu_button_face(label, None).id(id).show(ui)
 }
 
 fn menu_button_face(label: &str, room_for: Option<&str>) -> pho_ui::buttons::Button<'static> {

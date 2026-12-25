@@ -2,6 +2,235 @@
 
 use super::*;
 
+/// Measurements are logical points from the existing faces. A group either fits whole or
+/// falls into More; no measurements register a second input/AccessKit target.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EditorToolbarWidths {
+    pub(crate) icon: f32,
+    pub(crate) heading: f32,
+    pub(crate) switch_min: f32,
+    pub(crate) switch_preferred: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct EditorToolbarPlan {
+    pub(crate) heading: bool,
+    pub(crate) emphasis: bool,
+    pub(crate) settings: bool,
+    pub(crate) lists: bool,
+    pub(crate) two_rows: bool,
+}
+
+impl EditorToolbarWidths {
+    fn core(self, switch: f32) -> f32 {
+        // [Undo Redo More] [Code|Visual Find], with the existing 4-point item gaps.
+        // Leave a little logical rounding slack when admitting a whole group.
+        4.0 * self.icon + switch + 4.0 * theme::spacing::XS + 2.0
+    }
+
+    pub(crate) fn preferred_core(self) -> f32 {
+        self.core(self.switch_preferred)
+    }
+
+    pub(crate) fn minimum_core(self) -> f32 {
+        self.core(self.switch_min)
+    }
+
+    pub(crate) fn increments(self) -> [f32; 4] {
+        let separator = theme::spacing::SM + 1.0; // theme::vrule's actual allocation.
+        let gap = theme::spacing::XS;
+        [
+            self.heading + separator + 2.0 * gap,
+            2.0 * self.icon + separator + 3.0 * gap,
+            self.icon + separator + 2.0 * gap,
+            2.0 * self.icon + separator + 3.0 * gap,
+        ]
+    }
+}
+
+/// Reserve the mode selector and Find before allocating optional controls. Admission is a
+/// monotonic prefix of complete groups in priority order, independent of the previous frame.
+pub(crate) fn editor_toolbar_plan(width: f32, widths: EditorToolbarWidths) -> EditorToolbarPlan {
+    if width < widths.minimum_core() {
+        return EditorToolbarPlan { two_rows: true, ..Default::default() };
+    }
+    let mut remaining = width - widths.preferred_core();
+    let mut plan = EditorToolbarPlan::default();
+    for (enabled, cost) in [&mut plan.heading, &mut plan.emphasis, &mut plan.settings, &mut plan.lists].into_iter().zip(widths.increments()) {
+        if remaining < cost {
+            break;
+        }
+        *enabled = true;
+        remaining -= cost;
+    }
+    plan
+}
+
+#[derive(Clone, Copy)]
+enum ToolbarIntent {
+    Undo(bool),
+    Format(format::FormatAction),
+    Insert(&'static str),
+    Symbol,
+    Citation,
+    Command(palette::Command),
+    Mode(EditorMode),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct ToolbarOwner {
+    project: Option<PathBuf>,
+    document: Option<PathBuf>,
+    typst: bool,
+}
+
+#[derive(Clone)]
+struct ToolbarPopups {
+    plan: EditorToolbarPlan,
+    owner: ToolbarOwner,
+    heading: Option<egui::Id>,
+    more: Option<egui::Id>,
+}
+
+impl ToolbarPopups {
+    fn action_scope(&self, popup: egui::Id) -> egui::Id {
+        // A delayed accessibility request for an old popup cannot select an
+        // action in a new partition or another project's/active file's popup.
+        popup.with(("editor-toolbar-actions", self.plan, &self.owner))
+    }
+}
+
+struct ToolbarFrame {
+    intent: Option<ToolbarIntent>,
+    popups: ToolbarPopups,
+    transitioning_popup: bool,
+}
+
+impl ToolbarFrame {
+    fn choose(&mut self, ui: &Ui, intent: ToolbarIntent, focused: bool) -> bool {
+        // One editor-toolbar action per frame. In particular, a stale click from a popup
+        // whose partition changed while resizing must not edit the newly laid-out editor.
+        if self.transitioning_popup || self.intent.is_some() {
+            return false;
+        }
+        if focused {
+            // Only an actually activated focused toolbar control owns its keyboard text
+            // companion when a handler returns focus to the editor in this same frame.
+            crate::review_panel::consume_activation_text(ui);
+        }
+        self.intent = Some(intent);
+        true
+    }
+
+    fn icon(&mut self, ui: &mut Ui, key: &str, icon: &'static str, label: &'static str, enabled: bool, intent: ToolbarIntent) -> bool {
+        let id = ui.make_persistent_id(("editor-toolbar", key));
+        self.icon_with_id(ui, id, icon, label, enabled, intent)
+    }
+
+    fn icon_with_id(&mut self, ui: &mut Ui, id: egui::Id, icon: &'static str, label: &'static str, enabled: bool, intent: ToolbarIntent) -> bool {
+        let button = icons::toolbar_icon_button(ui, id, icon, i18n::t(label), enabled);
+        button.clicked() && self.choose(ui, intent, button.response.has_focus())
+    }
+}
+
+fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
+    let plan = frame.popups.plan;
+    frame.icon(ui, "undo", icons::UNDO, "Undo", true, ToolbarIntent::Undo(false));
+    frame.icon(ui, "redo", icons::REDO, "Redo", true, ToolbarIntent::Undo(true));
+    if plan.heading {
+        theme::vrule(ui);
+        let id = ui.make_persistent_id(("editor-toolbar", "heading"));
+        let heading = components::toolbar_menu_button(ui, id, "H");
+        heading.response.clone().on_hover_text(i18n::t("Section heading level"));
+        let popup = egui::Popup::default_response_id(&heading.response);
+        frame.popups.heading = Some(popup);
+        let action_scope = frame.popups.action_scope(popup);
+        if !frame.transitioning_popup {
+            if heading.clicked() && heading.response.has_focus() {
+                crate::review_panel::consume_activation_text(ui);
+            }
+            components::menu_for(&heading).show(|ui| {
+                if let Some(action) = heading_menu_inner(ui, Some(action_scope)) {
+                    frame.choose(ui, ToolbarIntent::Format(action), false);
+                }
+            });
+        }
+    }
+    if plan.emphasis {
+        theme::vrule(ui);
+        frame.icon(ui, "bold", icons::BOLD, "Bold", true, ToolbarIntent::Format(format::FormatAction::Bold));
+        frame.icon(ui, "italic", icons::ITALIC, "Italic", true, ToolbarIntent::Format(format::FormatAction::Italic));
+    }
+    if plan.lists {
+        theme::vrule(ui);
+        frame.icon(ui, "bullet", icons::LIST, "Bullet list", true, ToolbarIntent::Format(format::FormatAction::BulletList));
+        frame.icon(ui, "numbered", icons::LIST_NUMBERED, "Numbered list", true, ToolbarIntent::Format(format::FormatAction::NumberedList));
+    }
+    let id = ui.make_persistent_id(("editor-toolbar", "more"));
+    let more = icons::toolbar_icon_button(ui, id, icons::MORE, i18n::t("More editor toolbar items"), true);
+    let popup = egui::Popup::default_response_id(&more.response);
+    frame.popups.more = Some(popup);
+    let action_scope = frame.popups.action_scope(popup);
+    if frame.transitioning_popup {
+        return;
+    }
+    if more.clicked() && more.response.has_focus() {
+        crate::review_panel::consume_activation_text(ui);
+    }
+    components::menu_for(&more).show(|ui| {
+        if !plan.heading {
+            // Never nest an independent Heading popup inside More: egui would close More.
+            components::menu_heading(ui, i18n::t("Section heading level"));
+            if let Some(action) = heading_menu_inner(ui, Some(action_scope)) {
+                frame.choose(ui, ToolbarIntent::Format(action), false);
+            }
+            components::menu_separator(ui);
+        }
+        if !plan.emphasis {
+            for (id, label, action, key) in
+                [("bold", "Bold", format::FormatAction::Bold, "B"), ("italic", "Italic", format::FormatAction::Italic, "I")]
+            {
+                let response = components::toolbar_menu_item(ui, action_scope.with(id), i18n::t(label), Some(&components::chord(key)));
+                if response.clicked() && frame.choose(ui, ToolbarIntent::Format(action), response.has_focus()) {
+                    ui.close();
+                }
+            }
+            components::menu_separator(ui);
+        }
+        ui.horizontal_wrapped(|ui| {
+            // The advanced insertion actions still live here. The toolbar's optional list
+            // pair is visible here exactly when it was not admitted to the direct row.
+            // Wrap the real button size in the popup's available width, rather than
+            // extending an unbroken strip beyond the constrained viewport.
+            let mut item = |ui: &mut Ui, key, icon, label, enabled, intent| {
+                if frame.icon_with_id(ui, action_scope.with(key), icon, label, enabled, intent) {
+                    ui.close();
+                }
+            };
+            item(ui, "more-math", icons::MATH, "Math", true, ToolbarIntent::Format(format::FormatAction::Math));
+            if !typst {
+                item(ui, "more-symbol", icons::FONT_SYMBOL, "Symbol", true, ToolbarIntent::Symbol);
+            }
+            item(ui, "more-link", icons::LINK, "Link", true, ToolbarIntent::Format(format::FormatAction::Link));
+            item(
+                ui,
+                "more-cross-reference",
+                icons::CROSS_REFERENCE,
+                "Cross reference",
+                true,
+                ToolbarIntent::Format(format::FormatAction::CrossReference),
+            );
+            item(ui, "more-cite", icons::CITE, "Citation", !typst, ToolbarIntent::Citation);
+            item(ui, "more-figure", icons::FILE_IMAGE, "Figure", true, ToolbarIntent::Insert(if typst { TYPST_FIGURE } else { LATEX_FIGURE }));
+            item(ui, "more-table", icons::TABLE, "Table", true, ToolbarIntent::Insert(if typst { TYPST_TABLE } else { LATEX_TABLE }));
+            if !plan.lists {
+                item(ui, "more-bullet", icons::LIST, "Bullet list", true, ToolbarIntent::Format(format::FormatAction::BulletList));
+                item(ui, "more-numbered", icons::LIST_NUMBERED, "Numbered list", true, ToolbarIntent::Format(format::FormatAction::NumberedList));
+            }
+        });
+    });
+}
+
 impl PhoTypesetApp {
     /// The buffer was replaced or kept after an external change: old undo must not restore it.
     pub(crate) fn reset_editor_after_disk_change(&mut self, ctx: &egui::Context, path: PathBuf) {
@@ -970,6 +1199,107 @@ impl PhoTypesetApp {
         }
     }
 
+    fn editor_toolbar_right(&mut self, ui: &mut Ui, labels: &[&str], frame: &mut ToolbarFrame) {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if self.command_enabled(palette::Command::Find) {
+                frame.icon(ui, "find", icons::SEARCH, "Find in file", true, ToolbarIntent::Command(palette::Command::Find));
+            }
+            if frame.popups.plan.settings && self.command_enabled(palette::Command::Settings) {
+                frame.icon(ui, "settings", icons::SETTINGS, "Editor settings", true, ToolbarIntent::Command(palette::Command::Settings));
+                theme::vrule(ui);
+            }
+            // Preserve the two existing modes and their source-preserving editor switch.
+            let selected = usize::from(self.editor_mode.is_visual());
+            if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", labels, selected) {
+                frame.choose(ui, ToolbarIntent::Mode(if index == 1 { EditorMode::Visual } else { EditorMode::Source }), false);
+            }
+            // Breadcrumbs use only space left after both groups; never trade a required control
+            // for a long section name. Compact Settings remains available from the Edit menu.
+            if !frame.popups.plan.two_rows && self.show_breadcrumbs && ui.available_width() >= 96.0 {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.show_breadcrumbs(ui));
+            }
+        });
+    }
+
+    fn show_editor_toolbar(&mut self, ui: &mut Ui, changing_document: bool) {
+        let typst = self.is_typst();
+        let owner = ToolbarOwner {
+            project: self.session.project().map(|project| project.root().to_owned()),
+            document: self.session.active_document().map(|document| document.path.clone()),
+            typst,
+        };
+        let labels = [i18n::t("Code"), i18n::t("Visual")];
+        let intent = Frame::new()
+            .inner_margin(Margin::symmetric(theme::size::PAD as i8, 0))
+            .show(ui, |ui| {
+                let (switch_min, switch_preferred) = widgets::toolbar_switch_widths(ui, &labels);
+                let widths = EditorToolbarWidths {
+                    icon: icons::toolbar_icon_width(ui),
+                    heading: components::menu_button_width(ui, "H"),
+                    switch_min,
+                    switch_preferred,
+                };
+                let plan = editor_toolbar_plan(ui.available_width(), widths);
+                let key = ui.make_persistent_id("editor-toolbar-partition");
+                let previous: Option<ToolbarPopups> = ui.data(|data| data.get_temp(key));
+                let mut transitioning_popup = false;
+                if let Some(previous) = previous {
+                    let owned = [previous.heading, previous.more];
+                    let open = owned.into_iter().flatten().any(|id| egui::Popup::is_id_open(ui.ctx(), id));
+                    // Escape is owned here only if one of these two popups actually opened.
+                    // The rest of the window's Cancel/shortcut logic is unchanged.
+                    if open && (changing_document || previous.plan != plan || previous.owner != owner || widgets::escape_pressed(ui)) {
+                        for id in owned.into_iter().flatten() {
+                            if egui::Popup::is_id_open(ui.ctx(), id) {
+                                egui::Popup::close_id(ui.ctx(), id);
+                            }
+                        }
+                        transitioning_popup = true;
+                    }
+                }
+                let mut frame = ToolbarFrame { intent: None, popups: ToolbarPopups { plan, owner, heading: None, more: None }, transitioning_popup };
+                let row = |ui: &mut Ui| {
+                    ui.set_min_height(theme::size::TOOLBAR);
+                    ui.spacing_mut().item_spacing.x = theme::spacing::XS;
+                };
+                ui.horizontal(|ui| {
+                    row(ui);
+                    editor_toolbar_left(ui, typst, &mut frame);
+                    if !plan.two_rows {
+                        self.editor_toolbar_right(ui, &labels, &mut frame);
+                    }
+                });
+                if plan.two_rows {
+                    // Normally the split's editor minimum exceeds the reserved core width. An
+                    // exceptionally small viewport gets a second row rather than clipped radio
+                    // buttons or a hidden Find/More action. No change to splitter limits.
+                    ui.horizontal(|ui| {
+                        row(ui);
+                        self.editor_toolbar_right(ui, &labels, &mut frame);
+                    });
+                }
+                ui.data_mut(|data| data.insert_temp(key, frame.popups));
+                frame.intent
+            })
+            .inner;
+        match intent {
+            Some(ToolbarIntent::Undo(redo)) => self.undo_redo(ui.ctx(), redo),
+            Some(ToolbarIntent::Format(action)) => self.apply_format(action),
+            Some(ToolbarIntent::Insert(text)) => self.insert_text_at_cursor(text),
+            Some(ToolbarIntent::Symbol) => {
+                self.symbol_open = true;
+                self.symbol_focus = true;
+            }
+            Some(ToolbarIntent::Citation) => {
+                self.cite_open = true;
+                self.cite_query.clear();
+            }
+            Some(ToolbarIntent::Command(command)) => self.run_command(ui.ctx(), command),
+            Some(ToolbarIntent::Mode(mode)) => self.editor_mode = mode,
+            None => (),
+        }
+    }
+
     pub(crate) fn show_editor(&mut self, ui: &mut Ui) {
         let Some(active) = self.session.active_index() else {
             self.show_welcome(ui);
@@ -1005,136 +1335,10 @@ impl PhoTypesetApp {
             });
         });
         theme::rule(ui);
-        let mut toolbar_insert = None;
-        let mut toolbar_cite = false;
-        let mut toolbar_format = None;
-        // The formatting row: the same side padding as the tab row, 4 px between the buttons of a
-        // group and a hairline between groups: [Undo Redo] | [H] | [B I …] … [Code Reading] | [Find Settings].
-        Frame::new().inner_margin(Margin::symmetric(theme::size::PAD as i8, 0)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_min_height(theme::size::TOOLBAR);
-                ui.spacing_mut().item_spacing.x = theme::spacing::XS;
-                if icons::icon_button(ui, icons::UNDO, i18n::t("Undo")).clicked() {
-                    self.undo_redo(ui.ctx(), false);
-                }
-                if icons::icon_button(ui, icons::REDO, i18n::t("Redo")).clicked() {
-                    self.undo_redo(ui.ctx(), true);
-                }
-                let compact = ui.available_width() < 438.0;
-                if !compact {
-                    theme::vrule(ui);
-                    // As in Overleaf: heading level ▾, bold, italic, then the rest behind "…".
-                    let heading = components::menu_button(ui, "H", None);
-                    heading.response.clone().on_hover_text(i18n::t("Section heading level"));
-                    components::menu_for(&heading).show(|ui| {
-                        if let Some(action) = heading_menu(ui) {
-                            toolbar_format = Some(action);
-                        }
-                    });
-                    theme::vrule(ui);
-                    if icons::icon_button(ui, icons::BOLD, i18n::t("Bold")).clicked() {
-                        toolbar_format = Some(format::FormatAction::Bold);
-                    }
-                    if icons::icon_button(ui, icons::ITALIC, i18n::t("Italic")).clicked() {
-                        toolbar_format = Some(format::FormatAction::Italic);
-                    }
-                }
-                let more = icons::icon_button(ui, icons::MORE, i18n::t("More editor toolbar items"));
-                components::menu_for(&more).show(|ui| {
-                    if compact {
-                        // A separate heading popup would close this popup as soon as it opened.
-                        // Keep the heading choices and the other hidden formatting actions in More itself.
-                        components::menu_heading(ui, i18n::t("Section heading level"));
-                        if let Some(action) = heading_menu(ui) {
-                            toolbar_format = Some(action);
-                        }
-                        components::menu_separator(ui);
-                        for (label, action, key) in [("Bold", format::FormatAction::Bold, "B"), ("Italic", format::FormatAction::Italic, "I")] {
-                            if components::menu_item_key(ui, i18n::t(label), &components::chord(key), true).clicked() {
-                                toolbar_format = Some(action);
-                                ui.close();
-                            }
-                        }
-                        components::menu_separator(ui);
-                    }
-                    let typst = self.is_typst();
-                    ui.horizontal(|ui| {
-                        if icons::icon_button(ui, icons::MATH, i18n::t("Math")).clicked() {
-                            toolbar_format = Some(format::FormatAction::Math);
-                            ui.close();
-                        }
-                        if !typst && icons::icon_button(ui, icons::FONT_SYMBOL, i18n::t("Symbol")).clicked() {
-                            self.symbol_open = true;
-                            self.symbol_focus = true;
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::LINK, i18n::t("Link")).clicked() {
-                            toolbar_format = Some(format::FormatAction::Link);
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::CROSS_REFERENCE, i18n::t("Cross reference")).clicked() {
-                            toolbar_format = Some(format::FormatAction::CrossReference);
-                            ui.close();
-                        }
-                        if icons::icon_button_enabled(ui, icons::CITE, i18n::t("Citation"), !typst).clicked() {
-                            toolbar_cite = true;
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::FILE_IMAGE, i18n::t("Figure")).clicked() {
-                            toolbar_insert = Some(if typst { TYPST_FIGURE } else { LATEX_FIGURE });
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::TABLE, i18n::t("Table")).clicked() {
-                            toolbar_insert = Some(if typst { TYPST_TABLE } else { LATEX_TABLE });
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::LIST, i18n::t("Bullet list")).clicked() {
-                            toolbar_format = Some(format::FormatAction::BulletList);
-                            ui.close();
-                        }
-                        if icons::icon_button(ui, icons::LIST_NUMBERED, i18n::t("Numbered list")).clicked() {
-                            toolbar_format = Some(format::FormatAction::NumberedList);
-                            ui.close();
-                        }
-                    });
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if self.command_enabled(palette::Command::Find) && icons::icon_button(ui, icons::SEARCH, i18n::t("Find in file")).clicked() {
-                        self.run_command(ui.ctx(), palette::Command::Find);
-                    }
-                    // Editor options live in Settings; the old "Editing" menu duplicated them and read
-                    // like Overleaf's track-changes mode.
-                    if !compact
-                        && self.command_enabled(palette::Command::Settings)
-                        && icons::icon_button(ui, icons::SETTINGS, i18n::t("Editor settings")).clicked()
-                    {
-                        self.run_command(ui.ctx(), palette::Command::Settings);
-                    }
-                    if !compact {
-                        theme::vrule(ui);
-                    }
-                    // Only two user-facing modes: source Code and semantic Visual.
-                    let selected = usize::from(self.editor_mode.is_visual());
-                    if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", &[i18n::t("Code"), i18n::t("Visual")], selected) {
-                        self.editor_mode = if index == 1 { EditorMode::Visual } else { EditorMode::Source };
-                    }
-                    // The file and section path fills the space between the two groups.
-                    if self.show_breadcrumbs && ui.available_width() >= 96.0 {
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.show_breadcrumbs(ui));
-                    }
-                });
-            })
-        });
-        if let Some(text) = toolbar_insert {
-            self.insert_text_at_cursor(text);
-        }
-        if let Some(action) = toolbar_format {
-            self.apply_format(action);
-        }
-        if toolbar_cite {
-            self.cite_open = true;
-            self.cite_query.clear();
-        }
+        // Tabs are committed below the toolbar. In the frame of an actual
+        // tab switch/active close, do not dispatch a formerly owned popup action.
+        let changing_document = switch_to.is_some_and(|index| index != active) || close == Some(active);
+        self.show_editor_toolbar(ui, changing_document);
         theme::rule(ui);
         if let Some(index) = switch_to {
             self.set_active_document(index);
@@ -1679,8 +1883,16 @@ impl PhoTypesetApp {
                 ui.add(egui::Label::new(RichText::new(&relative).small().color(tokens.text_secondary)).truncate());
             }
             for (index, entry) in chain.iter().enumerate() {
+                // The mode/Find reservation wins. Once the remaining path no longer fits a
+                // useful link, stop drawing additional breadcrumbs instead of overflowing it.
+                if ui.available_width() < theme::spacing::XXL {
+                    break;
+                }
                 if nested || index > 0 {
                     ui.label(RichText::new("›").small().color(tokens.text_muted));
+                }
+                if ui.available_width() < theme::spacing::MD {
+                    break;
                 }
                 let link =
                     ui.add(egui::Label::new(RichText::new(&entry.title).small().color(tokens.text_secondary)).truncate().sense(egui::Sense::click()));
@@ -1750,9 +1962,21 @@ impl PhoTypesetApp {
 }
 /// Heading levels, Normal … Subparagraph, as Overleaf's Format menu lists them.
 pub(crate) fn heading_menu(ui: &mut Ui) -> Option<format::FormatAction> {
+    heading_menu_inner(ui, None)
+}
+
+fn heading_menu_inner(ui: &mut Ui, action_scope: Option<egui::Id>) -> Option<format::FormatAction> {
     let mut chosen = None;
     for (level, label) in format::HEADING_LABELS.iter().enumerate() {
-        if components::menu_item(ui, i18n::t(label), true).clicked() {
+        let response = if let Some(scope) = action_scope {
+            components::toolbar_menu_item(ui, scope.with(("heading-level", level)), i18n::t(label), None)
+        } else {
+            components::menu_item(ui, i18n::t(label), true)
+        };
+        if response.clicked() && (action_scope.is_none() || chosen.is_none()) {
+            if action_scope.is_some() && response.has_focus() {
+                crate::review_panel::consume_activation_text(ui);
+            }
             chosen = Some(format::FormatAction::Heading(level as u8));
             ui.close();
         }

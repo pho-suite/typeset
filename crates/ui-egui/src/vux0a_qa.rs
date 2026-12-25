@@ -243,9 +243,25 @@ fn geometry(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Value {
         assert!(left.right() <= right.left() + 0.5, "{}: required controls overlap/reversed {left:?} {right:?}", case.name());
         assert!((left.center().y - right.center().y).abs() <= 2.0, "{}: required controls not aligned {left:?} {right:?}", case.name());
     }
-    assert!(more.right() <= code.left() + 0.5 || code.right() <= more.left() + 0.5, "{}: More overlaps Code", case.name());
-    assert!(more.right() <= visual.left() + 0.5 || visual.right() <= more.left() + 0.5, "{}: More overlaps Visual", case.name());
+    assert_toolbar_mode_placement(more, code, visual, case);
     Value::Object(widgets)
+}
+
+/// VUX-2b1 may use two explicit rows when the reserved core will not fit.
+/// Keep the original same-row order when aligned, otherwise require actual
+/// vertical row separation; never treat horizontally overlapping controls
+/// on the same row as valid.
+fn assert_toolbar_mode_placement(more: egui::Rect, code: egui::Rect, visual: egui::Rect, case: Case) {
+    assert!((code.center().y - visual.center().y).abs() <= 2.0 && code.right() <= visual.left() + 0.5);
+    for mode in [code, visual] {
+        let same_row = (more.center().y - mode.center().y).abs() <= 2.0;
+        assert!(
+            if same_row { more.right() <= mode.left() + 0.5 } else { more.bottom() <= mode.top() + 0.5 },
+            "{}: More overlaps/reverses mode row {more:?} {mode:?}",
+            case.name()
+        );
+        assert!(!more.shrink(0.5).intersects(mode.shrink(0.5)));
+    }
 }
 
 #[test]

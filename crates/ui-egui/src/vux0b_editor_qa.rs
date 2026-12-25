@@ -422,8 +422,7 @@ fn geometry(harness: &Harness<'_, PhoTypesetApp>, state: State, case: Case) -> V
         let visual = record("visual", egui::Role::RadioButton, i18n::t("Visual"));
         let more = record("more", egui::Role::Button, i18n::t("More editor toolbar items"));
         aligned(code, visual);
-        assert!(more.right() <= code.left() + 0.5 || code.right() <= more.left() + 0.5);
-        assert!(more.right() <= visual.left() + 0.5 || visual.right() <= more.left() + 0.5);
+        assert_toolbar_mode_placement(more, code, visual, case);
         let active = if state == State::ExpandedTabs { LONG } else { "main.tex" };
         let tab = record("active_tab", egui::Role::Tab, active);
         let tab_close = record("active_tab_close", egui::Role::Button, &i18n::tf("Close {file}", &[("file", active)]));

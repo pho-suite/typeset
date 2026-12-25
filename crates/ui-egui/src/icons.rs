@@ -138,6 +138,16 @@ pub fn icon_button(ui: &mut Ui, icon: &'static str, label: &str) -> ButtonOutput
     IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).show(ui)
 }
 
+/// Measure the same icon-only control used by the editor toolbar.
+pub(crate) fn toolbar_icon_width(ui: &Ui) -> f32 {
+    IconButton::new(IconId::new(MORE)).measure_in(ui, pho_behavior::Proposal::Ideal).x
+}
+
+/// An editor-toolbar action retains its own identity when neighbouring actions overflow.
+pub(crate) fn toolbar_icon_button(ui: &mut Ui, id: egui::Id, icon: &'static str, label: &str, enabled: bool) -> ButtonOutput {
+    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).id(id).show(ui)
+}
+
 /// An icon button that stays lit while `on` (Invert colours): the kit's on look, the same size
 /// as every other icon button.
 pub fn icon_toggle(ui: &mut Ui, icon: &'static str, label: &str, on: bool) -> ButtonOutput {
