@@ -247,6 +247,16 @@ fn setup(case: Case, state: State) -> (Fixture, MenuHarness) {
         _ => (),
     }
     h.frames();
+    if matches!(state, State::DirtyActive | State::DirtyHidden) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while h.raw.state().session.needs_recovery_checkpoint() {
+            assert!(Instant::now() < deadline, "private synthetic dirty recovery setup did not settle");
+            h.frames();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        h.frames();
+        assert!(h.raw.state().recovery_error.is_none());
+    }
     state.facts().verify(h.raw.state());
     assert_eq!(h.raw.state().is_typst(), state == State::Typst);
     (f, h)
@@ -288,6 +298,7 @@ struct Proof {
     source: SourceProof,
     project: Tree,
     recovery: Tree,
+    history: Tree,
     private: Tree,
     library: PathBuf,
     settings: crate::settings::UiSettings,
@@ -304,6 +315,7 @@ impl Proof {
             source: SourceProof::new(app),
             project: tree(&f.project),
             recovery: tree(&f.root.path().join("recovery")),
+            history: tree(&f.root.path().join("history")),
             private: tree(&library),
             library,
             settings: app.saved_settings.clone(),
@@ -317,6 +329,7 @@ impl Proof {
         assert_eq!(self.source, SourceProof::new(app), "source or accepted PDF identity changed");
         assert_eq!(self.project, tree(&f.project), "private fixture files changed");
         assert_eq!(self.recovery, tree(&f.root.path().join("recovery")), "private recovery state changed");
+        assert_eq!(self.history, tree(&f.root.path().join("history")), "private history state changed");
         assert_eq!(self.loaded_fingerprint, app.loaded_pdf_fingerprint);
         assert_eq!(self.pending_pdf, app.pending_pdf_load.is_some());
         assert_eq!(self.pages, app.pdf.page_count());
@@ -774,7 +787,7 @@ fn help_inventory() {
         proof.unchanged(&h, &f, false);
         eprintln!(
             "M2_HELP {}",
-            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog"})
+            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog":true})
         );
     }
 }
