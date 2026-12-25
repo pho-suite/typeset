@@ -10,7 +10,7 @@ fn button_controls(h: &H) -> (Control, Control) {
     (new[1], one(h, Role::Button, i18n::t("Import project…")))
 }
 
-fn full_label_paint(h: &H, label: &str, w: Control) -> egui::Rect {
+fn full_label_paint<S>(h: &Harness<'_, S>, label: &str, w: Control) -> egui::Rect {
     fn record(shape: &egui::Shape, label: &str, control: egui::Rect, clip: egui::Rect, hits: &mut Vec<egui::Rect>) {
         match shape {
             egui::Shape::Text(text) => {
@@ -114,6 +114,74 @@ fn vux3a_dashboard_cta_full_label_paint_and_focus() {
             new.rect,
             import.rect,
         );
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// A deliberately narrow component canvas, not a native application size.
+/// When each action fits by itself but the row cannot, keep both unelided
+/// and vertically ordered; resizing back must restore the inline layout.
+#[test]
+fn vux3a_dashboard_cta_constrained_component_stack_and_return() {
+    fn frames(h: &mut Harness<'_, f32>) {
+        for _ in 0..5 {
+            crate::fonts::pho_input(&h.ctx);
+            h.step();
+        }
+    }
+    fn control(h: &Harness<'_, f32>, label: &str) -> Control {
+        let node = h.get_by_role_and_label(Role::Button, label);
+        let (id, tree) = node.accesskit_node().locate();
+        assert_eq!(tree, egui::accesskit::TreeId::ROOT);
+        assert!(!node.accesskit_node().is_disabled());
+        let widget_id = h.ctx.memory(|m| m.focus_candidates().iter().find(|f| f.id.accesskit_id() == id).map(|f| f.id)).unwrap();
+        let w = h.ctx.widget_rect_last_pass(widget_id).unwrap();
+        assert!(w.enabled && w.sense.interactive());
+        Control { at: node.rect(), rect: w.rect, hit: w.interact_rect }
+    }
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        let wide = 420.0;
+        let height = 350.0;
+        let new_label = i18n::t("New project");
+        let import_label = i18n::t("Import project…");
+        let mut h =
+            Harness::builder().with_context(crate::snapshots::context()).with_size(vec2(wide, height)).with_theme(egui::Theme::Light).build_ui_state(
+                move |ui, room: &mut f32| {
+                    *room = ui.available_width();
+                    let action = crate::components::empty_state_with(
+                        ui,
+                        crate::icons::FOLDER,
+                        "Fixture",
+                        "Synthetic",
+                        &[(new_label, crate::components::Kind::Primary), (import_label, crate::components::Kind::Secondary)],
+                    );
+                    assert!(action.is_none(), "resize must never activate a CTA");
+                },
+                0.0,
+            );
+        frames(&mut h);
+        let check = |h: &Harness<'_, f32>| {
+            let first = control(h, new_label);
+            let second = control(h, import_label);
+            full_label_paint(h, new_label, first);
+            full_label_paint(h, import_label, second);
+            (first.rect, second.rect)
+        };
+        let (a, b) = check(&h);
+        assert!(a.right() <= b.left() && (a.center().y - b.center().y).abs() <= 2.0);
+        let row = b.right() - a.left();
+        let individual = a.width().max(b.width());
+        let margin = wide - *h.state();
+        h.set_size(vec2((row + individual) * 0.5 + margin, height));
+        frames(&mut h);
+        assert!(*h.state() > individual && *h.state() < row);
+        let (a, b) = check(&h);
+        assert!(a.bottom() <= b.top() && (a.center().x - b.center().x).abs() <= 2.0);
+        h.set_size(vec2(wide, height));
+        frames(&mut h);
+        let (a, b) = check(&h);
+        assert!(a.right() <= b.left() && (a.center().y - b.center().y).abs() <= 2.0);
     }
     assert!(i18n::set_language("en"));
 }
