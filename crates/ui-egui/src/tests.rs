@@ -1936,7 +1936,7 @@ fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
     app.open_file(main.clone());
     app.toast = None; // Remove only the normal open-project confirmation.
     let ctx = host_context();
-    let mut frames = Frames::new(&ctx);
+    let mut frame = eframe::Frame::_new_kittest();
     let poll = |app: &mut PhoTypesetApp| {
         app.external_check_due = None;
         app.poll_external_changes(&ctx);
@@ -1981,11 +1981,46 @@ fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
     safe(&app, revision, Some(b"external one\n"));
     assert!(app.external_notified.contains(&path));
     assert!(app.toast.as_ref().is_some_and(|t| t.error && t.message.contains("changed on disk")));
-    let tree = frames.step(&mut app, vec![]);
-    assert!(tree.nodes.iter().any(|(_, n)| n.label().or(n.value()).is_some_and(|text| text.contains("changed on disk"))));
+    // A new egui Area may have a sizing pass before it paints. Inspect
+    // actual editor frames, not a fabricated toast or a stale AT update.
+    fn visible_warning(shape: &egui::Shape, clip: egui::Rect) -> bool {
+        match shape {
+            egui::Shape::Text(text) => {
+                text.galley.text().contains("changed on disk") && clip.intersects(text.galley.mesh_bounds.translate(text.pos.to_vec2()))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| visible_warning(shape, clip)),
+            _ => false,
+        }
+    }
+    let mut painted = false;
+    let mut at_seen = false;
+    for _ in 0..4 {
+        crate::fonts::pho_input(&ctx);
+        let output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 800.))), ..Default::default() },
+            |ui| app.ui(ui, &mut frame),
+        );
+        painted |= output.shapes.iter().any(|s| visible_warning(&s.shape, s.clip_rect));
+        at_seen |= output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .is_some_and(|tree| tree.nodes.iter().any(|(_, n)| n.label().or(n.value()).is_some_and(|text| text.contains("changed on disk"))));
+    }
+    assert!(painted, "actual dirty-conflict warning must paint; AT={at_seen}, dialog={}", app.dialog_open());
+    eprintln!("R2 external warning actual toast: paint={painted}, synthetic AT announcement observed={at_seen}");
     app.toast = None; // Simulate the toast having been read/dismissed; dedup stays intact.
     poll(&mut app);
     assert!(app.toast.is_none(), "repeat conflict must announce only once");
+    safe(&app, revision, Some(b"external one\n"));
+
+    // A real command error/no status result must not clear an outstanding
+    // notification. Temporarily remove only the synthetic session from
+    // this test app, then restore the same session without editing it.
+    let held = std::mem::replace(&mut app.session, Session::new());
+    poll(&mut app);
+    assert!(app.external_notified.contains(&path) && app.toast.is_none());
+    app.session = held;
     safe(&app, revision, Some(b"external one\n"));
 
     std::fs::write(&main, base).unwrap();
