@@ -31,14 +31,17 @@ struct LibraryFixture {
 impl LibraryFixture {
     fn make(view: View) -> (Self, PhoTypesetApp) {
         let dir = tempfile::tempdir().unwrap();
-        let projects = dir.path().join("projects");
+        // Registry and Session canonicalize roots internally, including a
+        // symlinked temp base and Windows verbatim paths.
+        let base = dir.path().canonicalize().unwrap();
+        let projects = base.join("projects");
         fs::create_dir(&projects).unwrap();
-        let lib = dir.path().join("registry");
+        let lib = base.join("registry");
         let registry = lib.join("projects.json");
         let mut app = PhoTypesetApp::empty();
         app.autosave = false;
         app.build_on_save = false;
-        app.session = Session::with_recovery(dir.path().join("recovery"));
+        app.session = Session::with_recovery(base.join("recovery"));
         app.line_editor = Some(line_editor::LineEditor::default());
         let mut store = ProjectStore::open(&lib).unwrap();
         if view != View::Empty {
@@ -96,7 +99,7 @@ impl LibraryFixture {
             assert_eq!(after.len(), self.before.len());
             let disk: Vec<pho_typeset_project::ProjectRecord> = serde_json::from_slice(&fs::read(&self.registry).unwrap()).unwrap();
             assert_eq!(after, disk);
-            assert_eq!(after[0].root, self.projects.join(TITLES[0]));
+            assert_eq!(after[0].root, self.before[0].root);
             after[0].last_opened_at = self.before[0].last_opened_at;
             after[0].modified_at = self.before[0].modified_at;
             assert_eq!(after, self.before);
@@ -107,7 +110,7 @@ impl LibraryFixture {
         if view == View::Dirty {
             let d = app.session.active_document().unwrap();
             assert!(d.dirty && d.relative == "main.tex");
-            assert_eq!(d.path, self.projects.join(TITLES[0]).join("main.tex"));
+            assert_eq!(d.path, self.before[0].root.join("main.tex"));
             assert_eq!(d.text, format!("{INSERT}{FILE}"));
         } else {
             assert!(app.session.project().is_none() && app.session.active_document().is_none());
@@ -198,7 +201,7 @@ fn controls(h: &H, role: Role, label: &str) -> Vec<Control> {
         assert_eq!(tree, egui::accesskit::TreeId::ROOT);
         let id = h.ctx.memory(|m| m.focus_candidates().iter().find(|f| f.id.accesskit_id() == identity).map(|f| f.id));
         let w = id.and_then(|id| h.ctx.widget_rect_last_pass(id)).unwrap_or_else(|| panic!("missing registered widget {role:?} {label:?}"));
-        assert!(w.enabled && w.sense.interactive() && w.rect.is_positive());
+        assert!(w.enabled && w.sense.interactive() && w.rect.is_positive() && w.rect.is_finite());
         controls.push(Control { at: n.rect(), rect: w.rect, hit: w.interact_rect });
     }
     controls.sort_by(|a, b| a.rect.top().total_cmp(&b.rect.top()));
@@ -275,7 +278,14 @@ fn observe(h: &H, view: View) -> Value {
             record(s, one(h, r, i18n::t(s)));
         }
     }
+    if view == View::NoResults {
+        assert_eq!(
+            h.get_by_role_and_label(Role::TextInput, i18n::t("Search projects")).accesskit_node().value().as_deref(),
+            Some("nonexistent-synthetic-title")
+        );
+    }
     if view == View::Tag {
+        assert_eq!(h.get_by_role_and_label(Role::ListItem, "Research (1)").accesskit_node().is_selected(), Some(true));
         record("clear_tag", one(h, Role::Button, i18n::t("Clear tag filter")));
     }
     json!({"widgets":widgets,"visible_rows":visible,"header_gap":new[0].rect.left()-search.rect.right()})
@@ -297,11 +307,19 @@ fn vux0b4_dashboard_geometry_and_interactions() {
             assert!(row(&h, TITLES[2]).rect.top() < row(&h, TITLES[1]).rect.top() && row(&h, TITLES[1]).rect.top() < row(&h, TITLES[0]).rect.top());
             tap(&mut h, Role::Button, i18n::t("Last modified"));
             assert!(row(&h, TITLES[0]).rect.top() < row(&h, TITLES[2]).rect.top());
-            tap(&mut h, Role::CheckBox, &label("Select {title}", TITLES[0]));
+            let checkbox = label("Select {title}", TITLES[0]);
+            let selection = |h: &H| h.get_by_role_and_label(Role::CheckBox, &checkbox).accesskit_node().toggled();
+            assert_eq!(selection(&h), Some(egui::accesskit::Toggled::False));
+            tap(&mut h, Role::CheckBox, &checkbox);
+            assert_eq!(selection(&h), Some(egui::accesskit::Toggled::True));
             tap(&mut h, Role::Button, i18n::t("Clear selection"));
+            assert_eq!(selection(&h), Some(egui::accesskit::Toggled::False));
+            assert!(h.query_by_role_and_label(Role::Button, i18n::t("Clear selection")).is_none());
             tap(&mut h, Role::ListItem, "Research (1)");
             observe(&h, View::Tag);
             tap(&mut h, Role::Button, i18n::t("Clear tag filter"));
+            assert_eq!(h.get_by_role_and_label(Role::ListItem, "Research (1)").accesskit_node().is_selected(), Some(false));
+            observe(&h, View::Projects);
             tap(&mut h, Role::TextInput, i18n::t("Search projects"));
             event(&mut h, egui::Event::Text("nonexistent-synthetic-title".into()));
             observe(&h, View::NoResults);
