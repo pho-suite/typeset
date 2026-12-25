@@ -393,7 +393,7 @@ impl HistoryView {
         }
     }
 
-    fn show_label_controls(&mut self, ui: &mut Ui, session: &mut Session) {
+    fn show_label_controls(&mut self, ui: &mut Ui, session: &mut Session, cancelled_label: Option<&str>) {
         let Some(id) = self.selected_snapshot().map(str::to_owned) else { return };
         let Some(entry) = self.entry(&id) else { return };
         if entry.label.as_ref().is_some_and(|label| label.chars().take(LABEL_CHARS + 1).count() > LABEL_CHARS) {
@@ -432,13 +432,18 @@ impl HistoryView {
             }
         } else {
             let button = if label.is_some() { t("Rename label") } else { t("Add label") };
-            if crate::components::button_with(ui, button, crate::components::Kind::Ghost, None, crate::components::Density::Compact, true).clicked() {
+            let opener = crate::components::button_with(ui, button, crate::components::Kind::Ghost, None, crate::components::Density::Compact, true);
+            if opener.clicked() {
                 self.label_edit = Some((id, label.unwrap_or_default()));
+            } else if cancelled_label == Some(id.as_str()) && opener.response.enabled() {
+                // The same selected snapshot's actual opener has registered its focus stop.
+                // Do not return focus to a retired row or a different snapshot.
+                pho_ui::runtime::focus::request(ui.ctx(), pho_ui::runtime::focus::FocusTarget::Id(opener.response.id));
             }
         }
     }
 
-    fn show_timeline(&mut self, ui: &mut Ui, session: &mut Session, action: &mut Option<HistoryAction>) {
+    fn show_timeline(&mut self, ui: &mut Ui, session: &mut Session, action: &mut Option<HistoryAction>, cancelled_label: Option<&str>) {
         ui.add_space(theme::spacing::SM);
         ui.horizontal_wrapped(|ui| {
             let snapshot = crate::components::button_with(
@@ -492,7 +497,7 @@ impl HistoryView {
             self.compare_current();
             ui.ctx().request_repaint();
         }
-        self.show_label_controls(ui, session);
+        self.show_label_controls(ui, session, cancelled_label);
         if let Some(id) = self.restore_id().map(str::to_owned) {
             let restore = crate::components::button_with(
                 ui,
@@ -633,8 +638,13 @@ impl HistoryView {
     /// Some(clicked) means integrated chrome already drew Back. Native chrome keeps it inline.
     pub(crate) fn show(&mut self, ui: &mut Ui, session: &mut Session, modal: bool, integrated_back: Option<bool>) -> Option<HistoryAction> {
         self.load(session);
-        let escape = !modal && crate::widgets::escape_pressed(ui);
-        let escape_back = escape && self.label_edit.take().is_none();
+        // A focused Craft text field owns the routed Cancel, so the window helper
+        // alone misses Escape while editing a label. Read the existing routed
+        // press only for this active History label, never for a modal or Back.
+        let escape =
+            !modal && (crate::widgets::escape_pressed(ui) || (self.label_edit.is_some() && pho_ui::runtime::keys::escape_mods(ui.ctx()).is_some()));
+        let cancelled_label = if escape { self.label_edit.take().map(|(id, _)| id) } else { None };
+        let escape_back = escape && cancelled_label.is_none();
         let mut action = (!modal && (escape_back || integrated_back == Some(true))).then_some(HistoryAction::Back);
         egui::Panel::top("pho-typeset-history-top").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -663,7 +673,7 @@ impl HistoryView {
         egui::Panel::right("pho-typeset-history-timeline")
             .resizable(true)
             .default_size(300.0)
-            .show(ui, |ui| self.show_timeline(ui, session, &mut action));
+            .show(ui, |ui| self.show_timeline(ui, session, &mut action, cancelled_label.as_deref()));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::tokens(ui).surface).inner_margin(egui::Margin::same(theme::spacing::SM as i8)))
             .show(ui, |ui| self.show_diff(ui));
