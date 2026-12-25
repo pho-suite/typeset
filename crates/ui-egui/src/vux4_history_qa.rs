@@ -145,6 +145,7 @@ impl HistoryProof {
 #[derive(Clone, Debug)]
 struct Item {
     label: String,
+    value: Option<String>,
     role: egui::Role,
     node: egui::accesskit::NodeId,
     tree: egui::accesskit::TreeId,
@@ -271,7 +272,15 @@ impl HistoryHarness {
             nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
             let Some(label) = node.label() else { continue };
             let (at, tree) = node.locate();
-            let Some(id) = ids.iter().copied().find(|id| id.accesskit_id() == at) else { continue };
+            // Craft parts (such as a Segmented radio) may be registered
+            // after the app's pass mark. Resolve their own real focus
+            // candidate, not a parent rect or nominal AT geometry.
+            let id = ids.iter().copied().find(|id| id.accesskit_id() == at).or_else(|| {
+                self.raw.ctx.memory(|memory| {
+                    memory.focus_candidates().iter().find(|candidate| candidate.id.accesskit_id() == at).map(|candidate| candidate.id)
+                })
+            });
+            let Some(id) = id else { continue };
             let Some(widget) = self.raw.ctx.widget_rect_last_pass(id) else { continue };
             let widget = self.raw.ctx.layer_transform_to_global(widget.layer_id).map_or(widget, |transform| widget.transform(transform));
             let at_bounds = node
@@ -279,6 +288,7 @@ impl HistoryHarness {
                 .map(|r| egui::Rect::from_min_max(pos2(r.x0 as f32 / scale, r.y0 as f32 / scale), pos2(r.x1 as f32 / scale, r.y1 as f32 / scale)));
             items.push(Item {
                 label,
+                value: node.value(),
                 role: node.role(),
                 node: at,
                 tree,
@@ -293,7 +303,7 @@ impl HistoryHarness {
 
     fn item(&mut self, role: egui::Role, label: &str) -> Item {
         let mut items = self.collect().into_iter().filter(|r| r.role == role && r.label == label);
-        let item = items.next().unwrap_or_else(|| panic!("missing live {role:?} {label:?}"));
+        let item = items.next().unwrap_or_else(|| panic!("missing live {role:?} {label:?}; retained tree: {:?}", self.retained_roles()));
         assert!(items.next().is_none(), "ambiguous live {role:?} {label:?}");
         item
     }
@@ -303,6 +313,18 @@ impl HistoryHarness {
         let item = items.next().unwrap_or_else(|| panic!("missing actual {role:?} containing {text:?}"));
         assert!(items.next().is_none(), "ambiguous {role:?} containing {text:?}");
         item
+    }
+
+    fn retained_roles(&self) -> Vec<(egui::Role, String)> {
+        let mut nodes = vec![self.raw.kittest_state().root()];
+        let mut roles = Vec::new();
+        while let Some(node) = nodes.pop() {
+            nodes.extend(node.children().collect::<Vec<_>>());
+            if let Some(label) = node.label() {
+                roles.push((node.role(), label));
+            }
+        }
+        roles
     }
 
     fn labels_containing(&self, text: &str) -> Vec<String> {
@@ -395,9 +417,11 @@ impl HistoryHarness {
         self.matching(egui::Role::Button, prefix.trim_end())
     }
 
-    fn no_restore(&mut self) {
+    fn no_restore(&self) {
         let prefix = i18n::tf("Restore To snapshot: {version}", &[("version", "")]);
-        assert!(!self.collect().iter().any(|r| r.role == egui::Role::Button && r.label.contains(prefix.trim_end())));
+        // Check the full retained AT tree, independently of any matching
+        // widget IDs or whether a stale/hidden control can be clicked.
+        assert!(!self.retained_roles().iter().any(|(role, label)| *role == egui::Role::Button && label.contains(prefix.trim_end())));
     }
 }
 
@@ -434,6 +458,21 @@ fn choose_path(h: &mut HistoryHarness) {
     assert!(h.has_label("One-sided fixture note"));
 }
 
+fn display_label(item: &Item) -> String {
+    let restore = i18n::tf("Restore To snapshot: {version}", &[("version", "")]);
+    if item.role == egui::Role::Button && item.label.contains(restore.trim_end()) {
+        i18n::t("Restore To snapshot").to_owned()
+    } else if item.role == egui::Role::ListItem && item.label.starts_with("main.tex ·") {
+        "main.tex".to_owned()
+    } else if item.role == egui::Role::ListItem && item.label.starts_with(NEW_PATH) {
+        "…/extra-results.tex".to_owned()
+    } else if item.role == egui::Role::TextInput {
+        item.value.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| item.label.clone())
+    } else {
+        item.label.clone()
+    }
+}
+
 fn record_item(h: &HistoryHarness, item: &Item, paint_text: &str) -> Value {
     json!({"label":item.label, "role":format!("{:?}",item.role), "at_id":item.node.0,
       "widget":rect_json(item.widget.rect), "interaction_clip":rect_json(item.widget.interact_rect), "at_bounds":item.at_bounds.map(rect_json),
@@ -458,7 +497,7 @@ fn populated_geometry(h: &mut HistoryHarness, case: Case) -> Value {
     ] {
         let label = i18n::t(key);
         let found: Vec<_> = items.iter().filter(|r| r.role == role && r.label == label).collect();
-        assert_eq!(found.len(), 1, "{} unique required History control {label:?}", case.name());
+        assert_eq!(found.len(), 1, "{} unique required History control {label:?}; retained tree {:?}", case.name(), h.retained_roles());
         records.push(record_item(h, found[0], label));
     }
     let restore_prefix = i18n::tf("Restore To snapshot: {version}", &[("version", "")]);
@@ -718,7 +757,7 @@ fn vux4_history_pictures() {
         let controls = items
             .iter()
             .filter(|r| matches!(r.role, egui::Role::Button | egui::Role::RadioButton | egui::Role::ListItem | egui::Role::TextInput))
-            .map(|r| record_item(&h, r, &r.label))
+            .map(|r| record_item(&h, r, &display_label(r)))
             .collect::<Vec<_>>();
         let image = crate::snapshots::render(&mut h.raw).expect("actual History renderer");
         assert_eq!(image.dimensions(), (case.width * case.percent / 100, case.height * case.percent / 100));
