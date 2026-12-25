@@ -153,6 +153,11 @@ pub(crate) struct DashboardState {
 }
 
 impl DashboardState {
+    #[cfg(test)]
+    pub(crate) fn qa_thumbnails_idle(&self, records: &[ProjectRecord]) -> bool {
+        records.iter().all(|r| !self.thumbnails.waiting(&r.root))
+    }
+
     /// Called when the dashboard becomes the visible screen; scans the roots once, not per frame.
     pub(crate) fn enter(&mut self) {
         self.needs_refresh = true;
