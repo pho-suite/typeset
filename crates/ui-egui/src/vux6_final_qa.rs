@@ -725,13 +725,14 @@ fn layout_other_dismissals(h: &mut H, case: Case) {
     h.raw.set_size(vec2(case.width as f32, case.height as f32));
     h.frames(8);
 
-    for owner in ["palette", "dialog", "lifecycle"] {
+    for owner in ["palette", "about", "lifecycle"] {
+        eprintln!("R1 Layout: {} {owner} guard", case.name());
         open(h);
         let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
         h.at(&row, Action::Focus);
         match owner {
             "palette" => h.raw.state_mut().palette.open(),
-            "dialog" => h.raw.state_mut().open_word_count(),
+            "about" => h.raw.state_mut().about_open = true,
             _ => {
                 let ctx = h.raw.ctx.clone();
                 h.raw.state_mut().confirm(&ctx, Confirmation::RecoverDrafts);
@@ -748,6 +749,18 @@ fn layout_other_dismissals(h: &mut H, case: Case) {
             h.mouse(p, true);
             h.mouse(p, false);
         }
+    }
+    // Exercise the other real top-bar route without opening a native window.
+    if case.width == 1366 {
+        crate::window_chrome::configure_for_test(&h.raw.ctx, true, true);
+        h.frames(6);
+        assert!(!crate::window_chrome::active(&h.raw.ctx));
+        let id = open(h);
+        let esc = close_popup(h, id, "Layout", egui::Role::MenuItem, "Focus mode");
+        assert!(all_focus_returned(&esc));
+        crate::window_chrome::configure_for_test(&h.raw.ctx, true, false);
+        h.frames(6);
+        assert!(crate::window_chrome::active(&h.raw.ctx));
     }
 }
 
