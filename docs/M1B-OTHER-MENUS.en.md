@@ -1,0 +1,34 @@
+# M1b-2 — Compact Insert, View, Format and Help (R1 candidate)
+
+[Tiếng Việt](M1B-OTHER-MENUS.vi.md) · [File/Edit](M1B-FILE-EDIT.en.md) · [Historical before](VUX0B-ROOT-MENU.en.md) · [Command ledger](OVERLEAF-MENU-LEDGER.en.md)
+
+**Scope:** keep the six roots, rounded separated panes, logo palette and all existing leaf actions/shortcuts. This child of M1b-1 has no changes to File/Edit dispatch, Dashboard, top Layout, editor/PDF toolbar or the 22 public catalog IDs. No new dependencies, providers, permissions, or commands.
+
+| Root | Direct actions | One-level groups |
+|---|---|---|
+| Insert (LaTeX, 17 leaves) | Citation…, Link, Cross reference, Snippets…, Symbol… | References: Refresh bibliography, Find references…, Import DOI…, Import from Zotero…, Import bibliography file…; Math: Math, Equation, Equation designer…; Figure & Table: Figure, Table, Figure designer…, Table designer… |
+| Insert (Typst, 11 leaves) | Math, Link, Cross reference, Figure, Table, Equation, Snippets… | References: discovery and three imports (no Refresh bibliography) |
+| View | Command palette…, Vim keys, Present | Language (two self-names); Theme (System/Light/Dark); Editor tools (Symbol info, Table cells…, Headings…, Go to definition, semantic Find references); Review (Review comments, Comments…); Layout (the existing shared top Layout handler); PDF zoom & navigation (Zoom in, Zoom out, Fit width, Jump PDF to cursor) |
+| Format (15 LaTeX / 12 Typst leaves) | Bold, Italics, Bullet list, Numbered list, Increase indentation, Decrease indentation | Styles (Normal through Subparagraph); Alignment (LaTeX-only Center, Flush left, Flush right) |
+| Help (4 leaves) | Install compilers…, MCP server…, Keyboard shortcuts, About PHO Typeset | None |
+
+Actual View leaves: 28 non-Typst / 27 Typst with a project and eligible integrated chrome; closing the active document retains the project and preserves the disabled document predicates. No-project and ineligible title-bar states retain the actual conditional rendering. Semantic Find references is distinct from References discovery. Citation still requires an active document and bibliography entries; reference import/discovery still require a project; the quick Insert actions remain visibly enabled with their existing document guards. Figure Designer still requires a project; Equation Designer preview still requires build trust. Format categories are navigation-only even without an active document; every editing leaf remains disabled. Present still needs decoded pages; zoom follows the unchanged palette PDF predicate; SyncTeX still requires current verified PDF and its existing handler guard. Review/Manage follows the same project and pending-feedback/versioned protections. Language names are measured in their own language; Theme, Layout and Vim changes remain immediate, not new Settings drafts.
+
+## Actual local verification (25 December 2026)
+
+[Evidence manifest with exact test source, trees, log and raw artifact hashes](M1B-OTHER-MENUS.manifest.json). Actual test source `92ff6f123c502d4893ac0ea323a6e9577ba859d7` on the M1b-1 candidate `e79afd34b4bb800792511866566b100a2a466ee4`; not yet integrated main. The first focused run on `497ed04` found an extra newline after a keyboard Styles selection. The selected source-editing menu row now owns its focused Enter/Space activation before the editor regains focus, just as the adaptive toolbar does; no changes to how the action edits the source or to ordinary menus. The exact edit/Undo test was retained and a keyboard Math regression added.
+
+| Check | Actual result |
+|---|---|
+| Original full six-root EN/VI light/dark compact and wide matrix, including Typst and no-active | 32/32 cases, 192 root inventories, 602 child inventories / 2,152 child leaf observations (new groups 346 / 1,448; existing File/Edit 256 / 704). Actual viewport/hit rectangles, localized label/chord/arrow room, live focus of category/child/root, Left with stationary pointer, Right reopen, Escape, correct disabled states, PDF/source/disk invariants. Two ordinary Rust tests pass (one ignored raster), 110.78 s. |
+| Explicit focused/short | Four focused Rust tests 4/4 (3.23 s), including two localized no-fetch DOI open/cancels, View Layout selection and separate top Layout restore, LaTeX/Typst Styles pointer/keyboard exact one edit + Undo, keyboard Math both formats, and no-project/no-native-chrome disabled Styles. Existing short 900×480 native back test now covers all six roots (5.54 s); File/Edit safe leaf activation passes (0.66 s). |
+| Existing guard/route regression | All six M1a/A2 tests, palette pointer/AT/shortcut, 12-case PDF Find and retired-target guard and separate 12-case R0 observation, catalog/ID uniqueness/JSON/chord tests, Ctrl-K and Overleaf shortcuts, four editor toolbar tests and the prior toolbar geometry/cancel matrix (37.21 s) pass. That historical toolbar test still records its pre-polish focus observations. |
+| Static and snapshots | Formatting/i18n/diff, strict workspace all-target Clippy and ordinary workspace snapshot filter 22/22 (8 actual rendered comparisons), required renderer, no golden update. UI inventory 474. |
+
+New roots are 214 × 279 pt (Insert), 218–255 × 320 pt (View), 214–229.312 × 260–292 pt (Format), and 214 × 138 pt (Help). All nine new View root rows have full interaction geometry; the historical LaTeX View was 600 × 974 pt and hid 11/27 root rows in the compact matched raster cases. Across the new child inventories, measured widths are 214–276 pt and heights 74–324 pt. Disabled Jump PDF to cursor remains visibly disabled in the unverified fixture.
+
+## Raster review and limitations
+
+Actual software Vulkan produced 24/24 matching root-ID PNGs (8.39 s) and 44/44 **current-only** child plates (16.44 s). All 24 historical PNG/inventory hashes and the fixture source/PDF hashes were verified; after images have the planned logical dimensions. Reviewed all root pairs and each child plate, including full compact View/Layout and PDF navigation: text/chords have room, radii and pane gaps stay as before, no observed label/arrow overlap or out-of-window child. The parent File/Edit manifest and historical R0 manifest are unchanged. Matching historical root IDs refer to PR70-era `756a028`, before adaptive PR71 and M1b-1; compare menu density, **not all full-image pixel differences as effects of this R1 change**. There is no matching old submenu plate for a new category; do not present them as pairs.
+
+Reproduce the 32 cases and focused tests with the same private fixture, then run `vux0b2b_root_menu_pictures` and `m1b_other_menu_group_pictures` separately with required Vulkan and a fresh `VUX0B_ROOT_MENU_PICTURES` private directory each. No actual provider request, native picker, install or compile was invoked. Final rebase, independent exact review, full integrated gate/CI and native keyboard/AT/IME/window-manager acceptance remain separate.

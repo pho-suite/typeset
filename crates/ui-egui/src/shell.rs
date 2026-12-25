@@ -321,137 +321,89 @@ impl PhoTypesetApp {
                     },
                 );
 
-                ui.menu_button(i18n::t("Insert"), |ui| {
-                    if !self.is_typst() {
-                        let can_cite = self.session.active_document().is_some() && self.session.bibliography().entry_count() > 0;
-                        if components::menu_item(ui, i18n::t("Citation…"), can_cite).clicked() {
-                            self.cite_open = true;
-                            self.cite_query.clear();
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Refresh bibliography"), true).clicked() {
-                            self.refresh_bibliography();
-                            ui.close();
-                        }
-                    }
-                    if components::menu_item(ui, i18n::t("Find references…"), self.session.project().is_some()).clicked() {
-                        self.open_discover();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Import DOI…"), self.session.project().is_some()).clicked() {
-                        self.doi_open = true;
-                        self.doi_focus = true;
-                        self.doi_preview = None;
-                        self.doi_error = None;
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Import from Zotero…"), self.session.project().is_some()).clicked() {
-                        self.zotero_open = true;
-                        self.zotero_focus = true;
-                        self.zotero_items.clear();
-                        self.zotero_error = None;
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Import bibliography file…"), self.session.project().is_some()).clicked() {
-                        self.import_bib_file();
-                        ui.close();
-                    }
-                    if !self.is_typst() {
-                        components::menu_separator(ui);
-                    }
-                    if components::menu_item(ui, i18n::t("Math"), true).clicked() {
-                        self.apply_format(format::FormatAction::Math);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Link"), true).clicked() {
-                        self.apply_format(format::FormatAction::Link);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Cross reference"), true).clicked() {
-                        self.apply_format(format::FormatAction::CrossReference);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Figure"), true).clicked() {
-                        self.insert_text_at_cursor(if self.is_typst() { TYPST_FIGURE } else { LATEX_FIGURE });
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Table"), true).clicked() {
-                        self.insert_text_at_cursor(if self.is_typst() { TYPST_TABLE } else { LATEX_TABLE });
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Equation"), true).clicked() {
-                        self.insert_text_at_cursor(if self.is_typst() { TYPST_EQUATION } else { LATEX_EQUATION });
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Snippets…"), true).clicked() {
-                        self.open_snippets();
-                        ui.close();
-                    }
-                    if !self.is_typst() {
-                        components::menu_separator(ui);
-                        if components::menu_item(ui, i18n::t("Figure designer…"), true).clicked() {
-                            match self.session.project().map(|project| project.root().to_path_buf()) {
-                                Some(root) => {
-                                    self.dialogs
-                                        .open(dialogs::AppDialog::FigureDesigner { state: crate::designers::FigureDesigner::default(), root });
-                                }
-                                None => self.notify_error(i18n::t("Open a project before inserting a figure")),
-                            }
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Table designer…"), true).clicked() {
-                            self.dialogs.open(dialogs::AppDialog::TableDesigner {
-                                state: crate::designers::TableDesigner::default(),
-                                typst: self.is_typst(),
-                            });
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Equation designer…"), true).clicked() {
-                            self.dialogs.open(dialogs::AppDialog::EquationDesigner {
-                                state: crate::designers::EquationDesigner::default(),
-                                preview: None,
-                                preview_enabled: self.build_trusted,
-                                typst: self.is_typst(),
-                            });
-                            ui.close();
-                        }
-                        if components::menu_item(ui, i18n::t("Symbol…"), true).clicked() {
-                            self.symbol_open = true;
-                            self.symbol_focus = true;
-                            ui.close();
-                        }
-                    }
-                });
-
                 let typst = self.is_typst();
-                ui.menu_button(i18n::t("View"), |ui| self.view_menu(ui));
-                ui.menu_button(i18n::t("Format"), |ui| {
+                let insert_rows: &[(&str, Option<&str>)] = if typst {
+                    &[
+                        ("Math", None),
+                        ("Link", None),
+                        ("Cross reference", None),
+                        ("Figure", None),
+                        ("Table", None),
+                        ("Equation", None),
+                        ("Snippets…", None),
+                        ("References", None),
+                    ]
+                } else {
+                    &[
+                        ("Citation…", None),
+                        ("Link", None),
+                        ("Cross reference", None),
+                        ("Snippets…", None),
+                        ("Symbol…", None),
+                        ("References", None),
+                        ("Math", None),
+                        ("Figure & Table", None),
+                    ]
+                };
+                components::grouped_root_menu(ui, i18n::t("Insert"), "editor-insert", insert_rows, |ui| self.insert_menu(ui));
+                components::grouped_root_menu(
+                    ui,
+                    i18n::t("View"),
+                    "editor-view",
+                    &[
+                        ("Command palette…", Some("K")),
+                        ("Vim keys", None),
+                        ("Present", None),
+                        ("Language", None),
+                        ("Theme", None),
+                        ("Editor tools", None),
+                        ("Review", None),
+                        ("Layout", None),
+                        ("PDF zoom & navigation", None),
+                    ],
+                    |ui| self.view_menu(ui),
+                );
+                let format_rows = [
+                    ("Bold", Some("B")),
+                    ("Italics", Some("I")),
+                    ("Bullet list", None),
+                    ("Numbered list", None),
+                    ("Increase indentation", None),
+                    ("Decrease indentation", None),
+                    ("Styles", None),
+                    ("Alignment", None),
+                ];
+                let format_rows = if typst { &format_rows[..7] } else { &format_rows[..] };
+                components::grouped_root_menu(ui, i18n::t("Format"), "editor-format", format_rows, |ui| {
                     let enabled = self.session.active_document().is_some();
-                    ui.add_enabled_ui(enabled, |ui| {
-                        if let Some(action) = format_menu(ui, typst) {
-                            self.apply_format(action);
+                    if let Some(action) = format_menu(ui, typst, enabled) {
+                        self.apply_format(action);
+                    }
+                });
+                components::grouped_root_menu(
+                    ui,
+                    i18n::t("Help"),
+                    "editor-help",
+                    &[("Install compilers…", None), ("MCP server…", None), ("Keyboard shortcuts", None), ("About PHO Typeset", None)],
+                    |ui| {
+                        if components::menu_item(ui, i18n::t("Install compilers…"), true).clicked() {
+                            self.open_setup(None);
+                            ui.close();
                         }
-                    });
-                });
-
-                ui.menu_button(i18n::t("Help"), |ui| {
-                    if components::menu_item(ui, i18n::t("Install compilers…"), true).clicked() {
-                        self.open_setup(None);
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("MCP server…"), true).clicked() {
-                        self.open_mcp_server();
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("Keyboard shortcuts"), true).clicked() {
-                        self.shortcuts_open = true;
-                        ui.close();
-                    }
-                    if components::menu_item(ui, i18n::t("About PHO Typeset"), true).clicked() {
-                        self.about_open = true;
-                        ui.close();
-                    }
-                });
+                        if components::menu_item(ui, i18n::t("MCP server…"), true).clicked() {
+                            self.open_mcp_server();
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("Keyboard shortcuts"), true).clicked() {
+                            self.shortcuts_open = true;
+                            ui.close();
+                        }
+                        if components::menu_item(ui, i18n::t("About PHO Typeset"), true).clicked() {
+                            self.about_open = true;
+                            ui.close();
+                        }
+                    },
+                );
                 let project_info = self.session.project().map(|project| {
                     let folder = project.root().file_name().and_then(|name| name.to_str()).unwrap_or("Project").to_string();
                     (self.project_title().unwrap_or(folder), project.root().display().to_string())
@@ -952,72 +904,275 @@ impl PhoTypesetApp {
         });
     }
 
+    fn insert_menu(&mut self, ui: &mut Ui) {
+        let typst = self.is_typst();
+        if typst {
+            self.insert_math_item(ui);
+        } else {
+            let can_cite = self.session.active_document().is_some() && self.session.bibliography().entry_count() > 0;
+            if components::menu_item(ui, i18n::t("Citation…"), can_cite).clicked() {
+                self.cite_open = true;
+                self.cite_query.clear();
+                ui.close();
+            }
+        }
+        if components::editor_menu_edit(ui, i18n::t("Link"), None, true) {
+            self.apply_format(format::FormatAction::Link);
+            ui.close();
+        }
+        if components::editor_menu_edit(ui, i18n::t("Cross reference"), None, true) {
+            self.apply_format(format::FormatAction::CrossReference);
+            ui.close();
+        }
+        if typst {
+            self.insert_figure_item(ui);
+            self.insert_table_item(ui);
+            self.insert_equation_item(ui);
+        }
+        if components::menu_item(ui, i18n::t("Snippets…"), true).clicked() {
+            self.open_snippets();
+            ui.close();
+        }
+        if !typst && components::menu_item(ui, i18n::t("Symbol…"), true).clicked() {
+            self.symbol_open = true;
+            self.symbol_focus = true;
+            ui.close();
+        }
+        components::menu_separator(ui);
+        let references = [
+            ("Refresh bibliography", None),
+            ("Find references…", None),
+            ("Import DOI…", None),
+            ("Import from Zotero…", None),
+            ("Import bibliography file…", None),
+        ];
+        let references = if typst { &references[1..] } else { &references[..] };
+        components::grouped_submenu(ui, "insert-references", i18n::t("References"), references, false, |ui| {
+            if !typst {
+                ui.push_id("refresh-bibliography", |ui| {
+                    if components::menu_item(ui, i18n::t("Refresh bibliography"), true).clicked() {
+                        self.refresh_bibliography();
+                        ui.close();
+                    }
+                });
+            }
+            ui.push_id("discover-references", |ui| {
+                if components::menu_item(ui, i18n::t("Find references…"), self.session.project().is_some()).clicked() {
+                    self.open_discover();
+                    ui.close();
+                }
+            });
+            ui.push_id("import-doi", |ui| {
+                if components::menu_item(ui, i18n::t("Import DOI…"), self.session.project().is_some()).clicked() {
+                    self.doi_open = true;
+                    self.doi_focus = true;
+                    self.doi_preview = None;
+                    self.doi_error = None;
+                    ui.close();
+                }
+            });
+            ui.push_id("import-zotero", |ui| {
+                if components::menu_item(ui, i18n::t("Import from Zotero…"), self.session.project().is_some()).clicked() {
+                    self.zotero_open = true;
+                    self.zotero_focus = true;
+                    self.zotero_items.clear();
+                    self.zotero_error = None;
+                    ui.close();
+                }
+            });
+            ui.push_id("import-bibliography-file", |ui| {
+                if components::menu_item(ui, i18n::t("Import bibliography file…"), self.session.project().is_some()).clicked() {
+                    self.import_bib_file();
+                    ui.close();
+                }
+            });
+        });
+        if !typst {
+            components::grouped_submenu(
+                ui,
+                "insert-math",
+                i18n::t("Math"),
+                &[("Math", None), ("Equation", None), ("Equation designer…", None)],
+                false,
+                |ui| {
+                    self.insert_math_item(ui);
+                    self.insert_equation_item(ui);
+                    if components::menu_item(ui, i18n::t("Equation designer…"), true).clicked() {
+                        self.dialogs.open(dialogs::AppDialog::EquationDesigner {
+                            state: crate::designers::EquationDesigner::default(),
+                            preview: None,
+                            preview_enabled: self.build_trusted,
+                            typst: self.is_typst(),
+                        });
+                        ui.close();
+                    }
+                },
+            );
+            components::grouped_submenu(
+                ui,
+                "insert-figure-table",
+                i18n::t("Figure & Table"),
+                &[("Figure", None), ("Table", None), ("Figure designer…", None), ("Table designer…", None)],
+                false,
+                |ui| {
+                    self.insert_figure_item(ui);
+                    self.insert_table_item(ui);
+                    if components::menu_item(ui, i18n::t("Figure designer…"), true).clicked() {
+                        match self.session.project().map(|project| project.root().to_path_buf()) {
+                            Some(root) => {
+                                self.dialogs.open(dialogs::AppDialog::FigureDesigner { state: crate::designers::FigureDesigner::default(), root });
+                            }
+                            None => self.notify_error(i18n::t("Open a project before inserting a figure")),
+                        }
+                        ui.close();
+                    }
+                    if components::menu_item(ui, i18n::t("Table designer…"), true).clicked() {
+                        self.dialogs
+                            .open(dialogs::AppDialog::TableDesigner { state: crate::designers::TableDesigner::default(), typst: self.is_typst() });
+                        ui.close();
+                    }
+                },
+            );
+        }
+    }
+
+    fn insert_math_item(&mut self, ui: &mut Ui) {
+        if components::editor_menu_edit(ui, i18n::t("Math"), None, true) {
+            self.apply_format(format::FormatAction::Math);
+            ui.close();
+        }
+    }
+
+    fn insert_figure_item(&mut self, ui: &mut Ui) {
+        if components::editor_menu_edit(ui, i18n::t("Figure"), None, true) {
+            self.insert_text_at_cursor(if self.is_typst() { TYPST_FIGURE } else { LATEX_FIGURE });
+            ui.close();
+        }
+    }
+
+    fn insert_table_item(&mut self, ui: &mut Ui) {
+        if components::editor_menu_edit(ui, i18n::t("Table"), None, true) {
+            self.insert_text_at_cursor(if self.is_typst() { TYPST_TABLE } else { LATEX_TABLE });
+            ui.close();
+        }
+    }
+
+    fn insert_equation_item(&mut self, ui: &mut Ui) {
+        if components::editor_menu_edit(ui, i18n::t("Equation"), None, true) {
+            self.insert_text_at_cursor(if self.is_typst() { TYPST_EQUATION } else { LATEX_EQUATION });
+            ui.close();
+        }
+    }
+
     pub(crate) fn view_menu(&mut self, ui: &mut Ui) {
         if components::menu_item_key(ui, i18n::t("Command palette…"), &components::chord("K"), true).clicked() {
             self.palette.open();
             ui.close();
         }
-        components::menu_separator(ui);
-        if components::menu_item(ui, i18n::t("Symbol info"), self.session.active_document().is_some()).clicked() {
-            self.open_semantic_info();
+        // It is an immediate, transient toggle, not a Settings draft. Keep
+        // pointer selection's former dismissal without closing the scrollbar.
+        if components::checkbox(ui, i18n::t("Vim keys"), &mut self.vim) && ui.input(|input| input.pointer.any_click()) {
             ui.close();
         }
-        if components::menu_item(ui, i18n::t("Review comments"), self.session.project().is_some()).clicked() {
-            self.open_review();
-            ui.close();
-        }
-        if components::menu_item(ui, i18n::t("Comments…"), self.session.project().is_some()).clicked() {
-            self.open_comments();
-            ui.close();
-        }
-        if components::menu_item(ui, i18n::t("Table cells…"), self.session.active_document().is_some() && !self.is_typst()).clicked() {
-            self.open_table_cells();
-            ui.close();
-        }
-        if components::menu_item(ui, i18n::t("Headings…"), self.session.active_document().is_some() && !self.is_typst()).clicked() {
-            self.open_headings();
-            ui.close();
-        }
-        components::checkbox(ui, i18n::t("Vim keys"), &mut self.vim);
-        components::menu_separator(ui);
-        crate::components::theme_menu(ui);
-        components::menu_separator(ui);
-        ui.menu_button(i18n::t("Language"), |ui| {
-            let current = i18n::language();
-            for (code, name) in i18n::languages() {
-                if components::menu_radio(ui, &name, current == code).clicked() {
-                    i18n::set_language(&code);
-                    ui.close();
-                }
-            }
-        });
-        components::menu_separator(ui);
-        self.layout_menu(ui);
-        components::menu_separator(ui);
-        // Same predicate as the palette and shortcuts.
         let pdf = self.loaded_pdf.is_some();
-        self.command_menu_item(ui, palette::Command::ZoomIn);
-        self.command_menu_item(ui, palette::Command::ZoomOut);
         if components::menu_item(ui, i18n::t("Present"), pdf && self.pdf.page_count() > 0).clicked() {
             self.start_presenting(ui.ctx());
             ui.close();
         }
-        self.command_menu_item(ui, palette::Command::FitWidth);
-        if self.session.project().is_some() {
-            components::menu_separator(ui);
-            if components::menu_item(ui, i18n::t("Go to definition"), self.session.active_document().is_some()).clicked() {
-                self.go_to_definition();
+        components::menu_separator(ui);
+        let languages = i18n::languages();
+        let choices: Vec<_> = languages.iter().map(|(_, name)| (name.as_str(), None)).collect();
+        components::grouped_submenu_localized(ui, "view-language", i18n::t("Language"), &choices, false, |ui| {
+            let current = i18n::language();
+            for (code, name) in &languages {
+                if components::menu_radio(ui, name, current == code.as_str()).clicked() {
+                    i18n::set_language(code);
+                    ui.close();
+                }
+            }
+        });
+        components::grouped_submenu(
+            ui,
+            "view-theme",
+            i18n::t("Theme"),
+            &[("System", None), ("Light", None), ("Dark", None)],
+            true,
+            components::theme_menu,
+        );
+        components::menu_separator(ui);
+        let project = self.session.project().is_some();
+        let document = self.session.active_document().is_some();
+        let latex = !self.is_typst();
+        let tools = [("Symbol info", None), ("Table cells…", None), ("Headings…", None), ("Go to definition", None), ("Find references", None)];
+        let tools = if project { &tools[..] } else { &tools[..3] };
+        components::grouped_submenu(ui, "view-editor-tools", i18n::t("Editor tools"), tools, false, |ui| {
+            if components::menu_item(ui, i18n::t("Symbol info"), document).clicked() {
+                self.open_semantic_info();
                 ui.close();
             }
-            if components::menu_item(ui, i18n::t("Find references"), self.session.active_document().is_some()).clicked() {
-                self.find_references();
+            if components::menu_item(ui, i18n::t("Table cells…"), document && latex).clicked() {
+                self.open_table_cells();
                 ui.close();
             }
-            if !self.is_typst() && components::menu_item(ui, i18n::t("Jump PDF to cursor"), self.pdf_freshness == PdfFreshness::UpToDate).clicked() {
+            if components::menu_item(ui, i18n::t("Headings…"), document && latex).clicked() {
+                self.open_headings();
+                ui.close();
+            }
+            if project {
+                if components::menu_item(ui, i18n::t("Go to definition"), document).clicked() {
+                    self.go_to_definition();
+                    ui.close();
+                }
+                if components::menu_item(ui, i18n::t("Find references"), document).clicked() {
+                    self.find_references();
+                    ui.close();
+                }
+            }
+        });
+        components::grouped_submenu(ui, "view-review", i18n::t("Review"), &[("Review comments", None), ("Comments…", None)], false, |ui| {
+            if components::menu_item(ui, i18n::t("Review comments"), project).clicked() {
+                self.open_review();
+                ui.close();
+            }
+            if components::menu_item(ui, i18n::t("Comments…"), project).clicked() {
+                self.open_comments();
+                ui.close();
+            }
+        });
+        // Reuse the same complete Layout handler as the top Layout button.
+        // Both Focus labels are allowed for sizing without mutating its state.
+        components::grouped_submenu(
+            ui,
+            "view-layout",
+            i18n::t("Layout"),
+            &[
+                ("Split view", None),
+                ("Editor only", None),
+                ("PDF only", None),
+                ("Focus mode", Some("Shift+M")),
+                ("Exit focus mode", Some("Shift+M")),
+                ("Reset layout", None),
+                ("Project and outline", None),
+                ("Show breadcrumbs", None),
+                ("Show equation preview", None),
+                ("Use system title bar", None),
+            ],
+            true,
+            |ui| self.layout_menu(ui),
+        );
+        let navigation = [("Zoom in", Some("=")), ("Zoom out", Some("-")), ("Fit width", Some("0")), ("Jump PDF to cursor", None)];
+        let sync = project && latex;
+        let navigation = if sync { &navigation[..] } else { &navigation[..3] };
+        components::grouped_submenu(ui, "view-pdf-navigation", i18n::t("PDF zoom & navigation"), navigation, false, |ui| {
+            // Same catalog and predicates as the old menu and shortcuts.
+            self.command_menu_item(ui, palette::Command::ZoomIn);
+            self.command_menu_item(ui, palette::Command::ZoomOut);
+            self.command_menu_item(ui, palette::Command::FitWidth);
+            if sync && components::menu_item(ui, i18n::t("Jump PDF to cursor"), self.pdf_freshness == PdfFreshness::UpToDate).clicked() {
                 self.sync_forward();
                 ui.close();
             }
-        }
+        });
     }
 
     pub(crate) fn layout_menu(&mut self, ui: &mut Ui) {
