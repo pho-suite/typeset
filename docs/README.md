@@ -18,6 +18,7 @@ not translated.
 | VUX-0b3b PDF Find observation | [VUX0B3B-PDF-FIND.vi.md](VUX0B3B-PDF-FIND.vi.md) | [VUX0B3B-PDF-FIND.en.md](VUX0B3B-PDF-FIND.en.md) | 12 real compact cases with clipped field/Close, source/PDF invariants, no geometry/native acceptance |
 | VUX-0b4 Dashboard evidence | [VUX0B-DASHBOARD.vi.md](VUX0B-DASHBOARD.vi.md) | [VUX0B-DASHBOARD.en.md](VUX0B-DASHBOARD.en.md) | 32 private render cases, 28 geometry, 8 pointer flows and 4 dirty Resume; empty CTA label observation |
 | VUX-3a Dashboard CTA | [VUX3A-DASHBOARD-CTA.vi.md](VUX3A-DASHBOARD-CTA.vi.md) | [VUX3A-DASHBOARD-CTA.en.md](VUX3A-DASHBOARD-CTA.en.md) | Actual 24 full-label/focus cases, 2 constrained stack cases, 32 matched captures; integrated gate/CI pending |
+| VUX-4 Review R0 | [VUX4-REVIEW-R0.vi.md](VUX4-REVIEW-R0.vi.md) | [VUX4-REVIEW-R0.en.md](VUX4-REVIEW-R0.en.md) | 28 actual geometries, 16 legacy/versioned fixture flows, 32 private captures; retain existing sidebar design |
 | Libraries | [LIBRARIES.vi.md](LIBRARIES.vi.md) | [LIBRARIES.en.md](LIBRARIES.en.md) | Libraries in use, pinned revisions, candidates, cloud |
 | Security | [SECURITY.vi.md](SECURITY.vi.md) | [SECURITY.en.md](SECURITY.en.md) | Threat model, security invariants and abuse cases |
 | Secure SDLC | [SECURE-SDLC.vi.md](SECURE-SDLC.vi.md) | [SECURE-SDLC.en.md](SECURE-SDLC.en.md) | Secure SDLC and AgentDLC: risk classes, gates, agent rules |
