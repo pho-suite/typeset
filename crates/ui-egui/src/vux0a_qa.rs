@@ -371,3 +371,6 @@ mod history_r0;
 
 #[path = "vux4_search_qa.rs"]
 mod search_states;
+
+#[path = "vux5_settings_qa.rs"]
+mod settings_r0;
