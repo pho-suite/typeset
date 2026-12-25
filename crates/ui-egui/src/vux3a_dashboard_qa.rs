@@ -1,0 +1,119 @@
+//! Dashboard VUX-3a: the existing empty-state buttons must paint their full
+//! localized text, not merely advertise full accessible labels. No import or
+//! native picker activation; the New/Cancel and focus paths use the real shell.
+
+use super::*;
+
+fn button_controls(h: &H) -> (Control, Control) {
+    let new = controls(h, Role::Button, i18n::t("New project"));
+    assert_eq!(new.len(), 2, "header and empty-state New project are distinct");
+    (new[1], one(h, Role::Button, i18n::t("Import project…")))
+}
+
+fn full_label_paint(h: &H, label: &str, w: Control) -> egui::Rect {
+    fn record(shape: &egui::Shape, label: &str, control: egui::Rect, clip: egui::Rect, hits: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                let bounds = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                if text.galley.text() == label && control.contains(bounds.center()) {
+                    assert!(!text.galley.elided, "galley is still elided for {label}");
+                    assert!(control.expand(0.5).contains_rect(bounds) && clip.expand(0.5).contains_rect(bounds));
+                    hits.push(bounds);
+                }
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    record(shape, label, control, clip, hits);
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(h.ctx.content_rect().contains_rect(w.rect));
+    assert!(w.hit.expand(0.5).contains_rect(w.rect));
+    let mut hits = Vec::new();
+    for shape in &h.output().shapes {
+        record(&shape.shape, label, w.rect, shape.clip_rect, &mut hits);
+    }
+    assert_eq!(hits.len(), 1, "expected full real paint of {label:?} in {:?}", w.rect);
+    hits[0]
+}
+
+fn node_identity(h: &H, label: &str, control: Control) -> (egui::accesskit::NodeId, egui::accesskit::TreeId) {
+    let matching: Vec<_> = h
+        .query_all_by_role_and_label(Role::Button, label)
+        .filter(|node| node.rect() == control.at)
+        .map(|node| node.accesskit_node().locate())
+        .collect();
+    assert_eq!(matching.len(), 1, "unique actual CTA identity {label:?}");
+    matching[0]
+}
+
+fn assert_live_focus(h: &H, label: &str, control: Control) {
+    let identity = node_identity(h, label, control);
+    assert_eq!(identity.1, egui::accesskit::TreeId::ROOT);
+    let node = h.query_all_by_role_and_label(Role::Button, label).find(|node| node.accesskit_node().locate() == identity).unwrap();
+    assert!(node.is_focused());
+    let id = h.ctx.memory(|m| m.focus_candidates().iter().find(|f| f.id.accesskit_id() == identity.0).map(|f| f.id)).unwrap();
+    assert!(pho_ui::runtime::focus::is_focused(&h.ctx, id), "actual Craft focus must match AT");
+}
+
+fn key(h: &mut H, key: egui::Key, modifiers: egui::Modifiers) {
+    for pressed in [true, false] {
+        h.input_mut().modifiers = modifiers;
+        event(h, egui::Event::Key { key, pressed, physical_key: None, repeat: false, modifiers });
+    }
+    h.input_mut().modifiers = egui::Modifiers::NONE;
+    settle(h);
+}
+
+#[test]
+fn vux3a_dashboard_cta_full_label_paint_and_focus() {
+    let matrix = cases(&[(900, 600), (1920, 1080)], &[100, 125, 150]);
+    assert_eq!(matrix.len(), 24);
+    for c in matrix {
+        let (f, mut h) = shell(c, View::Empty, false);
+        let (new, import) = button_controls(&h);
+        let new_text = full_label_paint(&h, i18n::t("New project"), new);
+        let import_text = full_label_paint(&h, i18n::t("Import project…"), import);
+        assert!(new.rect.right() <= import.rect.left() && (new.rect.center().y - import.rect.center().y).abs() <= 2.0);
+        let search = one(&h, Role::TextInput, i18n::t("Search projects"));
+        let header_new = controls(&h, Role::Button, i18n::t("New project"))[0];
+        let center = (search.rect.left() + header_new.rect.right()) * 0.5;
+        let button_row_center = (new.rect.left() + import.rect.right()) * 0.5;
+        assert!((button_row_center - center).abs() <= 3.0, "expected centered CTA row, {button_row_center} vs {center}");
+
+        // Import is focused via the actual AccessKit request only, not
+        // activated; no real file chooser is ever opened by the test.
+        let (target_node, target_tree) = node_identity(&h, i18n::t("Import project…"), import);
+        event(
+            &mut h,
+            egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Focus,
+                target_node,
+                target_tree,
+                data: None,
+            }),
+        );
+        assert_live_focus(&h, i18n::t("Import project…"), button_controls(&h).1);
+        key(&mut h, egui::Key::Tab, egui::Modifiers::SHIFT);
+        assert_live_focus(&h, i18n::t("New project"), button_controls(&h).0);
+        key(&mut h, egui::Key::Tab, egui::Modifiers::NONE);
+        assert_live_focus(&h, i18n::t("Import project…"), button_controls(&h).1);
+        key(&mut h, egui::Key::Tab, egui::Modifiers::SHIFT);
+        assert_live_focus(&h, i18n::t("New project"), button_controls(&h).0);
+        key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+        assert!(h.state().host_has_dialog(dialogs::NEW_PROJECT));
+        tap(&mut h, Role::Button, i18n::t("Cancel"));
+        assert!(!h.state().host_has_dialog(dialogs::NEW_PROJECT));
+        f.verify(h.state(), View::Empty, false);
+
+        eprintln!(
+            "dashboard CTA {} new={:?} import={:?} full_new_text={new_text:?} full_import_text={import_text:?}",
+            c.name(),
+            new.rect,
+            import.rect,
+        );
+    }
+    assert!(i18n::set_language("en"));
+}

@@ -391,3 +391,6 @@ fn vux0b4_dashboard_pictures() {
     }
     assert!(i18n::set_language("en"));
 }
+
+#[path = "vux3a_dashboard_qa.rs"]
+mod polish;
