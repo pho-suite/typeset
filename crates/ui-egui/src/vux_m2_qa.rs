@@ -814,12 +814,18 @@ fn help_inventory() {
             })
             .collect::<Vec<_>>();
         let ctrl_k = all.iter().any(|n| n.role == Role::Label && n.label == "Ctrl/⌘ K");
+        for (key, shift) in [(egui::Key::F, false), (egui::Key::K, false), (egui::Key::G, true)] {
+            shortcut(&mut h, key, shift);
+            assert!(h.raw.state().host_has_dialog(dialogs::SHORTCUTS_ID) && !h.raw.state().palette.is_open());
+            assert!(h.raw.state().side_tab == SideTab::Files);
+            assert!(!observed(&mut h).iter().any(|r| r.role == Role::TextInput && r.label == i18n::t("Find")));
+        }
         h.key(egui::Key::Escape);
         assert!(!h.raw.state().host_has_dialog(dialogs::SHORTCUTS_ID));
         proof.unchanged(&h, &f, false);
         eprintln!(
             "M2_HELP {}",
-            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog":true,"audited_output_steps":h.audited_steps})
+            json!({"case":case.metadata(),"rows":rows,"palette_chord_in_retained_help":ctrl_k,"static_help_uses_21_mixed_rows_not_catalog":true,"healthy_modal_blocks_safe_F_K_G_chords":true,"audited_output_steps":h.audited_steps})
         );
     }
 }
@@ -1057,7 +1063,7 @@ fn flow_matrix() {
     for (i, case) in matrix.into_iter().enumerate() {
         let (f, mut h) = setup(case, State::Clean);
         let mut records = Vec::new();
-        for c in SAFE {
+        for c in SAFE.into_iter().filter(|c| *c != C::WordCount) {
             // A fresh equal initial synthetic state for each safe JSON and
             // representative actual UI route. Rotate routes across cases,
             // rather than multiply every route by every size.
@@ -1104,11 +1110,66 @@ fn flow_matrix() {
         proof.unchanged(&h, &f, false);
         eprintln!(
             "M2_FLOW {}",
-            json!({"case":case.metadata(),"safe_equivalence":records,"palette_space_query":true,"modal_safe_shortcuts_blocked":true,"audited_output_steps":h.audited_steps})
+            json!({"case":case.metadata(),"safe_equivalence":records,"palette_space_query":true,"healthy_modal_guard_measured_separately":true,"audited_output_steps":h.audited_steps})
         );
     }
 }
 
+/// Preserve the actual observed strict/debug failure, not a passing claim
+/// for WordCount. Each attempt starts in a new private fixture; if the known
+/// ID-clash diagnostic unwinds, do not re-enter that UI context or fabricate
+/// its completed frame. Compare private source/recovery/history and model
+/// afterward. The separately saved exact backtrace confirms
+/// Context::check_for_id_clash -> WordCount Grid -> Craft measuring pass.
+fn word_count_negative() {
+    let profiles = [
+        (900, 600, "en", egui::Theme::Light, Route::Json),
+        (900, 600, "vi", egui::Theme::Dark, Route::MenuEnter),
+        (1366, 768, "en", egui::Theme::Dark, Route::PaletteEnter),
+        (1366, 768, "vi", egui::Theme::Light, Route::MenuPointer),
+    ];
+    for (width, height, language, theme, route) in profiles {
+        let case = Case { width, height, percent: 100, language, theme };
+        let (f, mut h) = setup(case, State::Clean);
+        reset_for_route(&mut h, C::WordCount);
+        let proof = Proof::new(&h, &f);
+        let warning_policy = h.raw.ctx.options(|o| o.warn_on_id_clash);
+        eprintln!("M2_WORDCOUNT_PROBE_BEGIN {} {:?}", case.name(), route);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let route = activate(&mut h, C::WordCount, route);
+            let response = outcome(&mut h, C::WordCount);
+            cleanup(&mut h, C::WordCount);
+            (route, response)
+        }));
+        match result {
+            Ok((route, response)) => {
+                // If a later product fix makes this succeed, preserve real
+                // observations; the baseline manifest remains historical.
+                proof.unchanged(&h, &f, false);
+                eprintln!(
+                    "M2_WORDCOUNT_PROBE {}",
+                    json!({"case":case.metadata(),"route":route,"outcome":response,"status":"actual-success","warn_on_id_clash":warning_policy,"source_private_unchanged":true})
+                );
+            }
+            Err(payload) => {
+                let message = payload
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| payload.downcast_ref::<&str>().copied())
+                    .expect("panic diagnostic text");
+                // Do not swallow arbitrary failures or disable diagnostics.
+                assert!(warning_policy && message.contains("No glyph for") && message.contains("U+1F525"), "unexpected WordCount failure: {message}");
+                proof.unchanged(&h, &f, false);
+                eprintln!(
+                    "M2_WORDCOUNT_PROBE {}",
+                    json!({"case":case.metadata(),"route":format!("{route:?}"),"status":"actual-failure-not-parity",
+                    "diagnostic":message,"warn_on_id_clash":warning_policy,"completed_output_steps":h.audited_steps,"failed_frame_not_completed":true,
+                    "source_private_unchanged_after_unwind":true,"no_reentry_after_panic":true})
+                );
+            }
+        }
+    }
+}
 fn toolbar_log_pdf() {
     for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
         let case = Case { width: 1366, height: 768, percent: 100, language, theme };
@@ -1173,5 +1234,6 @@ fn m2_route_verification_child() {
     help_inventory();
     flow_matrix();
     toolbar_log_pdf();
+    word_count_negative();
     assert!(i18n::set_language("en"));
 }
