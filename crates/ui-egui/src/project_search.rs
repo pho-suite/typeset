@@ -4,6 +4,13 @@ use egui::{ScrollArea, Ui};
 use pho_typeset_engine::{SearchReport, Session};
 use serde_json::json;
 
+/// A validated Search result and whether it was activated by an actual primary
+/// pointer click (not Enter/Space or an AccessKit activation).
+pub(crate) struct OpenedResult {
+    pub cursor: (PathBuf, usize),
+    pub primary_click: bool,
+}
+
 pub(crate) struct ProjectSearch {
     query: String,
     match_case: bool,
@@ -35,7 +42,7 @@ impl ProjectSearch {
         self.focus_query = true;
     }
 
-    pub fn show(&mut self, ui: &mut Ui, session: &mut Session) -> Option<(PathBuf, usize)> {
+    pub fn show(&mut self, ui: &mut Ui, session: &mut Session) -> Option<OpenedResult> {
         let available = ui.is_enabled() && session.project().is_some();
         // A full-width field (Enter searches) with its button on the next line, so neither is cut
         // short in a narrow panel; results grouped by file.
@@ -175,7 +182,7 @@ impl ProjectSearch {
             );
             return None;
         }
-        let selected = ScrollArea::vertical()
+        let (selected, primary_click) = ScrollArea::vertical()
             .id_salt("project-search-results")
             .show(ui, |ui| {
                 let mut selected = None;
@@ -212,7 +219,7 @@ impl ProjectSearch {
                                     }
                                 });
                             }
-                            selected = Some(hit);
+                            selected = Some((hit, row.clicked_by(egui::PointerButton::Primary)));
                         }
                     }
                 }
@@ -221,7 +228,10 @@ impl ProjectSearch {
             })
             .inner?;
         match session.execute("project.search.open", &json!({"file": selected.file, "line": selected.line, "column": selected.column})) {
-            Ok(result) => Some((PathBuf::from(result["path"].as_str()?), usize::try_from(result["offset"].as_u64()?).ok()?)),
+            Ok(result) => Some(OpenedResult {
+                cursor: (PathBuf::from(result["path"].as_str()?), usize::try_from(result["offset"].as_u64()?).ok()?),
+                primary_click,
+            }),
             Err(error) => {
                 self.error = Some(error.to_string());
                 None

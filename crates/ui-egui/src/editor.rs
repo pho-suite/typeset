@@ -1392,7 +1392,7 @@ impl PhoTypesetApp {
         }
     }
 
-    pub(crate) fn show_editor(&mut self, ui: &mut Ui) {
+    pub(crate) fn show_editor(&mut self, ui: &mut Ui, pointer_search_target: Option<&(PathBuf, usize)>) {
         let Some(active) = self.session.active_index() else {
             self.show_welcome(ui);
             return;
@@ -1482,6 +1482,16 @@ impl PhoTypesetApp {
         let mut selection = self.selection.clone();
         let mut dirty = false;
         let pending_draft = self.session.document(active).is_some_and(|document| self.session.has_pending_draft(&document.path));
+        // The just-activated result's pointer release would otherwise surrender
+        // the source focus when its widget is registered later in this pass.
+        // Keep this exception strictly to the actual consumed Search target and
+        // an enabled, editable source pane, not generic editor navigation.
+        let search_surrender = (pointer_search_target.is_some()
+            && pointer_search_target == cursor_target.as_ref()
+            && target_char.is_some()
+            && ui.is_enabled()
+            && !pending_draft)
+            .then(|| ui.ctx().options(|options| options.input_options.surrender_focus_on));
         if pending_draft {
             ui.label(i18n::t("This file has an unsaved draft. Use File → Restore Unsaved Changes to continue editing."));
         }
@@ -1565,7 +1575,12 @@ impl PhoTypesetApp {
                 let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
                 state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(offset))));
                 state.store(ui.ctx(), id);
-                ui.memory_mut(|memory| memory.request_focus(id));
+                ui.memory_mut(|memory| {
+                    memory.request_focus(id);
+                    if search_surrender.is_some() {
+                        memory.set_focus_surrender(id, egui::SurrenderFocusOn::Never);
+                    }
+                });
             }
             let saved_scroll = self.workspace_scroll_pending.take_if(|(pending, _)| pending == &path);
             let target_line = search_target
@@ -1779,6 +1794,12 @@ impl PhoTypesetApp {
                     tab.caret = cursor_char;
                 }
             });
+            // Both LineEditor/Visual and legacy TextEdit have registered their
+            // source widget now. Restore the configured normal click-away rule
+            // immediately; a later real click must be allowed to leave it.
+            if let Some(surrender) = search_surrender {
+                ui.memory_mut(|memory| memory.set_focus_surrender(id, surrender));
+            }
             match hover_probe {
                 Some((offset, pointer)) => {
                     let key = (path.clone(), offset);

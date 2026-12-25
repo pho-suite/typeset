@@ -95,7 +95,8 @@ impl SearchFixture {
         app
     }
     fn unchanged(&self, app: &PhoTypesetApp, proof: &Proof) {
-        assert!(app.line_editor.is_some() && !app.editor_mode.is_visual());
+        assert_eq!(app.line_editor.is_some(), proof.line_editor);
+        assert!(!app.editor_mode.is_visual());
         assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
         assert!(app.pending.is_none() && !app.quit_approved && !app.dialog_open() && !app.palette.is_open());
         assert_eq!(app.session.revision(), proof.revision, "search must not edit source");
@@ -146,6 +147,7 @@ impl SearchFixture {
 struct Proof {
     revision: u64,
     no_project: bool,
+    line_editor: bool,
     pdf_key: Option<crate::editor::PdfCacheKey>,
     generation: u64,
     freshness: PdfFreshness,
@@ -155,6 +157,7 @@ impl Proof {
         Self {
             revision: app.session.revision(),
             no_project: app.session.project().is_none(),
+            line_editor: app.line_editor.is_some(),
             pdf_key: app.current_pdf_key(),
             generation: app.pdf.display_generation(),
             freshness: app.pdf_freshness,
@@ -221,6 +224,10 @@ struct SearchHarness {
 }
 impl SearchHarness {
     fn new(case: Case, fixture: &SearchFixture, no_project: bool, raster: bool) -> Self {
+        Self::new_with_backend(case, fixture, no_project, raster, true)
+    }
+
+    fn new_with_backend(case: Case, fixture: &SearchFixture, no_project: bool, raster: bool, line_editor: bool) -> Self {
         assert!(i18n::set_language(case.language));
         let ctx = crate::snapshots::context();
         crate::window_chrome::configure_for_test(&ctx, true, false);
@@ -236,6 +243,10 @@ impl SearchHarness {
         let ids = Rc::new(RefCell::new(Vec::new()));
         let (want, record) = (capture.clone(), ids.clone());
         let mut frame = eframe::Frame::_new_kittest();
+        let mut app = fixture.app(no_project);
+        if !line_editor {
+            app.line_editor = None;
+        }
         let mut h = b.build_ui_state(
             move |ui, app: &mut PhoTypesetApp| {
                 let mark = want.get().then(|| ui.ctx().pass_mark());
@@ -245,7 +256,7 @@ impl SearchHarness {
                     *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
                 }
             },
-            fixture.app(no_project),
+            app,
         );
         let viewport = h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
         viewport.native_pixels_per_point = Some(case.scale());
@@ -265,6 +276,7 @@ impl SearchHarness {
         assert!((h.ctx.pixels_per_point() - case.scale()).abs() < 0.001);
         assert_eq!(h.ctx.global_style().visuals.dark_mode, case.theme == egui::Theme::Dark);
         assert!(crate::window_chrome::active(&h.ctx));
+        assert_eq!(h.state().line_editor.is_some(), line_editor);
         Self { h, capture, ids }
     }
     fn frames(&mut self) {
@@ -510,9 +522,9 @@ impl SearchHarness {
         assert_eq!(app.cursor_char, offset);
     }
     fn pointer_result(&mut self, target: &Target, path: &Path, expected_offset: usize, dirty: bool) -> Value {
-        // R0 must prove real native activation, safe source/path and the
-        // precise stored caret. Do not claim the editor's live focus and
-        // public cursor synchronized when the existing behavior differs.
+        // Record actual native activation and stored/live editor identity.
+        // The R0 historical manifest retains its measured negative outcome;
+        // the R1 regression below additionally requires synchronized focus.
         assert!(self.pointer(target), "result row did not receive an actual primary click");
         let app = self.h.state();
         let doc = app.session.active_document().unwrap();
@@ -528,6 +540,43 @@ impl SearchHarness {
             "reported_cursor_char":app.cursor_char,"editor_focus":focused,"actual_egui_focus_id":live.map(|id|id.accesskit_id().0),
             "editor_id":editor_id.accesskit_id().0,"cursor_focus_synchronized":focused && app.cursor_char==expected_offset})
     }
+    fn assert_pointer_handoff(&mut self, target: &Target, path: &Path, expected_offset: usize, dirty: bool) -> Value {
+        let record = self.pointer_result(target, path, expected_offset, dirty);
+        assert_eq!(record["cursor_focus_synchronized"], json!(true), "Search pointer handoff: {record}");
+        let app = self.h.state();
+        let doc = app.session.active_document().unwrap();
+        assert_eq!(app.cursor, crate::line_col(&doc.text, expected_offset));
+        assert!(app.selection.is_none(), "Search result must leave only the target caret");
+        let editor_id = app.editor_id.as_ref().unwrap().1;
+        let range = egui::text_edit::TextEditState::load(&self.h.ctx, editor_id).unwrap().cursor.char_range().unwrap();
+        assert_eq!(usize::from(range.primary.index), expected_offset);
+        assert_eq!(usize::from(range.secondary.index), expected_offset);
+        let source_label = i18n::tf("Source of {file}", &[("file", &doc.relative)]);
+        let source = self.named(&source_label);
+        assert!(matches!(source.role, egui::Role::TextInput | egui::Role::MultilineTextInput));
+        assert_eq!(source.id, editor_id.accesskit_id());
+        assert!(source.focused && source.egui_focused == Some(true), "actual source AT and egui focus must agree");
+        record
+    }
+
+    fn passive_click_away(&mut self, status_label: &str) {
+        // A later real click on a nonfocusable painted status label must
+        // surrender editor focus, not merely be superseded by a new focusable
+        // control. This detects leaving the per-widget Never override set.
+        assert_eq!(self.h.ctx.options(|options| options.input_options.surrender_focus_on), egui::SurrenderFocusOn::Clicks);
+        assert!(self.h.ctx.memory(|memory| memory.focused()).is_some());
+        let label = self.target(egui::Role::Label, status_label);
+        let w = label.widget();
+        assert!(label.full(self.h.ctx.content_rect()) == Some(true) && !w.sense.is_focusable());
+        let pos = w.rect.center();
+        self.event(egui::Event::PointerMoved(pos));
+        assert!(self.h.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos)));
+        for pressed in [true, false] {
+            self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        }
+        assert!(self.h.ctx.memory(|memory| memory.focused()).is_none(), "normal later click-away must release editor focus");
+    }
+
     fn focus_result(&mut self, label: &str) -> Value {
         let row = self.target(egui::Role::ListItem, label);
         self.at(&row, egui::accesskit::Action::Focus);
@@ -799,16 +848,10 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         h.active(Path::new("main.tex"), 2, true);
         fixture.unchanged(h.h.state(), &proof);
         let row = h.target(egui::Role::ListItem, &second);
-        let same_file_pointer = h.pointer_result(&row, Path::new("main.tex"), 4, true);
-        // Reproduced baseline mismatch in actual EN/light 900x600. The
-        // click and real stored caret are correct; the live focus was
-        // cleared and app cursor stayed at the previous keyboard result.
-        // The R1 regression must turn this result into synchronized focus.
-        if case.width == 900 && case.language == "en" && case.theme == egui::Theme::Light {
-            assert_eq!(same_file_pointer["actual_egui_focus_id"], Value::Null);
-            assert_eq!(same_file_pointer["reported_cursor_char"], json!(2));
-            assert_eq!(same_file_pointer["cursor_focus_synchronized"], json!(false));
-        }
+        // This current regression now requires synchronization on all eight
+        // routes; the exact original negative R0 source and manifest are
+        // retained on the historical R0 commit, not rewritten as passing.
+        let same_file_pointer = h.assert_pointer_handoff(&row, Path::new("main.tex"), 4, true);
         fixture.unchanged(h.h.state(), &proof);
         // Options invalidate the rendered report; explicit search is required.
         h.toggle("Whole word", false, true);
@@ -835,7 +878,7 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         pending |= h.submit(false, TAIL_COUNT, NEEDLE);
         let (tail, initial_tail) = h.reach_tail(false);
         let offset = (1..TAIL_COUNT).map(|n| tail_line(n).chars().count() + 1).sum();
-        let tail_pointer = h.pointer_result(&tail, &tail_path(), offset, false);
+        let tail_pointer = h.assert_pointer_handoff(&tail, &tail_path(), offset, false);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!(
             "VUX4_SEARCH_FLOW {}",
@@ -865,6 +908,49 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         let record = geometry(&mut h, case, View::NoProject, focus, pending, initial_tail);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!("VUX4_SEARCH_DISABLED {}", record);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// R1: both actual Code backends (default LineEditor and fallback TextEdit),
+/// same-file and cross-file primary clicks, then real ordinary click-away.
+/// No source input/save, synthetic state injection, or warning workaround.
+#[test]
+fn vux4_search_r1_pointer_focus_handoff_and_click_away() {
+    let matrix = cases(&[(900, 600), (1920, 1080)], &[100]);
+    assert_eq!(matrix.len(), 8);
+    for case in matrix {
+        for line_editor in [true, false] {
+            let fixture = SearchFixture::new();
+            let mut h = SearchHarness::new_with_backend(case, &fixture, false, false, line_editor);
+            let proof = Proof::new(h.h.state());
+            let _ = setup(&mut h, View::Populated);
+            h.assert_unicode();
+            let [first, second, third] = unicode_hits();
+            let _ = h.focus_result(&first);
+            h.activation(egui::Key::Enter, egui::Modifiers::NONE, Some("\n"));
+            h.active(Path::new("main.tex"), 2, true);
+            fixture.unchanged(h.h.state(), &proof);
+            let row = h.target(egui::Role::ListItem, &second);
+            let same = h.assert_pointer_handoff(&row, Path::new("main.tex"), 4, true);
+            fixture.unchanged(h.h.state(), &proof);
+            h.passive_click_away(&status(3, "k"));
+            fixture.unchanged(h.h.state(), &proof);
+            let row = h.target(egui::Role::ListItem, &third);
+            let cross = h.assert_pointer_handoff(&row, &other_path(), 0, false);
+            fixture.unchanged(h.h.state(), &proof);
+            h.passive_click_away(&status(3, "k"));
+            let query = h.query();
+            h.pointer(&query);
+            assert!(h.query().live_focus(), "a subsequent real query click must own focus");
+            assert_eq!(h.query_value(), "k");
+            fixture.unchanged(h.h.state(), &proof);
+            eprintln!(
+                "VUX4 SEARCH R1 {}",
+                json!({"case":case.metadata(),"backend":if line_editor {"LineEditor"} else {"TextEdit"},
+                "same_file":same,"cross_file":cross,"later_nonfocusable_click_away":2,"query_focus_restored":true,"source_disk_pdf_invariants":true})
+            );
+        }
     }
     assert!(i18n::set_language("en"));
 }
