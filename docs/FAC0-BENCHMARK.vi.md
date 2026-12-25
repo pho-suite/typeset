@@ -24,12 +24,19 @@ Build executable test theo Cargo offline khóa dependency **không thực thi te
 
 ```sh
 cargo test --locked --offline -j1 -p pho-typeset-ui-egui --lib --no-run
-# Chỉ trong runner biệt lập đã duyệt, dùng unit-test executable vừa build:
-<unit-test-executable> --ignored --exact tests::vux0a_qa::fac0::fac0_external_latex_smoke --nocapture --test-threads=1
-python3 -I scripts/fac0-report.py <synthetic-run.log>
+# Đặt TEST_EXECUTABLE là binary vừa build; LOG và EXIT_STATUS là
+# hai tệp minh chứng riêng tư mới. Ghi đúng status của lượt chạy biệt lập.
+(
+  set -C
+  set +e
+  "$TEST_EXECUTABLE" --ignored --exact tests::vux0a_qa::fac0::fac0_external_latex_smoke --nocapture --test-threads=1 >"$LOG" 2>&1
+  rc=$?
+  printf '%s\n' "$rc" >"$EXIT_STATUS"
+)
+python3 -I scripts/fac0-report.py --mode smoke --run "$LOG" "$EXIT_STATUS"
 ```
 
-Smoke dùng app logic/UI thật, frame headless 1366×768 scale 1, luồng Compile hiện có với fixture sạch đã lưu, sau đó insert thật qua Session vào một chương và autosave/build-on-save 1,5 giây hiện có. Trust chỉ trong phiên fixture đó. Đo thời gian thật, polling khoảng 20 ms cộng thời gian frame. Kiểm tra generation mới, fingerprint/file đúng, số trang và texture trang đọc hiện tại. Lượt compile sạch độc lập cùng engine, cùng byte đã lưu, kiểm nhãn ba trang, thư mục tài liệu, không tham chiếu chưa giải, marker edit, và text layout từng trang trùng chính xác qua pdftotext hiện có; hai bộ diagnostic không có Error. Thời gian oracle không cộng vào candidate. Smoke text/trang **không phải** đối chiếu PDF đầy đủ, độ trễ màn hình native hay kết quả tốc độ cache. Hai cell mỗi cell một quan sát (cold đã lưu và warm edit) có nhãn `smoke_only`, không p50/p95. Test lỗi, thiếu tool/sai số trang phải thất bại và giữ log, không tạo mẫu thành công. Texture-ready không chứng minh đã vẽ GPU/present vật lý; cần bằng chứng native riêng.
+Smoke dùng app logic/UI thật, frame headless 1366×768 scale 1, luồng Compile hiện có với fixture sạch đã lưu, sau đó insert thật qua Session vào một chương và autosave/build-on-save 1,5 giây hiện có. Trust chỉ trong phiên fixture đó. Đo thời gian thật, polling khoảng 20 ms cộng thời gian frame. Kiểm tra generation mới, fingerprint/file đúng, số trang và texture trang đọc hiện tại. Lượt compile sạch độc lập cùng engine, cùng byte đã lưu, kiểm nhãn ba trang, thư mục tài liệu, không tham chiếu chưa giải, marker edit, và text layout từng trang trùng chính xác qua pdftotext hiện có; hai bộ diagnostic không có Error. Thời gian oracle không cộng vào candidate. Smoke text/trang **không phải** đối chiếu PDF đầy đủ, độ trễ màn hình native hay kết quả tốc độ cache. Hai cell mỗi cell một quan sát (cold đã lưu và warm edit) có nhãn `smoke_only`, không p50/p95. Test lỗi, thiếu tool/sai số trang phải thất bại và giữ log. Mẫu cold đã in trước khi warm lỗi/thiếu chỉ là bằng chứng một phần, không phải smoke hoàn tất. Giữ exit status thật của runner biệt lập bên ngoài (gồm timeout/kill), không suy ra từ dòng Cargo; nếu bị ngắt trước khi ghi status, báo cáo không hoàn tất. Không tự gán 0. Texture-ready không chứng minh đã vẽ GPU/present vật lý; cần bằng chứng native riêng.
 
 ## Ngữ nghĩa đo và ma trận sau
 
@@ -37,7 +44,9 @@ Một đồng hồ monotonic mỗi lượt. Ghi lần edit cuối (hoặc t0 fix
 
 Lần duyệt/chạy sau mới phủ ma trận đã plan: ba kích thước × engine/backend ngoài đã cài × cold/warm × loại edit độc lập, n=20 lần thử/cell. Edit đầu/giữa/cuối, reflow, macro/import, nhãn/tham chiếu xa, bibliography/citation, ảnh đổi byte/tên/xóa, no-op, nhiều save liên tiếp, build lỗi, Stop/restart, đổi project. Luân phiên thứ tự, giữ warm-up riêng, không bỏ outlier hoặc tính fail/cancel bằng 0. So với compile sạch đầy đủ cùng engine và nguồn/config đã lưu: số trang/thứ tự/box, text/vị trí từng trang, raster DPI cố định trang thay đổi/xa, nhãn/citation/numbering/link, anchor SyncTeX, diagnostic cấu trúc chuẩn hóa. Chỉ bỏ metadata hợp lý không ảnh hưởng nội dung. Ghi nguồn/PDF/generation đúng, kiểm cả byte output cũ/hủy không ghi đè output chấp nhận sau, không chỉ nhìn UI. Retex là đánh giá opt-in biệt lập riêng, không thêm backend. Đo present native, CPU/RSS cả child, disk peak/cache/worker và giới hạn của ma trận đầy đủ vẫn cần thiết và chưa được smoke chứng minh.
 
-Báo cáo JSON `FAC0_SAMPLE` khai báo schema/group, số trang yêu cầu/thực tế, timestamp, digest nguồn/PDF, attempt/outcome/oracle. Báo cáo kiểm tra mẫu trùng, sai định dạng, mốc thời gian ngược và nhãn claim sai; liệt kê lượt thiếu/mọi kết quả. Chỉ tính nearest-rank p50/p95 (thứ 10/19 với n=20) khi đủ hai mươi lượt matrix đã xác minh đúng. Cell lỗi/thiếu giữ lượt quan sát nhưng không claim percentile; smoke một lần chỉ báo thời gian quan sát.
+Báo cáo JSON `FAC0_SAMPLE` khai báo schema/group, số trang yêu cầu/thực tế, timestamp, digest nguồn/PDF, attempt/outcome/oracle. Báo cáo nhận từng cặp log thô/tệp mã thoát số nguyên (0–255), giới hạn tối đa 16 cặp, 32 MiB/log, 16 byte/tệp exit status, 64 MiB tổng và 4096 mẫu. Từ chối symlink, tệp đặc biệt, tệp bị đổi/tăng trong khi đọc, mẫu trùng/sai định dạng/mốc thời gian ngược, claim sai và lượt thiếu; không mở FIFO chặn hoặc đọc vô hạn chỉ dựa vào stat trước. Smoke cần đúng một cặp log/status, exit 0, đúng cold/initial_saved rồi warm/leaf_paragraph_insert cùng identity và hai mẫu smoke_text thành công với nguồn/PDF generation mới. Thiếu pha/status lỗi hoặc khác 0 thì báo không hoàn tất (exit reporter khác 0), không tính metric smoke; log thô và mã thoát tiến trình thật là bằng chứng chính. Chỉ smoke complete=true mới báo hai thời gian quan sát, không percentile.
+
+Báo cáo --mode matrix --run LOG EXIT_STATUS (lặp --run nếu nhiều tiến trình) chỉ tóm tắt cell đã thấy. Chỉ tính nearest-rank p50/p95 (thứ 10/19 với n=20) khi đủ hai mươi lượt/cell mang nhãn xác minh đúng và mọi mã thoát tiến trình đã cấp đều bằng 0. Cell lỗi/thiếu giữ log nhưng không claim percentile; bất kỳ mã thoát khác 0 đều vô hiệu metric tổng hợp. Chưa có manifest thực thi liệt kê đầy đủ cell kỳ vọng nên không bao giờ tuyên bố toàn bộ matrix đã hoàn tất. Kiểm tra schema/identity/status không độc lập chứng minh oracle hay nội dung PDF đúng.
 
 ## Thiết bị và giới hạn
 
