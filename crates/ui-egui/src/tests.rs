@@ -9725,6 +9725,10 @@ fn project_copy_dialog_confirm_uses_worker_and_keeps_active_project() {
     std::fs::create_dir(&source).unwrap();
     std::fs::create_dir(&private).unwrap();
     std::fs::create_dir(&parent).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     std::fs::write(source.join("main.typ"), "= Copy fixture").unwrap();
     let mut app = PhoTypesetApp::empty();
     app.session = pho_typeset_engine::Session::new();

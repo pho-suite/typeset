@@ -1175,6 +1175,7 @@ mod project_copy_publication_tests {
         for nonempty in [false, true] {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().canonicalize().unwrap();
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
             let owner = fs::metadata(&root).unwrap().uid();
             let parent = Directory::open(&root).unwrap();
             let stage = parent.copy_mkdir(OsStr::new("stage"), owner).unwrap();
@@ -1211,6 +1212,7 @@ mod project_copy_publication_tests {
         for replace in [false, true] {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().canonicalize().unwrap();
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
             let owner = fs::metadata(&root).unwrap().uid();
             let parent = Directory::open(&root).unwrap();
             let stage = parent.copy_mkdir(OsStr::new("stage"), owner).unwrap();
@@ -1249,6 +1251,7 @@ mod project_copy_publication_tests {
     fn project_copy_private_writes_refuse_wrong_owner_or_writable_parent() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
         let owner = fs::metadata(&root).unwrap().uid();
         let parent = Directory::open(&root).unwrap();
         assert!(parent.copy_owned_parent(owner.wrapping_add(1)).is_err());

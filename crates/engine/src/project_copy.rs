@@ -632,6 +632,10 @@ mod tests {
             let private = base.join("private");
             fs::create_dir_all(root.join("sections")).unwrap();
             fs::create_dir(&parent).unwrap();
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+            }
             fs::create_dir(&private).unwrap();
             fs::write(root.join("main.tex"), "\\documentclass{article}\n\\begin{document}\nhello\n\\end{document}\n").unwrap();
             fs::write(root.join("sections/chapter.tex"), "chapter").unwrap();
@@ -826,6 +830,10 @@ mod tests {
         let plan = f.preview(&f.parent, "copy").unwrap();
         fs::rename(&f.parent, f.parent.with_extension("replaced")).unwrap();
         fs::create_dir(&f.parent).unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&f.parent, fs::Permissions::from_mode(0o700)).unwrap();
+        }
         assert!(plan.publish(&AtomicBool::new(false)).is_err());
         assert!(!plan.destination().exists());
         f.session.documents[0].dirty = true;
