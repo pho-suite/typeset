@@ -451,9 +451,15 @@ impl H {
         }
     }
     fn pointer_rect(&mut self, w: egui::WidgetRect, label: &str) -> Value {
-        let pos = w.rect.center();
-        assert!(w.enabled && w.sense.senses_click() && w.interact_rect.contains(pos));
-        assert!(self.raw.ctx.content_rect().contains(pos));
+        // A compact baseline can clip a control even though some of its
+        // live interaction rect is reachable. Click only that actual visible
+        // intersection and report the clipping; never call it a full hit.
+        let screen = self.raw.ctx.content_rect();
+        let visible = w.rect.intersect(w.interact_rect).intersect(screen);
+        assert!(w.enabled && w.sense.senses_click() && visible.is_positive());
+        let pos = visible.center();
+        let full_geometry = screen.expand(0.5).contains_rect(w.rect) && w.interact_rect.expand(0.5).contains_rect(w.rect);
+        assert!(visible.contains(pos));
         self.event(egui::Event::PointerMoved(pos));
         let egui_hover = self.raw.ctx.read_response(w.id).is_some_and(|r| r.hovered() && r.interact_rect.contains(pos));
         let craft_hover = pho_ui::runtime::pointer::hovers(&self.raw.ctx, w.id);
@@ -473,12 +479,21 @@ impl H {
             step(&mut self.raw);
         }
         self.frames();
-        json!({"route":"pointer","target":label,"pos":[pos.x,pos.y],"egui_hover":egui_hover,"craft_hover":craft_hover})
+        json!({"route":"pointer","target":label,"pos":[pos.x,pos.y],"egui_hover":egui_hover,"craft_hover":craft_hover,
+            "widget":rect(w.rect),"interaction_clip":rect(w.interact_rect),"visible_intersection":rect(visible),
+            "full_geometry":full_geometry,"widget_center_hittable":visible.contains(w.rect.center())})
     }
     fn pointer(&mut self, t: &Target) -> Value {
         Self::safe_action(t);
-        assert!(t.hit_bounds(self.raw.ctx.content_rect()), "actual control not fully hittable: {}", t.record(&self.raw.ctx));
-        let w = t.widget.unwrap();
+        let w = t.widget.expect("actual control must have a registered widget");
+        assert!(
+            w.visible
+                && w.enabled
+                && w.sense.senses_click()
+                && w.rect.intersect(w.interact_rect).intersect(self.raw.ctx.content_rect()).is_positive(),
+            "actual control not hittable: {}",
+            t.record(&self.raw.ctx)
+        );
         self.pointer_rect(w, t.label.as_deref().unwrap_or(""))
     }
     fn access(&mut self, t: &Target, action: Action) -> Value {
@@ -594,17 +609,21 @@ impl H {
         assert!(self.is_open());
         self.key(egui::Key::Escape);
         let first = !self.is_open();
-        if !first {
+        let second = if first {
+            None
+        } else {
             self.key(egui::Key::Escape);
-        }
-        let second = !self.is_open();
-        if !second {
+            Some(!self.is_open())
+        };
+        let fallback = if second == Some(false) {
             // R0 may expose text-field Escape handling that does not close
             // the dialog. Preserve actual negative result and safe cancel.
-            self.cancel();
-        }
+            Some(self.cancel())
+        } else {
+            None
+        };
         assert!(!self.is_open() && self.raw.state().settings_dialog.is_none());
-        json!({"first_escape_closed":first,"second_escape_closed":second,"cancel_after_escape_if_needed":!second})
+        json!({"first_escape_closed":first,"second_escape_closed":second,"cancel_after_escape_if_needed":fallback})
     }
     fn reopen(&mut self, case: Case, variant: Variant, tab: SettingsTab) {
         assert!(!self.is_open() && !self.raw.state().dialog_open());
@@ -662,7 +681,9 @@ fn observation(h: &H, all: &[Target], role: Role, label: &str, display: Option<&
             r
         })
         .collect::<Vec<_>>();
+    let modal_count = nodes.iter().filter(|t| t.in_settings).count();
     json!({"expected_role":format!("{role:?}"),"expected_label":label,"expected_disabled":expected_disabled,
+        "modal_at_matches":modal_count,"outside_modal_at_matches":nodes.len()-modal_count,
         "observation":match matches.len(){0=>"at-absent",1=>"unique-at",_=>"ambiguous-at"},"matches":matches})
 }
 fn geometry(h: &mut H, case: Case, variant: Variant) -> Value {
@@ -810,11 +831,11 @@ fn wheel_page(h: &mut H) -> Value {
     // The Model field lives inside the actual Settings page ScrollArea. A
     // physical wheel there exercises scrolling without activating anything.
     let nodes = h.collect();
-    let field = nodes.iter().find(|t| t.role == Role::TextInput && t.label.as_deref() == Some(i18n::t("Model"))).unwrap();
+    let field = nodes.iter().find(|t| t.in_settings && t.role == Role::TextInput && t.label.as_deref() == Some(i18n::t("Model"))).unwrap();
     let Some(w) = field.widget else {
         return json!({"wheel":"not-sent","reason":"no registered live model rect"});
     };
-    let hit = w.interact_rect.intersect(h.raw.ctx.content_rect());
+    let hit = w.rect.intersect(w.interact_rect).intersect(h.raw.ctx.content_rect());
     if !hit.is_positive() {
         return json!({"wheel":"not-sent","reason":"model clip unavailable"});
     }
@@ -833,10 +854,16 @@ fn wheel_page(h: &mut H) -> Value {
         h.frames();
     }
     h.event(egui::Event::PointerGone);
-    json!({"wheel":"actual-events","pos":[pos.x,pos.y],"events":4})
+    let after = h
+        .collect()
+        .into_iter()
+        .find(|t| t.in_settings && t.role == Role::TextInput && t.label.as_deref() == Some(i18n::t("Model")))
+        .and_then(|t| t.widget);
+    json!({"wheel":"actual-events","pos":[pos.x,pos.y],"events":4,
+        "model_widget_before":rect(w.rect),"model_widget_after":after.map(|a|rect(a.rect)),
+        "model_displacement_y":after.map(|a|a.rect.top()-w.rect.top())})
 }
-#[test]
-fn vux5_settings_r0_geometry_matrix() {
+fn geometry_matrix() {
     let mut matrix = cases(&COMPACT, &[100, 125, 150]);
     matrix.extend(cases(&[(1920, 1080)], &[100]));
     assert_eq!(matrix.len(), 28);
@@ -860,8 +887,7 @@ fn vux5_settings_r0_geometry_matrix() {
     assert!(i18n::set_language("en"));
 }
 
-#[test]
-fn vux5_settings_r0_disabled_variants() {
+fn disabled_variants() {
     let matrix = cases(&[(900, 600)], &[100]);
     for case in matrix {
         for (variant, tab) in [
@@ -896,8 +922,7 @@ fn vux5_settings_r0_disabled_variants() {
     assert!(i18n::set_language("en"));
 }
 
-#[test]
-fn vux5_settings_r0_real_draft_controls_and_cancel_routes() {
+fn real_draft_controls_and_cancel_routes() {
     let cases = cases(&[(900, 600), (1920, 1080)], &[100]);
     assert_eq!(cases.len(), 8);
     for case in cases {
@@ -976,6 +1001,53 @@ fn vux5_settings_r0_real_draft_controls_and_cancel_routes() {
     assert!(i18n::set_language("en"));
 }
 
+/// The existing cfg(test) library root is PID-scoped, not test-scoped.
+/// Grow no global path hooks and race no unrelated test's private settings
+/// writes: run this exact ignored child in its own process and fresh TempDir.
+#[test]
+fn vux5_settings_r0_actual_controls_isolated() {
+    let root = tempfile::tempdir().unwrap();
+    for dir in ["tmp", "home", "cache", "config", "state", "data", "runtime"] {
+        fs::create_dir(root.path().join(dir)).unwrap();
+    }
+    let child = format!("{}::vux5_settings_r0_control_child", module_path!().split_once("::").unwrap().1);
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.env_clear()
+        .args(["--ignored", "--exact", &child, "--test-threads=1", "--nocapture"])
+        .env("TMPDIR", root.path().join("tmp"))
+        .env("TMP", root.path().join("tmp"))
+        .env("TEMP", root.path().join("tmp"))
+        .env("HOME", root.path().join("home"))
+        .env("USERPROFILE", root.path().join("home"))
+        .env("LOCALAPPDATA", root.path().join("data"))
+        .env("XDG_RUNTIME_DIR", root.path().join("runtime"))
+        .env("XDG_CACHE_HOME", root.path().join("cache"))
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("XDG_STATE_HOME", root.path().join("state"))
+        .env("XDG_DATA_HOME", root.path().join("data"))
+        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-session.sock").display()))
+        .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-system.sock").display()))
+        .env("LANG", "C.UTF-8");
+    #[cfg(windows)]
+    if let Some(system_root) = std::env::var_os("SystemRoot") {
+        cmd.env("SystemRoot", system_root);
+    }
+    let result = cmd.output().expect("exact isolated Settings test child");
+    print!("{}", String::from_utf8_lossy(&result.stdout));
+    eprint!("{}", String::from_utf8_lossy(&result.stderr));
+    assert!(result.status.success(), "isolated Settings child failed: {}", result.status);
+    assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"), "exact child test did not run");
+}
+#[test]
+#[ignore = "internal exact child for isolated Settings control matrix, invoked by parent test"]
+fn vux5_settings_r0_control_child() {
+    let library = crate::library_directory().unwrap();
+    assert!(library.starts_with(std::env::temp_dir()) && !library.exists(), "fresh test-private library root");
+    geometry_matrix();
+    disabled_variants();
+    real_draft_controls_and_cancel_routes();
+}
+
 fn private_settings_output() -> PathBuf {
     let out = PathBuf::from(std::env::var_os("VUX5_SETTINGS_PICTURES").expect("fresh ignored target/vux5-settings-*"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
@@ -1027,7 +1099,7 @@ fn vux5_settings_r0_pictures() {
     }
     assert_eq!(plan.len(), 40);
     let name = |case: Case, v: Variant, t: SettingsTab, scrolled: bool| {
-        format!("settings-{}-{}-{}-{}", v.name(), tab_name(t), if scrolled { "tail" } else { "top" }, case.name())
+        format!("settings-{}-{}-{}-{}", v.name(), tab_name(t), if scrolled { "after-wheel" } else { "top" }, case.name())
     };
     write_json(&out.join("plan.json"),&json!(plan.iter().map(|&(c,v,t,scrolled)|json!({"name":name(c,v,t,scrolled),"case":c.metadata(),"variant":v.name(),"page":tab_name(t),"scrolled":scrolled})).collect::<Vec<_>>()));
     for v in [Variant::Normal, Variant::Typst] {
