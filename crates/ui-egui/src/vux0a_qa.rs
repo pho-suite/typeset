@@ -359,3 +359,6 @@ mod pdf_find;
 
 #[path = "vux0b_root_menu_qa.rs"]
 mod root_menu;
+
+#[path = "vux0b4_dashboard_qa.rs"]
+mod dashboard_states;
