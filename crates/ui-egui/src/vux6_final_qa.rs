@@ -14,6 +14,16 @@ const MATRIX: [(u32, u32); 3] = [(900, 600), (1024, 768), (1366, 768)];
 const PAGE_MARKERS: [&str; 4] = ["VUXSIXALPHA", "VUXSIXBRAVO", "VUXSIXCHARLIE", "VUXSIXDELTA"];
 const PAGE_SIZES: [(u32, u32); 4] = [(360, 940), (420, 1240), (510, 1060), (380, 1120)];
 
+// The pinned egui_kittest WGPU renderer rounds positive physical extents.
+// The original VUX0a cases all had integral extents; 1366 @ 125% does not.
+fn physical(c: Case) -> [u32; 2] {
+    [(c.width * c.percent + 50) / 100, (c.height * c.percent + 50) / 100]
+}
+fn case_metadata(c: Case) -> Value {
+    let mut v = c.metadata();
+    v["physical"] = json!(physical(c));
+    v
+}
 fn rjson(r: Rect) -> Value {
     json!([r.left(), r.top(), r.right(), r.bottom()])
 }
@@ -780,7 +790,7 @@ fn vux6_shell_child() {
         let proof = proof.check(&h, &f, 1, true);
         eprintln!(
             "VUX6 SHELL {}",
-            json!({"case":case.metadata(),"shell":shell,"style":styled,"more":more,"layout":layout,"hidden_rail":hidden,"visual":visual,"focus":focus,"proof":proof})
+            json!({"case":case_metadata(case),"shell":shell,"style":styled,"more":more,"layout":layout,"hidden_rail":hidden,"visual":visual,"focus":focus,"proof":proof})
         );
     }
     assert!(i18n::set_language("en"));
@@ -964,7 +974,7 @@ fn vux6_multipage_child() {
         let proof = proof.check(&h, &f, 4, true);
         eprintln!(
             "VUX6 MULTI {}",
-            json!({"case":case.metadata(),"compact":compact.metadata(),"begin":begin,"narrow":narrow,"wide":wide,
+            json!({"case":case_metadata(case),"compact":case_metadata(compact),"begin":begin,"narrow":narrow,"wide":wide,
             "splitter":drag,"drag_anchor":dragged,"moved_anchor":moved,"moved_resize":moved_resize,"deliberate_next":deliberate,"navigation_intent":intent,"next_route":next,"previous_route":previous,"proof":proof})
         );
         // R0 baseline deliberately records any actual anchor drift; does not
@@ -1027,7 +1037,7 @@ fn picture_case(scene: Scene, case: Case) -> Case {
     if scene == Scene::MultiCompact { compact_case(case) } else { case }
 }
 fn picture_metadata(scene: Scene, case: Case) -> Value {
-    json!({"name":picture_name(scene,picture_case(scene,case)),"state":scene.name(),"case":picture_case(scene,case).metadata(),"source_case":case.metadata()})
+    json!({"name":picture_name(scene,picture_case(scene,case)),"state":scene.name(),"case":case_metadata(picture_case(scene,case)),"source_case":case_metadata(case)})
 }
 fn private_output() -> PathBuf {
     let out = PathBuf::from(std::env::var_os("VUX6_FINAL_PICTURES").expect("fresh ignored private target/vux6-final-* directory"));
@@ -1110,7 +1120,7 @@ fn vux6_raster_child() {
         };
         let image = crate::snapshots::render(&mut h.raw).expect("VUX6 requires real renderer");
         let shown = picture_case(scene, case);
-        assert_eq!(image.dimensions(), (shown.width * shown.percent / 100, shown.height * shown.percent / 100));
+        assert_eq!(image.dimensions(), (physical(shown)[0], physical(shown)[1]));
         let mut r = picture_metadata(scene, case);
         r["geometry"] = view;
         r["proof"] = proof.check(&h, &f, pages, visible);
