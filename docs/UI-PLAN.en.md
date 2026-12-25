@@ -329,11 +329,21 @@ before polish:
    `create_new`, touch neither file). Both take/keep take the exact `theirs` that was viewed and return
    `SourceChanged` if disk changes again; take/keep reset undo/Search like reload. Has regression
    for stale-snapshot and preserving both sides in engine.
-   **Background detection:** `file.external_status` compares buffer text with disk for every tab; app polls
-   bounded every 2 seconds while on Editor and no dialog/pending (no per-frame I/O). Clean tab
-   self-runs `file.reload_clean` (including hidden tabs, resetting corresponding undo); dirty/deleted only toast once
-   for each path, does not auto-write/change buffer. Load error/too large or path type change
-   reported as `unreadable`, not treated as deleted.
+   **Background detection:** `file.external_status` retains the public `changed` field (readable disk
+   differs from current buffer for every tab), and adds typed `dirty_conflict` only when a dirty tab's
+   same checked readable disk sample differs from both saved `original` and current text. App polls
+   bounded every 2 seconds while on Editor and no dialog/pending (no per-frame I/O).
+   Clean tabs still self-run `file.reload_clean` (including hidden tabs, resetting corresponding undo).
+   Dirty/deleted tabs only notify once per path: normal unsaved edits do not notify or consume the
+   notification for later real divergence. A return to the original or byte-identical current text
+   clears conflict dedup, without marking clean, updating the baseline or writing source. Only a
+   complete typed readable dirty/changed row with explicit false `dirty_conflict` suppresses the
+   existing dirty-change warning; missing/malformed/contradictory flags keep the old behavior.
+   Existing bounded load/UTF-8/oversize/canonical mismatch errors for a path that is a file are
+   `unreadable`; missing or non-file paths (including directory, FIFO, dangling link) retain the
+   established `deleted` classification. Dirty deletion handling and Save/recovery/merge/CAS are
+   unchanged. A status result is not write authorization. See
+   [R2 external-warning evidence](R2-EXTERNAL-WARNING.en.md).
    **Three-way merge v2 (2026-12-12):** compare dialog (when dirty) adds `Merge…`; engine
    `file.merge_preview` merges `original` (base) + buffer (ours) + disk (theirs) using `diffy`
    (MIT/Apache-2.0), returns merged text, conflict flag and hash token of all three; dialog previews,

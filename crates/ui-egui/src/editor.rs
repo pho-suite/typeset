@@ -2,6 +2,38 @@
 
 use super::*;
 
+/// Only a complete, consistent typed readable dirty/changed row with
+/// explicit false suppresses the prior warning. Legacy/malformed replies
+/// retain the existing conservative dirty-change behavior.
+fn known_no_dirty_external_conflict(row: &serde_json::Value) -> bool {
+    row["dirty"].as_bool() == Some(true)
+        && row["changed"].as_bool() == Some(true)
+        && row["deleted"].as_bool() == Some(false)
+        && row["unreadable"].as_bool() == Some(false)
+        && row["dirty_conflict"].as_bool() == Some(false)
+}
+
+#[cfg(test)]
+#[test]
+fn r2_external_warning_requires_typed_false_to_suppress_legacy_warning() {
+    use serde_json::json;
+    let valid = json!({"index":0,"path":"synthetic.tex","dirty":true,"changed":true,
+        "deleted":false,"unreadable":false,"dirty_conflict":false});
+    assert!(known_no_dirty_external_conflict(&valid));
+    // Missing legacy/readability fields, a missing new field, contradictory
+    // flags and non-boolean values never establish a safe suppression.
+    for (key, expected) in [("dirty", true), ("changed", true), ("deleted", false), ("unreadable", false), ("dirty_conflict", false)] {
+        let mut missing = valid.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        assert!(!known_no_dirty_external_conflict(&missing), "missing {key}");
+        for value in [json!(null), json!("false"), json!("true"), json!(0), json!(1), json!({}), json!([]), json!(!expected)] {
+            let mut malformed = valid.clone();
+            malformed[key] = value;
+            assert!(!known_no_dirty_external_conflict(&malformed), "invalid/contradictory {key}: {malformed}");
+        }
+    }
+}
+
 /// Measurements are logical points from the existing faces. A group either fits whole or
 /// falls into More; no measurements register a second input/AccessKit target.
 #[derive(Clone, Copy, Debug)]
@@ -399,6 +431,12 @@ impl PhoTypesetApp {
                 continue;
             }
             if row["dirty"] == true {
+                if known_no_dirty_external_conflict(row) {
+                    // Normal in-memory edits are not external divergence.
+                    // Leave the path out of still_changed so a real later
+                    // conflict can notify; never mark it clean or save it.
+                    continue;
+                }
                 still_changed.insert(path.clone());
                 if self.external_notified.insert(path.clone()) {
                     self.notify_error(i18n::tf(

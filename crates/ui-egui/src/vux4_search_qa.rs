@@ -100,6 +100,7 @@ impl SearchFixture {
         assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
         assert!(app.pending.is_none() && !app.quit_approved && !app.dialog_open() && !app.palette.is_open());
         assert_eq!(app.session.revision(), proof.revision, "search must not edit source");
+        assert!(app.external_notified.is_empty(), "R2: this fixture has only local dirty text, never an external disk conflict");
         if proof.no_project {
             assert!(app.session.project().is_none() && app.session.documents().is_empty());
             assert!(app.current_pdf_key().is_none());
@@ -794,7 +795,9 @@ fn setup(h: &mut SearchHarness, view: View) -> (Value, bool, Option<Value>) {
         View::LongTail => {
             h.set_query(NEEDLE);
             pending = h.submit(false, TAIL_COUNT, NEEDLE);
-            initial_tail = Some(h.reach_tail(true).1);
+            let observation = h.reach_tail(true).1;
+            assert!(observation["tail_toast_obstruction"].is_null(), "R2: no false dirty warning may obstruct the unchanged fixture tail");
+            initial_tail = Some(observation);
         }
     }
     (focused, pending, initial_tail)
@@ -877,6 +880,7 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         assert!(!h.has(&status(0, ABSENT)));
         pending |= h.submit(false, TAIL_COUNT, NEEDLE);
         let (tail, initial_tail) = h.reach_tail(false);
+        assert!(initial_tail["tail_toast_obstruction"].is_null(), "R2: no false dirty warning may obstruct the unchanged fixture tail");
         let offset = (1..TAIL_COUNT).map(|n| tail_line(n).chars().count() + 1).sum();
         let tail_pointer = h.assert_pointer_handoff(&tail, &tail_path(), offset, false);
         fixture.unchanged(h.h.state(), &proof);

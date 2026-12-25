@@ -326,11 +326,19 @@ trước polish:
    `create_new`, không đụng cả hai file). Cả take/keep nhận đúng `theirs` đã xem và trả
    `SourceChanged` nếu disk đổi tiếp; take/keep reset undo/Search như reload. Có regression
    stale-snapshot và bảo toàn hai phía ở engine.
-   **Detection nền:** `file.external_status` so text buffer với disk cho mọi tab; app poll
-   bounded mỗi 2 giây khi ở Editor và không có dialog/pending (không I/O mỗi frame). Clean tab
-   tự `file.reload_clean` (kể cả tab ẩn, reset undo tương ứng); dirty/deleted chỉ toast một lần
-   cho mỗi đường dẫn, không tự ghi/không tự đổi buffer. Load lỗi/quá lớn hoặc path đổi loại
-   được báo `unreadable`, không bị coi là deleted.
+   **Detection nền:** `file.external_status` giữ field công khai `changed` (disk đọc được khác text
+   buffer hiện tại cho mọi tab), thêm bool `dirty_conflict` chỉ khi tab dirty có cùng mẫu disk
+   đã kiểm/đọc được khác cả `original` đã lưu và text hiện tại. App poll bounded mỗi 2 giây khi ở
+   Editor và không có dialog/pending (không I/O mỗi frame).
+   Tab sạch vẫn tự `file.reload_clean` (kể cả tab ẩn, reset undo tương ứng).
+   Tab dirty/deleted chỉ toast một lần cho mỗi đường dẫn: edit chưa lưu thông thường không cảnh báo
+   hoặc chiếm thông báo cho xung đột thật về sau. Disk về original hoặc cùng byte text hiện tại
+   xóa dedup xung đột nhưng không tự đánh dấu sạch, cập nhật baseline hoặc ghi source. Chỉ row
+   dirty/changed đọc được có đủ flag bool hợp lệ và `dirty_conflict` false tường minh mới bỏ cảnh báo
+   dirty-change cũ; flag thiếu/hỏng/mâu thuẫn giữ hành vi cũ. Lỗi đọc bounded/UTF-8/quá lớn/canonical
+   không khớp khi path là file vẫn `unreadable`; path thiếu hoặc không phải file (gồm thư mục,
+   FIFO, link gãy) giữ phân loại `deleted` hiện có. Guard xóa dirty và Save/recovery/merge/CAS
+   không đổi. Status không cấp quyền ghi. Xem [bằng chứng R2 external-warning](R2-EXTERNAL-WARNING.vi.md).
    **Three-way merge v2 (2026-12-12):** dialog compare (khi dirty) thêm `Merge…`; engine
    `file.merge_preview` merge `original` (base) + buffer (ours) + disk (theirs) bằng `diffy`
    (MIT/Apache-2.0), trả text hợp nhất, cờ conflict và token hash của cả ba; dialog xem trước,

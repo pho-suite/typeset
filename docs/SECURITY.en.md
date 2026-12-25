@@ -2,7 +2,7 @@
 
 **Tiếng Việt:** [SECURITY.vi.md](SECURITY.vi.md)
 
-**Updated:** 2026-12-17. PHO Typeset's threat model, invariants to preserve and abuse-case groups
+**Updated:** 2026-12-25. PHO Typeset's threat model, invariants to preserve and abuse-case groups
 to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report security bugs per
 [`SECURITY.md`](../SECURITY.md). Architecture and data flow are in
 [ARCHITECTURE.en.md](ARCHITECTURE.en.md).
@@ -37,6 +37,9 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 3. Never delete user data by itself: archive/trash are metadata; delete/overwrite needs confirmation;
    every file write is atomic; if a file on disk changed externally, refuse to overwrite
    (`SourceChanged`).
+   Read-only external status/dedup never authorizes a write, marks a dirty buffer clean, or
+   replaces its original baseline. No dirty-conflict warning is not proof that disk is
+   readable or safe to overwrite; existing checked Save/recovery/merge guards remain mandatory.
 4. Every path from untrusted data must stay inside the project root after canonicalization, and a
    symlink is never treated as a project file.
 5. Network only when the user asks and has seen the request (DOI, Zotero, AI, Git, compiler
@@ -53,6 +56,38 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
   symlink or FIFO after the scan; a file growing between metadata read and open; `pho-typeset.toml`
   is a symlink; main deleted/renamed; ZIP with `../` entries, names differing only in case, Windows
   device names.
+- **Dirty external-change warning (R2, 2026-12-25)**: distinguish a memory-only edit
+  from an actual readable disk conflict without changing Save or the public meaning of
+  `file.external_status.changed`. No extra file read, command, dependency or permission.
+  Four-question threat check:
+  1. **Input:** current source, saved original, current dirty buffer, checked disk sample,
+     and the typed JSON status/notification identity are untrusted inputs. A normal local
+     edit must not generate or consume a real external-conflict notification.
+  2. **Boundary:** use the existing single bounded readable sample (file check, exact
+     canonical path match, 8 MiB limit, UTF-8) and derive `dirty_conflict` only if dirty
+     and that same sample differs from both original and buffer. Preserve existing
+     `changed`, `deleted` and `unreadable`; nonregular/missing paths retain the
+     existing deleted classification; a regular path with canonical mismatch, read/UTF-8
+     failure or oversize stays unreadable. Only a complete typed readable dirty/changed
+     row with explicit false conflict suppresses the old warning; malformed or missing
+     flags fall back conservatively. Existing canonical check-to-read race limits,
+     polling cadence and clean-tab checked reload remain unchanged.
+  3. **Data:** dirty status processing only changes notification/dedup state, never
+     source/original/revision/dirty status; baseline/converged text clears dedup without
+     a Save. Later divergence warns once, dirty deletion remains first independent,
+     and failed/absent status does not clear outstanding dedup. No new Save/merge/recovery
+     authorization. Checked explicit save, stale conflict resolution and recovery
+     semantics remain unchanged.
+  4. **Tests:** regression-first red and actual synthetic engine/UI poll green cover
+     original vs dirty vs divergent/converged disk, real toast paint and synthetic AT
+     announcement, warning dedup and unavailable status, clean hidden reload,
+     deleted/invalid/oversized files, directory/FIFO (Linux)/dangling and outside-target
+     symlinks (Unix), stale Save, recovered and merged base. Verify exact buffer,
+     dirty flag, revision, stored baseline and disk/sentinel bytes as applicable.
+     Existing safety and Search R0/R1 regressions remain; the unchanged-disk dirty Search
+     fixture now has no false warning. Full local integrated gate, independent review,
+     maintainer approval and native platform qualification remain separate. See
+     [R2 external-warning evidence](R2-EXTERNAL-WARNING.en.md).
 - **Build/cancel**: cancel/timeout while a child process (latexmk → pdflatex, tlmgr → perl) is
   running; a path with no `/bin/kill`; publish failing while the PDF is open; SyncTeX/PDF version
   mismatch.

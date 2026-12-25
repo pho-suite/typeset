@@ -1912,6 +1912,173 @@ fn background_poll_reloads_clean_files_and_announces_dirty_conflicts_once() {
     assert!(app.toast.is_none());
 }
 
+/// Drive the actual editor polling/notification route using disposable
+/// files, without writing any dirty document through the app.
+#[test]
+fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let main = project.join("main.tex");
+    let other = project.join("other.tex");
+    let base = "original\n";
+    let ours = "mine original\n";
+    std::fs::write(&main, base).unwrap();
+    std::fs::write(&other, "other\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(root.path().join("recovery"));
+    app.line_editor = Some(line_editor::LineEditor::default());
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(project, None, false));
+    app.open_file(other.clone());
+    app.open_file(main.clone());
+    app.toast = None; // Remove only the normal open-project confirmation.
+    let ctx = host_context();
+    let mut frame = eframe::Frame::_new_kittest();
+    let poll = |app: &mut PhoTypesetApp| {
+        app.external_check_due = None;
+        app.poll_external_changes(&ctx);
+    };
+    let path = app.session.active_document().unwrap().path.clone();
+    let safe = |app: &PhoTypesetApp, revision: u64, expected_disk: Option<&[u8]>| {
+        let doc = app.session.active_document().unwrap();
+        assert_eq!((&doc.path, doc.text.as_str(), doc.dirty), (&path, ours, true));
+        assert_eq!(app.session.revision(), revision);
+        match expected_disk {
+            Some(bytes) => assert_eq!(std::fs::read(&main).unwrap(), bytes),
+            None => assert!(!main.exists()),
+        }
+        assert!(!app.autosave && !app.build_on_save && !app.build_trusted && !app.session.status().is_running());
+        assert!(app.pending.is_none());
+        assert_eq!(app.session.documents().len(), 2);
+    };
+    poll(&mut app);
+    assert!(app.toast.is_none() && app.external_notified.is_empty());
+    app.session.execute("file.insert", &serde_json::json!({"text":"mine "})).unwrap();
+    let revision = app.session.revision();
+    poll(&mut app);
+    safe(&app, revision, Some(base.as_bytes()));
+    assert!(app.toast.is_none(), "a purely in-memory edit is not an external change");
+    assert!(!app.external_notified.contains(&path), "local edits must not consume a later real-conflict notification");
+
+    std::fs::write(&other, "hidden external\n").unwrap();
+    app.external_check_due = Some(Instant::now() + Duration::from_secs(60));
+    app.poll_external_changes(&ctx);
+    assert_eq!(app.session.revision(), revision, "ordinary polls remain bounded");
+    poll(&mut app);
+    let new_revision = app.session.revision();
+    assert_ne!(new_revision, revision, "actual clean hidden reload must update its revision");
+    let revision = new_revision;
+    assert_eq!(app.session.documents().iter().find(|d| d.relative == "other.tex").unwrap().text, "hidden external\n");
+    assert!(!app.session.documents().iter().find(|d| d.relative == "other.tex").unwrap().dirty);
+    safe(&app, revision, Some(base.as_bytes()));
+    assert!(app.toast.is_none() && app.external_notified.is_empty());
+
+    std::fs::write(&main, "external one\n").unwrap();
+    poll(&mut app);
+    safe(&app, revision, Some(b"external one\n"));
+    assert!(app.external_notified.contains(&path));
+    assert!(app.toast.as_ref().is_some_and(|t| t.error && t.message.contains("changed on disk")));
+    // A new egui Area may have a sizing pass before it paints. Inspect
+    // actual editor frames, not a fabricated toast or a stale AT update.
+    fn visible_warning(shape: &egui::Shape, clip: egui::Rect) -> bool {
+        match shape {
+            egui::Shape::Text(text) => {
+                text.galley.text().contains("changed on disk") && clip.intersects(text.galley.mesh_bounds.translate(text.pos.to_vec2()))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| visible_warning(shape, clip)),
+            _ => false,
+        }
+    }
+    let mut painted = false;
+    let mut at_seen = false;
+    for _ in 0..4 {
+        crate::fonts::pho_input(&ctx);
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 800.))), ..Default::default() },
+            |ui| app.ui(ui, &mut frame),
+        );
+        painted |= output.shapes.iter().any(|s| visible_warning(&s.shape, s.clip_rect));
+        at_seen |= output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .is_some_and(|tree| tree.nodes.iter().any(|(_, n)| n.label().or(n.value()).is_some_and(|text| text.contains("changed on disk"))));
+        // Shapes and accessibility were observed above; this non-raster
+        // host test intentionally discards the renderer texture deltas.
+        output.textures_delta.clear();
+    }
+    assert!(painted, "actual dirty-conflict warning must paint; AT={at_seen}, dialog={}", app.dialog_open());
+    eprintln!("R2 external warning actual toast: paint={painted}, synthetic AT announcement observed={at_seen}");
+    app.toast = None; // Simulate the toast having been read/dismissed; dedup stays intact.
+    poll(&mut app);
+    assert!(app.toast.is_none(), "repeat conflict must announce only once");
+    safe(&app, revision, Some(b"external one\n"));
+
+    // A real command error/no status result must not clear an outstanding
+    // notification. Temporarily remove only the synthetic session from
+    // this test app, then restore the same session without editing it.
+    let held = std::mem::replace(&mut app.session, Session::new());
+    poll(&mut app);
+    assert!(app.external_notified.contains(&path) && app.toast.is_none());
+    app.session = held;
+    safe(&app, revision, Some(b"external one\n"));
+
+    std::fs::write(&main, base).unwrap();
+    poll(&mut app);
+    assert!(app.toast.is_none() && !app.external_notified.contains(&path));
+    safe(&app, revision, Some(base.as_bytes()));
+    std::fs::write(&main, "external two\n").unwrap();
+    poll(&mut app);
+    assert!(app.toast.as_ref().is_some_and(|t| t.error && t.message.contains("changed on disk")));
+    assert!(app.external_notified.contains(&path));
+    safe(&app, revision, Some(b"external two\n"));
+    app.toast = None;
+    std::fs::write(&main, ours).unwrap();
+    poll(&mut app);
+    assert!(app.toast.is_none() && !app.external_notified.contains(&path));
+    safe(&app, revision, Some(ours.as_bytes()));
+
+    std::fs::remove_file(&main).unwrap();
+    poll(&mut app);
+    assert!(app.toast.as_ref().is_some_and(|t| t.error && t.message.contains("deleted on disk")));
+    assert!(app.external_notified.contains(&path));
+    safe(&app, revision, None);
+    app.toast = None;
+    poll(&mut app);
+    assert!(app.toast.is_none());
+    safe(&app, revision, None);
+
+    std::fs::write(&main, base).unwrap();
+    poll(&mut app);
+    assert!(app.toast.is_none() && !app.external_notified.contains(&path));
+    safe(&app, revision, Some(base.as_bytes()));
+    std::fs::write(&main, [0xff, 0xfe]).unwrap();
+    poll(&mut app);
+    assert!(app.toast.is_none() && !app.external_notified.contains(&path));
+    safe(&app, revision, Some(&[0xff, 0xfe]));
+
+    #[cfg(unix)]
+    {
+        let outside = root.path().join("outside.tex");
+        std::fs::write(&outside, "untouched outside\n").unwrap();
+        std::fs::remove_file(&main).unwrap();
+        std::os::unix::fs::symlink(&outside, &main).unwrap();
+        poll(&mut app);
+        assert!(app.toast.is_none() && !app.external_notified.contains(&path));
+        // Do not follow the link in the app; the test compares only our
+        // separately owned outside sentinel to ensure it remained untouched.
+        let doc = app.session.active_document().unwrap();
+        assert_eq!((&doc.path, doc.text.as_str(), doc.dirty), (&path, ours, true));
+        assert_eq!(app.session.revision(), revision);
+        assert!(std::fs::symlink_metadata(&main).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "untouched outside\n");
+    }
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "hidden external\n");
+}
+
 #[test]
 fn conflict_actions_apply_only_the_chosen_side() {
     let root = tempfile::tempdir().unwrap();
