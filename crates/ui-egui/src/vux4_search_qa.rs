@@ -554,9 +554,9 @@ fn measured(h: &mut SearchHarness, role: Option<egui::Role>, label: &str, displa
 fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: Value, pending_seen: bool, initial_tail: Option<Value>) -> Value {
     let screen = h.h.ctx.content_rect();
     let no_project = view == View::NoProject;
-    let query =
-        h.h.query_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project"))
-            .and_then(|node| node.accesskit_node().value().map(str::to_owned));
+    let queries = h.h.query_all_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project"));
+    let query = (queries.len() == 1).then(|| queries[0].accesskit_node().value().map(str::to_owned)).flatten();
+    drop(queries);
     let mut items = Vec::new();
     let display = query.as_ref().map(|q| if q.is_empty() { i18n::t("Search project") } else { q.as_str() });
     items.push(measured(h, Some(egui::Role::TextInput), i18n::t("Find in project"), display, Some(no_project)));
