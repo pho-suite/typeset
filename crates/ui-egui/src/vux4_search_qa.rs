@@ -939,6 +939,7 @@ fn fp2_project_regex_keyboard_accesskit_and_literal_restore() {
         assert!(h.has(i18n::t("Regex finds text within each line. Empty matches are skipped.")));
         h.set_query("^đ");
         h.submit(true, 1, "^đ");
+        let generation = h.h.state().project_search.displayed_generation().unwrap();
         let first = hit_label(Path::new("main.tex"), 1, 1, DIRTY_INSERT);
         h.focus_result(&first);
         h.activation(egui::Key::Space, egui::Modifiers::ALT, Some("\u{a0}"));
@@ -946,6 +947,13 @@ fn fp2_project_regex_keyboard_accesskit_and_literal_restore() {
         fixture.unchanged(h.h.state(), &proof);
         h.set_query("[");
         assert!(!h.has(&first));
+        assert!(
+            matches!(
+                h.h.state_mut().session.execute("project.search.open", &json!({"file":"main.tex","line":1,"column":1,"generation":generation})),
+                Err(pho_typeset_engine::EngineError::StaleSearchResult)
+            ),
+            "idle query edit must also withdraw the engine receipt"
+        );
         h.key(egui::Key::Enter);
         let deadline = Instant::now() + Duration::from_secs(8);
         while !h.has(i18n::t("Invalid search pattern. Edit it and search again.")) {

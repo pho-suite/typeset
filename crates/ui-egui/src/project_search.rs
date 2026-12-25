@@ -49,6 +49,11 @@ fn error_text(error: EngineError) -> String {
 }
 
 impl ProjectSearch {
+    #[cfg(test)]
+    pub(crate) fn displayed_generation(&self) -> Option<u64> {
+        self.report.as_ref().map(|r| r.generation)
+    }
+
     pub fn focus(&mut self) {
         self.focus_query = true;
     }
@@ -130,29 +135,28 @@ impl ProjectSearch {
             // Old results must not appear to match the newly edited search criteria.
             self.report = None;
             self.error = None;
-            if start || self.running {
-                let result = if start {
-                    self.submitted.clone_from(&self.query);
-                    session.execute(
-                        "project.search",
-                        &json!({
-                            "query": self.submitted,
-                            "match_case": self.match_case,
-                            "whole_word": self.whole_word && !self.regex,
-                            "regex": self.regex,
-                        }),
-                    )
-                } else {
-                    session.execute("project.search.cancel", &json!({}))
-                };
-                self.running = match result {
-                    Ok(_) => start,
-                    Err(error) => {
-                        self.error = Some(error_text(error));
-                        false
-                    }
-                };
-            }
+            // Retire the published receipt as well as the displayed rows, even when idle.
+            let result = if start {
+                self.submitted.clone_from(&self.query);
+                session.execute(
+                    "project.search",
+                    &json!({
+                        "query": self.submitted,
+                        "match_case": self.match_case,
+                        "whole_word": self.whole_word && !self.regex,
+                        "regex": self.regex,
+                    }),
+                )
+            } else {
+                session.execute("project.search.cancel", &json!({}))
+            };
+            self.running = match result {
+                Ok(_) => start,
+                Err(error) => {
+                    self.error = Some(error_text(error));
+                    false
+                }
+            };
         }
         if self.running {
             match session.execute("project.search.poll", &json!({})) {
