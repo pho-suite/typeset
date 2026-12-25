@@ -338,10 +338,22 @@ fn select_exact(h: &mut ReviewHarness, f: &ReviewFixture, state: ReviewState) ->
 fn prepare_versioned(h: &mut ReviewHarness, f: &ReviewFixture) {
     // Same existing checked Manage→Upgrade→Re-anchor route as
     // review_versioned_accesskit_upgrade_cancel_exact_backup_...; the
-    // source selection is arranged in this disposable fixture.
+    // setup-only cursor target and actual Shift+Right select the quote in
+    // this disposable fixture; the checked modal is still the authority.
     let target = &f.notes[0];
     let path = h.state().session.active_document().unwrap().path.clone();
-    h.state_mut().selection = Some((path, target.start, target.end));
+    h.state_mut().editor_cursor = Some((path.clone(), target.start));
+    frames(h);
+    assert_eq!(h.state().cursor_char, target.start);
+    let shift = egui::Modifiers::SHIFT;
+    event(h, egui::Event::ModifiersChanged(shift));
+    for _ in target.start..target.end {
+        for pressed in [true, false] {
+            event(h, egui::Event::Key { key: egui::Key::ArrowRight, pressed, physical_key: None, repeat: false, modifiers: shift });
+        }
+    }
+    event(h, egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    assert_eq!(h.state().selection, Some((path.clone(), target.start, target.end)), "fixture selects the real quote in LineEditor");
     click(h, egui::Role::Button, i18n::t("Manage comments…"));
     let old = f.raw();
     click(h, egui::Role::Button, i18n::t("Upgrade local feedback…"));
@@ -353,11 +365,7 @@ fn prepare_versioned(h: &mut ReviewHarness, f: &ReviewFixture) {
     let row_name = format!("{} · {} · {}", row.projection.file, row.projection.text, row.local_id);
     assert!(row.local_source.is_none());
     click(h, egui::Role::ListItem, &row_name);
-    // Set the exact existing source selection again before this setup-only
-    // checked route; the real modal is responsible for confirming the anchor.
-    let path = h.state().session.active_document().unwrap().path.clone();
-    h.state_mut().selection = Some((path, target.start, target.end));
-    frames(h);
+    // The existing modal owns the selection it captured on opening.
     click(h, egui::Role::Button, i18n::t("Re-anchor to selection"));
     click(h, egui::Role::Button, i18n::t("Confirm"));
     let view = h.state().load_versioned_review().unwrap();
@@ -367,6 +375,7 @@ fn prepare_versioned(h: &mut ReviewHarness, f: &ReviewFixture) {
     assert!(h.state().dialogs.open_dialogs().is_empty() && !h.state().review_runtime.has_slot());
     assert!(h.state().show_left && h.state().side_tab == SideTab::Review);
     h.state_mut().toast = None;
+    h.state_mut().editor_cursor = Some((path, target.start));
     frames(h);
 }
 
@@ -575,6 +584,9 @@ fn jump_key(h: &mut ReviewHarness) {
     let p = unique(h, egui::Role::Button, label);
     access(h, p, Action::Focus);
     assert!(unique(h, egui::Role::Button, label).focused);
+    let before = Buffers::capture(h.state());
+    let active = h.state().session.active_document().unwrap().relative.clone();
+    let caret = h.state().cursor_char;
     let alt = egui::Modifiers::ALT;
     h.input_mut().events.extend([
         egui::Event::ModifiersChanged(alt),
@@ -587,6 +599,60 @@ fn jump_key(h: &mut ReviewHarness) {
         egui::Event::ModifiersChanged(egui::Modifiers::NONE),
     ]);
     frames(h);
+    // The production button intentionally ignores modified Space on this
+    // host (see the existing review_sidebar_opens... regression). Its text
+    // companion must not edit or navigate. Plain focused Enter is the jump.
+    before.unchanged(h.state());
+    assert_eq!(h.state().session.active_document().unwrap().relative, active);
+    assert_eq!(h.state().cursor_char, caret);
+    let p = unique(h, egui::Role::Button, label);
+    access(h, p, Action::Focus);
+    assert!(unique(h, egui::Role::Button, label).focused);
+    for pressed in [true, false] {
+        event(h, egui::Event::Key { key: egui::Key::Enter, pressed, physical_key: None, repeat: false, modifiers: egui::Modifiers::NONE });
+    }
+}
+
+fn detail_scroll(h: &mut ReviewHarness) -> Value {
+    fn visible(h: &ReviewHarness, key: &'static str) -> bool {
+        let label = i18n::t(key);
+        h.query_by_label(label).is_some_and(|node| paint(h, node.rect()).iter().any(|p| p["text"] == label && p["ink_visible"] == true))
+    }
+    let before = visible(h, "Replies");
+    if before {
+        return json!({"before":true,"attempted":false,"after":true});
+    }
+    let accept = unique(h, egui::Role::Button, i18n::t("Accept suggestion"));
+    let Some(pos) = pointer_center(h, accept) else {
+        return json!({"before":false,"attempted":false,"after":false});
+    };
+    // The Accept row is inside the review-detail ScrollArea. Wheel only
+    // there, never the source editor or outer operating system window.
+    event(h, egui::Event::PointerMoved(pos));
+    let wheel = |h: &mut ReviewHarness, delta| {
+        event(
+            h,
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0.0, delta),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+            },
+        )
+    };
+    for _ in 0..3 {
+        wheel(h, -160.0);
+        if visible(h, "Replies") {
+            break;
+        }
+    }
+    let after = visible(h, "Replies");
+    for _ in 0..3 {
+        wheel(h, 160.0);
+    }
+    let restored = pointer_center(h, unique(h, egui::Role::Button, i18n::t("Accept suggestion"))).is_some();
+    json!({"before":false,"attempted":true,"after":after,"accept_restored":restored})
 }
 
 fn legacy_flow(case: Case) -> Value {
@@ -594,6 +660,9 @@ fn legacy_flow(case: Case) -> Value {
     let mut routes = BTreeMap::new();
     let before = Buffers::capture(h.state());
     let raw = f.raw();
+    routes.insert("detail_scroll", detail_scroll(&mut h));
+    before.unchanged(h.state());
+    assert_eq!(f.raw(), raw);
     routes.insert("this_file", json!(choose(&mut h, "Review scope", "This file")));
     assert!(by_label(&h, egui::Role::ListItem, &row_label(&f.notes[0])).is_empty());
     assert_eq!(by_label(&h, egui::Role::ListItem, &row_label(&f.notes[4])).len(), 1);
@@ -634,7 +703,7 @@ fn legacy_flow(case: Case) -> Value {
     assert_eq!((doc.relative.as_str(), doc.text.as_str(), doc.dirty, h.state().cursor_char), ("method.tex", METHOD, false, 2));
     assert_eq!(h.state().session.revision(), before.revision);
     assert_eq!(f.raw(), raw);
-    routes.insert("jump", json!("accesskit-focus + Option-Space/text"));
+    routes.insert("jump", json!("accesskit-focus + Option-Space/text inert + focused Enter"));
     routes.insert("accept", json!(click(&mut h, egui::Role::Button, i18n::t("Accept suggestion"))));
     assert_pending(&h, &f, false);
     routes.insert("undo", json!(click(&mut h, egui::Role::Button, i18n::t("Undo acceptance"))));
