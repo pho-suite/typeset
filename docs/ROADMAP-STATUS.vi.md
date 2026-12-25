@@ -2,7 +2,7 @@
 
 [English](ROADMAP-STATUS.en.md) · [Kế hoạch UI](UI-PLAN.vi.md) · [Bảo mật](SECURITY.vi.md) · [Kế hoạch AI](AI-PLAN.vi.md) · [Roadmap giao diện](OVERLEAF-UX-ROADMAP.vi.md) · [Roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md) · [Bảng M0](OVERLEAF-MENU-LEDGER.vi.md)
 
-**Theo main đã rà soát:** `f8273a518bf9c58195b73369764e6f0e5f8e47d8` (25/12/2026, PR22–79). Chỉ mục R0 tại một mốc, không tra PR trực tiếp, triển khai mới, nghiệm thu release hay cấp quyền cho việc sau. Kiểm kê PR22–59 trước đây trên `50a831a5076cac040ee41ad067fb4ee72afa617c` (24/12); giữ nguồn gốc lịch sử của code/bằng chứng dưới đây.
+**Theo main đã rà soát:** `e30e678de4f27cbe647efb059b8cedfb863db473` (25/12/2026, PR22–80). Chỉ mục R0 tại một mốc, không tra PR trực tiếp, triển khai mới, nghiệm thu release hay cấp quyền cho việc sau. Kiểm kê PR22–59 trước đây trên `50a831a5076cac040ee41ad067fb4ee72afa617c` (24/12); giữ nguồn gốc lịch sử của code/bằng chứng dưới đây.
 
 ## 1. Đã giao trên main
 
@@ -32,9 +32,9 @@ kiểm soát theo phạm vi, không khẳng định đóng mọi lỗi bảo m�
 | Đo F03 | [#53](https://github.com/pho-suite/typeset/pull/53): hoàn thành chỉ đo, 20 mẫu/FS, 3.901 file đưa vào danh sách NTFS3 p95 open/refresh 37,345/6,566 ms, tmpfs 31,930/4,033 ms; thực tế 4.000 chấp nhận/4.001 ScanLimit. [Báo cáo đủ](F03-SCAN-BENCHMARK.vi.md). Không đổi cap/scan, không khẳng định I/O chậm/cold hay tốc độ luồng UI. |
 | Hướng visual | [#48](https://github.com/pho-suite/typeset/pull/48) là kế hoạch giao diện. Owner chọn style giống Overleaf với tím/lavender logo Typeset (không xanh lá), sau đó chốt chỉ cải thiện nhỏ, giữ pane bo góc tách biệt và khoảng cách. Baseline VUX-0a/0b, VUX-1 và chỉnh control editor/PDF VUX-2 theo phạm vi đã merge bên dưới. Candidate phẳng cũ không giao. Các state Search/Review/History/settings/log rộng hơn và nghiệm thu native còn mở. |
 | Hướng feature/menu | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap, [#54](https://github.com/pho-suite/typeset/pull/54) kiểm kê M0, M1a/M1b theo phạm vi đã merge; đường vào hiện tại trong [File/Edit](M1B-FILE-EDIT.vi.md) và [các root editor còn lại](M1B-OTHER-MENUS.vi.md). Giữ mọi lệnh lá cũ, guard, 22 ID palette/phím tắt; menu Dashboard vẫn riêng. M2 và nghiệm thu đường vào native toàn diện còn mở. |
-| Dashboard | [Baseline VUX-0b4](VUX0B-DASHBOARD.vi.md) merge PR79. Sửa nhãn/layout CTA lúc rỗng VUX-3a theo phạm vi owner duyệt đang là candidate `ff1070d`, còn chờ full gate/CI/merge; baseline không cấp quyền đổi style Dashboard rộng hơn hay thêm hành vi metadata. |
+| Dashboard | [Baseline VUX-0b4](VUX0B-DASHBOARD.vi.md) merge PR79 và [sửa nhãn/layout CTA lúc rỗng VUX-3a hẹp đã duyệt](VUX3A-DASHBOARD-CTA.vi.md) merge PR80 (`e30e678`). Giữ hai hành động cũ, guard registry/lifecycle; không đổi style Dashboard rộng hơn hay metadata. Geometry lúc có dữ liệu không đổi. |
 
-### Các phần UI theo phạm vi đã merge (PR62–79)
+### Các phần UI theo phạm vi đã merge (PR62–80)
 
 Cột gate là số **test Rust pass/fail/ignored** thực của full gate local cuối, không phải số ca tham số hay test native. Tất cả PR dưới đây đã merge main; trang bằng chứng liên kết giữ đúng source từng lần chạy, cả quan sát trước tích hợp và giới hạn.
 
@@ -58,6 +58,7 @@ Cột gate là số **test Rust pass/fail/ignored** thực của full gate local
 | [#77](https://github.com/pho-suite/typeset/pull/77) `8da8b32` | [VUX-0b3](VUX0B3-PDF-TOOLBAR.vi.md): Baseline 28 control / 36 raster, quan sát độ rộng/focus Zoom và mismatch Export sau hủy | 977/0/19 |
 | [#78](https://github.com/pho-suite/typeset/pull/78) `c74c65a` | [VUX-2c2](VUX2C2-PDF-ZOOM.vi.md): 28/28 Escape trả focus, 4 ca gõ Zoom/Find, 36 cặp ảnh thật cùng base | 978/0/19 |
 | [#79](https://github.com/pho-suite/typeset/pull/79) `f8273a5` | [VUX-0b4](VUX0B-DASHBOARD.vi.md): 28 geometry / 8 chuột / 4 dirty Resume / 32 PNG; quan sát nhãn Import bị cắt lúc rỗng | 979/0/20 |
+| [#80](https://github.com/pho-suite/typeset/pull/80) `e30e678` | [VUX-3a](VUX3A-DASHBOARD-CTA.vi.md): 24 ca shell thật / 2 ca component hẹp, 32 PNG đối chiếu và 22 test snapshot thường; geometry lúc có dữ liệu không đổi, không đổi golden | 981/0/20 |
 
 ## 3. Chưa hoàn tất / quyết định riêng
 
@@ -81,11 +82,12 @@ Cột gate là số **test Rust pass/fail/ignored** thực của full gate local
 
 ## 4. Các phần còn lại cần review (không cấp quyền triển khai)
 
-1. **VUX-3a Dashboard (R1, phạm vi hẹp đã duyệt):** hoàn tất review độc lập, full gate đúng source và CI cho candidate sửa nhãn/layout CTA lúc rỗng; chỉ merge nếu đạt. Header/table/search lúc có dữ liệu đã vừa trong các state R0 đo. Giữ card bo góc, row, lựa chọn, registry và handler. Baseline không hỗ trợ đổi Dashboard rộng hơn, cũng không suy ra được từ duyệt hẹp.
-2. **VUX-4 (R0 bằng chứng rồi R1 theo phạm vi):** duyệt riêng phần Search/Review/History panel/layout. Chụp trước các state synthetic có dữ liệu/rỗng/review/history/diff, dirty/stale có kiểm; không dùng tài liệu thật. Giữ Accept/Reject/Undo/Restore, semantics editor, anchor review và format portable. Gom menu root M1b đã giao; không mở lại chỉ để style trùng.
-3. **VUX-5 (R0 bằng chứng rồi R1 theo phạm vi):** review riêng Settings và log/PDF affordance, gồm giới hạn build/freshness/receipt-first/no-clobber/Export sau Cancel. Sửa compact PDF Find và Zoom đã merge theo duyệt; không đổi trust/ghi/lưu/quyền dưới phạm vi visual.
-4. **M2 và VUX-6 (R0 QA):** đối chiếu đường vào hiện tại, 22 ID/chord, state bật/tắt/check, quyền sở hữu phím, hủy an toàn, invariant state/raster sau phần liên quan. Hoàn tất ma trận synthetic rộng hơn và review native W01–08, QA-01/02 P0, QA-03 P1 trên hệ hỗ trợ. Test package/open/save/crash-recovery, IME/AT/WM thật; không suy từ headless. Toolbar/insert mở rộng tùy chọn, breadcrumb, performance và I/O chậm thật tách phạm vi.
-5. **FP2–FP7 / R2/R3 còn lại:** giữ đề xuất và gate risk riêng trong kế hoạch feature/bảo mật; không suy ra duyệt hay đổi native/backend/network tự động.
+Phần Dashboard hẹp VUX-3a owner duyệt đã hoàn tất (#80). Head review đúng `ff1070dae553e5c9cb40032447025ac223777058` đạt full gate 981 pass/0 fail/20 ignored (inventory engine 372/project 37/UI 482), cả hai CI SUCCESS; cây merge giống hệt. Không suy ra quyền redesign Dashboard rộng hơn. Header/table/search có dữ liệu trong mẫu R0 đã vừa; giữ card, row, lựa chọn, registry và handler.
+
+1. **VUX-4 (R0 bằng chứng rồi R1 theo phạm vi):** duyệt riêng phần Search/Review/History panel/layout. Chụp trước các state synthetic có dữ liệu/rỗng/review/history/diff, dirty/stale có kiểm; không dùng tài liệu thật. Giữ Accept/Reject/Undo/Restore, semantics editor, anchor review và format portable. Gom menu root M1b đã giao; không mở lại chỉ để style trùng.
+2. **VUX-5 (R0 bằng chứng rồi R1 theo phạm vi):** review riêng Settings và log/PDF affordance, gồm giới hạn build/freshness/receipt-first/no-clobber/Export sau Cancel. Sửa compact PDF Find và Zoom đã merge theo duyệt; không đổi trust/ghi/lưu/quyền dưới phạm vi visual.
+3. **M2 và VUX-6 (R0 QA):** đối chiếu đường vào hiện tại, 22 ID/chord, state bật/tắt/check, quyền sở hữu phím, hủy an toàn, invariant state/raster sau phần liên quan. Hoàn tất ma trận synthetic rộng hơn và review native W01–08, QA-01/02 P0, QA-03 P1 trên hệ hỗ trợ. Test package/open/save/crash-recovery, IME/AT/WM thật; không suy từ headless. Toolbar/insert mở rộng tùy chọn, breadcrumb, performance và I/O chậm thật tách phạm vi.
+4. **FP2–FP7 / R2/R3 còn lại:** giữ đề xuất và gate risk riêng trong kế hoạch feature/bảo mật; không suy ra duyệt hay đổi native/backend/network tự động.
 
 **Ranh giới review/phê duyệt:** từng phần PR riêng, reviewer độc lập, đúng base/head, risk,
 bằng chứng/giới hạn, gate không đổi `REQUIRE_SNAPSHOTS=1 ./scripts/security-check.sh`, cả hai

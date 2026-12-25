@@ -2,7 +2,7 @@
 
 [Tiếng Việt](ROADMAP-STATUS.vi.md) · [UI plan](UI-PLAN.en.md) · [Security](SECURITY.en.md) · [AI plan](AI-PLAN.en.md) · [Visual roadmap](OVERLEAF-UX-ROADMAP.en.md) · [Feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) · [M0 ledger](OVERLEAF-MENU-LEDGER.en.md)
 
-**As of the audited main:** `f8273a518bf9c58195b73369764e6f0e5f8e47d8` (25 December 2026, PR22–79). R0 status index, not a live PR query, new implementation, release sign-off or authorization for future changes. The earlier PR22–59 audit was on `50a831a5076cac040ee41ad067fb4ee72afa617c` (24 December); historical source/evidence logs below retain their original provenance.
+**As of the audited main:** `e30e678de4f27cbe647efb059b8cedfb863db473` (25 December 2026, PR22–80). R0 status index, not a live PR query, new implementation, release sign-off or authorization for future changes. The earlier PR22–59 audit was on `50a831a5076cac040ee41ad067fb4ee72afa617c` (24 December); historical source/evidence logs below retain their original provenance.
 
 ## 1. Delivered on main
 
@@ -33,9 +33,9 @@ release evidence.
 | F03 benchmark | [#53](https://github.com/pho-suite/typeset/pull/53): measurement-only complete; 20 samples/FS, 3,901 included files NTFS3 p95 open/refresh 37.345/6.566 ms, tmpfs 31.930/4.033 ms; actual 4,000 accepted/4,001 ScanLimit. [Full report](F03-SCAN-BENCHMARK.en.md). No cap/scan change, slow/cold-I/O or UI-thread latency claim. |
 | Visual direction | [#48](https://github.com/pho-suite/typeset/pull/48) is the visual plan. The owner chose Overleaf-like style with Typeset logo violet/lavender (not green), then clarified small incremental changes only, retaining rounded separated panes and their gap. Scoped VUX-0a/0b baseline, VUX-1 and VUX-2 editor/PDF control refinements are merged below. Earlier flat candidate not shipped. Broader Search/Review/History/settings/log state coverage and native acceptance stay open. |
 | Feature/menu direction | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap, [#54](https://github.com/pho-suite/typeset/pull/54) M0 inventory, and scoped M1a/M1b merged; current paths in [File/Edit](M1B-FILE-EDIT.en.md) and [other editor roots](M1B-OTHER-MENUS.en.md). All legacy leaf actions, existing guards and 22 public palette IDs/shortcuts retained; Dashboard menu remains distinct. Comprehensive M2/native route acceptance remains open. |
-| Dashboard | [VUX-0b4 baseline](VUX0B-DASHBOARD.en.md) merged PR79. The separate owner-scoped VUX-3a empty CTA label/layout correction is candidate `ff1070d`, full gate/CI/merge pending; no broader Dashboard restyling or new metadata behavior approved by the baseline. |
+| Dashboard | [VUX-0b4 baseline](VUX0B-DASHBOARD.en.md) merged PR79 and [approved narrow VUX-3a empty CTA label/layout correction](VUX3A-DASHBOARD-CTA.en.md) merged PR80 (`e30e678`). Both existing actions and registry/lifecycle guards retained; no broader Dashboard restyling or metadata change. Populated geometry unchanged. |
 
-### Merged approved UI slices (PR62–79)
+### Merged approved UI slices (PR62–80)
 
 The gate column is the actual final local gate's **passed/failed/ignored Rust tests**, not the number of parameter cases or native tests. Each PR below is merged on main; linked evidence pages retain their recorded tested source, including pre-integration observations and limitations.
 
@@ -59,6 +59,7 @@ The gate column is the actual final local gate's **passed/failed/ignored Rust te
 | [#77](https://github.com/pho-suite/typeset/pull/77) `8da8b32` | [VUX-0b3](VUX0B3-PDF-TOOLBAR.en.md): 28 control cases / 36 raster baseline, observed Zoom width/focus and cancelled Export mismatch | 977/0/19 |
 | [#78](https://github.com/pho-suite/typeset/pull/78) `c74c65a` | [VUX-2c2](VUX2C2-PDF-ZOOM.en.md): 28/28 Escape focus, four typed zoom/Find cases, 36 actual same-base matched pairs | 978/0/19 |
 | [#79](https://github.com/pho-suite/typeset/pull/79) `f8273a5` | [VUX-0b4](VUX0B-DASHBOARD.en.md): 28 geometry / 8 pointer / 4 dirty Resume / 32 PNGs; empty Import label truncation observed | 979/0/20 |
+| [#80](https://github.com/pho-suite/typeset/pull/80) `e30e678` | [VUX-3a](VUX3A-DASHBOARD-CTA.en.md): 24 actual shell / 2 constrained component cases, 32 matched PNGs and 22 ordinary snapshot tests; populated geometry unchanged, no golden updates | 981/0/20 |
 
 ## 3. Not complete / separate decisions
 
@@ -82,11 +83,12 @@ The gate column is the actual final local gate's **passed/failed/ignored Rust te
 
 ## 4. Remaining reviewable slices (not authorization)
 
-1. **VUX-3a Dashboard (R1, approved narrow slice):** finish independent review, exact local gate and CI for the current empty CTA label/layout candidate; merge only if its gates pass. R0's populated header/table/search already fit the sampled states. Retain rounded card, rows, selection, registry and all handlers. A broader Dashboard redesign is not supported by this evidence or implied by the narrow approval.
-2. **VUX-4 (R0 evidence then scoped R1):** separately approve the Search/Review/History panel/layout refinement. Capture current synthetic populated/empty/review/history/diff and guarded dirty/stale states first; no actual user documents. Preserve Accept/Reject/Undo/Restore, semantic editing, review anchors and portable formats. M1b root-menu grouping is already delivered; do not reopen it simply for redundant visual work.
-3. **VUX-5 (R0 evidence then scoped R1):** separately review Settings and log/PDF affordances, including build/freshness/receipt-first/no-clobber/cancelled Export limitations. The approved compact PDF Find and Zoom fixes are already merged; no trust, write, persistence or permission change under visual work.
-4. **M2 and VUX-6 (R0 QA):** reconcile exact current routes, all 22 IDs/chords, disabled/checked states, keyboard ownership, safe cancellation and state/raster invariants after the relevant UI slices. Complete broader matched synthetic matrix and independently review real native W01–08, QA-01/02 P0 and QA-03 P1 for supported systems. Rerun package/open/save/crash-recovery and IME/AT/WM tests; don't infer them from headless. Optional wider toolbar/insert promotion, breadcrumbs, real performance and slow-I/O measurement remain separately scoped.
-5. **FP2–FP7 / residual R2/R3:** retain existing proposal/risk gates in the feature and security plans; no implicit approval or native/backend/network change.
+The owner-approved narrow Dashboard slice VUX-3a is complete (#80). Final exact reviewed head `ff1070dae553e5c9cb40032447025ac223777058` had full gate 981 passed/0 failed/20 ignored (inventory engine 372/project 37/UI 482), both CI SUCCESS; the merged tree is identical. This does not authorize a broader Dashboard redesign. R0's sampled populated header/table/search already fit; keep the card, rows, selection, registry and all handlers.
+
+1. **VUX-4 (R0 evidence then scoped R1):** separately approve the Search/Review/History panel/layout refinement. Capture current synthetic populated/empty/review/history/diff and guarded dirty/stale states first; no actual user documents. Preserve Accept/Reject/Undo/Restore, semantic editing, review anchors and portable formats. M1b root-menu grouping is already delivered; do not reopen it simply for redundant visual work.
+2. **VUX-5 (R0 evidence then scoped R1):** separately review Settings and log/PDF affordances, including build/freshness/receipt-first/no-clobber/cancelled Export limitations. The approved compact PDF Find and Zoom fixes are already merged; no trust, write, persistence or permission change under visual work.
+3. **M2 and VUX-6 (R0 QA):** reconcile exact current routes, all 22 IDs/chords, disabled/checked states, keyboard ownership, safe cancellation and state/raster invariants after the relevant UI slices. Complete broader matched synthetic matrix and independently review real native W01–08, QA-01/02 P0 and QA-03 P1 for supported systems. Rerun package/open/save/crash-recovery and IME/AT/WM tests; don't infer them from headless. Optional wider toolbar/insert promotion, breadcrumbs, real performance and slow-I/O measurement remain separately scoped.
+4. **FP2–FP7 / residual R2/R3:** retain existing proposal/risk gates in the feature and security plans; no implicit approval or native/backend/network change.
 
 **Review/approval boundary:** every slice has a separately reviewed PR, exact base/head,
 risk class, evidence with limitations, unchanged `REQUIRE_SNAPSHOTS=1 ./scripts/security-check.sh`,
