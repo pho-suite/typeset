@@ -5767,14 +5767,18 @@ mod tests {
 
         #[cfg(unix)]
         {
-            rustix::fs::mkfifoat(rustix::fs::CWD, &main, rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR).unwrap();
-            let fifo = row(&mut session);
-            assert_eq!(fifo["deleted"], true);
-            assert_eq!(fifo["unreadable"], false);
-            assert_eq!(fifo["changed"], false);
-            assert_eq!(fifo["dirty_conflict"], false);
-            dirty(&session);
-            fs::remove_file(&main).unwrap();
+            // rustix exposes mkfifoat on Linux, not on macOS.
+            #[cfg(target_os = "linux")]
+            {
+                rustix::fs::mkfifoat(rustix::fs::CWD, &main, rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR).unwrap();
+                let fifo = row(&mut session);
+                assert_eq!(fifo["deleted"], true);
+                assert_eq!(fifo["unreadable"], false);
+                assert_eq!(fifo["changed"], false);
+                assert_eq!(fifo["dirty_conflict"], false);
+                dirty(&session);
+                fs::remove_file(&main).unwrap();
+            }
 
             let unresolved = root.path().join("absent.tex");
             std::os::unix::fs::symlink(&unresolved, &main).unwrap();

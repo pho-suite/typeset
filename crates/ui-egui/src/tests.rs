@@ -1916,6 +1916,7 @@ fn background_poll_reloads_clean_files_and_announces_dirty_conflicts_once() {
 /// files, without writing any dirty document through the app.
 #[test]
 fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
+    assert!(i18n::set_language("en"));
     let root = tempfile::tempdir().unwrap();
     let project = root.path().join("project");
     std::fs::create_dir(&project).unwrap();
@@ -1963,8 +1964,13 @@ fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
     assert!(!app.external_notified.contains(&path), "local edits must not consume a later real-conflict notification");
 
     std::fs::write(&other, "hidden external\n").unwrap();
+    app.external_check_due = Some(Instant::now() + Duration::from_secs(60));
+    app.poll_external_changes(&ctx);
+    assert_eq!(app.session.revision(), revision, "ordinary polls remain bounded");
     poll(&mut app);
-    let revision = app.session.revision();
+    let new_revision = app.session.revision();
+    assert_ne!(new_revision, revision, "actual clean hidden reload must update its revision");
+    let revision = new_revision;
     assert_eq!(app.session.documents().iter().find(|d| d.relative == "other.tex").unwrap().text, "hidden external\n");
     assert!(!app.session.documents().iter().find(|d| d.relative == "other.tex").unwrap().dirty);
     safe(&app, revision, Some(base.as_bytes()));
