@@ -1251,7 +1251,7 @@ fn m2_route_verification_child() {
     assert!(i18n::set_language("en"));
 }
 
-// Test-only independent About diagnostic: no Layout popup or synthetic dialog
+// Strict About route regression: no Layout popup or synthetic dialog
 // injection. Every attempt is a fresh process, fixture and strict context.
 #[test]
 fn about_audit_routes_isolated() {
@@ -1274,6 +1274,7 @@ fn about_audit_route_child() {
     let (f, mut h) = setup(case, State::Clean);
     assert!(h.raw.ctx.options(|o| o.warn_on_id_clash), "strict widget IDs must stay enabled");
     let proof = Proof::new(&h, &f);
+    let mut first_ids = None;
     for open in 1..=2 {
         assert!(!h.raw.state().dialog_open() && !h.raw.state().palette.is_open());
         assert!(!egui::Popup::is_any_open(&h.raw.ctx));
@@ -1318,20 +1319,62 @@ fn about_audit_route_child() {
         let title = if case.language == "vi" { "Giới thiệu PHO Typeset" } else { "About PHO Typeset" };
         assert_eq!(modal.label, title);
         let modal_rect = modal.widget.map(|w| w.rect).or(modal.at_bounds).unwrap();
+        assert!(h.raw.ctx.content_rect().contains_rect(modal_rect));
         let all = observed(&mut h);
-        for label in ["PHO", "Typeset", if case.language == "vi" { "Trạng thái: bản thử nghiệm." } else { "Status: prototype." }] {
+        let region = |r: &Observed| r.widget.map(|w| w.rect).or(r.at_bounds);
+        let assert_paint = |rect: egui::Rect, text: &str| {
+            let paint = text_paint(&h, Some(rect), text);
+            assert!(
+                paint["matches"].as_array().unwrap().iter().any(|v| v["inside_clip"] == true && v["elided"] == false),
+                "missing or clipped About paint {text:?}"
+            );
+        };
+        assert_paint(modal_rect, title);
+        let images = all
+            .iter()
+            .filter(|r| r.role == Role::Image && r.label == "PHO Typeset" && region(r).is_some_and(|rect| modal_rect.contains(rect.center())))
+            .collect::<Vec<_>>();
+        assert_eq!(images.len(), 1, "actual About wordmark image");
+        let image = images[0];
+        let image_rect = region(image).unwrap();
+        assert!(modal_rect.contains_rect(image_rect));
+        let mut ids = vec![modal.at.0, image.at.0];
+        let mut body = Vec::new();
+        for (en, vi) in [
+            ("PHO", "PHO"),
+            ("Typeset", "Typeset"),
+            (
+                "A local-first LaTeX authoring environment for researchers, students and engineers.",
+                "Môi trường soạn thảo LaTeX chạy trên máy, dành cho nhà nghiên cứu, sinh viên và kỹ sư.",
+            ),
+            ("Status: prototype.", "Trạng thái: bản thử nghiệm."),
+            (
+                "Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.",
+                "Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.",
+            ),
+            ("PDF preview uses the shared craft-pdf / hayro stack.", "Xem trước PDF dùng bộ craft-pdf / hayro dùng chung."),
+            (
+                "Not yet: collaboration, shared cloud history and WASM. The local MCP server is available from Help → MCP server.",
+                "Chưa có: cộng tác, lịch sử đám mây dùng chung và WASM. MCP server cục bộ có trong Help → MCP server.",
+            ),
+            ("License: MIT OR Apache-2.0 (application code).", "Giấy phép: MIT OR Apache-2.0 (mã nguồn ứng dụng)."),
+        ] {
+            let label = if case.language == "vi" { vi } else { en };
             let cells = all
                 .iter()
-                .filter(|r| {
-                    r.role == Role::Label
-                        && r.label == label
-                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|rect| modal_rect.contains(rect.center()))
-                })
+                .filter(|r| r.role == Role::Label && r.label == label && region(r).is_some_and(|rect| modal_rect.contains(rect.center())))
                 .collect::<Vec<_>>();
-            assert_eq!(cells.len(), 1, "actual About label {label}");
-            let rect = cells[0].widget.map(|w| w.rect).or(cells[0].at_bounds).unwrap();
-            let paint = text_paint(&h, Some(rect), label);
-            assert!(paint["matches"].as_array().unwrap().iter().any(|v| v["inside_clip"] == true && v["elided"] == false));
+            assert_eq!(cells.len(), 1, "actual localized About label {label}");
+            let rect = region(cells[0]).unwrap();
+            assert!(modal_rect.expand(0.5).contains_rect(rect), "About label outside modal {label}");
+            assert_paint(rect, label);
+            ids.push(cells[0].at.0);
+            body.push(json!({"label":label,"at_id":cells[0].at.0,"rect":bounds(rect),"painted":true}));
+        }
+        if let Some(first) = &first_ids {
+            assert_eq!(first, &ids, "actual About IDs remain stable on reopen");
+        } else {
+            first_ids = Some(ids);
         }
         for (key, shift) in [(egui::Key::F, false), (egui::Key::K, false), (egui::Key::G, true)] {
             shortcut(&mut h, key, shift);
@@ -1347,7 +1390,7 @@ fn about_audit_route_child() {
         eprintln!(
             "ABOUT_AUDIT_PASS {}",
             json!({"case":case.metadata(),"route":route,"open":open,
-            "actual_modal_title":title,"actual_labels_painted":true,"safe_chords_blocked":true,"escape_closed":true,"source_private_unchanged":true,"completed_steps":h.audited_steps})
+            "actual_modal_title":title,"actual_modal_id":modal.at.0,"modal_rect":bounds(modal_rect),"wordmark_image_id":image.at.0,"wordmark_image_rect":bounds(image_rect),"body":body,"actual_labels_painted":true,"safe_chords_blocked":true,"escape_closed":true,"source_private_unchanged":true,"completed_steps":h.audited_steps})
         );
     }
 }
