@@ -1,0 +1,9 @@
+# VUX-4 History R1 — focused label Escape
+
+[Tiếng Việt](VUX4-HISTORY-ESCAPE.vi.md) · [Measured R0](VUX4-HISTORY.en.md) · [Unchanged R0 manifest](VUX4-HISTORY.manifest.json)
+
+**Status:** narrow implementation and regression candidate; actual tests, independent review and integrated gate/CI pending. R0 observed 0/8 first- and second-Escape cancellations while Add label's real text field held focus; pointer Cancel succeeded 8/8. The R0 manifest remains historical evidence, not a post-fix result.
+
+History already prioritizes modal ownership, then cancelling an active label draft, then Back. The Craft text field's focused routed Cancel does not reach the window helper. Read the runtime's existing routed Escape report **only while a History label edit is active and no modal owns Escape**. Drop the unsaved label draft, keep the screen and selection, return focus to the actual enabled Add/Rename opener for the same selected snapshot after it registers, and retain the existing Back route for the next independent Escape. No other Escape route, labels/restore/storage/checkpoint, permission, policy, source, layout, palette or golden changes.
+
+The new real synthetic regression covers 24 flows: eight EN/VI light/dark compact/wide cases, each with Add label via pointer, Rename via AT action, and Restore-confirm modal over an unsaved Add draft. It types actual draft text, tests modal Escape ownership without approving Restore, asserts the active label's first Escape closes only the field and returns keyboard/AT focus to its current opener, then tests a separate second Escape returns to editor. The synthetic source, dirty buffer, caret, revision, disk, snapshot contents/metadata and PDF identity must remain unchanged. Existing R0 geometry, pointer-cancel, compare/filter/Current, missing-side and titlebar regressions remain in place. Native WM, IME, assistive technology and package QA remain separate.

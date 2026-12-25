@@ -788,6 +788,73 @@ fn vux4_history_real_pointer_keyboard_compare_and_cancel() {
     assert!(i18n::set_language("en"));
 }
 
+/// R1 regression: use the actual routed Craft field, not a direct setter of
+/// History's draft. A label draft is cancelled before any metadata write; the
+/// next independent Escape must leave History by its existing Back route.
+#[test]
+fn vux4_history_focused_label_escape_cancel_then_back() {
+    let matrix = cases(&[(900, 600), (1920, 1080)], &[100]);
+    assert_eq!(matrix.len(), 8);
+    for case in matrix {
+        for (rename, modal) in [(false, false), (true, false), (false, true)] {
+            let (f, app) = HistoryFixture::new();
+            let mut h = HistoryHarness::new(case, app, false);
+            let proof = HistoryProof::new(&h, &f);
+            h.open_history();
+            let (opener_name, from, to) = if rename {
+                newest_pair(&mut h);
+                choose_labelled(&mut h);
+                ("Rename label", 1, 2)
+            } else {
+                ("Add label", 2, 3)
+            };
+            h.header(from, Some(to));
+            // Exercise both a pointer and an AccessKit action entering the edit.
+            h.button(opener_name, !rename);
+            let field = h.item(egui::Role::TextInput, i18n::t("Label name"));
+            h.access(&field, egui::accesskit::Action::Focus);
+            h.event(egui::Event::Text(" temporary draft".into()));
+            let draft = h.item(egui::Role::TextInput, i18n::t("Label name")).value.expect("actual label draft");
+            assert!(draft.contains(" temporary draft"));
+            assert!(h.raw.state().history_view.is_some());
+            if modal {
+                // The Restore confirmation owns Escape; the background label
+                // edit must survive. Never approve Restore or type into it.
+                let restore = h.restore_item();
+                h.pointer(&restore);
+                assert!(
+                    matches!(h.raw.state().pending.as_ref().map(|p| &p.confirmation),Some(Confirmation::RestoreHistory(id)) if id==&f.versions[to-1])
+                );
+                assert!(h.has_label(i18n::t("Restore history snapshot?")));
+                h.key(egui::Key::Escape);
+                assert!(h.raw.state().pending.is_none() && h.raw.state().history_view.is_some());
+                let field = h.item(egui::Role::TextInput, i18n::t("Label name"));
+                assert_eq!(field.value.as_deref(), Some(draft.as_str()), "modal Escape changed the History label draft");
+                h.access(&field, egui::accesskit::Action::Focus);
+            }
+            let field = h.item(egui::Role::TextInput, i18n::t("Label name"));
+            assert_eq!(field.value.as_deref(), Some(draft.as_str()));
+            assert!(field.focused, "the actual label field must own focus before Escape");
+            h.key(egui::Key::Escape);
+            assert!(h.raw.state().history_view.is_some(), "first label Escape must not leave History");
+            assert!(!h.retained_roles().iter().any(|(role, label)| *role == egui::Role::TextInput && label == i18n::t("Label name")));
+            h.header(from, Some(to));
+            let opener = h.item(egui::Role::Button, i18n::t(opener_name));
+            assert!(opener.focused && !opener.disabled, "the actual same-snapshot label opener must regain AT focus");
+            assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(opener.widget.id));
+            proof.unchanged(&h, &f);
+            h.key(egui::Key::Escape);
+            assert!(h.raw.state().history_view.is_none(), "second independent Escape must return to editor");
+            proof.unchanged(&h, &f);
+            eprintln!(
+                "VUX4 HISTORY R1 PASS {} rename={rename} modal={modal} first_cancel=true opener_focus=true second_back=true unchanged=true",
+                case.name()
+            );
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Picture {
     SavedDiff,
