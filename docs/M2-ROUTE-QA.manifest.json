@@ -3924,15 +3924,16 @@
     "per_group_completed_step_lower_bounds": {
       "catalog": 4254,
       "palette": 6306,
-      "1366_with_marks": 43320,
+      "1366_with_marks": 22308,
       "help": 180,
       "flow": 4869,
       "toolbar": 60,
       "word_count_prior_to_panic": 96
     },
-    "completed_step_lower_bound": 59085,
+    "completed_step_lower_bound": 38073,
     "completed_output_commands": 0,
-    "word_count_failed_frame_not_completed": 4
+    "word_count_failed_frame_not_completed": 4,
+    "count_note": "1366 root and marks use the same harness; final cumulative marks count 22,308 already includes all 21,012 root frames. Do not sum root counters again."
   },
   "word_count_negative": {
     "actual_failed_not_parity": 4,
