@@ -986,43 +986,7 @@ fn outcome(h: &mut MenuHarness, c: C) -> Value {
             assert!(h.raw.state().history_view.is_some());
             json!({"history_read_only":true})
         }
-        C::WordCount => {
-            assert!(h.raw.state().host_has_dialog(dialogs::WORD_COUNT));
-            let Some(dialogs::AppDialog::WordCount { stats }) =
-                h.raw.state().dialogs.get_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::WORD_COUNT))
-            else {
-                panic!("actual WordCount host")
-            };
-            let words = stats.words;
-            let modal = unique(h, Role::Dialog, "Word count");
-            let modal_bounds = modal.widget.map(|w| w.rect).or(modal.at_bounds).expect("actual modal region");
-            let all = observed(h);
-            let label = all
-                .iter()
-                .find(|r| {
-                    r.role == Role::Label
-                        && r.label == i18n::t("Total words")
-                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|b| modal_bounds.contains(b.center()))
-                })
-                .expect("actual localized total words row");
-            let label_bounds = label.widget.map(|w| w.rect).or(label.at_bounds).unwrap();
-            let value = all
-                .iter()
-                .find(|r| {
-                    r.role == Role::Label
-                        && r.label == words.to_string()
-                        && r.widget.map(|w| w.rect).or(r.at_bounds).is_some_and(|b| {
-                            modal_bounds.contains(b.center())
-                                && (b.center().y - label_bounds.center().y).abs() < 3.0
-                                && b.center().x > label_bounds.center().x
-                        })
-                })
-                .expect("actual total words value in row");
-            let region = value.widget.map(|w| w.rect).or(value.at_bounds);
-            let paint = text_paint(h, region, &words.to_string());
-            assert_eq!(paint["matching_paint_observed"], true);
-            json!({"word_count_read_only":true,"total_words":words,"actual_localized_label":label.label,"actual_value_paint":true})
-        }
+        C::WordCount => word_count_outcome(h),
         _ => panic!("unsafe outcome"),
     }
 }
@@ -1115,61 +1079,93 @@ fn flow_matrix() {
     }
 }
 
-/// Preserve the actual observed strict/debug failure, not a passing claim
-/// for WordCount. Each attempt starts in a new private fixture; if the known
-/// ID-clash diagnostic unwinds, do not re-enter that UI context or fabricate
-/// its completed frame. Compare private source/recovery/history and model
-/// afterward. The separately saved exact backtrace confirms
-/// Context::check_for_id_clash -> WordCount Grid -> Craft measuring pass.
-fn word_count_negative() {
-    let profiles = [
-        (900, 600, "en", egui::Theme::Light, Route::Json),
-        (900, 600, "vi", egui::Theme::Dark, Route::MenuEnter),
-        (1366, 768, "en", egui::Theme::Dark, Route::PaletteEnter),
-        (1366, 768, "vi", egui::Theme::Light, Route::MenuPointer),
-    ];
-    for (width, height, language, theme, route) in profiles {
-        let case = Case { width, height, percent: 100, language, theme };
-        let (f, mut h) = setup(case, State::Clean);
+// Fixed independent expectations for the synthetic copy of sample/hello/main.tex.
+// Resolve duplicate numeric labels (both math counts are zero) by matching each
+// label to the value on its right, inside the actual dialog, on the same row.
+fn word_count_outcome(h: &mut MenuHarness) -> Value {
+    assert!(h.raw.state().host_has_dialog(dialogs::WORD_COUNT));
+    let modal = unique(h, Role::Dialog, "Word count");
+    let region = |r: &Observed| r.widget.map(|w| w.rect).or(r.at_bounds).expect("registered or accessible row bounds");
+    let modal_rect = region(&modal);
+    let all = observed(h);
+    let mut rows = Vec::new();
+    // Some checkouts use CRLF. Only the raw character count includes those CRs.
+    let raw_cr = include_str!("../../../sample/hello/main.tex").matches("\r\n").count();
+    for (en, vi, value) in [
+        ("Total words", "Tổng số từ", 64),
+        ("Headers", "Tiêu đề", 3),
+        ("Math inline", "Toán trong dòng", 0),
+        ("Math display", "Toán khối", 0),
+        ("Characters", "Ký tự", 626 + raw_cr),
+        ("Characters (no spaces)", "Ký tự (không tính khoảng trắng)", 556),
+        ("Non-empty lines", "Dòng có nội dung", 19),
+    ] {
+        let name = if i18n::language() == "vi" { vi } else { en };
+        let cell = |text: &str, adjacent: Option<egui::Rect>| {
+            let mut hits = all.iter().filter(|n| {
+                if n.role != Role::Label || n.label != text {
+                    return false;
+                }
+                let center = region(n).center();
+                modal_rect.contains(center) && adjacent.is_none_or(|r| (center.y - r.center().y).abs() < 3.0 && center.x > r.right())
+            });
+            let node = hits.next().unwrap_or_else(|| panic!("missing Word Count row {name:?}: {text:?}"));
+            assert!(hits.next().is_none(), "ambiguous Word Count row {name:?}: {text:?}");
+            let rect = region(node);
+            let paint = text_paint(h, Some(rect), text);
+            assert!(
+                paint["matches"].as_array().unwrap().iter().any(|p| p["inside_clip"] == true && p["elided"] == false),
+                "missing/unreadable paint: {text:?}"
+            );
+            (rect, node.at.0)
+        };
+        let (rect, label_id) = cell(name, None);
+        let (_, value_id) = cell(&value.to_string(), Some(rect));
+        rows.push(json!({"label":name,"value":value,"real_label_id":label_id,"real_value_id":value_id,"both_painted":true}));
+    }
+    json!({"title":modal.label,"rows":rows})
+}
+
+const WORD_COUNT_PROFILES: [(u32, u32, &str, egui::Theme, Route); 4] = [
+    (900, 600, "en", egui::Theme::Light, Route::Json),
+    (900, 600, "vi", egui::Theme::Dark, Route::MenuEnter),
+    (1366, 768, "en", egui::Theme::Dark, Route::PaletteEnter),
+    (1366, 768, "vi", egui::Theme::Light, Route::MenuPointer),
+];
+
+#[test]
+#[ignore = "exact isolated child for one strict Word Count profile, invoked by parent"]
+fn m2_word_count_route_child() {
+    let library = crate::library_directory().unwrap();
+    assert!(library.starts_with(std::env::temp_dir()) && !library.exists());
+    let i = std::env::var("PHO_TEST_WORD_COUNT_PROFILE").unwrap().parse::<usize>().unwrap();
+    let (width, height, language, theme, route) = WORD_COUNT_PROFILES[i];
+    let case = Case { width, height, percent: 100, language, theme };
+    let (f, mut h) = setup(case, State::Clean);
+    assert!(h.raw.ctx.options(|o| o.warn_on_id_clash), "strict widget IDs must stay enabled");
+    let proof = Proof::new(&h, &f);
+    eprintln!("R1_WORDCOUNT_BEGIN {} {route:?}", case.name());
+    let mut first = None;
+    for open in 1..=2 {
         reset_for_route(&mut h, C::WordCount);
-        let proof = Proof::new(&h, &f);
-        let warning_policy = h.raw.ctx.options(|o| o.warn_on_id_clash);
-        eprintln!("M2_WORDCOUNT_PROBE_BEGIN {} {:?}", case.name(), route);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let route = activate(&mut h, C::WordCount, route);
-            let response = outcome(&mut h, C::WordCount);
-            cleanup(&mut h, C::WordCount);
-            (route, response)
-        }));
-        match result {
-            Ok((route, response)) => {
-                // If a later product fix makes this succeed, preserve real
-                // observations; the baseline manifest remains historical.
-                proof.unchanged(&h, &f, false);
-                eprintln!(
-                    "M2_WORDCOUNT_PROBE {}",
-                    json!({"case":case.metadata(),"route":route,"outcome":response,"status":"actual-success","warn_on_id_clash":warning_policy,"source_private_unchanged":true})
-                );
-            }
-            Err(payload) => {
-                let message = payload
-                    .downcast_ref::<String>()
-                    .map(String::as_str)
-                    .or_else(|| payload.downcast_ref::<&str>().copied())
-                    .expect("panic diagnostic text");
-                // Do not swallow arbitrary failures or disable diagnostics.
-                assert!(warning_policy && message.contains("No glyph for") && message.contains("U+1F525"), "unexpected WordCount failure: {message}");
-                proof.unchanged(&h, &f, false);
-                eprintln!(
-                    "M2_WORDCOUNT_PROBE {}",
-                    json!({"case":case.metadata(),"route":format!("{route:?}"),"status":"actual-failure-not-parity",
-                    "diagnostic":message,"warn_on_id_clash":warning_policy,"completed_output_steps":h.audited_steps,"failed_frame_not_completed":true,
-                    "source_private_unchanged_after_unwind":true,"no_reentry_after_panic":true})
-                );
-            }
+        let input = activate(&mut h, C::WordCount, route);
+        let result = outcome(&mut h, C::WordCount);
+        proof.unchanged(&h, &f, false);
+        cleanup(&mut h, C::WordCount);
+        proof.unchanged(&h, &f, false);
+        if let Some(expected) = &first {
+            assert_eq!(expected, &result, "real Word Count cells must retain stable identities on reopen");
+        } else {
+            first = Some(result.clone());
         }
+        eprintln!(
+            "R1_WORDCOUNT_PASS {}",
+            json!({"case":case.metadata(),"open":open,"input":input,"outcome":result,
+            "safe_chords_blocked":true,"escape_closed":true,"source_private_unchanged":true,"audited_steps":h.audited_steps})
+        );
     }
 }
+
 fn toolbar_log_pdf() {
     for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
         let case = Case { width: 1366, height: 768, percent: 100, language, theme };
@@ -1191,11 +1187,23 @@ fn toolbar_log_pdf() {
 }
 #[test]
 fn m2_route_verification_isolated() {
+    assert!(run_isolated_child("m2_route_verification_child", None));
+}
+
+#[test]
+fn m2_word_count_routes_isolated() {
+    // Each strict case has its own process/fixture/context. Run all four even
+    // when one fails, but every child must actually finish for a passing gate.
+    let results: Vec<_> = (0..WORD_COUNT_PROFILES.len()).map(|i| run_isolated_child("m2_word_count_route_child", Some(i))).collect();
+    assert!(results.iter().all(|passed| *passed), "Word Count strict route results: {results:?}");
+}
+
+fn run_isolated_child(test: &str, profile: Option<usize>) -> bool {
     let root = tempfile::tempdir().unwrap();
     for dir in ["tmp", "home", "cache", "config", "state", "data", "runtime"] {
         fs::create_dir(root.path().join(dir)).unwrap();
     }
-    let child = format!("{}::m2_route_verification_child", module_path!().split_once("::").unwrap().1);
+    let child = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
     cmd.env_clear()
         .args(["--ignored", "--exact", &child, "--test-threads=1", "--nocapture"])
@@ -1213,6 +1221,9 @@ fn m2_route_verification_isolated() {
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-session.sock").display()))
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", root.path().join("denied-system.sock").display()))
         .env("LANG", "C.UTF-8");
+    if let Some(profile) = profile {
+        cmd.env("PHO_TEST_WORD_COUNT_PROFILE", profile.to_string());
+    }
     #[cfg(windows)]
     if let Some(system_root) = std::env::var_os("SystemRoot") {
         cmd.env("SystemRoot", system_root);
@@ -1220,8 +1231,7 @@ fn m2_route_verification_isolated() {
     let result = cmd.output().expect("exact isolated M2 child");
     print!("{}", String::from_utf8_lossy(&result.stdout));
     eprint!("{}", String::from_utf8_lossy(&result.stderr));
-    assert!(result.status.success(), "isolated M2 child failed: {}", result.status);
-    assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"), "exact child did not run");
+    result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed")
 }
 #[test]
 #[ignore = "internal exact child for isolated M2 synthetic route matrix, invoked by parent"]
@@ -1234,6 +1244,5 @@ fn m2_route_verification_child() {
     help_inventory();
     flow_matrix();
     toolbar_log_pdf();
-    word_count_negative();
     assert!(i18n::set_language("en"));
 }

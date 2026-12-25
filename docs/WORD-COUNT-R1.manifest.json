@@ -1,0 +1,708 @@
+{
+  "scope": "R1 Word Count; evidence from disposable synthetic fixtures only",
+  "base": "95776f0c14f7c7dbd6d689cc390492855b3bbc10",
+  "red": {
+    "head": "39855792e6fd6e9165fc3977c2225bed2590475d",
+    "tree": "5ced7f6d23e138b02f86b42a3fc4b8ded438a240",
+    "four_strict_children_failed": true,
+    "cargo_exit": 101
+  },
+  "green": {
+    "head": "2c6cc053f6d3b3af7071ad59b7f34dfb5164d6b7",
+    "tree": "2c2dc4317258de293ee18d1150a351e2c89cac3b",
+    "four_strict_children_passed": true,
+    "cargo_exit": 0
+  },
+  "source_patch_sha256": "1b85bdae8fe27dce13e252fa71b971b7e39043275bc1940b6ce313cf9f4ee19b",
+  "tested_files_sha256": {
+    "crates/ui-egui/src/dialogs.rs": "6f4398b92fb5485c461a4601ac77b06c3d952bad569b6668d9c958c801f08e51",
+    "crates/ui-egui/src/vux_m2_qa.rs": "4dcd95c8d249949eebdcd508a30cccd8439982309fd126c7b7f6f2cb0d0350d7",
+    "sample/hello/main.tex": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+    "scripts/ui-check.sh": "086fc3b1c3018194487f80379b8b860893d41755e2dc51ad896ff6acc9a4ee99"
+  },
+  "unchanged_m2_manifest_sha256": "9f40cdb4341a076e8b2fb2e66e7dfdffaf8140f7ede369bf42a53d2a4d1a85ad",
+  "logs": {
+    "red": {
+      "name": "dot-word-count-r1-3985579-red.log",
+      "sha256": "7466446d927ed0e61b37a4efe49d52420a02a2f807e2a4872d164d003928297e"
+    },
+    "green": {
+      "name": "dot-word-count-r1-2c6cc05-green.log",
+      "sha256": "ac4822c50b32104ced63daf0f8d36c210000720f06c076ac8af61006cb41d8dc"
+    },
+    "related": {
+      "name": "dot-word-count-r1-2c6cc05-related.log",
+      "sha256": "cf7131e42bd13be8ee527dfe30cdfdb58fd69e3ced561fa8fba01e754db528e3"
+    }
+  },
+  "runs": [
+    {
+      "audited_steps": 77,
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": false,
+        "id": "document.stats",
+        "route": "Json"
+      },
+      "open": 1,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Total words",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Headers",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Math inline",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Math display",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Characters",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Characters (no spaces)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Non-empty lines",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Word count"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 150,
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": false,
+        "id": "document.stats",
+        "route": "Json"
+      },
+      "open": 2,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Total words",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Headers",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Math inline",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Math display",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Characters",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Characters (no spaces)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Non-empty lines",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Word count"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 100,
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "MenuEnter"
+      },
+      "open": 1,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Tổng số từ",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Tiêu đề",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Toán trong dòng",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Toán khối",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự (không tính khoảng trắng)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Dòng có nội dung",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Đếm từ"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 196,
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "MenuEnter"
+      },
+      "open": 2,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Tổng số từ",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Tiêu đề",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Toán trong dòng",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Toán khối",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự (không tính khoảng trắng)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Dòng có nội dung",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Đếm từ"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 104,
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "PaletteEnter"
+      },
+      "open": 1,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Total words",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Headers",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Math inline",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Math display",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Characters",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Characters (no spaces)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Non-empty lines",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Word count"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 204,
+      "case": {
+        "case": "workspace-1366x768-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "PaletteEnter"
+      },
+      "open": 2,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Total words",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Headers",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Math inline",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Math display",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Characters",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Characters (no spaces)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Non-empty lines",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Word count"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 99,
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "MenuPointer"
+      },
+      "open": 1,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Tổng số từ",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Tiêu đề",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Toán trong dòng",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Toán khối",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự (không tính khoảng trắng)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Dòng có nội dung",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Đếm từ"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    },
+    {
+      "audited_steps": 194,
+      "case": {
+        "case": "workspace-1366x768-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1366,
+          768
+        ],
+        "physical": [
+          1366,
+          768
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "escape_closed": true,
+      "input": {
+        "actual_input": true,
+        "id": "document.stats",
+        "route": "MenuPointer"
+      },
+      "open": 2,
+      "outcome": {
+        "rows": [
+          {
+            "both_painted": true,
+            "label": "Tổng số từ",
+            "real_label_id": 2373188848243468769,
+            "real_value_id": 41474774824993646,
+            "value": 64
+          },
+          {
+            "both_painted": true,
+            "label": "Tiêu đề",
+            "real_label_id": 4380178059767009494,
+            "real_value_id": 11668710830076877468,
+            "value": 3
+          },
+          {
+            "both_painted": true,
+            "label": "Toán trong dòng",
+            "real_label_id": 11180511248368090783,
+            "real_value_id": 308519319585099975,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Toán khối",
+            "real_label_id": 1590917661052497745,
+            "real_value_id": 439905740979061524,
+            "value": 0
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự",
+            "real_label_id": 12821342170448614207,
+            "real_value_id": 10830050399403993324,
+            "value": 626
+          },
+          {
+            "both_painted": true,
+            "label": "Ký tự (không tính khoảng trắng)",
+            "real_label_id": 3996851260191697860,
+            "real_value_id": 12947060884844909428,
+            "value": 556
+          },
+          {
+            "both_painted": true,
+            "label": "Dòng có nội dung",
+            "real_label_id": 18066064882921988376,
+            "real_value_id": 10628551097411875207,
+            "value": 19
+          }
+        ],
+        "title": "Đếm từ"
+      },
+      "safe_chords_blocked": true,
+      "source_private_unchanged": true
+    }
+  ],
+  "totals": {
+    "fresh_strict_profiles": 4,
+    "opens": 8,
+    "row_pairs": 56,
+    "cells_with_unelided_paint_in_clip": 112,
+    "safe_chords_blocked": 24,
+    "session_steps_audited": 744
+  },
+  "related_tests_passed": [
+    "tests::vux0a_qa::root_menu::m2::m2_route_verification_isolated",
+    "tests::vux0a_qa::root_menu::m2::m2_word_count_routes_isolated",
+    "tests::word_count_dialog_lists_overleaf_figures",
+    "tests::escape_dismisses_host_dialogs",
+    "tests::vux0a_qa::settings_r0::vux5_settings_fit_r1_actual_controls_isolated",
+    "tests::vux0a_qa::settings_r0::vux5_settings_r0_actual_controls_isolated",
+    "tests::stats_count_headers_and_math_like_overleaf",
+    "tests::definitions_and_stats_work_across_files"
+  ],
+  "local_checks": [
+    "original ui-check.sh prefix through cargo fmt --all --check: raw colors, UI ratchets, unused translations, check-i18n.py, formatting",
+    "cargo clippy --locked --offline --workspace --all-targets -j1 -- -D warnings"
+  ],
+  "not_tested": [
+    "native release behavior",
+    "native focus/AT/IME/WM",
+    "three-OS/package smoke",
+    "GPU screenshot parity"
+  ]
+}
