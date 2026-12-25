@@ -604,30 +604,22 @@ fn run_root(h: &mut MenuHarness, case: Case, state: MenuState, root: RootMenu, p
             }
         }
         RootMenu::View => {
-            if visible_pick(h, popup, "Command palette…") {
-                if h.raw.state().palette.is_open() {
-                    h.key(egui::Key::Escape);
-                    assert!(!h.raw.state().palette.is_open());
-                    results.insert("palette_pointer_open_escape".into(), json!(true));
-                } else {
-                    // Existing baseline: opening from the menu's pointer
-                    // click may immediately dismiss the palette as an outside
-                    // click (palette.rs). Record the real result, don't turn
-                    // an AT-only route into a successful pointer claim.
-                    results.insert("palette_pointer_open_escape".into(), json!("not_open_after_click"));
-                }
-            } else {
-                results.insert("palette_pointer_open_escape".into(), json!("clipped_or_unreachable"));
-            }
+            // The R0 manifest records the pre-fix pointer failure; now
+            // guard the fixed pointer route independently of AT activation.
+            assert!(visible_pick(h, popup, "Command palette…"));
+            assert_palette_open(h);
+            h.key(egui::Key::Escape);
+            assert_palette_closed(h);
+            results.insert("palette_pointer_open_escape".into(), json!(true));
             h.dismiss();
             // Separately exercise the same menu handler through an actual AT
             // click (not Enter, which might select the first palette command).
             let popup = h.open(root);
             let rows = h.menu(popup);
             h.at(row(&rows, "Command palette…"), egui::accesskit::Action::Click);
-            assert!(h.raw.state().palette.is_open(), "actual AT menu action did not open palette");
+            assert_palette_open(h);
             h.key(egui::Key::Escape);
-            assert!(!h.raw.state().palette.is_open());
+            assert_palette_closed(h);
             results.insert("palette_at_open_escape".into(), json!(true));
             h.dismiss();
             let popup = h.open(root);
@@ -717,6 +709,97 @@ fn vux0b2b_root_menu_typst_and_no_active() {
         for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
             control_case(Case { width: 900, height: 600, percent: 125, language, theme }, state);
         }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+fn assert_palette_open(h: &MenuHarness) {
+    assert!(h.raw.state().palette.is_open(), "palette dismissed on opening");
+    let field = h.raw.query_by_role_and_label(egui::Role::TextInput, i18n::t("Command palette")).expect("actual palette text field");
+    assert!(field.is_focused() && !field.accesskit_node().is_disabled(), "palette focus was not established");
+}
+
+fn assert_palette_closed(h: &MenuHarness) {
+    assert!(!h.raw.state().palette.is_open());
+    assert!(h.raw.query_by_role_and_label(egui::Role::TextInput, i18n::t("Command palette")).is_none());
+}
+
+#[test]
+fn m1b_palette_pointer_open_escape_later_outside_click_and_shortcut() {
+    let cases = [
+        Case { width: 900, height: 600, percent: 125, language: "en", theme: egui::Theme::Light },
+        Case { width: 900, height: 600, percent: 150, language: "vi", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "en", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "vi", theme: egui::Theme::Light },
+    ];
+    for case in cases {
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+
+        let popup = h.open(RootMenu::View);
+        assert!(visible_pick(&mut h, popup, "Command palette…"));
+        assert_palette_open(&h);
+        // A real ordinary typing event must reach the focused palette field,
+        // not the underlying source. This marker selects no command.
+        h.event(egui::Event::Text("palette-focus-probe".to_owned()));
+        let field = h.raw.get_by_role_and_label(egui::Role::TextInput, i18n::t("Command palette"));
+        assert_eq!(field.accesskit_node().value().as_deref(), Some("palette-focus-probe"));
+        h.key(egui::Key::Escape);
+        assert_palette_closed(&h);
+        proof.unchanged(&h, &fixture, case);
+
+        let popup = h.open(RootMenu::View);
+        assert!(visible_pick(&mut h, popup, "Command palette…"));
+        assert_palette_open(&h);
+        // The opening input has ended and the palette survived several
+        // settled frames. Pick a genuinely inert point in the status bar,
+        // outside the palette and all actual clickable/drag hit regions.
+        let screen = h.raw.ctx.content_rect();
+        let palette = h.raw.ctx.memory(|memory| memory.area_rect(Id::unique("pho-typeset-palette"))).unwrap();
+        let hits = h.raw.ctx.interactive_rects_last_pass();
+        let y = screen.bottom() - theme::size::STATUS_BAR / 2.0 - theme::spacing::XS;
+        let outside = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65]
+            .into_iter()
+            .map(|fraction| pos2(screen.left() + fraction * screen.width(), y))
+            .find(|pos| !palette.contains(*pos) && hits.iter().all(|rect| !rect.expand(0.5).contains(*pos)))
+            .expect("inert status-bar target outside palette");
+        h.event(egui::Event::PointerMoved(outside));
+        assert!(h.raw.ctx.interactive_rects_last_pass().iter().all(|rect| !rect.expand(0.5).contains(outside)));
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: outside, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        }
+        assert_palette_closed(&h);
+        proof.unchanged(&h, &fixture, case);
+
+        // Reopen by the existing shortcut. Focus a stable, non-editing root
+        // first and verify the existing focus restoration after Escape.
+        let roots = h.roots();
+        let help = row(&roots, "Help");
+        h.at(help, egui::accesskit::Action::Focus);
+        let focus = help.widget.id;
+        assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(focus));
+        let command = egui::Modifiers::COMMAND;
+        h.event(egui::Event::ModifiersChanged(command));
+        for pressed in [true, false] {
+            h.event(egui::Event::Key { key: egui::Key::K, physical_key: None, pressed, repeat: false, modifiers: command });
+        }
+        h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        assert_palette_open(&h);
+        h.key(egui::Key::Escape);
+        assert_palette_closed(&h);
+        assert_eq!(h.raw.ctx.memory(|memory| memory.focused()), Some(focus));
+        proof.unchanged(&h, &fixture, case);
+
+        // Actual AT activation is still separate, not used as substitute
+        // for either pointer route or shortcut. Never send Enter/Compile.
+        let popup = h.open(RootMenu::View);
+        let rows = h.menu(popup);
+        h.at(row(&rows, "Command palette…"), egui::accesskit::Action::Click);
+        assert_palette_open(&h);
+        h.key(egui::Key::Escape);
+        assert_palette_closed(&h);
+        proof.unchanged(&h, &fixture, case);
     }
     assert!(i18n::set_language("en"));
 }
