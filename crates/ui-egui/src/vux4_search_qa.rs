@@ -1,0 +1,760 @@
+//! VUX-4 Search R0. Production shell, actual literal search and result rows;
+//! synthetic files and unsaved buffer only. Record paint/clip observations,
+//! not a redesign, native acceptance, regex/replace or a performance test.
+use super::*;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+const DISK_MAIN: &str = "Original source text.\n";
+const DIRTY_INSERT: &str = "🦀 K k kk\n";
+const OTHER: &str = "k\n";
+const TAIL_COUNT: usize = 64;
+const NEEDLE: &str = "tailneedle";
+const ABSENT: &str = "absent-synthetic-query";
+
+fn tail_line(n: usize) -> String {
+    format!("{NEEDLE} row {n:02} — Long synthetic preview: this deliberately extends the text beyond the panel width.")
+}
+fn tail_source() -> String {
+    (1..=TAIL_COUNT).map(|n| format!("{}\n", tail_line(n))).collect()
+}
+fn other_path() -> PathBuf {
+    Path::new("sections").join("other.tex")
+}
+fn tail_path() -> PathBuf {
+    Path::new("sections").join("long-search-results.tex")
+}
+fn dirty_main() -> String {
+    format!("{DIRTY_INSERT}{DISK_MAIN}")
+}
+fn hit_label(path: &Path, line: usize, col: usize, preview: &str) -> String {
+    format!("{}:{line}:{col}  {}", path.display(), preview.trim())
+}
+fn header_label(path: &Path, count: usize) -> String {
+    i18n::tf("{file}: {count} matches shown", &[("file", &path.display().to_string()), ("count", &count.to_string())])
+}
+fn status(count: usize, query: &str) -> String {
+    i18n::tf("{count} matches for “{query}”", &[("count", &count.to_string()), ("query", query)])
+}
+fn unicode_hits() -> [String; 3] {
+    [
+        hit_label(Path::new("main.tex"), 1, 3, DIRTY_INSERT),
+        hit_label(Path::new("main.tex"), 1, 5, DIRTY_INSERT),
+        hit_label(&other_path(), 1, 1, OTHER),
+    ]
+}
+fn tail_hit(n: usize) -> String {
+    hit_label(&tail_path(), n, 1, &tail_line(n))
+}
+
+struct SearchFixture {
+    root: tempfile::TempDir,
+    project: PathBuf,
+    files: Vec<(PathBuf, Vec<u8>)>,
+}
+impl SearchFixture {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("synthetic-search-workspace");
+        fs::create_dir_all(project.join("sections")).unwrap();
+        let files = vec![
+            (PathBuf::from("main.tex"), DISK_MAIN.as_bytes().to_vec()),
+            (other_path(), OTHER.as_bytes().to_vec()),
+            (tail_path(), tail_source().into_bytes()),
+            (PathBuf::from("pho-typeset.toml"), b"main = \"main.tex\"\n".to_vec()),
+            (PathBuf::from("main.pdf"), super::super::synthetic_text_preview_pdf("PHOTypesetSample")),
+        ];
+        for (path, bytes) in &files {
+            fs::write(project.join(path), bytes).unwrap();
+        }
+        Self { root, project, files }
+    }
+    fn app(&self, no_project: bool) -> PhoTypesetApp {
+        let mut app = PhoTypesetApp::empty();
+        app.line_editor = Some(line_editor::LineEditor::default());
+        app.session = Session::with_recovery(self.root.path().join("recovery"));
+        app.autosave = false;
+        app.build_on_save = false;
+        if !no_project {
+            assert!(app.open_project(self.project.clone(), None, false));
+            app.session.execute("file.insert", &json!({"offset":0,"text":DIRTY_INSERT})).unwrap();
+            app.load_pdf();
+            let outline = app.session.execute("project.outline", &json!({})).unwrap();
+            app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
+            app.outline_revision = Some(app.session.revision());
+        }
+        app.screen = Screen::Editor;
+        app.pane_layout = PaneLayout::Split;
+        app.editor_mode = EditorMode::Source;
+        app.toast = None;
+        app
+    }
+    fn unchanged(&self, app: &PhoTypesetApp, proof: &Proof) {
+        assert!(app.line_editor.is_some() && !app.editor_mode.is_visual());
+        assert!(!app.build_trusted && !app.autosave && !app.build_on_save && !app.session.status().is_running());
+        assert!(app.pending.is_none() && !app.quit_approved && !app.dialog_open() && !app.palette.is_open());
+        assert_eq!(app.session.revision(), proof.revision, "search must not edit source");
+        if proof.no_project {
+            assert!(app.session.project().is_none() && app.session.documents().is_empty());
+            assert!(app.current_pdf_key().is_none());
+        } else {
+            assert_eq!(app.session.project().unwrap().root(), self.project.canonicalize().unwrap());
+            let docs = app.session.documents();
+            let main = docs.iter().find(|d| d.relative == "main.tex").unwrap();
+            assert!(main.dirty && main.text == dirty_main());
+            // Search navigation may open only the two real target documents;
+            // all opened targets other than the intentional dirty main are clean.
+            for doc in docs.iter().filter(|d| d.relative != "main.tex") {
+                let rel = doc.path.strip_prefix(self.project.canonicalize().unwrap()).unwrap();
+                assert!(rel == other_path() || rel == tail_path());
+                let bytes = self.files.iter().find(|(p, _)| p == rel).unwrap();
+                assert!(!doc.dirty && doc.text.as_bytes() == bytes.1);
+            }
+            assert!(app.pending_pdf_load.is_none() && app.pdf.reading_texture_ready_for_test());
+            assert_eq!(app.current_pdf_key(), proof.pdf_key);
+            assert_eq!(app.pdf.display_generation(), proof.generation);
+            assert_eq!(app.pdf_freshness, proof.freshness);
+        }
+        let mut seen = Vec::new();
+        let mut pending = vec![self.project.clone()];
+        while let Some(dir) = pending.pop() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_type().unwrap().is_dir() {
+                    pending.push(entry.path());
+                } else {
+                    assert!(entry.file_type().unwrap().is_file());
+                    seen.push(entry.path());
+                }
+            }
+        }
+        let mut expected = self.files.iter().map(|(p, _)| self.project.join(p)).collect::<Vec<_>>();
+        expected.sort();
+        seen.sort();
+        assert_eq!(seen, expected);
+        for (path, bytes) in &self.files {
+            assert_eq!(fs::read(self.project.join(path)).unwrap(), *bytes);
+        }
+    }
+}
+
+struct Proof {
+    revision: u64,
+    no_project: bool,
+    pdf_key: Option<crate::editor::PdfCacheKey>,
+    generation: u64,
+    freshness: PdfFreshness,
+}
+impl Proof {
+    fn new(app: &PhoTypesetApp) -> Self {
+        Self {
+            revision: app.session.revision(),
+            no_project: app.session.project().is_none(),
+            pdf_key: app.current_pdf_key(),
+            generation: app.pdf.display_generation(),
+            freshness: app.pdf_freshness,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Target {
+    label: String,
+    role: egui::Role,
+    id: egui::accesskit::NodeId,
+    tree: egui::accesskit::TreeId,
+    w: egui::WidgetRect,
+    at_rect: Option<egui::Rect>,
+    disabled: bool,
+    focused: bool,
+    toggled: Option<egui::accesskit::Toggled>,
+}
+fn rect_value(rect: egui::Rect) -> Value {
+    if rect.is_finite() { json!([rect.left(), rect.top(), rect.right(), rect.bottom()]) } else { Value::Null }
+}
+impl Target {
+    fn full(&self, screen: egui::Rect) -> bool {
+        self.w.rect.is_positive()
+            && self.w.interact_rect.is_positive()
+            && screen.expand(0.5).contains_rect(self.w.rect)
+            && self.w.interact_rect.expand(0.5).contains_rect(self.w.rect)
+    }
+    fn hit(&self, screen: egui::Rect) -> bool {
+        !self.disabled && self.w.enabled && self.w.sense.senses_click() && self.full(screen) && self.w.interact_rect.contains(self.w.rect.center())
+    }
+    fn record(&self, screen: egui::Rect) -> Value {
+        json!({"label":self.label, "role":format!("{:?}",self.role),"at_id":self.id.0,"root_tree":self.tree==egui::accesskit::TreeId::ROOT,
+            "at_bounds":self.at_rect.map(rect_value),"widget_bounds":rect_value(self.w.rect),"clipped_interact_rect":rect_value(self.w.interact_rect),
+            "disabled":self.disabled,"widget_enabled":self.w.enabled,"focused":self.focused,"toggled":self.toggled.map(|v|format!("{v:?}")),"full_geometry":self.full(screen),"full_pointer_hit":self.hit(screen)})
+    }
+}
+
+struct SearchHarness {
+    h: Harness<'static, PhoTypesetApp>,
+    capture: Rc<Cell<bool>>,
+    ids: Rc<RefCell<Vec<egui::Id>>>,
+}
+impl SearchHarness {
+    fn new(case: Case, fixture: &SearchFixture, no_project: bool, raster: bool) -> Self {
+        assert!(i18n::set_language(case.language));
+        let ctx = crate::snapshots::context();
+        crate::window_chrome::configure_for_test(&ctx, true, false);
+        let b = Harness::builder()
+            .with_context(ctx)
+            .with_size(vec2(case.width as f32, case.height as f32))
+            .with_pixels_per_point(case.scale())
+            .with_theme(case.theme)
+            .with_step_dt(1. / 60.)
+            .with_render_cursor(false);
+        let b = if raster { b.wgpu() } else { b };
+        let capture = Rc::new(Cell::new(false));
+        let ids = Rc::new(RefCell::new(Vec::new()));
+        let (want, record) = (capture.clone(), ids.clone());
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut h = b.build_ui_state(
+            move |ui, app: &mut PhoTypesetApp| {
+                let mark = want.get().then(|| ui.ctx().pass_mark());
+                app.logic(ui.ctx(), &mut frame);
+                app.ui(ui, &mut frame);
+                if let Some(mark) = mark {
+                    *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
+                }
+            },
+            fixture.app(no_project),
+        );
+        let viewport = h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+        viewport.native_pixels_per_point = Some(case.scale());
+        viewport.focused = Some(true);
+        viewport.maximized = Some(false);
+        viewport.minimized = Some(false);
+        viewport.fullscreen = Some(false);
+        viewport.monitor_size = Some(vec2(2560., 1440.));
+        if no_project {
+            for _ in 0..6 {
+                step(&mut h);
+            }
+        } else {
+            settled(&mut h, case);
+        }
+        assert_eq!(h.ctx.viewport_rect().size(), vec2(case.width as f32, case.height as f32));
+        assert!((h.ctx.pixels_per_point() - case.scale()).abs() < 0.001);
+        assert_eq!(h.ctx.global_style().visuals.dark_mode, case.theme == egui::Theme::Dark);
+        assert!(crate::window_chrome::active(&h.ctx));
+        Self { h, capture, ids }
+    }
+    fn frames(&mut self) {
+        for _ in 0..4 {
+            step(&mut self.h);
+        }
+    }
+    fn event(&mut self, e: egui::Event) {
+        self.h.input_mut().events.push(e);
+        self.frames();
+    }
+    fn key(&mut self, key: egui::Key) {
+        self.activation(key, egui::Modifiers::NONE, None);
+    }
+    fn activation(&mut self, key: egui::Key, mods: egui::Modifiers, text: Option<&str>) {
+        self.event(egui::Event::ModifiersChanged(mods));
+        self.h.input_mut().events.push(egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods });
+        if let Some(text) = text {
+            self.h.input_mut().events.push(egui::Event::Text(text.to_owned()));
+        }
+        self.frames();
+        self.event(egui::Event::Key { key, physical_key: Some(key), pressed: false, repeat: false, modifiers: mods });
+        self.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    }
+    fn all(&mut self) -> Vec<Target> {
+        self.capture.set(true);
+        step(&mut self.h);
+        self.capture.set(false);
+        let ids = self.ids.borrow();
+        let scale = self.h.ctx.pixels_per_point();
+        let mut nodes = vec![self.h.kittest_state().root()];
+        let mut result = Vec::new();
+        while let Some(node) = nodes.pop() {
+            nodes.extend(node.children().collect::<Vec<_>>().into_iter().rev());
+            let Some(label) = node.label().or_else(|| node.accesskit_node().value().map(|v| v.to_string())) else { continue };
+            let (id, tree) = node.locate();
+            let Some(egui_id) = ids.iter().copied().find(|w| w.accesskit_id() == id) else { continue };
+            let Some(w) = self.h.ctx.widget_rect_last_pass(egui_id) else { continue };
+            let w = self.h.ctx.layer_transform_to_global(w.layer_id).map_or(w, |t| w.transform(t));
+            let at_rect = node
+                .bounding_box()
+                .map(|r| egui::Rect::from_min_max(pos2(r.x0 as f32 / scale, r.y0 as f32 / scale), pos2(r.x1 as f32 / scale, r.y1 as f32 / scale)));
+            result.push(Target {
+                label,
+                role: node.role(),
+                id,
+                tree,
+                w,
+                at_rect,
+                disabled: node.is_disabled(),
+                focused: node.is_focused(),
+                toggled: node.accesskit_node().toggled(),
+            });
+        }
+        result
+    }
+    fn target(&mut self, role: egui::Role, label: &str) -> Target {
+        let found = self.all().into_iter().filter(|n| n.role == role && n.label == label).collect::<Vec<_>>();
+        assert_eq!(found.len(), 1, "expected unique {role:?} {label:?}");
+        found.into_iter().next().unwrap()
+    }
+    fn named(&mut self, label: &str) -> Target {
+        let found = self.all().into_iter().filter(|n| n.label == label).collect::<Vec<_>>();
+        assert_eq!(found.len(), 1, "expected unique named {label:?}");
+        found.into_iter().next().unwrap()
+    }
+    fn at(&mut self, target: &Target, action: egui::accesskit::Action) {
+        self.event(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action,
+            target_node: target.id,
+            target_tree: target.tree,
+            data: None,
+        }));
+    }
+    fn pointer(&mut self, target: &Target) {
+        assert!(target.hit(self.h.ctx.content_rect()), "actual pointer target clipped: {} {:?}", target.label, target.w.interact_rect);
+        let pos = target.w.rect.center();
+        self.event(egui::Event::PointerMoved(pos));
+        assert!(self.h.ctx.read_response(target.w.id).is_some_and(|r| r.hovered()), "actual pointer hover {}", target.label);
+        for pressed in [true, false] {
+            self.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        }
+    }
+    fn query(&mut self) -> Target {
+        self.target(egui::Role::TextInput, i18n::t("Find in project"))
+    }
+    fn query_value(&self) -> String {
+        self.h.get_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project")).accesskit_node().value().unwrap_or_default().to_string()
+    }
+    fn open(&mut self) -> bool {
+        let rail = self.target(egui::Role::Tab, i18n::t("Project search"));
+        self.pointer(&rail);
+        assert!(self.h.state().show_left && self.h.state().side_tab == SideTab::Search);
+        self.query().focused
+    }
+    fn toggle(&mut self, label: &'static str, expected: bool, by_pointer: bool) {
+        let control = self.target(egui::Role::CheckBox, i18n::t(label));
+        assert_eq!(control.toggled, Some(if expected { egui::accesskit::Toggled::False } else { egui::accesskit::Toggled::True }));
+        if by_pointer {
+            self.pointer(&control);
+        } else {
+            self.at(&control, egui::accesskit::Action::Click);
+        }
+        assert_eq!(
+            self.target(egui::Role::CheckBox, i18n::t(label)).toggled,
+            Some(if expected { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False })
+        );
+    }
+    fn set_query(&mut self, text: &str) {
+        let q = self.query();
+        self.pointer(&q);
+        assert!(self.query().focused);
+        self.key(egui::Key::End);
+        let len = self.query_value().chars().count();
+        for _ in 0..len {
+            self.key(egui::Key::Backspace);
+        }
+        assert_eq!(self.query_value(), "");
+        if !text.is_empty() {
+            self.event(egui::Event::Text(text.to_owned()));
+        }
+        assert_eq!(self.query_value(), text);
+    }
+    fn has(&self, label: &str) -> bool {
+        self.h.query_by_label(label).is_some()
+    }
+    fn submit(&mut self, keyboard: bool, count: usize, query: &str) -> bool {
+        if keyboard {
+            let q = self.query();
+            if !q.focused {
+                self.pointer(&q);
+            }
+            self.key(egui::Key::Enter);
+        } else {
+            let button = self.target(egui::Role::Button, i18n::t("Search"));
+            self.pointer(&button);
+        }
+        // Fast synthetic jobs need not show a Cancel frame. Never inject a
+        // running/report flag or call an unobserved Cancel action.
+        let label = status(count, query);
+        let mut pending = false;
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            pending |= self.h.query_by_role_and_label(egui::Role::Button, i18n::t("Cancel search")).is_some();
+            if self.has(&label) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "literal search did not publish expected {label:?}");
+            step(&mut self.h);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        self.frames();
+        assert!(self.has(&label));
+        pending
+    }
+    fn unicode(&mut self) -> bool {
+        self.toggle("Match case (Aa)", false, true);
+        self.toggle("Whole word", true, false);
+        self.set_query("k");
+        let pending = self.submit(true, 3, "k");
+        self.assert_unicode();
+        pending
+    }
+    fn assert_unicode(&mut self) {
+        self.named(&header_label(Path::new("main.tex"), 2));
+        self.named(&header_label(&other_path(), 1));
+        for name in unicode_hits() {
+            let r = self.target(egui::Role::ListItem, &name);
+            assert!(!r.disabled);
+        }
+    }
+    fn active(&self, path: &Path, offset: usize, dirty: bool) {
+        let app = self.h.state();
+        let doc = app.session.active_document().unwrap();
+        assert!(doc.path.ends_with(path) && doc.dirty == dirty);
+        assert_eq!(app.cursor_char, offset);
+    }
+    fn focus_result(&mut self, label: &str) {
+        let row = self.target(egui::Role::ListItem, label);
+        self.at(&row, egui::accesskit::Action::Focus);
+        assert!(self.target(egui::Role::ListItem, label).focused);
+    }
+    fn reach_tail(&mut self, keyboard: bool) -> (Target, bool) {
+        let first = tail_hit(1);
+        let last = tail_hit(TAIL_COUNT);
+        let tail = self.target(egui::Role::ListItem, &last);
+        let initially_clipped = !tail.full(self.h.ctx.content_rect());
+        assert!(initially_clipped, "long fixture must start with tail clipped");
+        if keyboard {
+            self.focus_result(&first);
+            self.key(egui::Key::End);
+        } else {
+            let first = self.target(egui::Role::ListItem, &first);
+            assert!(first.hit(self.h.ctx.content_rect()));
+            self.event(egui::Event::PointerMoved(first.w.rect.center()));
+            for _ in 0..16 {
+                if self.target(egui::Role::ListItem, &last).hit(self.h.ctx.content_rect()) {
+                    break;
+                }
+                self.event(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0., -240.),
+                    modifiers: egui::Modifiers::NONE,
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                });
+            }
+        }
+        let tail = self.target(egui::Role::ListItem, &last);
+        assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable");
+        if keyboard {
+            assert!(tail.focused, "End must focus actual visible tail");
+        }
+        (tail, initially_clipped)
+    }
+}
+
+// Inspect actual text shapes. Elided result preview is an observation, not
+// an assurance that the full accessible name paints. Full glyph bounds must
+// be checked against both the live row and the actual shape clip.
+fn paint(h: &Harness<'_, PhoTypesetApp>, target: &Target, display: &str) -> Value {
+    fn visit(shape: &egui::Shape, clip: egui::Rect, target: egui::Rect, display: &str, out: &mut Vec<Value>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                let rect = t.galley.mesh_bounds.translate(t.pos.to_vec2());
+                if t.galley.text() == display && target.expand(1.).contains(rect.center()) {
+                    out.push(json!({"glyph_bounds":rect_value(rect),"clip":rect_value(clip),"elided":t.galley.elided,
+                        "inside_row":target.expand(0.5).contains_rect(rect),"inside_clip":clip.expand(0.5).contains_rect(rect)}));
+                }
+            }
+            egui::Shape::Vec(shapes) => {
+                for s in shapes {
+                    visit(s, clip, target, display, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for s in &h.output().shapes {
+        visit(&s.shape, s.clip_rect, target.w.rect, display, &mut out);
+    }
+    json!({"display":display,"actual_painted_matches":out})
+}
+fn measured(h: &mut SearchHarness, t: Target, display: &str) -> Value {
+    let mut r = t.record(h.h.ctx.content_rect());
+    r["paint"] = paint(&h.h, &t, display);
+    r
+}
+fn geometry(h: &mut SearchHarness, case: Case, view: View, opened_focus: bool, pending_seen: bool) -> Value {
+    let q = h.query();
+    let screen = h.h.ctx.content_rect();
+    let no_project = view == View::NoProject;
+    assert_eq!(q.disabled, no_project);
+    assert!(q.w.rect.is_finite() && q.w.rect.is_positive());
+    let query = h.query_value();
+    let mut items = Vec::new();
+    let display = if query.is_empty() { i18n::t("Search project") } else { &query };
+    items.push(measured(h, q, display));
+    for name in ["Match case (Aa)", "Whole word"] {
+        let t = h.target(egui::Role::CheckBox, i18n::t(name));
+        assert_eq!(t.disabled, no_project);
+        items.push(measured(h, t, i18n::t(name)));
+    }
+    let button = h.target(egui::Role::Button, i18n::t("Search"));
+    assert_eq!(button.disabled, no_project || query.is_empty());
+    items.push(measured(h, button, i18n::t("Search")));
+    let hide = h.target(egui::Role::Button, i18n::t("Hide panel"));
+    items.push(hide.record(screen));
+    let rail = h.target(egui::Role::Tab, i18n::t("Project search"));
+    items.push(rail.record(screen));
+    let stat = match view {
+        View::Idle => i18n::t("Search source files and unsaved edits in this project.").to_owned(),
+        View::NoProject => i18n::t("Open a project to search its source files.").to_owned(),
+        View::NoResults => status(0, ABSENT),
+        View::Populated => status(3, "k"),
+        View::LongTail => status(TAIL_COUNT, NEEDLE),
+    };
+    let st = h.named(&stat);
+    items.push(measured(h, st, &stat));
+    if view == View::NoResults {
+        for name in ["No matches", "No matches were returned for these search options."] {
+            let t = h.named(i18n::t(name));
+            items.push(measured(h, t, i18n::t(name)));
+        }
+    } else if view == View::Populated {
+        for (path, count) in [(PathBuf::from("main.tex"), 2), (other_path(), 1)] {
+            let t = h.named(&header_label(&path, count));
+            let display = format!("{} ({count})", path.display());
+            items.push(measured(h, t, &display));
+        }
+        for (label, display) in unicode_hits().into_iter().zip(["1:3  🦀 K k kk", "1:5  🦀 K k kk", "1:1  k"]) {
+            let t = h.target(egui::Role::ListItem, &label);
+            items.push(measured(h, t, display));
+        }
+    } else if view == View::LongTail {
+        let t = h.named(&header_label(&tail_path(), TAIL_COUNT));
+        items.push(measured(h, t, &format!("{} ({TAIL_COUNT})", tail_path().display())));
+        for n in 1..=TAIL_COUNT {
+            let t = h.target(egui::Role::ListItem, &tail_hit(n));
+            items.push(measured(h, t, &format!("{n}:1  {}", tail_line(n))));
+        }
+    }
+    assert!(h.h.state().show_left && h.h.state().side_tab == SideTab::Search);
+    json!({"case":case.metadata(),"view":view.name(),"controls":items,"query":query,"opening_query_focus":opened_focus,
+        "pending_frame_seen":pending_seen,"pdf_freshness":format!("{:?}",h.h.state().pdf_freshness),"display_generation":h.h.state().pdf.display_generation(),
+        "pane_radius":theme::radius::PANE,"pane_gap":theme::size::UNIT,"viewport":rect_value(screen),"source_and_disk_invariants_checked":true})
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum View {
+    Idle,
+    NoResults,
+    Populated,
+    LongTail,
+    NoProject,
+}
+impl View {
+    const COMPACT: [Self; 5] = [Self::Idle, Self::NoResults, Self::Populated, Self::LongTail, Self::NoProject];
+    fn name(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::NoResults => "no-results",
+            Self::Populated => "unicode-dirty-grouped",
+            Self::LongTail => "long-scroll-tail",
+            Self::NoProject => "no-project",
+        }
+    }
+}
+fn setup(h: &mut SearchHarness, view: View) -> (bool, bool) {
+    let focused = h.open();
+    let mut pending = false;
+    match view {
+        View::Idle | View::NoProject => {}
+        View::NoResults => {
+            h.set_query(ABSENT);
+            pending = h.submit(false, 0, ABSENT);
+        }
+        View::Populated => pending = h.unicode(),
+        View::LongTail => {
+            h.set_query(NEEDLE);
+            pending = h.submit(false, TAIL_COUNT, NEEDLE);
+            h.reach_tail(true);
+        }
+    }
+    (focused, pending)
+}
+
+#[test]
+fn vux4_search_r0_populated_geometry() {
+    let mut matrix = cases(&COMPACT, &[100, 125, 150]);
+    matrix.extend(cases(&[(1920, 1080)], &[100]));
+    assert_eq!(matrix.len(), 28);
+    for case in matrix {
+        let fixture = SearchFixture::new();
+        let mut h = SearchHarness::new(case, &fixture, false, false);
+        let proof = Proof::new(h.h.state());
+        let (focus, pending) = setup(&mut h, View::Populated);
+        fixture.unchanged(h.h.state(), &proof);
+        let record = geometry(&mut h, case, View::Populated, focus, pending);
+        fixture.unchanged(h.h.state(), &proof);
+        eprintln!("VUX4_SEARCH_GEOMETRY {}", serde_json::to_string(&record).unwrap());
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
+    let matrix = cases(&[(900, 600), (1920, 1080)], &[100]);
+    assert_eq!(matrix.len(), 8);
+    for case in matrix {
+        let fixture = SearchFixture::new();
+        let mut h = SearchHarness::new(case, &fixture, false, false);
+        let proof = Proof::new(h.h.state());
+        let (focus, mut pending) = setup(&mut h, View::Populated);
+        let [first, second, third] = unicode_hits();
+        h.focus_result(&first);
+        for (direction, target) in [(egui::Key::ArrowDown, &second), (egui::Key::ArrowDown, &third), (egui::Key::ArrowUp, &second)] {
+            h.key(direction);
+            assert!(h.target(egui::Role::ListItem, target).focused);
+        }
+        h.activation(egui::Key::Enter, egui::Modifiers::NONE, Some("\n"));
+        h.active(Path::new("main.tex"), 4, true);
+        fixture.unchanged(h.h.state(), &proof);
+        h.focus_result(&third);
+        h.activation(egui::Key::Space, egui::Modifiers::NONE, Some(" "));
+        h.active(&other_path(), 0, false);
+        fixture.unchanged(h.h.state(), &proof);
+        h.focus_result(&first);
+        h.activation(egui::Key::Space, egui::Modifiers::ALT, Some("\u{a0}"));
+        h.active(Path::new("main.tex"), 2, true);
+        fixture.unchanged(h.h.state(), &proof);
+        let row = h.target(egui::Role::ListItem, &second);
+        h.pointer(&row);
+        h.active(Path::new("main.tex"), 4, true);
+        fixture.unchanged(h.h.state(), &proof);
+        // Options invalidate the rendered report; explicit search is required.
+        h.toggle("Whole word", false, true);
+        assert!(!h.has(&status(3, "k")) && !h.has(&header_label(Path::new("main.tex"), 2)));
+        pending |= h.submit(false, 5, "k");
+        h.named(&header_label(Path::new("main.tex"), 4));
+        h.toggle("Match case (Aa)", true, false);
+        assert!(!h.has(&status(5, "k")));
+        pending |= h.submit(false, 4, "k");
+        h.named(&header_label(Path::new("main.tex"), 3));
+        h.set_query(ABSENT);
+        assert!(!h.has(&status(4, "k")) && !h.has(&header_label(Path::new("main.tex"), 3)));
+        pending |= h.submit(true, 0, ABSENT);
+        assert!(h.has(i18n::t("No matches")));
+        let hide = h.target(egui::Role::Button, i18n::t("Hide panel"));
+        h.pointer(&hide);
+        assert!(!h.h.state().show_left);
+        assert!(h.h.query_by_role_and_label(egui::Role::TextInput, i18n::t("Find in project")).is_none());
+        let reopened_focus = h.open();
+        assert_eq!(h.query_value(), ABSENT);
+        assert!(h.has(&status(0, ABSENT)));
+        h.set_query(NEEDLE);
+        assert!(!h.has(&status(0, ABSENT)));
+        pending |= h.submit(false, TAIL_COUNT, NEEDLE);
+        let (tail, clipped) = h.reach_tail(false);
+        h.pointer(&tail);
+        let offset = (1..TAIL_COUNT).map(|n| tail_line(n).chars().count() + 1).sum();
+        h.active(&tail_path(), offset, false);
+        fixture.unchanged(h.h.state(), &proof);
+        eprintln!(
+            "VUX4_SEARCH_FLOW {}",
+            json!({"case":case.metadata(),"open_focus":focus,"reopen_focus":reopened_focus,"pending_frame_seen":pending,
+            "unicode_arrows_enter_space_alt_space_no_leak":true,"pointer_result":true,"toggle_query_invalidation":true,"close_reopen_retained_query":true,
+            "tail_initially_clipped":clipped,"physical_wheel_tail_and_open":true,"source_and_disk_invariants":true})
+        );
+    }
+    // Actual no-project editor path is independently disabled (no project opened).
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 600, percent: 125, language, theme };
+        let fixture = SearchFixture::new();
+        let mut h = SearchHarness::new(case, &fixture, true, false);
+        let proof = Proof::new(h.h.state());
+        let (focus, pending) = setup(&mut h, View::NoProject);
+        let record = geometry(&mut h, case, View::NoProject, focus, pending);
+        fixture.unchanged(h.h.state(), &proof);
+        eprintln!("VUX4_SEARCH_DISABLED {}", record);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+fn private_search_output() -> PathBuf {
+    let out = PathBuf::from(std::env::var_os("VUX4_SEARCH_PICTURES").expect("provide fresh ignored target/vux4-search-* directory"));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    assert!(fs::symlink_metadata(&root).unwrap().is_dir());
+    let meta = fs::symlink_metadata(&out).unwrap();
+    assert!(meta.is_dir());
+    let out = out.canonicalize().unwrap();
+    assert_eq!(out.parent(), Some(root.canonicalize().unwrap().as_path()));
+    assert!(out.file_name().unwrap().to_string_lossy().starts_with("vux4-search-"));
+    assert!(fs::read_dir(&out).unwrap().next().is_none());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(meta.permissions().mode() & 0o077, 0);
+    }
+    out
+}
+#[test]
+#[ignore = "writes VUX-4 Search R0 synthetic evidence in fresh private ignored directory"]
+fn vux4_search_r0_pictures() {
+    assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
+    assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
+    let out = private_search_output();
+    let mut matrix = Vec::new();
+    for view in View::COMPACT {
+        matrix.extend(cases(&[(900, 600)], &[100]).into_iter().map(|c| (view, c)));
+    }
+    matrix.extend(cases(&[(1920, 1080)], &[100]).into_iter().map(|c| (View::Populated, c)));
+    matrix.extend(cases(&[(900, 600)], &[125, 150]).into_iter().map(|c| (View::Populated, c)));
+    assert_eq!(matrix.len(), 32);
+    write_json(
+        &out.join("plan.json"),
+        &json!(
+            matrix
+                .iter()
+                .map(|(view, case)| json!({"case":case.metadata(),"view":view.name(),"name":format!("search-{}-{}",view.name(),case.name())}))
+                .collect::<Vec<_>>()
+        ),
+    );
+    let fixture = SearchFixture::new();
+    for (path, bytes) in &fixture.files {
+        let name = format!("fixture-{}", path.to_string_lossy().replace(['/', '\\'], "-"));
+        let mut f = fs::OpenOptions::new().create_new(true).write(true).open(out.join(name)).unwrap();
+        f.write_all(bytes).unwrap();
+    }
+    let mut dirty = fs::OpenOptions::new().create_new(true).write(true).open(out.join("fixture-dirty-main.txt")).unwrap();
+    dirty.write_all(dirty_main().as_bytes()).unwrap();
+    drop(dirty);
+    drop(fixture);
+    let _gpu = crate::snapshots::gpu_lock();
+    for (view, case) in matrix {
+        let start = Instant::now();
+        let fixture = SearchFixture::new();
+        let mut h = SearchHarness::new(case, &fixture, view == View::NoProject, true);
+        let proof = Proof::new(h.h.state());
+        let (focus, pending) = setup(&mut h, view);
+        h.event(egui::Event::PointerGone);
+        fixture.unchanged(h.h.state(), &proof);
+        let mut record = geometry(&mut h, case, view, focus, pending);
+        let image = crate::snapshots::render(&mut h.h).expect("actual renderer required");
+        assert_eq!(image.dimensions(), (case.width * case.percent / 100, case.height * case.percent / 100));
+        let name = format!("search-{}-{}", view.name(), case.name());
+        let mut f = fs::OpenOptions::new().create_new(true).write(true).open(out.join(format!("{name}.png"))).unwrap();
+        image.write_to(&mut f, image::ImageFormat::Png).unwrap();
+        f.flush().unwrap();
+        fixture.unchanged(h.h.state(), &proof);
+        record["elapsed_ms"] = json!(start.elapsed().as_millis());
+        write_json(&out.join(format!("{name}.json")), &record);
+        eprintln!("VUX4 Search capture PASS {name} {}x{}", image.width(), image.height());
+    }
+    assert!(i18n::set_language("en"));
+}
