@@ -102,6 +102,29 @@ impl HistoryProof {
         }
     }
 
+    /// Evidence metadata refers only to synthetic relative paths and
+    /// exact local fixture bytes, not temp project roots or user data.
+    fn metadata(&self, f: &HistoryFixture) -> Value {
+        let digest = |bytes: &[u8]| json!({"sha256":pho_typeset_engine::review_exchange::source_digest(bytes),"bytes":bytes.len()});
+        let disk_files = f.fixture.before.iter().map(|(name, bytes)| json!({"relative":name,"content":digest(bytes)})).collect::<Vec<_>>();
+        let snapshots = self
+            .snapshots
+            .iter()
+            .map(|(id, files)| {
+                json!({
+                    "id":id,
+                    "files":files.iter().map(|(path,text)| {
+                        assert!(!path.is_absolute());
+                        json!({"relative":path,"content":digest(text.as_bytes())})
+                    }).collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        json!({"versions":f.versions,"entries":self.entries["entries"],"snapshots":snapshots,"disk_files":disk_files,
+            "dirty_buffer":digest(self.text.as_bytes()),"revision":self.revision,"caret":self.caret,"cursor":self.cursor,
+            "pdf_fingerprint":self.pdf_key.fingerprint,"pdf_generation":self.pdf_generation})
+    }
+
     fn unchanged(&self, h: &HistoryHarness, f: &HistoryFixture) {
         let app = h.raw.state();
         let doc = app.session.active_document().unwrap();
@@ -621,7 +644,8 @@ fn vux4_history_populated_geometry_baseline() {
         let mut h = HistoryHarness::new(case, app, false);
         let proof = HistoryProof::new(&h, &f);
         h.open_history();
-        let record = populated_geometry(&mut h, case);
+        let mut record = populated_geometry(&mut h, case);
+        record["fixture"] = proof.metadata(&f);
         proof.unchanged(&h, &f);
         h.key(egui::Key::Escape);
         assert!(h.raw.state().history_view.is_none());
@@ -758,6 +782,7 @@ fn vux4_history_real_pointer_keyboard_compare_and_cancel() {
         }
         assert!(h.raw.state().history_view.is_none());
         proof.unchanged(&h, &f);
+        eprintln!("VUX4 HISTORY CONTROL_PROOF {}", json!({"case":case.metadata(),"fixture":proof.metadata(&f),"unchanged":true}));
         eprintln!("VUX4 HISTORY CONTROLS PASS {}", case.name());
     }
     assert!(i18n::set_language("en"));
@@ -857,6 +882,9 @@ fn vux4_history_pictures() {
         &out.join("plan.json"),
         &json!(matrix.iter().map(|&(p, c)| json!({"name":name(p,c),"state":p.name(),"case":c.metadata()})).collect::<Vec<_>>()),
     );
+    let mut pdf = fs::OpenOptions::new().write(true).create_new(true).open(out.join("fixture-main.pdf")).unwrap();
+    pdf.write_all(&super::super::synthetic_text_preview_pdf("PHOTypesetSample")).unwrap();
+    pdf.flush().unwrap();
     let _gpu = crate::snapshots::gpu_lock();
     for (picture, case) in matrix {
         let (f, app) = HistoryFixture::new();
@@ -880,7 +908,7 @@ fn vux4_history_pictures() {
         proof.unchanged(&h, &f);
         write_json(
             &out.join(format!("{name}.json")),
-            &json!({"name":name,"state":picture.name(),"case":case.metadata(),"controls":controls,"source_disk_snapshots_unchanged":true}),
+            &json!({"name":name,"state":picture.name(),"case":case.metadata(),"controls":controls,"fixture":proof.metadata(&f),"source_disk_snapshots_unchanged":true}),
         );
         eprintln!("VUX4 HISTORY PICTURE PASS {name}");
     }
