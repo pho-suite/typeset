@@ -427,10 +427,7 @@ impl PhoTypesetApp {
             let views = [Entry::new(false, i18n::t("Problems")), Entry::new(true, i18n::t("Raw log"))];
             components::segmented(ui, i18n::t("Log view"), &mut self.log_raw, &views);
             if self.log_raw {
-                let (kind, density) = (components::Kind::Ghost, components::Density::Compact);
-                if components::button_with(ui, i18n::t("Copy log"), kind, None, density, true).clicked() {
-                    ui.ctx().copy_text(self.session.log_text().to_owned());
-                }
+                copy_log_button(ui, self.session.log_text());
             }
         });
         if self.log_raw {
@@ -976,6 +973,17 @@ fn sync_failure_message<T>(result: &SyncResult<T>) -> &'static str {
     }
 }
 
+/// Never request an empty clipboard write from the idle/empty Raw log.
+/// Whitespace-only and all other nonempty logs remain exact, copyable text.
+fn copy_log_button(ui: &mut Ui, log: &str) {
+    let (kind, density) = (components::Kind::Ghost, components::Density::Compact);
+    let available = !log.is_empty();
+    let button = components::button_with(ui, i18n::t("Copy log"), kind, None, density, available);
+    if available && button.clicked() {
+        ui.ctx().copy_text(log.to_owned());
+    }
+}
+
 /// A log line with every occurrence of `query` (lower case; empty for none) on the search fill.
 /// Matching ignores case by comparing lower-cased text where it keeps byte offsets (ASCII and
 /// most scripts); a line whose lower case changes length is shown without marks.
@@ -1041,6 +1049,53 @@ fn log_search_marks_every_match_ignoring_case() {
         .collect();
     assert_eq!(marked, vec!["Error", "error"]);
     assert_eq!(job.text, "Error: undefined error here");
+}
+
+/// Standalone kit component input only: no Session, compiler, fabricated
+/// report, native clipboard or provider. The real Copy button must retain
+/// the entire nonempty payload, including a whitespace-only log.
+#[test]
+fn vux5_log_copy_r1_nonempty_component_exact_payload() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    assert!(i18n::set_language("en"));
+    for payload in ["  Synthetic warning\n  second line: đ\r\n", " \n\t"] {
+        for pointer in [true, false] {
+            let ctx = crate::snapshots::context();
+            let mut h = Harness::builder()
+                .with_context(ctx)
+                .with_size(vec2(420.0, 200.0))
+                .with_step_dt(1.0 / 60.0)
+                .build_ui_state(|ui, text: &mut String| copy_log_button(ui, text), payload.to_owned());
+            for _ in 0..4 {
+                crate::fonts::pho_input(&h.ctx);
+                h.step();
+                assert!(h.output().platform_output.commands.is_empty());
+            }
+            let button = h.get_by_role_and_label(egui::Role::Button, i18n::t("Copy log"));
+            assert!(!button.accesskit_node().is_disabled());
+            if pointer {
+                button.click();
+            } else {
+                button.click_accesskit();
+            }
+            let mut commands = Vec::new();
+            for _ in 0..6 {
+                crate::fonts::pho_input(&h.ctx);
+                h.step();
+                commands.extend(h.output().platform_output.commands.iter().cloned());
+            }
+            assert_eq!(commands, [egui::OutputCommand::CopyText(payload.to_owned())]);
+            assert_eq!(h.state(), payload);
+            eprintln!(
+                "VUX5 LOG COPY R1 NONRUNTIME payload_bytes={} whitespace_only={} pointer={pointer} exact_local_output=true",
+                payload.len(),
+                payload.chars().all(char::is_whitespace)
+            );
+        }
+    }
 }
 
 #[cfg(unix)]

@@ -236,6 +236,47 @@ impl LogHarness {
         }
         copied
     }
+    /// Check every local OutputCommand from an actual disabled activation,
+    /// not only CopyText. The harness never delivers clipboard commands to
+    /// a native host, so the user's existing clipboard is untouched.
+    fn no_output_event(&mut self, event: egui::Event) {
+        self.raw.input_mut().events.push(event);
+        for _ in 0..4 {
+            step(&mut self.raw);
+            assert!(self.raw.output().platform_output.commands.is_empty(), "disabled Copy log emitted a command");
+        }
+    }
+    fn attempt_disabled_copy(&mut self) -> Value {
+        self.assert_idle_log(true);
+        let target = self.target(egui::Role::Button, i18n::t("Copy log"));
+        let widget = target.widget.expect("actual Copy log control");
+        assert!(target.disabled && !widget.enabled && target.full_geometry(self.raw.ctx.content_rect()) == Some(true));
+        assert!(!target.hit(self.raw.ctx.content_rect()));
+        let pos = target.rect().unwrap().center();
+        // A disabled widget need not own hover/sensing. Verify the actual
+        // current widget/clip and inject real primary press/release at its
+        // visible center anyway, not a fabricated click or a cropped target.
+        self.no_output_event(egui::Event::PointerMoved(pos));
+        assert_eq!(self.raw.ctx.pointer_hover_pos(), Some(pos));
+        let response = self.raw.ctx.read_response(widget.id).expect("actual disabled Copy response");
+        assert!(!response.enabled() && response.interact_rect.contains(pos));
+        for pressed in [true, false] {
+            self.no_output_event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            assert_eq!(self.raw.ctx.input(|input| input.pointer.primary_down()), pressed);
+        }
+        self.assert_idle_log(true);
+        let target = self.target(egui::Role::Button, i18n::t("Copy log"));
+        assert!(target.disabled);
+        self.no_output_event(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: target.node,
+            target_tree: target.tree,
+            data: None,
+        }));
+        self.assert_idle_log(true);
+        json!({"disabled_at":true,"disabled_widget":true,"full_geometry":true,"actual_primary_pointer_position":[pos.x,pos.y],
+            "pointer_press_and_release":true,"pointer_output_commands":0,"at_click_request":true,"at_output_commands":0,"native_clipboard_not_invoked":true})
+    }
     fn key(&mut self, key: egui::Key) {
         for pressed in [true, false] {
             assert!(self.event(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }).is_empty());
@@ -424,6 +465,10 @@ impl LogHarness {
             self.record_text(NO_DIAGNOSTICS),
         ];
         if raw {
+            let copy = self.target(egui::Role::Button, i18n::t("Copy log"));
+            assert!(
+                copy.disabled && copy.widget.is_some_and(|widget| !widget.enabled) && copy.full_geometry(self.raw.ctx.content_rect()) == Some(true)
+            );
             controls.push(self.record_button("Copy log", true));
         }
         json!({"raw":raw,"controls":controls,"problem_filter_absent":true,"search_log_absent":true,"stop_absent":true})
@@ -557,8 +602,11 @@ fn vux5_log_pdf_r0_real_cancel_only_routes() {
         };
         h.key(egui::Key::Space);
         h.assert_idle_log(true);
-        let copied = h.click(egui::Role::Button, "Copy log", true);
-        assert_eq!(copied, [String::new()], "only empty local synthetic clipboard output");
+        // The historical R0 observed enabled CopyText empty in all eight;
+        // this current R1 regression must now prove a real inert disabled
+        // pointer/AT attempt with no local clipboard output at all.
+        let copy = h.attempt_disabled_copy();
+        proof.unchanged(&h, &fixture);
         h.back(true);
         proof.unchanged(&h, &fixture);
         h.trust_guard(true);
@@ -581,7 +629,7 @@ fn vux5_log_pdf_r0_real_cancel_only_routes() {
         dirty_proof.unchanged(&h, &fixture);
         eprintln!(
             "VUX5 LOG PDF FLOW {}",
-            json!({"case":case.metadata(),"compile_options":menu,"raw_keyboard_focus_space":true,"actual_live_radio_focus":focus_proof,"copied_empty_local_output":true,"back_pointer":true,
+            json!({"case":case.metadata(),"compile_options":menu,"raw_keyboard_focus_space":true,"actual_live_radio_focus":focus_proof,"empty_copy_inert":copy,"back_pointer":true,
             "trust_confirm_cancel":trust,"export_confirm_cancel":export,"dirty_confirm_cancel":dirty,"clean_fixture":clean_fixture,"dirty_fixture":dirty_proof.metadata(&fixture),"source_disk_pdf_unchanged":true,"runtime_build_idle":true})
         );
     }
