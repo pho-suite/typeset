@@ -41,7 +41,7 @@ fn preflight() -> Run {
     // test-only source check blocks smoke on the pre-FP3b branch; it grants no
     // trust, and never substitutes for reviewing/running the integrated main.
     assert!(!include_str!("../../build/src/lib.rs").contains("fn sweep_stale_stages("), "FAC-0 execution must wait for FP3b's sibling-sweep removal");
-    assert!(cfg!(target_os = "linux"), "first smoke is reviewed for a local Linux isolated runner only");
+    assert_eq!(std::env::consts::OS, "linux", "first smoke is reviewed for a local Linux isolated runner only");
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let target = checkout.join("target");
     assert!(fs::symlink_metadata(&target).unwrap().is_dir() && target.canonicalize().unwrap() == target);
