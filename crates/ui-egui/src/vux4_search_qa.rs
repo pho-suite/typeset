@@ -366,10 +366,13 @@ impl SearchHarness {
         let craft_hover = pho_ui::runtime::pointer::hovers(&self.h.ctx, w.id);
         assert!(
             egui_hover || craft_hover,
-            "actual pointer hover {}: egui={egui_hover}, craft={craft_hover}, at {:?}, widget {:?}",
+            "actual pointer hover {}: egui={egui_hover}, craft={craft_hover}, at {:?}, widget {:?}, latest {:?}, pointer {:?}, layer {:?}",
             target.label,
             target.at_rect,
-            w
+            w,
+            self.h.ctx.widget_rect_last_pass(w.id),
+            self.h.ctx.pointer_hover_pos(),
+            self.h.ctx.layer_id_at(pos)
         );
         eprintln!(
             "VUX4_SEARCH_POINTER {}",
@@ -562,8 +565,16 @@ impl SearchHarness {
                 });
             }
         }
+        // A full last-pass rectangle while the ScrollArea is still moving
+        // is not proof of a usable pointer target. Let real wheel/End
+        // scrolling and transient tooltip hover settle at the actual tail,
+        // then obtain a fresh widget rectangle before moving the pointer.
+        self.event(egui::Event::PointerGone);
+        for _ in 0..6 {
+            self.frames();
+        }
         let tail = self.target(egui::Role::ListItem, &last);
-        assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable");
+        assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable after settled scroll");
         if keyboard {
             assert!(tail.live_row_focus(), "End must focus actual visible tail");
         }
