@@ -3730,6 +3730,8 @@ fn settings_page(ui: &mut Ui, prefs: &mut Preferences) -> Option<AppDialogResult
                         .small()
                         .weak(),
                 )
+                .selectable(false)
+                .sense(egui::Sense::hover())
                 .wrap(),
             );
         }
