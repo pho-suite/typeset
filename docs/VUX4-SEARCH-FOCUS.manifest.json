@@ -1,0 +1,2280 @@
+{
+  "schema": 1,
+  "evidence": "VUX4 Search R1 actual pointer-only handoff, default LineEditor/legacy TextEdit, non-GPU focused regression evidence",
+  "tested_parent": "292a73604582e71219999f34718f6333319f6b80",
+  "tested_head": "2d1641dab5816af0d64a02558b26e253eb8747c2",
+  "tested_tree": "da5da2378d04a61f3ccd664738e70a0f6b4dae31",
+  "historical_r0_manifest": {
+    "file": "VUX4-SEARCH-R0.manifest.json",
+    "sha256": "92ab0856df2baf9666b8bd08a16d451a39a1313a5b1f33ff7085138dd8fe137b",
+    "bytes": 916521
+  },
+  "historical_r0_geometry_log": {
+    "sha256": "019270a1438ede2aaa9a9dca86644de9ab45eb7e5ebe822273ac6208aecb7870",
+    "bytes": 473953
+  },
+  "tested_files": {
+    "crates/ui-egui/src/project_search.rs": {
+      "sha256": "04cb1bfd394a4961d8bd0f884c530a2b3b506152b790041fd17a96bc75c6f48d",
+      "bytes": 11167
+    },
+    "crates/ui-egui/src/shell.rs": {
+      "sha256": "cb213e262df571d19f778b23a2cbfd5826ec11342e2b3d0b9843564257838579",
+      "bytes": 87703
+    },
+    "crates/ui-egui/src/editor.rs": {
+      "sha256": "ccdb6b6ab849c91b59d8ed740ed6875aef156dac0964e3681059bf39c1cb9d41",
+      "bytes": 122574
+    },
+    "crates/ui-egui/src/vux4_search_qa.rs": {
+      "sha256": "7ff7568238465b0cbd75842a3bb4eb710bac61a8ea1d1b0e071dbf35100ddacd",
+      "bytes": 51186
+    },
+    "crates/ui-egui/src/tests.rs": {
+      "sha256": "ad3ca2c7a715d2246501d44911709efd073f8a562a9e018beb6fd833f3228705",
+      "bytes": 491759
+    },
+    "Cargo.lock": {
+      "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+      "bytes": 198921
+    }
+  },
+  "test_environment": "locked offline workspace libraries, one cargo/test job, debug=0 dedicated cached target; strict all-target Clippy; no GPU",
+  "ui_test_inventory": 486,
+  "private_raw_log_artifacts": {
+    "r1-focused.log": {
+      "sha256": "07070b2337c71df258509bbb820137e635729d0e766801ef45af4931b9613ffb",
+      "bytes": 84948,
+      "ui_tests_passed": 1,
+      "ui_tests_failed": 0,
+      "ui_ignored": 0,
+      "ui_filtered": 485,
+      "ui_elapsed_seconds": 6.99
+    },
+    "r0-current.log": {
+      "sha256": "683331c6c060d40a01347984386cb77d51fd9fceed947615cb795fa7a5255ba7",
+      "bytes": 474645,
+      "ui_tests_passed": 2,
+      "ui_tests_failed": 0,
+      "ui_ignored": 1,
+      "ui_filtered": 483,
+      "ui_elapsed_seconds": 73.27
+    },
+    "old-search.log": {
+      "sha256": "d3897365a50bb9db0a9a8e31ab4db9be54b868e2e39594b7e6827be80a5c77ef",
+      "bytes": 2929,
+      "ui_tests_passed": 1,
+      "ui_tests_failed": 0,
+      "ui_ignored": 0,
+      "ui_filtered": 485,
+      "ui_elapsed_seconds": 0.07,
+      "engine_search_passed": 3
+    },
+    "clippy.log": {
+      "sha256": "4232d3928ba87c8291907843a5de6e80099086ea9e4eb6aae04156885a62c609",
+      "bytes": 1645,
+      "strict_workspace_all_targets_passed": true,
+      "elapsed_seconds": 22.67
+    }
+  },
+  "actual_r1": {
+    "cases": 16,
+    "line_editor": 8,
+    "text_edit": 8,
+    "same_file_primary_clicks": 16,
+    "cross_file_primary_clicks": 16,
+    "actual_release_frame_focus_caret_synchronized": 32,
+    "later_nonfocusable_click_away": 32,
+    "subsequent_real_query_focus": 16,
+    "source_disk_pdf_unchanged": 16,
+    "configurations": [
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 3491049454970267649,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 3491049454970267649,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 6993158518873159866,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 6993158518873159866,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 6993158518873159866,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 6993158518873159866,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 3491049454970267649,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 3491049454970267649,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 8731892114756031151,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 8731892114756031151,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 14238292353168892319,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 14238292353168892319,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 14238292353168892319,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 14238292353168892319,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 8731892114756031151,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 8731892114756031151,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 749782763925527798,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 749782763925527798,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 10896015394026799253,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 10896015394026799253,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 10896015394026799253,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 10896015394026799253,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 749782763925527798,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 749782763925527798,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 6745657132068245905,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 6745657132068245905,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 7006406635206199602,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 7006406635206199602,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 7006406635206199602,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 7006406635206199602,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 6745657132068245905,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 6745657132068245905,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 16909949186994534761,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 16909949186994534761,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 14601241600261015425,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 14601241600261015425,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 14601241600261015425,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 14601241600261015425,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 16909949186994534761,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 16909949186994534761,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 7178662192133629447,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 7178662192133629447,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 6174070266936024380,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 6174070266936024380,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 6174070266936024380,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 6174070266936024380,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 7178662192133629447,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 7178662192133629447,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 18426410809996585751,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 18426410809996585751,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 1483563122461479370,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 1483563122461479370,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 1483563122461479370,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 1483563122461479370,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 18426410809996585751,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 18426410809996585751,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 14950551391933332250,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 14950551391933332250,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 16666343956602476443,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 16666343956602476443,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 16666343956602476443,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 16666343956602476443,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 14950551391933332250,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 14950551391933332250,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 16997512777841724576,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 16997512777841724576,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 18298292876118086793,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 18298292876118086793,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 18298292876118086793,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 18298292876118086793,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 16997512777841724576,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 16997512777841724576,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 13441959516937338601,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 13441959516937338601,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 6211607838935973407,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 6211607838935973407,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 6211607838935973407,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 6211607838935973407,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 13441959516937338601,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 13441959516937338601,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 8922288167501712093,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 8922288167501712093,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 8044566330018553170,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 8044566330018553170,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 8044566330018553170,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 8044566330018553170,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 8922288167501712093,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 8922288167501712093,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 2519007633289888656,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 2519007633289888656,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 1665430946971479034,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 1665430946971479034,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 1665430946971479034,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 1665430946971479034,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 2519007633289888656,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 2519007633289888656,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 1199542910233181781,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 1199542910233181781,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 9740146633966895298,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 9740146633966895298,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 9740146633966895298,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 9740146633966895298,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 1199542910233181781,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 1199542910233181781,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 1840293011246192461,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 1840293011246192461,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 252638569270830577,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 252638569270830577,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 252638569270830577,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 252638569270830577,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 1840293011246192461,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 1840293011246192461,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "LineEditor",
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 15875638369844517875,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 15875638369844517875,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 13579134633802768635,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 13579134633802768635,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 13579134633802768635,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 13579134633802768635,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 15875638369844517875,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 15875638369844517875,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      },
+      {
+        "backend": "TextEdit",
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "cross_file": {
+          "actual_egui_focus_id": 8225626792256791460,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 8225626792256791460,
+          "expected_offset": 0,
+          "path": "sections/other.tex",
+          "reported_cursor_char": 0,
+          "stored_editor_caret": 0
+        },
+        "later_nonfocusable_click_away": 2,
+        "query_focus_restored": true,
+        "same_file": {
+          "actual_egui_focus_id": 2548541545057455033,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 2548541545057455033,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "source_disk_pdf_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 2548541545057455033,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 2548541545057455033,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/other.tex",
+            "actual_egui_focus": 8225626792256791460,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 0,
+            "editor_focus_id": 8225626792256791460,
+            "editor_state_caret": 0,
+            "label": "sections/other.tex:1:1  k",
+            "pressed": false,
+            "target_at_id": 3099540475946066940
+          }
+        ]
+      }
+    ]
+  },
+  "current_r0_regression": {
+    "geometry_cases": 28,
+    "geometry_equal_excluding_transient_control_at_ids": 28,
+    "unique_at_widget_nodes": 336,
+    "action_control_full_geometry_and_hit": 168,
+    "result_row_full_geometry_and_hit": 84,
+    "passive_label_geometry": 84,
+    "flows_passed": 8,
+    "disabled_no_project_cases": 2,
+    "same_file_pointer_focus_synchronized": 8,
+    "physical_tail_cross_file_focus_synchronized": 8,
+    "actual_release_frame_focus_caret_synchronized": 16,
+    "geometry_comparisons": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "051f9837f01ae42ff9522cd3f527768c90433a2ab34ae96e5832d626a8534fa7",
+        "normalized_current_sha256": "051f9837f01ae42ff9522cd3f527768c90433a2ab34ae96e5832d626a8534fa7",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "24af73779381884d969c58d830dad48358d14d9ca176fb91cac4fd59cc6f5751",
+        "normalized_current_sha256": "24af73779381884d969c58d830dad48358d14d9ca176fb91cac4fd59cc6f5751",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "80073a97dc8df1b5e7c08a15ca3fd79105065718bf54f9f653c8f558bb3bc94c",
+        "normalized_current_sha256": "80073a97dc8df1b5e7c08a15ca3fd79105065718bf54f9f653c8f558bb3bc94c",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "fb64ea08e9d8b191b2db785d7ff778e5ab3339e92d57ee8cbc1c45b68918eccc",
+        "normalized_current_sha256": "fb64ea08e9d8b191b2db785d7ff778e5ab3339e92d57ee8cbc1c45b68918eccc",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "8916014d118775056b1a187b6be28c111096b5a7b69b6b1357c7f8e9def0bc48",
+        "normalized_current_sha256": "8916014d118775056b1a187b6be28c111096b5a7b69b6b1357c7f8e9def0bc48",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-125",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "9dd0c64512199dd7dd2babb538e7708da9c244f8c71a96c985899a675c64ed6a",
+        "normalized_current_sha256": "9dd0c64512199dd7dd2babb538e7708da9c244f8c71a96c985899a675c64ed6a",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-125",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "9a9e740bf6ea7e813adc93c2a590d1172524e12f8a1cda79d3b2c2c9672186d8",
+        "normalized_current_sha256": "9a9e740bf6ea7e813adc93c2a590d1172524e12f8a1cda79d3b2c2c9672186d8",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1125,
+            750
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "282f9136910458b00e3dadbd0106c4fd6489108f5436525330d9dc0a26aa4ed9",
+        "normalized_current_sha256": "282f9136910458b00e3dadbd0106c4fd6489108f5436525330d9dc0a26aa4ed9",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "ddb05dcf27bb877f1a90b6452fac5f8e6a2205c79b40a3a9d89e04a868461563",
+        "normalized_current_sha256": "ddb05dcf27bb877f1a90b6452fac5f8e6a2205c79b40a3a9d89e04a868461563",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-150",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "cfa8bfdb13628393be85a8ec27b6ea136fc38edc09a25ae8967f6b7a10797f8a",
+        "normalized_current_sha256": "cfa8bfdb13628393be85a8ec27b6ea136fc38edc09a25ae8967f6b7a10797f8a",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "d1dba2074f710ec8bef02b9165b9b6ef10c8257fda7c6e24ec2f35c876afcf2d",
+        "normalized_current_sha256": "d1dba2074f710ec8bef02b9165b9b6ef10c8257fda7c6e24ec2f35c876afcf2d",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            1350,
+            900
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "a861d4cc389978707c77994f3e4f9e0cfa2d867bb934ed70582c07b2968c3e82",
+        "normalized_current_sha256": "a861d4cc389978707c77994f3e4f9e0cfa2d867bb934ed70582c07b2968c3e82",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-100",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "62f2606cabaccb8a14acdf49301d4f772c96016cfc45c16f09dbb60d68a18b69",
+        "normalized_current_sha256": "62f2606cabaccb8a14acdf49301d4f772c96016cfc45c16f09dbb60d68a18b69",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "28d5e039936f6249848e79532f8e16dd81a117aae345e485be6a6943e115f65d",
+        "normalized_current_sha256": "28d5e039936f6249848e79532f8e16dd81a117aae345e485be6a6943e115f65d",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "51a77ca00bf944625a69740aea06bcd3bfa7aeabda5cb5bab98075c3808df165",
+        "normalized_current_sha256": "51a77ca00bf944625a69740aea06bcd3bfa7aeabda5cb5bab98075c3808df165",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1024,
+            768
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "2a9268b2305ca91f846a96c9f7f0600bd81aeb66c2a9ee92da2cdcf221dca705",
+        "normalized_current_sha256": "2a9268b2305ca91f846a96c9f7f0600bd81aeb66c2a9ee92da2cdcf221dca705",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-125",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "bb642922ddccb20bca74b898e5bbdaa323399beca67ea5620140228edc291315",
+        "normalized_current_sha256": "bb642922ddccb20bca74b898e5bbdaa323399beca67ea5620140228edc291315",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-125",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "cd8a9cc258560fff233e47d4fb550f2b983411378c99c5b463f28a736b9473ad",
+        "normalized_current_sha256": "cd8a9cc258560fff233e47d4fb550f2b983411378c99c5b463f28a736b9473ad",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-125",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "eb8eb606fa070e0d64a0320c284d7b07dd3e290250e72045dd11bf9585127eb3",
+        "normalized_current_sha256": "eb8eb606fa070e0d64a0320c284d7b07dd3e290250e72045dd11bf9585127eb3",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-125",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1280,
+            960
+          ],
+          "scale_percent": 125,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "06fae544485fcc4d4310e51e21d0fe6ca82ad0f37f6cc6763a9cf76dc08a4d25",
+        "normalized_current_sha256": "06fae544485fcc4d4310e51e21d0fe6ca82ad0f37f6cc6763a9cf76dc08a4d25",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-light-150",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "e0e1a89bdd601f6dd306a35dce65a90015962d5ae814fbd2469799678b45672f",
+        "normalized_current_sha256": "e0e1a89bdd601f6dd306a35dce65a90015962d5ae814fbd2469799678b45672f",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-en-dark-150",
+          "locale": "en",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "012161b0abee87340119e75b2e2a58962db716219c2fff78ec78b3298ddb1dd4",
+        "normalized_current_sha256": "012161b0abee87340119e75b2e2a58962db716219c2fff78ec78b3298ddb1dd4",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-light-150",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "777643ad3e018ef9c62f51b8e68fb507c6518e1cd80c6664b8f122493ef4980a",
+        "normalized_current_sha256": "777643ad3e018ef9c62f51b8e68fb507c6518e1cd80c6664b8f122493ef4980a",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1024x768-vi-dark-150",
+          "locale": "vi",
+          "logical": [
+            1024,
+            768
+          ],
+          "physical": [
+            1536,
+            1152
+          ],
+          "scale_percent": 150,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "3048185f0eeadafa20f36d1eab37da5228ab976a7fcdff9046b4d98168d97ce3",
+        "normalized_current_sha256": "3048185f0eeadafa20f36d1eab37da5228ab976a7fcdff9046b4d98168d97ce3",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "177f606bba79e478490e431dadc73db3e1911f2a90c345d426cf3e2e390af98e",
+        "normalized_current_sha256": "177f606bba79e478490e431dadc73db3e1911f2a90c345d426cf3e2e390af98e",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "18779e6d454229d322a19eb96d8f673b67a12646c7123bbb93ca803d1d03b27d",
+        "normalized_current_sha256": "18779e6d454229d322a19eb96d8f673b67a12646c7123bbb93ca803d1d03b27d",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "normalized_r0_sha256": "adae58c974d6bb565b27dd500fd6fca93ab391312f91226fc319c1f79fb43fd5",
+        "normalized_current_sha256": "adae58c974d6bb565b27dd500fd6fca93ab391312f91226fc319c1f79fb43fd5",
+        "equal": true
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "normalized_r0_sha256": "96fc269fccd5799a3145cd1a746660fc20164ab82243be37c83403e0dbf97f73",
+        "normalized_current_sha256": "96fc269fccd5799a3145cd1a746660fc20164ab82243be37c83403e0dbf97f73",
+        "equal": true
+      }
+    ],
+    "flows": [
+      {
+        "case": {
+          "case": "workspace-900x600-en-light-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 3652890217676421403,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 3652890217676421403,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 10226520215262578999,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 10226520215262578999,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 3652890217676421403,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 3652890217676421403,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 10226520215262578999,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 10226520215262578999,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-en-dark-100",
+          "locale": "en",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 7713456744709477475,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 7713456744709477475,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 368717309300283108,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 368717309300283108,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 7713456744709477475,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 7713456744709477475,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 368717309300283108,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 368717309300283108,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 15777803429823419364,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 15777803429823419364,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 14325664600488450554,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 14325664600488450554,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 15777803429823419364,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 15777803429823419364,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 14325664600488450554,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 14325664600488450554,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-900x600-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            900,
+            600
+          ],
+          "physical": [
+            900,
+            600
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 3640712255043679751,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 3640712255043679751,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 4619124789924757641,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 4619124789924757641,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 3640712255043679751,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 3640712255043679751,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 4619124789924757641,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 4619124789924757641,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-light-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 3151446381319305459,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 3151446381319305459,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 9591991467101396883,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 9591991467101396883,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 3151446381319305459,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 3151446381319305459,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 9591991467101396883,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 9591991467101396883,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-en-dark-100",
+          "locale": "en",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 344898443027505745,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 344898443027505745,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 6408411753708508260,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 6408411753708508260,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 344898443027505745,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 344898443027505745,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 6408411753708508260,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 6408411753708508260,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-light-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "light"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 9929900591769648443,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 9929900591769648443,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 4162631406239204266,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 4162631406239204266,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 9929900591769648443,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 9929900591769648443,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 4162631406239204266,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 4162631406239204266,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      },
+      {
+        "case": {
+          "case": "workspace-1920x1080-vi-dark-100",
+          "locale": "vi",
+          "logical": [
+            1920,
+            1080
+          ],
+          "physical": [
+            1920,
+            1080
+          ],
+          "scale_percent": 100,
+          "theme": "dark"
+        },
+        "same_file_pointer_result": {
+          "actual_egui_focus_id": 2202835520201278512,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 2202835520201278512,
+          "expected_offset": 4,
+          "path": "main.tex",
+          "reported_cursor_char": 4,
+          "stored_editor_caret": 4
+        },
+        "physical_wheel_tail_and_open": {
+          "actual_egui_focus_id": 14131812014468401288,
+          "actual_primary_click": true,
+          "cursor_focus_synchronized": true,
+          "editor_focus": true,
+          "editor_id": 14131812014468401288,
+          "expected_offset": 6489,
+          "path": "sections/long-search-results.tex",
+          "reported_cursor_char": 6489,
+          "stored_editor_caret": 6489
+        },
+        "unicode_arrows_enter_space_alt_space_no_leak": true,
+        "toggle_query_invalidation": true,
+        "close_reopen_retained_query": true,
+        "source_and_disk_invariants": true,
+        "actual_primary_release_frames": [
+          {
+            "active": "main.tex",
+            "actual_egui_focus": 2202835520201278512,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 4,
+            "editor_focus_id": 2202835520201278512,
+            "editor_state_caret": 4,
+            "label": "main.tex:1:5  đ K k kk",
+            "pressed": false,
+            "target_at_id": 9318518755532894873
+          },
+          {
+            "active": "sections/long-search-results.tex",
+            "actual_egui_focus": 14131812014468401288,
+            "button_down_on": false,
+            "clicked_by_primary": true,
+            "cursor_char": 6489,
+            "editor_focus_id": 14131812014468401288,
+            "editor_state_caret": 6489,
+            "label": "sections/long-search-results.tex:64:1  tailneedle row 64 — Long synthetic preview: this deliberately extends the text beyond the panel width.",
+            "pressed": false,
+            "target_at_id": 10869726461321800872
+          }
+        ]
+      }
+    ]
+  },
+  "limitations": [
+    "Historical R0 negative focus evidence and raster manifest preserved; no new GPU capture/pixel equality claim.",
+    "Dirty external-file warning R2 unchanged; no engine, persistence or warning semantic change.",
+    "Synthetic Code backend actual tests; Visual uses existing shared LineEditor focus handoff with its cursor mapping unchanged, not separately certified.",
+    "Integrated full gate/CI, native WM/IME/real AT/package acceptance remain separate."
+  ]
+}
