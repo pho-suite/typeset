@@ -1996,7 +1996,7 @@ fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
     let mut at_seen = false;
     for _ in 0..4 {
         crate::fonts::pho_input(&ctx);
-        let output = ctx.run_ui(
+        let mut output = ctx.run_ui(
             egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 800.))), ..Default::default() },
             |ui| app.ui(ui, &mut frame),
         );
@@ -2006,6 +2006,9 @@ fn r2_external_warning_poll_reports_only_real_dirty_divergence_and_deletion() {
             .accesskit_update
             .as_ref()
             .is_some_and(|tree| tree.nodes.iter().any(|(_, n)| n.label().or(n.value()).is_some_and(|text| text.contains("changed on disk"))));
+        // Shapes and accessibility were observed above; this non-raster
+        // host test intentionally discards the renderer texture deltas.
+        output.textures_delta.clear();
     }
     assert!(painted, "actual dirty-conflict warning must paint; AT={at_seen}, dialog={}", app.dialog_open());
     eprintln!("R2 external warning actual toast: paint={painted}, synthetic AT announcement observed={at_seen}");
