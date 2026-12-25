@@ -1,0 +1,2071 @@
+{
+  "schema": 1,
+  "evidence": "VUX-0b2b six editor root menus, synthetic current-state baseline; existing View clipping and palette pointer opening failure retained; not native QA",
+  "recorded_at_utc": "2026-12-24T16:44:39+00:00",
+  "original_draft_base": "d2bfd1ca9da294eda1f84d27c16d8d7f98b88cd8",
+  "audited_main": "b54085bbc1243ed1fea98fcdf5ee5bc93a7062b8",
+  "audited_main_tree": "f3c8cf44343a9446eb7c6409cf194bfd37e080cf",
+  "tested_harness_head": "756a02811cab33c855f9db7c3a97330ae7ccd2ce",
+  "tested_harness_tree": "514243d3d108059136e3b16c42597dedba05e5a7",
+  "test_and_audit_sources": {
+    "crates/ui-egui/src/tests.rs": {
+      "sha256": "830c1d468080e4e5ead133c3dd963c9980c9c0c08816e48c73e1edf3d90b7c94",
+      "bytes": 464185
+    },
+    "crates/ui-egui/src/vux0a_qa.rs": {
+      "sha256": "fdac147abcab6bfc73c1ee87139175cdd495fdfac8e9e8b60f827d688cec551d",
+      "bytes": 15421
+    },
+    "crates/ui-egui/src/vux0b_root_menu_qa.rs": {
+      "sha256": "4cefbcbf68c4236333091fc092c5ee90f18857d068a074a6a259566253ae1bd2",
+      "bytes": 34855
+    },
+    "crates/ui-egui/src/shell.rs": {
+      "sha256": "211d45b385af0c3d7d89f3af67f79b6e7ffe36bb9ff8f3a56a043bfbad5a7ffe",
+      "bytes": 76112
+    },
+    "crates/ui-egui/src/components.rs": {
+      "sha256": "18c5ba67544acd5839b04be4409a8e5eb165665ebb144d6844d5df71badce3f5",
+      "bytes": 47611
+    },
+    "crates/ui-egui/src/palette.rs": {
+      "sha256": "6550249abfb139eb1063bdea2e9f35908e146325e0959f9151b32a2e0ec90720",
+      "bytes": 16898
+    }
+  },
+  "cargo_lock": {
+    "sha256": "747ff9a4af5ed43ce8fe5422a6be31a66787303dc17775898881e8d2ee14dda3",
+    "bytes": 198921
+  },
+  "renderer": {
+    "harness": "egui_kittest wgpu headless render/readback",
+    "egui_revision": "b9770908e0f304896f9658d239a7b29cf8af1564",
+    "backend": "Vulkan (WGPU_BACKEND=vulkan)",
+    "driver_configuration": "lvp_icd.json via VK_DRIVER_FILES and VK_ICD_FILENAMES, LP_NUM_THREADS=2, private XDG runtime/cache, no display; adapter not separately enumerated",
+    "icd_json": {
+      "sha256": "8468db31369dbd0140b68783f1a7943e6158cadcf5314e949e6be31f42068e13",
+      "bytes": 135
+    },
+    "mesa_vulkan_drivers_package": "26.1.6-1pop0~1787580452~24.04~a5619ea",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "kernel": "Linux 7.2.15-76070215-generic",
+    "fonts": {
+      "crates/ui-egui/assets/fonts/Inter-Medium.otf": {
+        "sha256": "1e65171fccd6f445b7742728454620ec2867356c849af78e71bf2c4f0e3d97ba",
+        "bytes": 622088
+      },
+      "crates/ui-egui/assets/fonts/Inter-Regular.otf": {
+        "sha256": "be6d709dcb730ddaf050cbdae6fe89bd56d5d14dc66885639bbf6f06bd03521b",
+        "bytes": 605092
+      },
+      "crates/ui-egui/assets/fonts/Inter-SemiBold.otf": {
+        "sha256": "bd68706b7bf8b3c580ae57685a2116bb1704b3a9998309ccfec7cd486f8a593e",
+        "bytes": 624244
+      },
+      "crates/ui-egui/assets/fonts/JetBrainsMono-Bold.ttf": {
+        "sha256": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+        "bytes": 277828
+      },
+      "crates/ui-egui/assets/fonts/JetBrainsMono-Regular.ttf": {
+        "sha256": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+        "bytes": 273900
+      }
+    }
+  },
+  "fixtures": {
+    "sample_sources": {
+      "main.tex": {
+        "sha256": "09ce0dce3be966f311302420335d5738433aad11cb0cf7abf164e660dfc00412",
+        "bytes": 626
+      },
+      "pho-typeset.toml": {
+        "sha256": "ae780d5670e27cc34055104ec59a823b054a22528fc42333cb5d025ccb14ace6",
+        "bytes": 37
+      },
+      "sections/method.tex": {
+        "sha256": "7e7c64ca391ccaa9fe6c3d0afd809375cf321ba409330bf99a39e687b0ec713e",
+        "bytes": 332
+      }
+    },
+    "synthetic_pdf": {
+      "sha256": "4241e3376a85645ea8d275fb41895e9cf613b9a457d5a9283203b9bfe0e8fc79",
+      "bytes": 1455
+    },
+    "typst_source_utf8": {
+      "sha256": "3fb63e1237fe690d5ed66911605ca2efd050fd1ffee3a8c36385c3e131740306",
+      "bytes": 48
+    },
+    "typst_config_utf8": {
+      "sha256": "fc2b304000e1971d57b10b9a6c4e39e3836c41a35b051c8f8f4ab85efdd7294b",
+      "bytes": 18
+    }
+  },
+  "execution": {
+    "test_inventory": {
+      "engine": 372,
+      "project": 37,
+      "ui": 461
+    },
+    "initial_controls_attempt": {
+      "ordinary_passed": 0,
+      "failed": 2,
+      "ignored": 1,
+      "failure": "pointer menu click did not leave palette open, both first LaTeX and Typst case",
+      "log": {
+        "sha256": "27c1fb369d925b6fadb339b4b770bdd517c7e8af9fee820075c018de8a47b241",
+        "bytes": 54950
+      }
+    },
+    "final_controls": {
+      "ordinary_passed": 2,
+      "failed": 0,
+      "ignored": 1,
+      "ui_filtered": 458,
+      "elapsed_seconds": 23.42,
+      "cases": 32,
+      "root_inventories": 192,
+      "log": {
+        "sha256": "5a7300b5857ab1426a602b444cd6b9a1f91cd6a0d0beafe01cb932cc9f3f786a",
+        "bytes": 1632355
+      }
+    },
+    "pictures": {
+      "ignored_explicitly_run_passed": 1,
+      "failed": 0,
+      "ui_filtered": 460,
+      "elapsed_seconds": 8.95,
+      "count": 24,
+      "log": {
+        "sha256": "1154927230c9bfed809967a0c0fe15a2396625f353530311e418145217fa9007",
+        "bytes": 4397
+      },
+      "plan": {
+        "sha256": "5c85f15181ee2b87e477b39929c31e92cda14815113be84784ea3883b8170478",
+        "bytes": 8207
+      },
+      "fixture_to_encoded_png_elapsed_ms_sum": 8537
+    },
+    "strict_all_target_workspace_clippy": {
+      "exit_code": 0,
+      "log": {
+        "sha256": "85b18d09321aac6946a0d7d5aa8efffa55f2363df4ec469ea3e8e4e4450aaa38",
+        "bytes": 325
+      }
+    },
+    "profile": "offline locked; one job, serial test threads, debug=0/incremental=0, REQUIRE_SNAPSHOTS set, UPDATE unset; private fixture and renderer dirs"
+  },
+  "control_route_counts": {
+    "bold_focus_only": {
+      "True": 30
+    },
+    "disabled_bold_click_inert": {
+      "True": 2
+    },
+    "find_open_escape": {
+      "pointer": 30,
+      "disabled_clipped_or_unreachable": 2
+    },
+    "help_open_escape": {
+      "Keyboard shortcuts": 28,
+      "About PHO Typeset": 4
+    },
+    "language_submenu": {
+      "inspected_2_choices": 32
+    },
+    "new_root_file_open_cancel": {
+      "True": 32
+    },
+    "palette_at_open_escape": {
+      "True": 32
+    },
+    "palette_pointer_open_escape": {
+      "not_open_after_click": 32
+    },
+    "quit_full_geometry_and_hover_after_scroll": {
+      "True": 32
+    },
+    "snippets_open_escape": {
+      "pointer": 32
+    },
+    "symbol_open_escape": {
+      "pointer": 30
+    }
+  },
+  "control_geometry_groups": [
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Edit",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        516.0,
+        516.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "File",
+      "cases": 12,
+      "width_points_range": [
+        599.625,
+        600.0
+      ],
+      "height_points_range": [
+        400.0,
+        400.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ]
+    },
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Format",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        529.0,
+        529.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Help",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        138.0,
+        138.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Insert",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        580.0,
+        580.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "View",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        974.0,
+        974.0
+      ],
+      "popup_outside_viewport_count": 12,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Project and outline",
+        "Show breadcrumbs",
+        "Show equation preview",
+        "Use system title bar",
+        "Zoom in",
+        "Zoom out",
+        "Present",
+        "Fit width",
+        "Go to definition",
+        "Find references",
+        "Jump PDF to cursor"
+      ]
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "Edit",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        516.0,
+        516.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "File",
+      "cases": 12,
+      "width_points_range": [
+        599.625,
+        600.0
+      ],
+      "height_points_range": [
+        400.0,
+        400.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ]
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "Format",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        529.0,
+        529.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "Help",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        138.0,
+        138.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "Insert",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        580.0,
+        580.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1024,
+        768
+      ],
+      "menu": "View",
+      "cases": 12,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        974.0,
+        974.0
+      ],
+      "popup_outside_viewport_count": 12,
+      "initial_rows_outside_clip_counts": [
+        6
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Zoom out",
+        "Present",
+        "Fit width",
+        "Go to definition",
+        "Find references",
+        "Jump PDF to cursor"
+      ]
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "Edit",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        516.0,
+        516.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "File",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        400.0,
+        400.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ]
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "Format",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        529.0,
+        529.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "Help",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        138.0,
+        138.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "Insert",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        580.0,
+        580.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "latex",
+      "logical": [
+        1920,
+        1080
+      ],
+      "menu": "View",
+      "cases": 4,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        974.0,
+        974.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Edit",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        516.0,
+        516.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "File",
+      "cases": 2,
+      "width_points_range": [
+        599.625,
+        599.625
+      ],
+      "height_points_range": [
+        400.0,
+        400.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ]
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Format",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        529.0,
+        529.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Help",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        138.0,
+        138.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Insert",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        580.0,
+        580.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "no-active-tab",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "View",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        974.0,
+        974.0
+      ],
+      "popup_outside_viewport_count": 2,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Project and outline",
+        "Show breadcrumbs",
+        "Show equation preview",
+        "Use system title bar",
+        "Zoom in",
+        "Zoom out",
+        "Present",
+        "Fit width",
+        "Go to definition",
+        "Find references",
+        "Jump PDF to cursor"
+      ]
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Edit",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        516.0,
+        516.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "File",
+      "cases": 2,
+      "width_points_range": [
+        599.625,
+        599.625
+      ],
+      "height_points_range": [
+        400.0,
+        400.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        11
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ]
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Format",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        420.0,
+        420.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Help",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        138.0,
+        138.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "Insert",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        362.0,
+        362.0
+      ],
+      "popup_outside_viewport_count": 0,
+      "initial_rows_outside_clip_counts": [
+        0
+      ],
+      "initial_rows_outside_clip_sample_en": []
+    },
+    {
+      "state": "typst",
+      "logical": [
+        900,
+        600
+      ],
+      "menu": "View",
+      "cases": 2,
+      "width_points_range": [
+        600.0,
+        600.0
+      ],
+      "height_points_range": [
+        942.0,
+        942.0
+      ],
+      "popup_outside_viewport_count": 2,
+      "initial_rows_outside_clip_counts": [
+        10
+      ],
+      "initial_rows_outside_clip_sample_en": [
+        "Project and outline",
+        "Show breadcrumbs",
+        "Show equation preview",
+        "Use system title bar",
+        "Zoom in",
+        "Zoom out",
+        "Present",
+        "Fit width",
+        "Go to definition",
+        "Find references"
+      ]
+    }
+  ],
+  "pictures": [
+    {
+      "name": "root-menu-file-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "File",
+      "png": {
+        "sha256": "885c1f485e201a85e29427dd2bf2401944a98f7e49806ce4ab49f4fbf95d09c2",
+        "bytes": 86912
+      },
+      "inventory": {
+        "sha256": "3918dbf67c33129b63b1c19c3507c414c8366bf7fdbbc7c52f9f38e94f5b4dff",
+        "bytes": 17098
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        60.0,
+        46.0,
+        660.0,
+        446.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 23,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ],
+      "elapsed_ms": 543,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-edit-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Edit",
+      "png": {
+        "sha256": "80b0e3073e5ecb4c74949ea7ea062d9f07144bf31010696ac14e66a510d2ca6d",
+        "bytes": 69299
+      },
+      "inventory": {
+        "sha256": "424ac74006dbc3ee1d95455d29516658b6cd3b524d5b2bb483bcc63fd5f8d74d",
+        "bytes": 12502
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        94.0,
+        46.0,
+        694.0,
+        562.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 265,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Insert",
+      "png": {
+        "sha256": "ae5266bb5f91582de24437ce1ee3df700328b3895a14be4ee051ccbffa9794b3",
+        "bytes": 68170
+      },
+      "inventory": {
+        "sha256": "d4f410ddcbe416526886bffd8a1647161ea0993421650c955cc032edfde953cb",
+        "bytes": 13625
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        168.0,
+        18.0,
+        768.0,
+        598.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 17,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 263,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "View",
+      "png": {
+        "sha256": "69149844f16d44009f01a1c76de4655176b7f9056bb3f6e7af951990e32c418b",
+        "bytes": 68620
+      },
+      "inventory": {
+        "sha256": "5e6a956da9f409b7b8d6cdd608e11ed47c8dfdea317edd5ad6d424e023ef8aec",
+        "bytes": 19359
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        176.0,
+        0.0,
+        776.0,
+        974.0
+      ],
+      "popup_fully_in_viewport": false,
+      "initial_row_count": 27,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Project and outline",
+        "Show breadcrumbs",
+        "Show equation preview",
+        "Use system title bar",
+        "Zoom in",
+        "Zoom out",
+        "Present",
+        "Fit width",
+        "Go to definition",
+        "Find references",
+        "Jump PDF to cursor"
+      ],
+      "elapsed_ms": 267,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Format",
+      "png": {
+        "sha256": "6be2e144a7e3a7cafcd7bd13e3cd264542663f4a88948ed8bc70a19fa2423d8d",
+        "bytes": 70621
+      },
+      "inventory": {
+        "sha256": "52b45107d9ce53486fe4b232539856fe6e2d38647d9a01a5fbbb255743b77d76",
+        "bytes": 12448
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        218.0,
+        46.0,
+        818.0,
+        575.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 258,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-help-workspace-900x600-en-light-100",
+      "case": {
+        "case": "workspace-900x600-en-light-100",
+        "locale": "en",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Help",
+      "png": {
+        "sha256": "e8359dbb5aca22964b4eee2f5b27d42fac892c7011471b8a033bde95caa37591",
+        "bytes": 116793
+      },
+      "inventory": {
+        "sha256": "bf57e6dee85024027e9c535283e5c5d08101aa66df19e36af3db76d43251c8d4",
+        "bytes": 6234
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        273.0,
+        46.0,
+        873.0,
+        184.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 4,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 254,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-file-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "File",
+      "png": {
+        "sha256": "21742733f847fe1dfc73cf2cac06267ad0a2f2c530a30b2cb0ae9495f9fb4397",
+        "bytes": 88006
+      },
+      "inventory": {
+        "sha256": "88c57e10cbdf385426d565092b4a65d217b3fbffb8930d111ba7ce75dc2e0a4a",
+        "bytes": 17252
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        60.0,
+        46.0,
+        660.0,
+        446.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 23,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Đếm từ",
+        "Dự án LaTeX mới…",
+        "Dự án Typst mới…",
+        "Tạo từ mẫu…",
+        "Mở dự án mẫu",
+        "Bảng điều khiển",
+        "Lưu",
+        "Lưu tất cả",
+        "So sánh tệp với ổ đĩa",
+        "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa",
+        "Thoát"
+      ],
+      "elapsed_ms": 273,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-edit-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Edit",
+      "png": {
+        "sha256": "60384499158767959192a1befd554fb15d1e74bfae29d4cdebcda614a366efeb",
+        "bytes": 77516
+      },
+      "inventory": {
+        "sha256": "b30ac1ac9143588db16db9d8b2827aed2a175339fd227d8dd536ff4b513e751f",
+        "bytes": 12641
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        95.0,
+        46.0,
+        695.0,
+        562.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 276,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-insert-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Insert",
+      "png": {
+        "sha256": "3ec0f56878ba2e3f0a2826e1651c410ceed12aeb7ec58cc769d23c7636e559f6",
+        "bytes": 69053
+      },
+      "inventory": {
+        "sha256": "5b341bd08080ed8d48a908f921a50e15163d2fbbb84246e7e4f98944b3b863db",
+        "bytes": 13735
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        167.0,
+        18.0,
+        767.0,
+        598.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 17,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 276,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-view-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "View",
+      "png": {
+        "sha256": "3f24c6073b0e362feac0dc602007dd59a4243a97c72076c36222198db8607230",
+        "bytes": 68492
+      },
+      "inventory": {
+        "sha256": "d422db69e09e5be5dd22187d4bc47248a613932379aa8cd6865f10bc1d352bf9",
+        "bytes": 19530
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        175.0,
+        0.0,
+        775.0,
+        974.0
+      ],
+      "popup_fully_in_viewport": false,
+      "initial_row_count": 27,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Dự án và dàn ý",
+        "Hiện đường dẫn vị trí",
+        "Hiện xem trước phương trình",
+        "Dùng thanh tiêu đề hệ thống",
+        "Phóng to",
+        "Thu nhỏ",
+        "Trình chiếu",
+        "Vừa chiều rộng",
+        "Đi tới định nghĩa",
+        "Tìm tham chiếu",
+        "Nhảy PDF tới con trỏ"
+      ],
+      "elapsed_ms": 277,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-format-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Format",
+      "png": {
+        "sha256": "110db6b6ade5e2a4f030c1b4f2e5d6a9f9b327025846f6264c9af35a9bb1e6ae",
+        "bytes": 76640
+      },
+      "inventory": {
+        "sha256": "aee9408811d410bcb99fff2d9340f870444ad58fa8efebae0e0c15139d733e48",
+        "bytes": 12518
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        215.0,
+        46.0,
+        815.0,
+        575.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 275,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-help-workspace-900x600-vi-dark-100",
+      "case": {
+        "case": "workspace-900x600-vi-dark-100",
+        "locale": "vi",
+        "logical": [
+          900,
+          600
+        ],
+        "physical": [
+          900,
+          600
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Help",
+      "png": {
+        "sha256": "d610c4b5bc9b7bae38b9d566727927d02408dd1bd36b7d97d89602b133e60613",
+        "bytes": 117833
+      },
+      "inventory": {
+        "sha256": "56851ad82ced285a3dc3bef0fb0014df280faec268c66d56b6cd89696166eddf",
+        "bytes": 6272
+      },
+      "actual_dimensions": [
+        900,
+        600
+      ],
+      "popup_bounds": [
+        289.0,
+        46.0,
+        889.0,
+        184.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 4,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 270,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-file-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "File",
+      "png": {
+        "sha256": "c56fbeb81c721b52eabbe53c4537cd75b6416bb6d16e4ab0436b6e05b56d88b1",
+        "bytes": 172433
+      },
+      "inventory": {
+        "sha256": "cd0c9f1d9fc71f7c848a9ab7b2fbfb4a1a04dd1f63fb1f53ac44eb37be3a6d5a",
+        "bytes": 17104
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        60.0,
+        46.0,
+        660.0,
+        446.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 23,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Word count",
+        "New LaTeX project…",
+        "New Typst project…",
+        "New from template…",
+        "Open sample",
+        "Dashboard",
+        "Save",
+        "Save all",
+        "Compare file with disk",
+        "Reload clean file from disk",
+        "Quit"
+      ],
+      "elapsed_ms": 430,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-edit-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Edit",
+      "png": {
+        "sha256": "436355019a713d34f67d6554ce085b5f74f605c842a2d89d084526d8a9f1b61c",
+        "bytes": 149792
+      },
+      "inventory": {
+        "sha256": "fda459180c451bf813500098c700ba52c994cfb35ad413ba3353485cae09b3eb",
+        "bytes": 12508
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        94.0,
+        46.0,
+        694.0,
+        562.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 438,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Insert",
+      "png": {
+        "sha256": "172d6a82b3be76a3441b782684d33a36c215dfbb3fe9b134a233b12af82f5572",
+        "bytes": 146988
+      },
+      "inventory": {
+        "sha256": "9582a0ef7b7811026d1f8bac7519e29235e662cf69c6e06e0894413236caf05e",
+        "bytes": 13637
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        129.0,
+        46.0,
+        729.0,
+        626.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 17,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 414,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "View",
+      "png": {
+        "sha256": "067ee8ac5351932504a91ca7baa14b43a64dfd903bf14d428e6ca14b1ea47fb4",
+        "bytes": 169963
+      },
+      "inventory": {
+        "sha256": "674e9cd16e8b82439a4a312ffac2c5f7fc744944ae78abca7c6f83239bcc7053",
+        "bytes": 19357
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        176.0,
+        46.0,
+        776.0,
+        1020.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 27,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 431,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Format",
+      "png": {
+        "sha256": "b1e63b9f57f0a08308cc442d1e02567e06a246c66dafe39eff7b56f94d7a791a",
+        "bytes": 142858
+      },
+      "inventory": {
+        "sha256": "5ec258fe45a11d3126bd71d245510da05c7c4f5e02b0a69beba08b8b02910efd",
+        "bytes": 12454
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        218.0,
+        46.0,
+        818.0,
+        575.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 428,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-help-workspace-1920x1080-en-dark-100",
+      "case": {
+        "case": "workspace-1920x1080-en-dark-100",
+        "locale": "en",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "dark"
+      },
+      "menu": "Help",
+      "png": {
+        "sha256": "09f0c3cc3d5755f5c8da2d4f2cf796544fdbf2563ae32c6be7ac4c3defd2d28b",
+        "bytes": 206503
+      },
+      "inventory": {
+        "sha256": "7df96bf1ee808b931503234ff26baddc61f4701d81d630b31ddfda98ec60ec92",
+        "bytes": 6240
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        273.0,
+        46.0,
+        873.0,
+        184.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 4,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 431,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-file-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "File",
+      "png": {
+        "sha256": "4ec9bcbd2b6c672a22664ea984a4bb3d841b246f0bc20a71c404af87d634b354",
+        "bytes": 176544
+      },
+      "inventory": {
+        "sha256": "ce73dd5b49ffc74a7bd3fae81a3ad8fa48d8fc781d36a1ee01cb20cd3abb931d",
+        "bytes": 17262
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        60.0,
+        46.0,
+        660.0,
+        446.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 23,
+      "initial_rows_outside_clip_count": 11,
+      "initial_rows_outside_clip_labels": [
+        "Đếm từ",
+        "Dự án LaTeX mới…",
+        "Dự án Typst mới…",
+        "Tạo từ mẫu…",
+        "Mở dự án mẫu",
+        "Bảng điều khiển",
+        "Lưu",
+        "Lưu tất cả",
+        "So sánh tệp với ổ đĩa",
+        "Nạp lại tệp chưa chỉnh sửa từ ổ đĩa",
+        "Thoát"
+      ],
+      "elapsed_ms": 410,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-edit-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Edit",
+      "png": {
+        "sha256": "73dba025e710b38ea76aa53de989c18eb8fe77cd8b724053c6ccc50449fb98f3",
+        "bytes": 160275
+      },
+      "inventory": {
+        "sha256": "238a86defa57b8482ca77fec83eaa45dc1b125d79567b192207206fd8f41b13a",
+        "bytes": 12651
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        95.0,
+        46.0,
+        695.0,
+        562.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 408,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-insert-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Insert",
+      "png": {
+        "sha256": "d487d1fa5c35ae336e452f9fcc9af0cebd0aa93e71cf3d6275814f64b41396ed",
+        "bytes": 151884
+      },
+      "inventory": {
+        "sha256": "f13499750c6fd0e5c7e8dcc4615bf92ec9ecf7cb0e255a80d20af27a07a475a6",
+        "bytes": 13751
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        131.0,
+        46.0,
+        731.0,
+        626.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 17,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 409,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-view-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "View",
+      "png": {
+        "sha256": "c849dab8069e253aedffb4f109e24091f3d420d696e631782b6d7d741cfcb3f4",
+        "bytes": 177225
+      },
+      "inventory": {
+        "sha256": "bf5e9a8aa7c89690e3a8e350a61ef42a3068dd514505cd6d8a51f439d93a3f2b",
+        "bytes": 19532
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        175.0,
+        46.0,
+        775.0,
+        1020.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 27,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 427,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-format-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Format",
+      "png": {
+        "sha256": "8417896ac21bdff1c4ee302c85be0fc2614214a350b87a628fb6ae3ab313f4b4",
+        "bytes": 151878
+      },
+      "inventory": {
+        "sha256": "f4a99821ecdfafee59426b3d920fc0a9ea9cc78619fdecf4ecc58815fa84626f",
+        "bytes": 12528
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        215.0,
+        46.0,
+        815.0,
+        575.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 15,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 417,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    },
+    {
+      "name": "root-menu-help-workspace-1920x1080-vi-light-100",
+      "case": {
+        "case": "workspace-1920x1080-vi-light-100",
+        "locale": "vi",
+        "logical": [
+          1920,
+          1080
+        ],
+        "physical": [
+          1920,
+          1080
+        ],
+        "scale_percent": 100,
+        "theme": "light"
+      },
+      "menu": "Help",
+      "png": {
+        "sha256": "19ee3f2fb2112f53c5b1a246cdebe87e81e0dc1dba58a1f31a5a3112f5dbf3dc",
+        "bytes": 212021
+      },
+      "inventory": {
+        "sha256": "2df60796cebf02b114bc6c0cf006e8e7ac4423bd47c83f006eabd53f7fd61878",
+        "bytes": 6282
+      },
+      "actual_dimensions": [
+        1920,
+        1080
+      ],
+      "popup_bounds": [
+        289.0,
+        46.0,
+        889.0,
+        184.0
+      ],
+      "popup_fully_in_viewport": true,
+      "initial_row_count": 4,
+      "initial_rows_outside_clip_count": 0,
+      "initial_rows_outside_clip_labels": [],
+      "elapsed_ms": 397,
+      "pdf_freshness": "Unverified",
+      "current_texture_ready": true
+    }
+  ],
+  "limitations": [
+    "Full pointer geometry/AT focus does not certify visible text or successful click; only actual listed safe actions asserted.",
+    "Initial File tail clipped in all 32; actual scroll and hover reached Quit, not activated; New file dialog Cancel retained.",
+    "View popup outside viewport in 28 compact/targeted cases; initial clipping is measured, not asserted as a pass for those routes.",
+    "Actual pointer View to Command palette not open after click 32/32; separate actual AT click plus Escape succeeded 32/32.",
+    "No native WM, IME, AT, all-action reachability, performance, or release acceptance. All raw PNGs and logs private under ignored output; no golden updates."
+  ]
+}
