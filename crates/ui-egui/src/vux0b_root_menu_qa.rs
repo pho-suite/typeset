@@ -740,6 +740,11 @@ fn m1b_palette_pointer_open_escape_later_outside_click_and_shortcut() {
         let popup = h.open(RootMenu::View);
         assert!(visible_pick(&mut h, popup, "Command palette…"));
         assert_palette_open(&h);
+        // A real ordinary typing event must reach the focused palette field,
+        // not the underlying source. This marker selects no command.
+        h.event(egui::Event::Text("palette-focus-probe".to_owned()));
+        let field = h.raw.get_by_role_and_label(egui::Role::TextInput, i18n::t("Command palette"));
+        assert_eq!(field.accesskit_node().value().as_deref(), Some("palette-focus-probe"));
         h.key(egui::Key::Escape);
         assert_palette_closed(&h);
         proof.unchanged(&h, &fixture, case);

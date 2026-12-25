@@ -235,6 +235,11 @@ impl Palette {
                         if up {
                             self.selected = self.selected.saturating_sub(1);
                         }
+                        // An egui Area's first sizing pass is not a live
+                        // focus stop. Keep the one-shot request for the first
+                        // actual pass instead of silently consuming it there.
+                        // Do not keep stealing focus after that initial pass.
+                        let request_focus = !ui.is_sizing_pass() && std::mem::take(&mut self.focus);
                         let field = components::field(
                             ui,
                             i18n::t("Command palette"),
@@ -243,7 +248,7 @@ impl Palette {
                                 search: true,
                                 placeholder: Some(i18n::t("Type a command or a file name")),
                                 fill: true,
-                                focus: std::mem::take(&mut self.focus),
+                                focus: request_focus,
                                 ..Default::default()
                             },
                         );
