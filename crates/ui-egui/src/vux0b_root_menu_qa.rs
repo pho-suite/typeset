@@ -979,14 +979,18 @@ fn m1b_grouped_file_edit_safe_leaf_pointer_and_accesskit() {
 }
 
 fn private_root_menu_output() -> PathBuf {
-    let out = PathBuf::from(std::env::var_os("VUX0B_ROOT_MENU_PICTURES").expect("provide fresh ignored target/vux0b-root-menu-* directory"));
+    private_menu_output("VUX0B_ROOT_MENU_PICTURES", "vux0b-root-menu-")
+}
+
+fn private_menu_output(variable: &str, prefix: &str) -> PathBuf {
+    let out = PathBuf::from(std::env::var_os(variable).expect("provide a fresh private ignored target directory"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
     assert!(fs::symlink_metadata(&root).unwrap().is_dir());
     let info = fs::symlink_metadata(&out).unwrap();
     assert!(info.is_dir(), "output directory must not be a symlink");
     let out = out.canonicalize().unwrap();
     assert_eq!(out.parent(), Some(root.canonicalize().unwrap().as_path()));
-    assert!(out.file_name().unwrap().to_string_lossy().starts_with("vux0b-root-menu-"));
+    assert!(out.file_name().unwrap().to_string_lossy().starts_with(prefix));
     assert!(fs::read_dir(&out).unwrap().next().is_none(), "use a new empty output directory");
     #[cfg(unix)]
     {
@@ -1050,6 +1054,121 @@ fn vux0b2b_root_menu_pictures() {
         record["elapsed_ms"] = json!(start.elapsed().as_millis());
         write_json(&out.join(format!("{name}.json")), &record);
         eprintln!("VUX0b2b capture PASS {name} {}x{}", image.width(), image.height());
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// Matched root plates and new one-level child plates. The old six-root
+/// capture entry and historical R0 manifest remain intact; group plates
+/// are current-only, not unmatched old evidence presented as pairs.
+#[test]
+#[ignore = "writes M1b synthetic File/Edit pictures to a new private ignored directory"]
+fn m1b_file_edit_grouped_pictures() {
+    assert!(std::env::var_os("REQUIRE_SNAPSHOTS").is_some());
+    assert!(std::env::var_os("UPDATE_SNAPSHOTS").is_none());
+    let out = private_menu_output("M1B_FILE_EDIT_PICTURES", "m1b-file-edit-pictures-");
+    let cases = [
+        Case { width: 900, height: 600, percent: 100, language: "en", theme: egui::Theme::Light },
+        Case { width: 900, height: 600, percent: 100, language: "vi", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "en", theme: egui::Theme::Dark },
+        Case { width: 1920, height: 1080, percent: 100, language: "vi", theme: egui::Theme::Light },
+    ];
+    let mut matrix = Vec::new();
+    for case in cases {
+        for root in [RootMenu::File, RootMenu::Edit] {
+            matrix.push((case, root, None, picture_name(root, case)));
+            for (group, leaves) in grouped_leaves(root, MenuState::Latex) {
+                let name =
+                    format!("root-menu-{}-{}-{}", root.label().to_ascii_lowercase(), group.to_ascii_lowercase().replace(' ', "-"), case.name());
+                matrix.push((case, root, Some((group, leaves)), name));
+            }
+        }
+    }
+    assert_eq!(matrix.len(), 40);
+    assert_eq!(matrix.iter().filter(|(_, _, group, _)| group.is_none()).count(), 8);
+    write_json(
+        &out.join("plan.json"),
+        &json!(
+            matrix
+                .iter()
+                .map(|(case, root, group, name)| json!({
+                    "case": case.metadata(), "menu": root.label(), "group": group.as_ref().map(|(label, _)| label), "name": name,
+                }))
+                .collect::<Vec<_>>()
+        ),
+    );
+    let pdf = super::super::synthetic_text_preview_pdf("PHOTypesetSample");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join("fixture-main.pdf")).unwrap();
+    file.write_all(&pdf).unwrap();
+    file.flush().unwrap();
+    let _gpu = crate::snapshots::gpu_lock();
+    for (case, root, group, name) in matrix {
+        let start = Instant::now();
+        let fixture = Fixture::new();
+        assert_eq!(fixture.before.last().unwrap().1, pdf);
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, true);
+        let proof = SourceProof::new(h.raw.state());
+        let roots = h.roots().iter().map(|row| row.record(h.raw.ctx.content_rect())).collect::<Vec<_>>();
+        let popup = h.open(root);
+        let rows = h.menu(popup);
+        let mut record = inventory(&h, case, MenuState::Latex, root, popup, &rows);
+        record["roots"] = json!(roots);
+        for (label, _) in expected(root, MenuState::Latex) {
+            assert_grouped_label_room(&h, row(&rows, label), label, grouped_leaves(root, MenuState::Latex).iter().any(|(group, _)| *group == label));
+        }
+        let child_open = if let Some((group, leaves)) = group {
+            h.at(row(&rows, group), egui::accesskit::Action::Focus);
+            let rows = h.menu(popup);
+            let opener = row(&rows, group);
+            let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+            assert!(h.hover(opener));
+            let items = h.menu(child);
+            assert_eq!(items.len(), leaves.len());
+            let screen = h.raw.ctx.content_rect();
+            let rect = h.raw.ctx.memory(|memory| memory.area_rect(child)).expect("actual submenu area");
+            assert!(screen.expand(0.5).contains_rect(rect) && rect.width() <= 380.0);
+            for (label, enabled) in leaves {
+                let item = row(&items, label);
+                assert_eq!(!item.disabled, enabled);
+                assert!(item.full_geometry(screen));
+                assert_grouped_label_room(&h, item, label, false);
+            }
+            let last = items.iter().rev().find(|r| !r.disabled).expect("synthetic active fixture has enabled child");
+            h.at(last, egui::accesskit::Action::Focus);
+            let items = h.menu(child);
+            assert!(items.iter().any(|r| r.widget.id == last.widget.id && r.focused));
+            record["group"] = json!(group);
+            record["child_bounds"] = json!(bounds(rect));
+            record["child_rows"] = json!(items.iter().map(|r| r.record(screen)).collect::<Vec<_>>());
+            record["actual_focused_child"] = json!(last.label);
+            Some((child, group))
+        } else {
+            None
+        };
+        proof.unchanged(&h, &fixture, case);
+        let image = crate::snapshots::render(&mut h.raw).expect("M1b requires actual renderer");
+        assert_eq!(image.dimensions(), (case.width, case.height));
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(out.join(format!("{name}.png"))).unwrap();
+        image.write_to(&mut file, image::ImageFormat::Png).unwrap();
+        file.flush().unwrap();
+        if let Some((child, group)) = child_open {
+            let pointer = h.raw.ctx.pointer_hover_pos();
+            h.key(egui::Key::ArrowLeft);
+            assert_eq!(h.raw.ctx.pointer_hover_pos(), pointer);
+            assert!(h.menu(child).is_empty() && row(&h.menu(popup), group).focused);
+            record["left_focus_return_stationary_pointer"] = json!(true);
+        }
+        h.key(egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert!(h.roots().iter().any(|r| r.label == i18n::t(root.label()) && r.focused));
+        proof.unchanged(&h, &fixture, case);
+        record["root_focus_return"] = json!(true);
+        record["source_and_disk_unchanged"] = json!(true);
+        record["current_texture_ready"] = json!(h.raw.state().pdf.reading_texture_ready_for_test());
+        record["pdf_freshness"] = json!("Unverified");
+        record["elapsed_ms"] = json!(start.elapsed().as_millis());
+        write_json(&out.join(format!("{name}.json")), &record);
+        eprintln!("M1b capture PASS {name} {}x{}", image.width(), image.height());
     }
     assert!(i18n::set_language("en"));
 }
