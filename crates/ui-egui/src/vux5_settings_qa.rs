@@ -345,7 +345,8 @@ impl H {
                 app.logic(ui.ctx(), &mut frame);
                 app.ui(ui, &mut frame);
                 if let Some(mark) = mark {
-                    *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
+                    let mut seen = std::collections::HashSet::new();
+                    *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).filter(|id| seen.insert(*id)).collect();
                 }
             },
             app,
@@ -598,7 +599,11 @@ impl H {
             .copied()
             .filter_map(|id| self.raw.ctx.widget_rect_last_pass(id))
             .filter(|w| {
+                // The actual egui Area itself registers an interactable
+                // background widget (area.rs background_widget_id); the
+                // application Close click is the separate child response.
                 w.layer_id == layer
+                    && w.id != layer.id.with("move")
                     && w.sense.senses_click()
                     && w.enabled
                     && w.rect.is_positive()
@@ -717,7 +722,8 @@ fn geometry(h: &mut H, case: Case, variant: Variant) -> Value {
     let overlay_layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("pho-typeset-dialog-close", dialogs::SETTINGS)));
     let close_overlay=h.ids.borrow().iter().copied().filter_map(|id|h.raw.ctx.widget_rect_last_pass(id)).filter(|w|w.layer_id==overlay_layer&&w.sense.senses_click())
         .map(|w|h.raw.ctx.layer_transform_to_global(w.layer_id).map_or(w,|t|w.transform(t)))
-        .map(|w|json!({"widget":rect(w.rect),"clip":rect(w.interact_rect),"enabled":w.enabled,"center_layer_matches":h.raw.ctx.layer_id_at(w.rect.center())==Some(w.layer_id)})).collect::<Vec<_>>();
+        .map(|w|json!({"id":format!("{:?}",w.id),"role":if w.id==overlay_layer.id.with("move"){"area-background"}else{"close-child"},
+            "widget":rect(w.rect),"clip":rect(w.interact_rect),"enabled":w.enabled,"center_layer_matches":h.raw.ctx.layer_id_at(w.rect.center())==Some(w.layer_id)})).collect::<Vec<_>>();
     let mut controls = Vec::new();
     let mut displays = Vec::new();
     // Page descriptions are actual passive Label nodes and actual glyphs,
