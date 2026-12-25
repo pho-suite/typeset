@@ -524,7 +524,23 @@ impl PhoTypesetApp {
             } else {
                 components::button_icon(ui, i18n::t("Layout"), components::Kind::Ghost, icons::LAYOUT)
             };
-            components::menu_for(&layout).show(|ui| self.layout_menu(ui));
+            // Cancel only the live, top-bar Layout popup. Its opener has registered its
+            // Craft focus stop this pass. Do not steal a modal's Escape, reopen on
+            // this pass, or schedule a focus transfer after other dismissals.
+            let response = &layout.response;
+            let popup_id = egui::Popup::default_response_id(response);
+            if response.enabled()
+                && egui::Popup::is_id_open(ui.ctx(), popup_id)
+                && !self.lifecycle_blocked()
+                && !self.dialog_open()
+                && !self.palette.is_open()
+                && widgets::escape_pressed(ui)
+            {
+                egui::Popup::close_id(ui.ctx(), popup_id);
+                pho_ui::runtime::focus::request(ui.ctx(), pho_ui::runtime::focus::FocusTarget::Id(response.id));
+            } else {
+                components::menu_for(&layout).show(|ui| self.layout_menu(ui));
+            }
             let history = if compact {
                 icons::icon_button(ui, icons::HISTORY, i18n::t("History"))
             } else {

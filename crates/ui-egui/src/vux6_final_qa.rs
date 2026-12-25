@@ -168,6 +168,9 @@ struct H {
 }
 impl H {
     fn new(case: Case, f: &Fixture, raster: bool) -> Self {
+        Self::build(case, f, raster, None)
+    }
+    fn build(case: Case, f: &Fixture, raster: bool, top_escape_observer: Option<Rc<Cell<bool>>>) -> Self {
         assert!(i18n::set_language(case.language));
         let ctx = crate::snapshots::context();
         crate::window_chrome::configure_for_test(&ctx, true, false);
@@ -186,8 +189,24 @@ impl H {
         let mut raw = builder.build_ui_state(
             move |ui, app: &mut PhoTypesetApp| {
                 let mark = want.get().then(|| ui.ctx().pass_mark());
-                app.logic(ui.ctx(), &mut frame);
-                app.ui(ui, &mut frame);
+                if let Some(observer) = &top_escape_observer {
+                    // Separate pass-level guard proof: register the *real* top bar and
+                    // observe the unconsumed Escape at the next dispatch position.
+                    // Do not measure/render a host modal or assert its dismissal here.
+                    crate::window_chrome::sync(ui.ctx());
+                    ui.scope(|ui| {
+                        if app.lifecycle_blocked() {
+                            ui.disable();
+                        }
+                        app.show_top_bar(ui);
+                    });
+                    if widgets::escape_pressed(ui) {
+                        observer.set(true);
+                    }
+                } else {
+                    app.logic(ui.ctx(), &mut frame);
+                    app.ui(ui, &mut frame);
+                }
                 if let Some(mark) = mark {
                     *record.borrow_mut() = ui.ctx().pass_records_since(&mark).widgets().iter().map(|w| w.id).collect();
                 }
@@ -651,6 +670,7 @@ fn close_popup(h: &mut H, id: egui::Id, opener: &'static str, role: egui::Role, 
     let row_widget = row.widget.unwrap();
     let row_focus =
         row.focused && (h.raw.ctx.memory(|m| m.has_focus(row_widget.id)) || pho_ui::runtime::focus::is_focused(&h.raw.ctx, row_widget.id));
+    assert!(row_focus, "actual marker must own focus before Escape");
     h.key(egui::Key::Escape);
     assert!(!egui::Popup::is_id_open(&h.raw.ctx, id) && !egui::Popup::is_any_open(&h.raw.ctx), "Escape did not close current popup");
     let trigger = h.target(egui::Role::Button, i18n::t(opener));
@@ -660,6 +680,130 @@ fn close_popup(h: &mut H, id: egui::Id, opener: &'static str, role: egui::Role, 
     let craft = pho_ui::runtime::focus::is_focused(&h.raw.ctx, w.id);
     json!({"closed":true,"marker_live_focus_before_escape":row_focus,"at_opener_focus":trigger.focused,"egui_opener_focus":egui_focus,"craft_opener_focus":craft,"live_return":trigger.focused&&(egui_focus||craft)})
 }
+fn all_focus_returned(result: &Value) -> bool {
+    ["closed", "at_opener_focus", "egui_opener_focus", "craft_opener_focus"].iter().all(|key| result[*key] == true)
+}
+
+fn no_layout_focus(h: &mut H) {
+    let opener = h.target(egui::Role::Button, i18n::t("Layout"));
+    let id = opener.widget.unwrap().id;
+    assert!(!opener.focused && !h.raw.ctx.memory(|m| m.has_focus(id)) && !pho_ui::runtime::focus::is_focused(&h.raw.ctx, id));
+}
+
+// Representative compact/wide cases in the same private shell/fixture proof.
+fn layout_other_dismissals(h: &mut H, case: Case) {
+    let open = |h: &mut H| open_popup(h, i18n::t("Layout")).1;
+
+    let id = open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    let p = egui::pos2(100.0, case.height as f32 - 45.0);
+    assert!(!popup_area(h, id).contains(p));
+    h.mouse(p, true);
+    h.mouse(p, false);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id));
+    no_layout_focus(h);
+
+    let id = open(h);
+    let row = h.target(egui::Role::MenuItemRadio, i18n::t("Editor only"));
+    h.at(&row, Action::Focus);
+    h.at(&row, Action::Click);
+    assert_eq!(h.raw.state().pane_layout, PaneLayout::EditorOnly);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id));
+    no_layout_focus(h);
+    open(h);
+    h.click(egui::Role::MenuItemRadio, i18n::t("Split view"), false);
+    assert_eq!(h.raw.state().pane_layout, PaneLayout::Split);
+
+    let id = open(h);
+    h.button("Layout", false);
+    assert!(!egui::Popup::is_id_open(&h.raw.ctx, id), "opener toggle closes");
+    let code = h.target(egui::Role::RadioButton, i18n::t("Code"));
+    h.at(&code, Action::Focus);
+    h.frames(4);
+    no_layout_focus(h);
+
+    let old = open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    let swapped = if case.width == 900 { (1366.0, 768.0) } else { (900.0, 600.0) };
+    h.raw.set_size(vec2(swapped.0, swapped.1));
+    h.frames(8);
+    no_layout_focus(h); // a resize alone must not schedule a return
+    let current = h.target(egui::Role::Button, i18n::t("Layout"));
+    let current_id = popup_id(h, &current);
+    if current_id != old && !egui::Popup::is_id_open(&h.raw.ctx, current_id) {
+        h.key(egui::Key::Escape);
+        no_layout_focus(h); // no focus transfer to the replacement opener
+    }
+    if egui::Popup::is_any_open(&h.raw.ctx) {
+        let outside = egui::pos2(100.0, swapped.1 - 45.0);
+        h.mouse(outside, true);
+        h.mouse(outside, false);
+    }
+    h.raw.set_size(vec2(case.width as f32, case.height as f32));
+    h.frames(8);
+
+    open(h);
+    let row = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+    h.at(&row, Action::Focus);
+    h.raw.state_mut().palette.open();
+    h.frames(4);
+    assert!(h.raw.state().palette.is_open());
+    h.key(egui::Key::Escape);
+    assert!(!h.raw.state().palette.is_open(), "palette owns Escape");
+    no_layout_focus(h);
+    if egui::Popup::is_any_open(&h.raw.ctx) {
+        h.mouse(p, true);
+        h.mouse(p, false);
+    }
+    // Exercise the other real top-bar route without opening a native window.
+    if case.width == 1366 {
+        crate::window_chrome::configure_for_test(&h.raw.ctx, true, true);
+        h.frames(6);
+        assert!(!crate::window_chrome::active(&h.raw.ctx));
+        let id = open(h);
+        let esc = close_popup(h, id, "Layout", egui::Role::MenuItem, "Focus mode");
+        assert!(all_focus_returned(&esc));
+        crate::window_chrome::configure_for_test(&h.raw.ctx, true, false);
+        h.frames(6);
+        assert!(crate::window_chrome::active(&h.raw.ctx));
+    }
+}
+
+// A modal or lifecycle owner must still be able to consume its own Escape.
+fn layout_guard_probes(case: Case) {
+    for lifecycle in [false, true] {
+        let f = fixture(false);
+        let remaining = Rc::new(Cell::new(false));
+        let mut h = H::build(case, &f, false, Some(remaining.clone()));
+        h.frames(8);
+        let (_, id) = open_popup(&mut h, i18n::t("Layout"));
+        let marker = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+        assert_eq!(marker.widget.unwrap().layer_id.id, id);
+        h.at(&marker, Action::Focus);
+        if lifecycle {
+            let ctx = h.raw.ctx.clone();
+            h.raw.state_mut().confirm(&ctx, Confirmation::RecoverDrafts);
+            assert!(h.raw.state().lifecycle_blocked());
+        } else {
+            h.raw.state_mut().dialogs.open(dialogs::AppDialog::About);
+            assert!(h.raw.state().dialog_open() && !h.raw.state().lifecycle_blocked());
+        }
+        assert!(egui::Popup::is_id_open(&h.raw.ctx, id));
+        assert!(!remaining.get());
+        h.key(egui::Key::Escape);
+        assert!(remaining.get(), "top Layout consumed the overlay's Escape");
+        no_layout_focus(&mut h);
+        assert!(h.raw.state().dialog_open());
+        let active = h.raw.state().session.active_document().unwrap();
+        assert!(!active.dirty && active.text.as_bytes() == f.before[0].1);
+        for (name, bytes) in &f.before {
+            assert_eq!(&fs::read(f.project.join(name)).unwrap(), bytes);
+        }
+    }
+}
+
 fn selected(h: &mut H, label: &'static str) -> Target {
     let t = h.target(egui::Role::RadioButton, i18n::t(label));
     assert_eq!(t.toggled, Some(egui::accesskit::Toggled::True));
@@ -763,6 +907,7 @@ fn vux6_shell_child() {
     isolated_start("vux6_shell_child");
     let matrix = cases(&MATRIX, &[100, 125, 150]);
     assert_eq!(matrix.len(), 36);
+    let mut restored = 0;
     for case in matrix {
         let f = fixture(false);
         let mut h = H::new(case, &f, false);
@@ -774,6 +919,8 @@ fn vux6_shell_child() {
         more["escape"] = close_popup(&mut h, id, "More editor toolbar items", egui::Role::Button, "Math");
         let (mut layout, id) = popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode");
         layout["escape"] = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Focus mode");
+        assert!(all_focus_returned(&more["escape"]), "unrelated toolbar popup lost its live opener");
+        restored += usize::from(all_focus_returned(&layout["escape"]));
         h.button("Hide panel", true);
         assert!(!h.raw.state().show_left);
         let hidden = geometry(&mut h, egui::Role::Tab, i18n::t("File tree"), false);
@@ -790,18 +937,54 @@ fn vux6_shell_child() {
         h.click(egui::Role::MenuItem, i18n::t("Focus mode"), false);
         assert!(h.raw.state().focus_mode);
         let focus = geometry(&mut h, egui::Role::RadioButton, i18n::t("Code"), true);
+        let opener = h.target(egui::Role::Button, i18n::t("Layout"));
+        let id = popup_id(&h, &opener);
+        if case.theme == egui::Theme::Light {
+            h.at(&opener, Action::Focus);
+            h.key(egui::Key::Enter);
+        } else {
+            h.at(&opener, Action::Click);
+        }
+        popup_area(&h, id);
+        let returned = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Exit focus mode");
+        assert!(all_focus_returned(&returned) && h.raw.state().focus_mode, "first Escape belongs only to Layout");
         h.key(egui::Key::Escape);
         assert!(!h.raw.state().focus_mode);
         assert_eq!(h.raw.state().workspace_panels, panels);
         h.settle(case, 1);
         assert_eq!(h.raw.state().pane_layout, PaneLayout::Split);
         assert!(h.raw.state().show_left);
+        if matches!(
+            (case.width, case.percent, case.language, case.theme),
+            (900, 100, "en", egui::Theme::Light) | (1366, 125, "vi", egui::Theme::Dark)
+        ) {
+            layout_guard_probes(case);
+            layout_other_dismissals(&mut h, case);
+            h.settle(case, 1);
+        }
+        // M2's known healthy Keyboard shortcuts modal, using the same EN/VI
+        // profiles. The fixture only opens this safe explanatory surface.
+        if case.width == 1366 && case.percent == 100 && matches!((case.language, case.theme), ("en", egui::Theme::Light) | ("vi", egui::Theme::Dark))
+        {
+            let (_, id) = open_popup(&mut h, i18n::t("Layout"));
+            let marker = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+            assert_eq!(marker.widget.unwrap().layer_id.id, id);
+            h.at(&marker, Action::Focus);
+            h.raw.state_mut().shortcuts_open = true;
+            h.frames(6);
+            assert!(h.raw.state().host_has_dialog(dialogs::SHORTCUTS_ID));
+            h.key(egui::Key::Escape);
+            assert!(!h.raw.state().dialog_open());
+            no_layout_focus(&mut h);
+        }
         let proof = proof.check(&h, &f, 1, true);
+        assert_eq!(proof["caret_and_selection_unchanged"], true);
         eprintln!(
             "VUX6 SHELL {}",
             json!({"case":case_metadata(case),"shell":shell,"style":styled,"more":more,"layout":layout,"hidden_rail":hidden,"visual":visual,"focus":focus,"proof":proof})
         );
     }
+    assert_eq!(restored, 36, "Layout Escape must return AT, egui and Craft focus to its live opener");
     assert!(i18n::set_language("en"));
 }
 
