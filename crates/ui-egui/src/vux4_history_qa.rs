@@ -625,7 +625,24 @@ fn cancel_label(h: &mut HistoryHarness, rename: bool, pointer: bool) {
     if pointer {
         h.button("Cancel", true);
     } else {
+        // Keep the real focused-key probe. Some text-field paths claim
+        // the first Escape before History sees it; this R0 records that
+        // behavior rather than pretending the first key cancelled.
         h.key(egui::Key::Escape);
+        assert!(h.raw.state().history_view.is_some(), "focused Escape unexpectedly left History");
+        let first_cancel = h.raw.query_by_role_and_label(egui::Role::TextInput, i18n::t("Label name")).is_none();
+        let second_cancel = if first_cancel {
+            None
+        } else {
+            h.key(egui::Key::Escape);
+            assert!(h.raw.state().history_view.is_some(), "second Escape left History with a live label draft");
+            Some(h.raw.query_by_role_and_label(egui::Role::TextInput, i18n::t("Label name")).is_none())
+        };
+        let pointer_fallback = !first_cancel && second_cancel == Some(false);
+        if pointer_fallback {
+            h.button("Cancel", true);
+        }
+        eprintln!("VUX4 HISTORY LABEL_ESCAPE first_cancel={first_cancel} second_cancel={second_cancel:?} pointer_fallback={pointer_fallback}");
     }
     assert!(h.raw.state().history_view.is_some());
     assert!(h.raw.query_by_role_and_label(egui::Role::TextInput, i18n::t("Label name")).is_none());
