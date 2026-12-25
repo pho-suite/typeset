@@ -962,6 +962,21 @@ fn vux6_shell_child() {
             layout_other_dismissals(&mut h, case);
             h.settle(case, 1);
         }
+        // M2's known healthy Keyboard shortcuts modal, using the same EN/VI
+        // profiles. The fixture only opens this safe explanatory surface.
+        if case.width == 1366 && case.percent == 100 && matches!((case.language, case.theme), ("en", egui::Theme::Light) | ("vi", egui::Theme::Dark))
+        {
+            let (_, id) = open_popup(&mut h, i18n::t("Layout"));
+            let marker = h.target(egui::Role::MenuItem, i18n::t("Focus mode"));
+            assert_eq!(marker.widget.unwrap().layer_id.id, id);
+            h.at(&marker, Action::Focus);
+            h.raw.state_mut().shortcuts_open = true;
+            h.frames(6);
+            assert!(h.raw.state().host_has_dialog(dialogs::SHORTCUTS_ID));
+            h.key(egui::Key::Escape);
+            assert!(!h.raw.state().dialog_open());
+            no_layout_focus(&mut h);
+        }
         let proof = proof.check(&h, &f, 1, true);
         assert_eq!(proof["caret_and_selection_unchanged"], true);
         eprintln!(
