@@ -371,7 +371,17 @@ fn prepare_versioned(h: &mut ReviewHarness, f: &ReviewFixture) {
     let view = h.state().load_versioned_review().unwrap();
     assert!(view.state().rows()[0].local_source.is_some());
     assert!(view.checked_anchor(&h.state().session, &view.state().rows()[0]).is_ok());
-    click(h, egui::Role::Button, i18n::t("Close"));
+    // The generic dialog host's close control may use its own locale.
+    // Record the actual label, never silently assume Typeset's translation.
+    let localized = i18n::t("Close");
+    let label = if by_label(h, egui::Role::Button, localized).len() == 1 {
+        localized
+    } else {
+        assert_eq!(by_label(h, egui::Role::Button, "Close").len(), 1, "missing actual versioned dialog close control");
+        "Close"
+    };
+    let route = click(h, egui::Role::Button, label);
+    eprintln!("review versioned fixture close {} {}", i18n::language(), json!({"label":label,"expected_localized":localized,"route":route}));
     assert!(h.state().dialogs.open_dialogs().is_empty() && !h.state().review_runtime.has_slot());
     assert!(h.state().show_left && h.state().side_tab == SideTab::Review);
     h.state_mut().toast = None;
