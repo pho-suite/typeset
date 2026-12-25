@@ -485,16 +485,25 @@ impl H {
     }
     fn pointer(&mut self, t: &Target) -> Value {
         Self::safe_action(t);
-        let w = t.widget.expect("actual control must have a registered widget");
-        assert!(
-            w.visible
-                && w.enabled
-                && w.sense.senses_click()
-                && w.rect.intersect(w.interact_rect).intersect(self.raw.ctx.content_rect()).is_positive(),
-            "actual control not hittable: {}",
-            t.record(&self.raw.ctx)
-        );
-        self.pointer_rect(w, t.label.as_deref().unwrap_or(""))
+        let unavailable = if let Some(w) = t.widget {
+            assert!(w.enabled && w.sense.senses_click(), "unexpected non-action widget: {}", t.record(&self.raw.ctx));
+            if !w.visible || !w.rect.intersect(w.interact_rect).intersect(self.raw.ctx.content_rect()).is_positive() {
+                Some("no-visible-intersection")
+            } else {
+                return self.pointer_rect(w, t.label.as_deref().unwrap_or(""));
+            }
+        } else {
+            Some("no-registered-widget")
+        };
+        // A measured baseline may have no physical hit (VI Compiler's
+        // right-column switch at 900pt, for example). Do not send a click
+        // somewhere else or claim pointer activation; preserve the actual
+        // negative and use the separate existing, safe AT route.
+        assert!(t.in_settings || t.role == Role::ListBoxOption);
+        let observed = t.record(&self.raw.ctx);
+        let action = if t.role == Role::TextInput { Action::Focus } else { Action::Click };
+        let fallback = self.access(t, action);
+        json!({"route":"no-pointer-AT-recovery","reason":unavailable,"physical_pointer_sent":false,"observed":observed,"recovery":fallback})
     }
     fn access(&mut self, t: &Target, action: Action) -> Value {
         Self::safe_action(t);
