@@ -13,7 +13,7 @@ use pho_ui::buttons::ButtonOutput;
 use pho_ui::contract::{Bind, Entry, Props as _, Show as _};
 use pho_ui::style::Variant;
 
-use crate::theme;
+use crate::{i18n, theme, widgets};
 
 // Buttons return craft-ui's `ButtonOutput`: its `clicked()` follows the framework's click rule, so
 // Enter, Space and AccessKit activation count. egui's `Response::clicked()` misses those.
@@ -264,6 +264,98 @@ pub(crate) fn bounded_file_menu(ui: &mut Ui, salt: &'static str, contents: impl 
         {
             response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
         }
+    });
+}
+
+/// Fit an editor root-menu panel without evaluating any action during measurement.
+/// The tuples are translated label and existing shortcut chord (if present). Reserve
+/// an arrow column as well so a category can never overlap its own label.
+fn fit_grouped_menu(ui: &mut Ui, salt: &'static str, rows: &[(&'static str, Option<&'static str>)], contents: impl FnOnce(&mut Ui)) {
+    let measure = |text: egui::WidgetText, style| text.into_galley(ui, None, f32::INFINITY, style).size().x;
+    let gap = theme::spacing::SM;
+    let preferred = rows.iter().fold(200.0_f32, |width, (label, chord)| {
+        let label = measure(egui::WidgetText::from(i18n::t(label)), egui::TextStyle::Body);
+        let keys = chord.map_or(14.0, |key| gap + measure(egui::RichText::new(self::chord(key)).small().into(), egui::TextStyle::Small));
+        width.max(label + 3.0 * gap + 14.0 + keys + 2.0)
+    });
+    let frame = egui::Frame::popup(ui.style()).total_margin().sum().x;
+    let max_width = (ui.ctx().content_rect().width() - frame - 2.0 * gap).max(1.0);
+    ui.set_width(preferred.ceil().min(max_width));
+    bounded_file_menu(ui, salt, contents);
+}
+
+/// Editor File/Edit use the native egui menu stack, including menu-bar hover switching.
+/// An explicit Escape in a child goes back to the category; an Escape at the root
+/// closes only this root menu and restores its actual opener.
+pub(crate) fn grouped_root_menu(
+    ui: &mut Ui,
+    label: &str,
+    salt: &'static str,
+    rows: &[(&'static str, Option<&'static str>)],
+    contents: impl FnOnce(&mut Ui),
+) {
+    let mut escaped = false;
+    let (opener, _) = egui::menu::MenuButton::new(label)
+        .config(egui::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+        .ui(ui, |ui| {
+            if ui.is_enabled() && egui::menu::MenuState::from_ui(ui, |state, _| state.open_item.is_none()) && widgets::escape_pressed(ui) {
+                escaped = true;
+                ui.close();
+            } else {
+                fit_grouped_menu(ui, salt, rows, contents);
+            }
+        });
+    if escaped && opener.enabled() {
+        opener.request_focus();
+    }
+}
+
+/// A single-level category inside an existing menu. Never opens a second independent
+/// memory popup: `SubMenu` handles the parent stack, edge alignment and arrow keys.
+pub(crate) fn grouped_submenu(
+    ui: &mut Ui,
+    salt: &'static str,
+    label: &str,
+    rows: &[(&'static str, Option<&'static str>)],
+    close_on_pick: bool,
+    contents: impl FnOnce(&mut Ui),
+) {
+    let id = ui.make_persistent_id(("editor-menu-group", salt));
+    let response = menu_row(ui, label, None, None, false, true, Some(id));
+    let child = egui::menu::SubMenu::id_from_widget_id(response.id);
+    let opened = egui::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(child));
+    let arrow =
+        egui::Rect::from_center_size(egui::pos2(response.rect.right() - theme::spacing::SM - 7.0, response.rect.center().y), egui::vec2(14.0, 14.0));
+    if ui.is_rect_visible(arrow) {
+        ui.painter().add(egui::menu::SubMenuButton::arrow_shape(arrow, theme::tokens(ui).text_primary));
+    }
+    let suppressed = response.id.with("escape-hover-suppression");
+    let pointer_changed = ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO || input.pointer.any_click());
+    let explicit_open = response.clicked() || (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::ArrowRight)));
+    if pointer_changed || explicit_open {
+        ui.data_mut(|data| data.remove::<bool>(suppressed));
+    }
+    let escape = opened && response.enabled() && widgets::escape_pressed(ui);
+    let clipped = !response.interact_rect.is_positive() || !response.interact_rect.expand(0.5).contains_rect(response.rect);
+    if escape || (opened && clipped) {
+        egui::menu::MenuState::from_ui(ui, |state, _| state.open_item = None);
+        if escape {
+            response.request_focus();
+            // Prevent a stationary pointer over the category from reopening the menu on the next pass.
+            ui.data_mut(|data| data.insert_temp(suppressed, true));
+        }
+    } else if !clipped && !ui.data(|data| data.get_temp::<bool>(suppressed).unwrap_or(false)) {
+        let config = egui::menu::MenuConfig::new().close_behavior(if close_on_pick {
+            egui::PopupCloseBehavior::CloseOnClick
+        } else {
+            egui::PopupCloseBehavior::CloseOnClickOutside
+        });
+        egui::menu::SubMenu::new().config(config).show(ui, &response, |ui| fit_grouped_menu(ui, salt, rows, contents));
+    }
+    let expanded = egui::menu::MenuState::from_ui(ui, |state, _| state.open_item == Some(child));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_has_popup(egui::accesskit::HasPopup::Menu);
+        node.set_expanded(expanded);
     });
 }
 

@@ -82,6 +82,8 @@ fn open_find(h: &mut Harness<'_, PhoTypesetApp>) {
         .click();
     frames(h);
     assert!(egui::Popup::is_any_open(&h.ctx));
+    h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Search")).click_accesskit();
+    frames(h);
     let find = h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Find in PDF…"));
     assert!(!find.accesskit_node().is_disabled());
     find.click_accesskit();

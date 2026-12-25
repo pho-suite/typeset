@@ -128,6 +128,14 @@ fn open_file_menu(h: &mut RouteHarness) {
     open_menu(h, i18n::t("File"));
 }
 
+fn open_file_disk_group(h: &mut RouteHarness) {
+    let group = named(h, egui::Role::MenuItem, i18n::t("File on disk"));
+    action(h, group, Action::Focus);
+    assert_row_in_menu_viewport(h, named(h, egui::Role::MenuItem, i18n::t("File on disk")));
+    click(h, egui::Role::MenuItem, i18n::t("File on disk"));
+    assert!(egui::Popup::is_any_open(&h.ctx));
+}
+
 fn row_context(h: &mut RouteHarness, label: &str) {
     let node = named(h, egui::Role::TreeItem, label);
     mouse(h, node, egui::PointerButton::Secondary);
@@ -146,8 +154,10 @@ fn disabled_pick(h: &mut RouteHarness, label: &str) {
 }
 
 fn escape_menu(h: &mut RouteHarness) {
-    if egui::Popup::is_any_open(&h.ctx) {
-        key(h, egui::Key::Escape);
+    for _ in 0..2 {
+        if egui::Popup::is_any_open(&h.ctx) {
+            key(h, egui::Key::Escape);
+        }
     }
     assert!(!egui::Popup::is_any_open(&h.ctx));
 }
@@ -218,6 +228,7 @@ fn m1a_new_file_root_folder_and_legacy_header_are_explicit_and_cancelable() {
     disabled_pick(&mut empty, i18n::t("New file in project root…"));
     assert!(empty.state().file_action.is_none());
     assert!(empty.state().session.project().is_none());
+    open_file_disk_group(&mut empty);
     assert!(named(&empty, egui::Role::MenuItem, i18n::t("Compare file with disk")).disabled);
     assert!(named(&empty, egui::Role::MenuItem, i18n::t("Reload clean file from disk")).disabled);
     escape_menu(&mut empty);
@@ -296,6 +307,7 @@ fn m1a_active_disk_aliases_share_existing_compare_and_clean_reload_guards() {
     key(&mut h, egui::Key::Escape);
     assert!(h.state().dialogs.open_dialogs().is_empty());
     open_file_menu(&mut h);
+    open_file_disk_group(&mut h);
     click(&mut h, egui::Role::MenuItem, i18n::t("Compare file with disk"));
     comparison(&mut h, "original main", "external main", false);
     key(&mut h, egui::Key::Escape);
@@ -328,6 +340,7 @@ fn m1a_active_disk_aliases_share_existing_compare_and_clean_reload_guards() {
     disabled_pick(&mut h, i18n::t("Reload clean active file"));
     escape_menu(&mut h);
     open_file_menu(&mut h);
+    open_file_disk_group(&mut h);
     disabled_pick(&mut h, i18n::t("Reload clean file from disk"));
     escape_menu(&mut h);
     assert_eq!(h.state().session.revision(), revision);
@@ -381,7 +394,10 @@ fn m1a_recovery_alias_is_session_scoped_even_with_no_active_tab() {
     disabled_pick(&mut h, i18n::t("Reload clean active file"));
     escape_menu(&mut h);
     open_file_menu(&mut h);
+    open_file_disk_group(&mut h);
     assert!(named(&h, egui::Role::MenuItem, i18n::t("Reload clean file from disk")).disabled);
+    key(&mut h, egui::Key::Escape);
+    assert!(egui::Popup::is_any_open(&h.ctx));
     click(&mut h, egui::Role::MenuItem, i18n::t("Restore unsaved changes…"));
     assert!(matches!(h.state().pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::RecoverDrafts)));
     click(&mut h, egui::Role::Button, i18n::t("Later"));
@@ -397,6 +413,7 @@ fn m1a_recovery_alias_is_session_scoped_even_with_no_active_tab() {
     assert!(h.state().session.active_document().is_none());
     assert_eq!(h.state().session.pending_recovery_count(), 1);
     open_file_menu(&mut h);
+    open_file_disk_group(&mut h);
     assert!(named(&h, egui::Role::MenuItem, i18n::t("Compare file with disk")).disabled);
     assert!(named(&h, egui::Role::MenuItem, i18n::t("Reload clean file from disk")).disabled);
     escape_menu(&mut h);
@@ -439,7 +456,10 @@ fn m1a_compact_file_and_row_menu_tails_remain_pointer_and_keyboard_reachable() {
         let disk = bytes_in(&project);
         let metadata = bytes_in(&registry);
         let mut h = harness(app);
-        h.set_size(vec2(900.0, 600.0));
+        // The compact regrouped root can now fit at 900×600. Exercise a
+        // deliberately shorter synthetic viewport so the real scroll/tail
+        // regression is still meaningful, not merely a visible Quit click.
+        h.set_size(vec2(900.0, 480.0));
         h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(1.25);
         h.state_mut().session.execute("file.insert", &serde_json::json!({"offset":0,"text":"unsaved "})).unwrap();
         settle(&mut h);
@@ -487,6 +507,8 @@ fn m1a_compact_file_and_row_menu_tails_remain_pointer_and_keyboard_reachable() {
         assert!(matches!(h.state().pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::Release(Release::Quit))));
         click(&mut h, egui::Role::Button, i18n::t("Cancel"));
 
+        h.set_size(vec2(900.0, 600.0));
+        settle(&mut h);
         // The added disk rows also must not hide the old New/Import tail
         // in a file context. Focus the last Import row without opening the
         // native picker, navigate to New file, and open/cancel its real form.

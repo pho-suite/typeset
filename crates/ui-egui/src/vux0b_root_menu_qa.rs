@@ -329,31 +329,19 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
             let mut rows = vec![
                 ("Restore unsaved changes…", false),
                 ("New file in project root…", true),
-                ("History…", true),
-                ("Open project…", true),
-                ("Open file…", true),
-                ("Import project from ZIP…", true),
-                ("Import file…", true),
-                ("Export PDF…", true),
-                ("Download source (.zip)…", true),
-                ("Version control…", true),
-                ("Check for submission…", true),
+                ("New project", true),
+                ("Open", true),
+                ("Import", true),
+                ("Export", true),
+                ("Save", false),
+                ("Save all", false),
+                ("File on disk", true),
+                ("Project tools", true),
+                ("Word count", d),
             ];
             #[cfg(not(windows))]
             rows.push(("Compile with retex (experimental)", true));
-            rows.extend([
-                ("Word count", d),
-                ("New LaTeX project…", true),
-                ("New Typst project…", true),
-                ("New from template…", true),
-                ("Open sample", true),
-                ("Dashboard", true),
-                ("Save", false),
-                ("Save all", false),
-                ("Compare file with disk", d),
-                ("Reload clean file from disk", d),
-                ("Quit", true),
-            ]);
+            rows.extend([("Dashboard", true), ("Quit", true)]);
             rows
         }
         RootMenu::Edit => vec![
@@ -362,16 +350,11 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
             ("Select all", d),
             ("Toggle comment", d),
             ("Find…", d),
-            ("Find and replace…", d),
-            ("Replace in open files…", d),
-            ("Find in project…", true),
-            ("Find in PDF…", true),
+            ("Search", true),
             ("Check spelling…", d),
-            ("Autosave", true),
-            ("Settings…", true),
             ("Local reference library…", true),
             ("AI multi-file edit…", true),
-            ("AI settings…", true),
+            ("Preferences", true),
         ],
         RootMenu::Insert => {
             let mut rows = Vec::new();
@@ -443,6 +426,82 @@ fn expected(root: RootMenu, state: MenuState) -> Vec<(&'static str, bool)> {
     }
 }
 
+type GroupRows = (&'static str, Vec<(&'static str, bool)>);
+
+fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
+    let d = state != MenuState::NoActive;
+    match root {
+        RootMenu::File => vec![
+            ("New project", vec![("New LaTeX project…", true), ("New Typst project…", true), ("New from template…", true)]),
+            ("Open", vec![("Open project…", true), ("Open file…", true), ("Open sample", true)]),
+            ("Import", vec![("Import project from ZIP…", true), ("Import file…", true)]),
+            ("Export", vec![("Export PDF…", true), ("Download source (.zip)…", true)]),
+            ("File on disk", vec![("Compare file with disk", d), ("Reload clean file from disk", d)]),
+            ("Project tools", vec![("History…", true), ("Version control…", true), ("Check for submission…", true)]),
+        ],
+        RootMenu::Edit => vec![
+            ("Search", vec![("Find and replace…", d), ("Replace in open files…", d), ("Find in project…", true), ("Find in PDF…", true)]),
+            ("Preferences", vec![("Autosave", true), ("Settings…", true), ("AI settings…", true)]),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// Real submenu layer, using the actual opener's retained identity and stock
+/// hierarchy. Every leaf must be drawn exactly once at the approved path;
+/// do not accept a second flat copy or use an AT-only click as proof of geometry.
+fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> Value {
+    let groups = grouped_leaves(root, state);
+    let expected_root = expected(root, state);
+    let leaf_count = expected_root.len() - groups.len() + groups.iter().map(|(_, leaves)| leaves.len()).sum::<usize>();
+    match root {
+        RootMenu::File => assert_eq!(leaf_count, if cfg!(windows) { 22 } else { 23 }),
+        RootMenu::Edit => assert_eq!(leaf_count, 15),
+        _ => return Value::Null,
+    }
+    let mut records = Vec::new();
+    for (group, leaves) in groups {
+        h.dismiss();
+        let popup = h.open(root);
+        let root_rows = h.menu(popup);
+        let opener = row(&root_rows, group);
+        h.at(opener, egui::accesskit::Action::Focus);
+        let root_rows = h.menu(popup);
+        let opener = row(&root_rows, group);
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        assert!(h.hover(opener), "real category hover {group}");
+        let items = h.menu(child);
+        assert_eq!(items.len(), leaves.len(), "{root:?}/{group}: wrong leaf count");
+        let screen = h.raw.ctx.content_rect();
+        let rect = h.raw.ctx.memory(|memory| memory.area_rect(child)).expect("actual submenu area");
+        assert!(screen.expand(0.5).contains_rect(rect), "child menu outside viewport: {group} {rect:?}");
+        assert!(rect.width() <= 380.0, "unnecessarily wide child: {group} {rect:?}");
+        for (label, enabled) in leaves {
+            let item = row(&items, label);
+            assert_eq!(!item.disabled, enabled, "wrong predicate {group}/{label}");
+            assert!(item.full_geometry(screen), "clipped child row {group}/{label}");
+            assert!(!root_rows.iter().any(|r| r.label == item.label), "duplicate flat leaf {group}/{label}");
+        }
+        records.push(json!({"group": group, "bounds": bounds(rect), "rows": items.iter().map(|r| r.record(screen)).collect::<Vec<_>>()}));
+        if let Some(last) = items.iter().rev().find(|r| !r.disabled) {
+            h.at(last, egui::accesskit::Action::Focus);
+            assert!(h.menu(child).iter().any(|r| r.widget.id == last.widget.id && r.focused));
+        }
+        h.key(egui::Key::Escape);
+        assert!(h.menu(child).is_empty(), "Escape left child open {group}");
+        assert!(egui::Popup::is_id_open(&h.raw.ctx, popup), "Escape closed the whole parent instead of {group}");
+        assert!(row(&h.menu(popup), group).focused, "Escape did not return focus to category {group}");
+        h.key(egui::Key::ArrowRight);
+        assert_eq!(h.menu(child).len(), items.len(), "focused Right did not reopen {group}");
+        h.key(egui::Key::Escape);
+        assert!(h.menu(child).is_empty());
+        h.key(egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        assert!(h.roots().iter().any(|r| r.label == i18n::t(root.label()) && r.focused), "root opener focus {root:?}");
+    }
+    json!(records)
+}
+
 fn verify_rows(rows: &[Row], root: RootMenu, state: MenuState) {
     let expected = expected(root, state);
     assert_eq!(rows.len(), expected.len(), "{root:?}/{state:?}: actual rows {rows:?}");
@@ -457,6 +516,10 @@ fn inventory(h: &MenuHarness, case: Case, state: MenuState, root: RootMenu, popu
     let rect = h.raw.ctx.memory(|memory| memory.area_rect(popup)).expect("actual popup area");
     assert!(rect.is_finite() && rect.is_positive());
     let screen = h.raw.ctx.content_rect();
+    if matches!(root, RootMenu::File | RootMenu::Edit) {
+        assert!(screen.expand(0.5).contains_rect(rect));
+        assert!(rect.width() <= 420.0, "editor root menu wider than content: {root:?} {rect:?}");
+    }
     json!({
         "case": case.metadata(), "state": state.name(), "menu": root.label(),
         "popup_bounds": bounds(rect), "viewport": bounds(screen),
@@ -684,6 +747,12 @@ fn control_case(case: Case, state: MenuState) {
         let rows = h.menu(popup);
         let mut record = inventory(&h, case, state, root, popup, &rows);
         record["roots"] = json!(roots);
+        let popup = if matches!(root, RootMenu::File | RootMenu::Edit) {
+            record["groups"] = grouped_inventory(&mut h, root, state);
+            h.open(root)
+        } else {
+            popup
+        };
         record["safe_route"] = run_root(&mut h, case, state, root, popup);
         proof.unchanged(&h, &fixture, case);
         eprintln!("VUX0b2b INVENTORY {}", serde_json::to_string(&record).unwrap());
@@ -799,6 +868,44 @@ fn m1b_palette_pointer_open_escape_later_outside_click_and_shortcut() {
         assert_palette_open(&h);
         h.key(egui::Key::Escape);
         assert_palette_closed(&h);
+        proof.unchanged(&h, &fixture, case);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn m1b_grouped_file_edit_safe_leaf_pointer_and_accesskit() {
+    for (language, theme) in [("en", egui::Theme::Light), ("vi", egui::Theme::Dark)] {
+        let case = Case { width: 900, height: 600, percent: 125, language, theme };
+        let fixture = Fixture::new();
+        let mut h = MenuHarness::new(case, &fixture, MenuState::Latex, false);
+        let proof = SourceProof::new(h.raw.state());
+        let popup = h.open(RootMenu::File);
+        let rows = h.menu(popup);
+        let opener = row(&rows, "New project");
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        assert!(h.hover(opener));
+        let rows = h.menu(child);
+        h.pointer(row(&rows, "New LaTeX project…"));
+        assert!(h.raw.state().host_has_dialog(dialogs::NEW_PROJECT));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        let cancel =
+            h.collect().into_iter().find(|r| r.role == egui::Role::Button && r.label == i18n::t("Cancel")).expect("actual New project Cancel");
+        h.pointer(&cancel);
+        assert!(!h.raw.state().host_has_dialog(dialogs::NEW_PROJECT));
+        proof.unchanged(&h, &fixture, case);
+
+        let popup = h.open(RootMenu::Edit);
+        let rows = h.menu(popup);
+        let opener = row(&rows, "Search");
+        let child = egui::menu::SubMenu::id_from_widget_id(opener.widget.id);
+        h.at(opener, egui::accesskit::Action::Click);
+        let rows = h.menu(child);
+        h.at(row(&rows, "Replace in open files…"), egui::accesskit::Action::Click);
+        assert!(h.raw.state().host_has_dialog("replace-project"));
+        assert!(!egui::Popup::is_any_open(&h.raw.ctx));
+        h.key(egui::Key::Escape);
+        assert!(!h.raw.state().host_has_dialog("replace-project"));
         proof.unchanged(&h, &fixture, case);
     }
     assert!(i18n::set_language("en"));
