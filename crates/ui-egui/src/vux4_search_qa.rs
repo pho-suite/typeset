@@ -542,7 +542,7 @@ impl SearchHarness {
         let screen = self.h.ctx.content_rect();
         // A missing AT node or widget is an initial-access observation, not
         // proof of a clipped rectangle. Keep the real wheel/End path strict.
-        let initial_record = json!({"matches":initial.len(),"nodes":initial.iter().map(|t|t.record(screen)).collect::<Vec<_>>()});
+        let mut initial_record = json!({"matches":initial.len(),"nodes":initial.iter().map(|t|t.record(screen)).collect::<Vec<_>>()});
         assert!(initial.iter().all(|t| !t.hit(screen)), "long fixture unexpectedly starts with a full tail hit");
         if keyboard {
             self.focus_result(&first);
@@ -573,8 +573,32 @@ impl SearchHarness {
         for _ in 0..6 {
             self.frames();
         }
-        let tail = self.target(egui::Role::ListItem, &last);
+        let mut tail = self.target(egui::Role::ListItem, &last);
         assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable after settled scroll");
+        // The real bottom-left toast intentionally covers the end of this
+        // panel for a wall-clock lifetime. A clipped widget rect does not
+        // include another area's z-order occlusion. Record the actual
+        // obstruction and let it expire, without altering app toast state.
+        let toast_layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("pho-typeset-toast"));
+        let center = tail.widget().rect.center();
+        if self.h.ctx.layer_id_at(center) == Some(toast_layer) {
+            let toast = self.h.state().toast.as_ref();
+            initial_record["tail_toast_obstruction"] = json!({"layer":"pho-typeset-toast",
+                "target":tail.record(self.h.ctx.content_rect()),"center":[center.x,center.y],
+                "message":toast.map(|t|t.message.as_str()),"error":toast.map(|t|t.error),
+                "age_ms":toast.map(|t|t.at.elapsed().as_millis())});
+            let deadline = Instant::now() + Duration::from_secs(9);
+            while self.h.ctx.layer_id_at(center) == Some(toast_layer) {
+                assert!(Instant::now() < deadline, "actual toast did not expire over tail");
+                std::thread::sleep(Duration::from_millis(40));
+                step(&mut self.h);
+            }
+            initial_record["tail_toast_obstruction"]["expired_without_state_override"] = json!(true);
+            tail = self.target(egui::Role::ListItem, &last);
+            assert!(tail.hit(self.h.ctx.content_rect()), "real tail not scroll-reachable after observed toast expiry");
+        } else {
+            initial_record["tail_toast_obstruction"] = Value::Null;
+        }
         if keyboard {
             assert!(tail.live_row_focus(), "End must focus actual visible tail");
         }
