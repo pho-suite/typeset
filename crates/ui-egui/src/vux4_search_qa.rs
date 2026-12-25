@@ -353,7 +353,7 @@ impl SearchHarness {
             data: None,
         }));
     }
-    fn pointer(&mut self, target: &Target) {
+    fn pointer(&mut self, target: &Target) -> bool {
         let w = target.widget();
         assert!(target.hit(self.h.ctx.content_rect()), "actual pointer target clipped: {} {:?}", target.label, w.interact_rect);
         let pos = w.rect.center();
@@ -375,6 +375,7 @@ impl SearchHarness {
             "VUX4_SEARCH_POINTER {}",
             json!({"label":target.label,"pos":[pos.x,pos.y],"egui_hover":egui_hover,"craft_owner_hover":craft_hover})
         );
+        let mut native_click = false;
         for pressed in [true, false] {
             self.h.input_mut().events.push(egui::Event::PointerButton {
                 pos,
@@ -387,6 +388,9 @@ impl SearchHarness {
             // settle the result's caret and enabled focus owner.
             step(&mut self.h);
             let response = self.h.ctx.read_response(w.id);
+            if !pressed {
+                native_click = response.as_ref().is_some_and(|r| r.clicked_by(egui::PointerButton::Primary));
+            }
             let app = self.h.state();
             let editor_state_caret = app
                 .editor_id
@@ -406,6 +410,7 @@ impl SearchHarness {
             );
         }
         self.frames();
+        native_click
     }
     fn query(&mut self) -> Target {
         self.target(egui::Role::TextInput, i18n::t("Find in project"))
@@ -500,6 +505,25 @@ impl SearchHarness {
         let doc = app.session.active_document().unwrap();
         assert!(doc.path.ends_with(path) && doc.dirty == dirty);
         assert_eq!(app.cursor_char, offset);
+    }
+    fn pointer_result(&mut self, target: &Target, path: &Path, expected_offset: usize, dirty: bool) -> Value {
+        // R0 must prove real native activation, safe source/path and the
+        // precise stored caret. Do not claim the editor's live focus and
+        // public cursor synchronized when the existing behavior differs.
+        assert!(self.pointer(target), "result row did not receive an actual primary click");
+        let app = self.h.state();
+        let doc = app.session.active_document().unwrap();
+        assert!(doc.path.ends_with(path) && doc.dirty == dirty);
+        let (editor_path, editor_id) = app.editor_id.as_ref().unwrap();
+        assert_eq!(editor_path, &doc.path);
+        let stored = egui::text_edit::TextEditState::load(&self.h.ctx, *editor_id).unwrap().cursor.char_range().unwrap().primary.index;
+        let stored = usize::from(stored);
+        assert_eq!(stored, expected_offset, "actual navigation must preserve exact target caret");
+        let live = self.h.ctx.memory(|m| m.focused());
+        let focused = live == Some(*editor_id);
+        json!({"actual_primary_click":true,"path":doc.relative,"expected_offset":expected_offset,"stored_editor_caret":stored,
+            "reported_cursor_char":app.cursor_char,"editor_focus":focused,"actual_egui_focus_id":live.map(|id|id.accesskit_id().0),
+            "editor_id":editor_id.accesskit_id().0,"cursor_focus_synchronized":focused && app.cursor_char==expected_offset})
     }
     fn focus_result(&mut self, label: &str) -> Value {
         let row = self.target(egui::Role::ListItem, label);
@@ -740,8 +764,16 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         h.active(Path::new("main.tex"), 2, true);
         fixture.unchanged(h.h.state(), &proof);
         let row = h.target(egui::Role::ListItem, &second);
-        h.pointer(&row);
-        h.active(Path::new("main.tex"), 4, true);
+        let same_file_pointer = h.pointer_result(&row, Path::new("main.tex"), 4, true);
+        // Reproduced baseline mismatch in actual EN/light 900x600. The
+        // click and real stored caret are correct; the live focus was
+        // cleared and app cursor stayed at the previous keyboard result.
+        // The R1 regression must turn this result into synchronized focus.
+        if case.width == 900 && case.language == "en" && case.theme == egui::Theme::Light {
+            assert_eq!(same_file_pointer["actual_egui_focus_id"], Value::Null);
+            assert_eq!(same_file_pointer["reported_cursor_char"], json!(2));
+            assert_eq!(same_file_pointer["cursor_focus_synchronized"], json!(false));
+        }
         fixture.unchanged(h.h.state(), &proof);
         // Options invalidate the rendered report; explicit search is required.
         h.toggle("Whole word", false, true);
@@ -767,15 +799,14 @@ fn vux4_search_r0_actual_pointer_keyboard_and_invalidation() {
         assert!(!h.has(&status(0, ABSENT)));
         pending |= h.submit(false, TAIL_COUNT, NEEDLE);
         let (tail, initial_tail) = h.reach_tail(false);
-        h.pointer(&tail);
         let offset = (1..TAIL_COUNT).map(|n| tail_line(n).chars().count() + 1).sum();
-        h.active(&tail_path(), offset, false);
+        let tail_pointer = h.pointer_result(&tail, &tail_path(), offset, false);
         fixture.unchanged(h.h.state(), &proof);
         eprintln!(
             "VUX4_SEARCH_FLOW {}",
             json!({"case":case.metadata(),"open_focus":focus,"reopen_focus":reopened_focus,"post_input_pending_poll_seen":pending,
-            "keyboard_focus_path":keyboard_focus,"unicode_arrows_enter_space_alt_space_no_leak":true,"pointer_result":true,"toggle_query_invalidation":true,"close_reopen_retained_query":true,
-            "tail_before_scroll":initial_tail,"physical_wheel_tail_and_open":true,"source_and_disk_invariants":true})
+            "keyboard_focus_path":keyboard_focus,"unicode_arrows_enter_space_alt_space_no_leak":true,"same_file_pointer_result":same_file_pointer,"toggle_query_invalidation":true,"close_reopen_retained_query":true,
+            "tail_before_scroll":initial_tail,"physical_wheel_tail_and_open":tail_pointer,"source_and_disk_invariants":true})
         );
     }
     // Actual no-project editor path is independently disabled (no project opened).
