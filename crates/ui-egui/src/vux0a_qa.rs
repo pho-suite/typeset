@@ -374,3 +374,6 @@ mod search_states;
 
 #[path = "vux5_settings_qa.rs"]
 mod settings_r0;
+
+#[path = "vux5_log_pdf_qa.rs"]
+mod log_pdf_r0;
