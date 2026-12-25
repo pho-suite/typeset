@@ -816,7 +816,17 @@ fn vux2c2_zoom_field_cancel_and_find_ownership() {
             .expect("Edit menu")
             .click();
         frames(&mut h);
-        click(&mut h, egui::Role::MenuItem, i18n::t("Find in PDF…"));
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        // M1b-1 moved the existing Find route into the real Search child.
+        // Use its actual AccessKit identities, as the PR70 Find regression
+        // does; never open the search strip by mutating the app directly.
+        h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Search")).click_accesskit();
+        frames(&mut h);
+        let find_item = h.get_by_role_and_label(egui::Role::MenuItem, i18n::t("Find in PDF…"));
+        assert!(!find_item.accesskit_node().is_disabled());
+        find_item.click_accesskit();
+        frames(&mut h);
+        assert!(!egui::Popup::is_any_open(&h.ctx));
         let find = i18n::t("Find in PDF");
         assert!(h.get_by_role_and_label(egui::Role::TextInput, find).is_focused());
         h.event(egui::Event::Text("p".to_owned()));
