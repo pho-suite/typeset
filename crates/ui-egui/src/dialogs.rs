@@ -812,6 +812,7 @@ impl StackDialog for AppDialog {
         } else {
             dialog
         };
+        let mut word_count_measurement = 0;
         let shown = dialog.show(ui, |ui, _cx| {
             // The first frame a dialog shows, craft-ui lays its body out twice in one pass: a
             // measuring run off-screen for its size, then the real run. Run with the same widget
@@ -821,7 +822,15 @@ impl StackDialog for AppDialog {
             // results are dropped.
             if pho_ui::runtime::measure::active(ui.ctx()) {
                 let mut copy = self.clone();
-                ui.push_id("measuring", |ui| copy.body(ui));
+                if matches!(copy, Self::WordCount { .. }) {
+                    // Craft can sweep this Grid more than once at different widths
+                    // in one pass. Give each measuring copy its own cell IDs;
+                    // reset the ordinal each show so measurement IDs remain bounded.
+                    word_count_measurement += 1;
+                    ui.push_id(("measuring", word_count_measurement), |ui| copy.body(ui));
+                } else {
+                    ui.push_id("measuring", |ui| copy.body(ui));
+                }
             } else {
                 (result, cancelled) = self.body(ui);
             }
