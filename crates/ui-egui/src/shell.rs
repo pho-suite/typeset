@@ -186,7 +186,7 @@ impl PhoTypesetApp {
                             ui,
                             "project-tools",
                             i18n::t("Project tools"),
-                            &[("History…", None), ("Version control…", None), ("Check for submission…", None)],
+                            &[("History…", None), ("Version control…", None), ("Check for submission…", None), ("Make a copy…", None)],
                             false,
                             |ui| {
                                 if components::menu_item(ui, i18n::t("History…"), self.session.project().is_some()).clicked() {
@@ -199,6 +199,15 @@ impl PhoTypesetApp {
                                 }
                                 if components::menu_item(ui, i18n::t("Check for submission…"), self.session.project().is_some()).clicked() {
                                     self.open_preflight();
+                                    ui.close();
+                                }
+                                #[cfg(target_os = "linux")]
+                                let can_copy = self.session.can_copy_project() && self.copy_job.is_none();
+                                #[cfg(not(target_os = "linux"))]
+                                let can_copy = false;
+                                if components::menu_item(ui, i18n::t("Make a copy…"), can_copy).clicked() {
+                                    #[cfg(target_os = "linux")]
+                                    self.open_project_copy();
                                     ui.close();
                                 }
                             },

@@ -9687,3 +9687,80 @@ mod vux0a_qa;
 
 #[path = "vux2a_refined_qa.rs"]
 mod vux2a_refined_qa;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn project_copy_dialog_exposes_destination_and_escape_is_read_only() {
+    let ctx = host_context();
+    let mut app = PhoTypesetApp::empty();
+    app.dialogs.open(dialogs::AppDialog::ProjectCopy {
+        state: crate::project_copy::CopyDialog::Destination { name: String::new(), location: String::new(), focus: true },
+    });
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    for label in ["Make a copy…", "Project name", "Parent folder", "Preview copy", "Cancel"] {
+        assert!(tree.nodes.iter().any(|(_, node)| node.label() == Some(label)), "{label}");
+    }
+    let preview = tree.nodes.iter().find(|(_, node)| node.label() == Some("Preview copy")).map(|(_, node)| node).unwrap();
+    assert!(preview.is_disabled());
+    frames.step(
+        &mut app,
+        vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+    );
+    assert!(!app.host_has_dialog("project-copy"));
+    assert!(app.copy_job.is_none());
+    assert!(app.session.project().is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn project_copy_dialog_confirm_uses_worker_and_keeps_active_project() {
+    use std::sync::{Arc, atomic::AtomicBool};
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let source = base.join("source");
+    let private = base.join("private");
+    let parent = base.join("parent");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::create_dir(&private).unwrap();
+    std::fs::create_dir(&parent).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    std::fs::write(source.join("main.typ"), "= Copy fixture").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = pho_typeset_engine::Session::new();
+    app.session.open_project(&source).unwrap();
+    let plan = app.session.prepare_project_copy(&parent, "newcopy", vec![private]).unwrap().preview(&AtomicBool::new(false)).unwrap();
+    let ctx = host_context();
+    app.dialogs.open(dialogs::AppDialog::ProjectCopy { state: crate::project_copy::CopyDialog::Preview(Arc::new(plan)) });
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let item = tree.nodes.iter().find(|(_, node)| node.label() == Some("Create copy")).unwrap();
+    assert!(!item.1.is_disabled());
+    assert!(!parent.join("newcopy").exists());
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: item.0,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    for _ in 0..200 {
+        frames.step(&mut app, vec![]);
+        if app.copy_job.is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(app.copy_job.is_none(), "worker must finish");
+    assert_eq!(std::fs::read(parent.join("newcopy/main.typ")).unwrap(), b"= Copy fixture");
+    assert_eq!(app.session.project().unwrap().root(), source);
+    assert!(!app.build_trusted);
+    assert_eq!(app.session.status(), pho_typeset_engine::BuildStatus::Idle);
+}

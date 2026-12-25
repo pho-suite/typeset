@@ -164,6 +164,7 @@ through commands.
 | A2 | `ProjectStore` holds metadata only | Safe archive/trash |
 | A9 | Registry lock guard owns only a successfully acquired descriptor and explicitly unlocks it on drop | Retain exclusive ownership during operation; avoid a briefly inherited descriptor holding the old lock after store close, without unlinking or unlocking a replacement name |
 | A10 | Single/bulk library removal uses an exact visible-record confirmation and one bounded metadata candidate replacement | No hidden/open-project removal or partial metadata update; distinguish published-but-unsynced from prepublication failure without source/recovery deletion |
+| A11 | FP3a saved-source copy (Linux) uses checked bounded inventory, pinned directories, exclusive staging and NOREPLACE | Local preview/confirm only, never overwrite, remove uncertain data, inherit trust or auto-open/build; [scope and limits](FP3A-PROJECT-COPY.en.md) |
 | A3 | History is local snapshots | Simple, no git/cloud needed |
 | A4 | UI on the egui fork + `craft-ui`; editor and PDF canvas drawn in-house | craft-ui has no LaTeX editor or PDF canvas |
 | A5 | PDF through `craft-pdf`/hayro | Same craft-libs set; text extraction needs no external tool |

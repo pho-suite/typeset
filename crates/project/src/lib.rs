@@ -329,8 +329,13 @@ fn load_config(root: &Path) -> Result<ProjectConfig, ProjectError> {
         Ok(_) => {}
     }
     let text = read_text_bounded(&path, MAX_FILE_BYTES)?;
+    parse_config_text(&path, &text)
+}
+
+/// Parse previously checked configuration bytes without opening a path.
+pub fn parse_config_text(path: &Path, text: &str) -> Result<ProjectConfig, ProjectError> {
     let config: ProjectConfig =
-        toml::from_str(&text).map_err(|error| ProjectError::Config { path: path.display().to_string(), message: error.to_string() })?;
+        toml::from_str(text).map_err(|error| ProjectError::Config { path: path.display().to_string(), message: error.to_string() })?;
     if let Some(value) = &config.engine
         && config.engine().is_none()
     {
@@ -382,6 +387,17 @@ fn validate_main(root: &Path, path: &Path) -> Result<PathBuf, ProjectError> {
 }
 
 fn choose_main<'a>(root: &Path, files: &'a [ProjectFile], warnings: &mut Vec<String>) -> Result<&'a ProjectFile, ProjectError> {
+    choose_main_checked(root, files, warnings, |file| {
+        read_bounded(&file.path, MAX_SCAN_BYTES).ok().map_or((false, false), |bytes| copy_main_facts(&bytes))
+    })
+}
+
+fn choose_main_checked<'a>(
+    root: &Path,
+    files: &'a [ProjectFile],
+    warnings: &mut Vec<String>,
+    classify: impl Fn(&ProjectFile) -> (bool, bool),
+) -> Result<&'a ProjectFile, ProjectError> {
     let (tex_files, typst_files): (Vec<_>, Vec<_>) =
         files.iter().filter(|f| matches!(f.kind, FileKind::Tex | FileKind::Typst)).partition(|f| f.kind == FileKind::Tex);
     match (tex_files.as_slice(), typst_files.as_slice()) {
@@ -391,24 +407,24 @@ fn choose_main<'a>(root: &Path, files: &'a [ProjectFile], warnings: &mut Vec<Str
             let main = root.join("main.typ");
             typst.iter().copied().find(|f| f.path == main).ok_or_else(|| ambiguous_main(typst))
         }
-        (tex, []) => choose_tex_main(tex, warnings),
+        (tex, []) => choose_tex_main(tex, warnings, classify),
         _ => Err(ProjectError::AmbiguousMain("both TeX and Typst sources; specify --main or set main in pho-typeset.toml".to_string())),
     }
 }
 
-fn choose_tex_main<'a>(tex_files: &[&'a ProjectFile], warnings: &mut Vec<String>) -> Result<&'a ProjectFile, ProjectError> {
+fn choose_tex_main<'a>(
+    tex_files: &[&'a ProjectFile],
+    warnings: &mut Vec<String>,
+    classify: impl Fn(&ProjectFile) -> (bool, bool),
+) -> Result<&'a ProjectFile, ProjectError> {
     let mut full_documents = Vec::new();
     let mut document_classes = Vec::new();
     for file in tex_files {
-        if let Ok(bytes) = read_bounded(&file.path, MAX_SCAN_BYTES) {
-            let text = String::from_utf8_lossy(&bytes);
-            let has_class = text.contains("\\documentclass");
-            let has_document = text.contains("\\begin{document}");
-            if has_class && has_document {
-                full_documents.push(*file);
-            } else if has_class {
-                document_classes.push(*file);
-            }
+        let (has_class, has_document) = classify(file);
+        if has_class && has_document {
+            full_documents.push(*file);
+        } else if has_class {
+            document_classes.push(*file);
         }
     }
 
@@ -430,6 +446,35 @@ fn choose_tex_main<'a>(tex_files: &[&'a ProjectFile], warnings: &mut Vec<String>
         return Ok(file);
     }
     by_common_name(tex_files).ok_or_else(|| ambiguous_main(tex_files))
+}
+
+/// The existing bounded main-document heuristic, applied to bytes already
+/// captured by an authenticated reader (FP3a); no pathname is opened.
+pub fn copy_main_facts(bytes: &[u8]) -> (bool, bool) {
+    if bytes.len() as u64 > MAX_SCAN_BYTES {
+        return (false, false);
+    }
+    let text = String::from_utf8_lossy(bytes);
+    (text.contains("\\documentclass"), text.contains("\\begin{document}"))
+}
+
+/// Resolve main from a checked literal inventory. The caller validates each
+/// portable name and supplies only the two bounded TeX facts.
+pub fn copy_main(config: &ProjectConfig, sources: &std::collections::BTreeMap<String, (bool, bool)>) -> Result<String, ProjectError> {
+    let root = Path::new("/");
+    let files: Vec<_> = sources
+        .keys()
+        .map(|relative| ProjectFile { path: root.join(relative), relative: relative.clone(), kind: FileKind::from_path(Path::new(relative)) })
+        .collect();
+    if let Some(main) = &config.main {
+        return files
+            .iter()
+            .find(|file| &file.relative == main && matches!(file.kind, FileKind::Tex | FileKind::Typst))
+            .map(|file| file.relative.clone())
+            .ok_or_else(|| ProjectError::InvalidMain { path: main.clone(), message: "main not in checked copy inventory" });
+    }
+    choose_main_checked(root, &files, &mut Vec::new(), |file| sources.get(&file.relative).copied().unwrap_or_default())
+        .map(|file| file.relative.clone())
 }
 
 fn ambiguous_main(files: &[&ProjectFile]) -> ProjectError {

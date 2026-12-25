@@ -36,6 +36,8 @@ mod history;
 mod history_io;
 pub mod local_bib;
 mod local_bib_import;
+#[cfg(target_os = "linux")]
+pub mod project_copy;
 pub use local_bib_import::LocalBibImportPlan;
 mod nav;
 mod outline;
