@@ -12,7 +12,7 @@ Không cấp quyền build, thay đổi quyền, gọi mạng, schema lưu trữ
 
 **Trạng thái hiện tại:** [Chỉ mục roadmap](ROADMAP-STATUS.vi.md). M0 #54 đã merge chỉ kiểm kê. Mục 1–7 giữ bản rà lịch sử và vị trí đề xuất. Mục 8 mới đối chiếu runtime đã merge đến #60 tại main chính xác `9eec75cc07e8f4903336b1c004720ad4d99fb47e`; dùng predicate và ranh giới handler hiện tại ở đó, rồi kiểm lại ứng viên M1 thực trước khi thêm alias hay bỏ đường cũ.
 
-**Ghi chú đường vào M1b-1 (candidate):** File và Edit có cách nhóm gọn chỉ ở editor trong [M1b File/Edit](M1B-FILE-EDIT.vi.md); khi thay đổi merge, dùng đường vào một cấp ở đó thay các đường vào phẳng cũ bên dưới (đặc biệt File → File on disk và Edit → Search). Giữ nguyên phần kiểm kê lịch sử, guard và bằng chứng trước.
+**Đường vào hiện tại trên main (25/12/2026, PR80 `e30e678`):** M1a #65/#67, mở/focus palette #74, [M1b-1 File/Edit #75](M1B-FILE-EDIT.vi.md), [M1b-2 các root khác #76](M1B-OTHER-MENUS.vi.md) theo phạm vi đã merge. Dùng đường một cấp ở trang bằng chứng thay đường phẳng lịch sử dưới đây (ví dụ File → File on disk/Project tools, Edit → Search/Preferences, View → Layout/PDF zoom & navigation, Format → Styles). Giữ guard/handler mọi lệnh lá và 22 ID; Dashboard menu riêng và Layout chung đầu trang còn. Mục 7–10 là kế hoạch/candidate lịch sử, không phải trạng thái merge hiện tại. M2/native QA đường vào toàn diện còn mở. Giữ nguyên bằng chứng lịch sử.
 
 ## 1. Cách đọc bảng
 
@@ -346,7 +346,7 @@ history/chat/sync/Premium; nút AI Abstract/Keywords/Title hay provider mới; t
 editor (chưa có). Giữ đúng chức năng local thực tế và hai mode Code + Visual.
 Không suy ra phê duyệt R2/R3 từ bản kiểm kê.
 
-## 7. Sổ triển khai và test M1/M2 (tương lai, chưa chạy)
+## 7. Sổ triển khai và test M1/M2 (kế hoạch lịch sử; kết quả hiện tại liên kết ở trên)
 
 **M1a — bảo toàn đường vào trước.** Trong PR điều hướng riêng, thêm lệnh có tên còn thiếu
 và test chuột, bàn phím, AccessKit trước khi bỏ dòng: phục hồi kể cả chưa mở tài liệu;

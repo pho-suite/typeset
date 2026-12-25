@@ -2,10 +2,7 @@
 
 [English](ROADMAP-STATUS.en.md) · [Kế hoạch UI](UI-PLAN.vi.md) · [Bảo mật](SECURITY.vi.md) · [Kế hoạch AI](AI-PLAN.vi.md) · [Roadmap giao diện](OVERLEAF-UX-ROADMAP.vi.md) · [Roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md) · [Bảng M0](OVERLEAF-MENU-LEDGER.vi.md)
 
-**Theo main đã rà soát:** `50a831a5076cac040ee41ad067fb4ee72afa617c` (24/12/2026,
-PR22–59, gồm PR59 rồi PR58). Chỉ mục R0 tại một mốc, không phải tra PR trực tiếp, triển khai mới, nghiệm thu
-release hay cấp quyền cho việc sau. Chi tiết nằm ở các kế hoạch liên kết; giữ log triển khai
-lịch sử và mốc ảnh cũ.
+**Theo main đã rà soát:** `e30e678de4f27cbe647efb059b8cedfb863db473` (25/12/2026, PR22–80). Chỉ mục R0 tại một mốc, không tra PR trực tiếp, triển khai mới, nghiệm thu release hay cấp quyền cho việc sau. Kiểm kê PR22–59 trước đây trên `50a831a5076cac040ee41ad067fb4ee72afa617c` (24/12); giữ nguồn gốc lịch sử của code/bằng chứng dưới đây.
 
 ## 1. Đã giao trên main
 
@@ -33,8 +30,35 @@ kiểm soát theo phạm vi, không khẳng định đóng mọi lỗi bảo m�
 |---|---|
 | Nghiệm thu W01–W08 | [#30](https://github.com/pho-suite/typeset/pull/30) thêm test scale/locale tổng hợp và bảng bằng chứng headless; W05 nhiều trang render thật headless sau đó ở #38/#52. **Chưa nghiệm thu W01–W08 end-to-end native.** |
 | Đo F03 | [#53](https://github.com/pho-suite/typeset/pull/53): hoàn thành chỉ đo, 20 mẫu/FS, 3.901 file đưa vào danh sách NTFS3 p95 open/refresh 37,345/6,566 ms, tmpfs 31,930/4,033 ms; thực tế 4.000 chấp nhận/4.001 ScanLimit. [Báo cáo đủ](F03-SCAN-BENCHMARK.vi.md). Không đổi cap/scan, không khẳng định I/O chậm/cold hay tốc độ luồng UI. |
-| Hướng visual | [#48](https://github.com/pho-suite/typeset/pull/48) là **kế hoạch** visual. Owner chốt 24/12 19:54: style Overleaf, màu tím/lavender logo Typeset hiện có (không xanh lá). [VUX-0a #62](https://github.com/pho-suite/typeset/pull/62) merge `de12f7d` (24 compact + 32 raster tổng hợp), [bằng chứng](VUX0A-BASELINE.vi.md). [VUX-1 #63](https://github.com/pho-suite/typeset/pull/63) merge `2e51427`, owner duyệt [palette/style](VUX1-STYLE-EVIDENCE.vi.md). [VUX-0b1 #64](https://github.com/pho-suite/typeset/pull/64) merge `a1a5123`, full gate 950/0/14; [baseline 120 compact +48 raster](VUX0B-EDITOR.vi.md). Owner chốt lại 21:47–21:48: giữ pane bo góc, tách biệt; candidate phẳng trước không giao. [VUX-2a điều chỉnh #66](VUX2A-REFINED.vi.md) merge `af024ab`, chỉ nối hai nét rule sẵn: 32+2+24+120 ca thật, M1a4, 48 ảnh đối chiếu geometry chọn giữ nguyên, 22 test snapshot thường pass không tạo lại. [VUX-0b2a #68](VUX0B-TOOLBAR.vi.md) merge `d654d63`: 80 geometry/160 hủy popup, 20 edit/Undo, 32 PNG, 120 compact cũ. [PDF Find VUX-0b3b #69](VUX0B3B-PDF-FIND.vi.md) merge `cae9c2e`: 12/12 quan sát field clip, không nghiệm thu geometry. [Baseline toolbar PDF VUX-0b3 local](VUX0B3-PDF-TOOLBAR.vi.md) pass 28/28 control có kiểm, 36/36 raster trên source test PR67 đã ghi; không đổi runtime/golden, đo mật độ/focus popup và mismatch Export hủy nhưng guard stale thật giữ nguyên. Full gate/merge còn chờ. PR70 (`b54085b`) đã sửa Find compact; toolbar editor thích ứng đã merge PR71 (`ed282eb`). [Baseline sáu menu #72](VUX0B-ROOT-MENU.vi.md) merge `796d441`; [popup Heading/More #73](VUX2B2-POPUPS.vi.md) merge `3da2b6e`. PDF Zoom VUX-2c2, Dashboard, VUX-3–6 và QA native còn mở. |
-| Hướng feature/menu | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap và [#54](https://github.com/pho-suite/typeset/pull/54) **kiểm kê M0** đã có (22 ID palette ổn định, sáu menu chính), chưa đổi hay bỏ lệnh runtime. [M1a-1 #65](https://github.com/pho-suite/typeset/pull/65) đã merge tại `be68925` (full gate 954 pass/0 fail/14 ignored): [đường vào File tương đương (§9)](OVERLEAF-MENU-LEDGER.vi.md), strip recovery workspace, New file đích root tường minh, alias Compare/Reload file active và menu scroll bounded; giữ route và ID ổn định cũ. [M1a-2 #67](https://github.com/pho-suite/typeset/pull/67) merge `d2bfd1c`: [alias Dashboard Quit và thư viện Reference local có guard (§10)](OVERLEAF-MENU-LEDGER.vi.md); Sửa mở palette bằng chuột #74 merge `d1ede6f`; [M1b-1 File/Edit #75](M1B-FILE-EDIT.vi.md) merge `f78151e`. M1b-2, M2 và nghiệm thu route native còn mở. |
+| Hướng visual | [#48](https://github.com/pho-suite/typeset/pull/48) là kế hoạch giao diện. Owner chọn style giống Overleaf với tím/lavender logo Typeset (không xanh lá), sau đó chốt chỉ cải thiện nhỏ, giữ pane bo góc tách biệt và khoảng cách. Baseline VUX-0a/0b, VUX-1 và chỉnh control editor/PDF VUX-2 theo phạm vi đã merge bên dưới. Candidate phẳng cũ không giao. Các state Search/Review/History/settings/log rộng hơn và nghiệm thu native còn mở. |
+| Hướng feature/menu | [#49](https://github.com/pho-suite/typeset/pull/49) roadmap, [#54](https://github.com/pho-suite/typeset/pull/54) kiểm kê M0, M1a/M1b theo phạm vi đã merge; đường vào hiện tại trong [File/Edit](M1B-FILE-EDIT.vi.md) và [các root editor còn lại](M1B-OTHER-MENUS.vi.md). Giữ mọi lệnh lá cũ, guard, 22 ID palette/phím tắt; menu Dashboard vẫn riêng. M2 và nghiệm thu đường vào native toàn diện còn mở. |
+| Dashboard | [Baseline VUX-0b4](VUX0B-DASHBOARD.vi.md) merge PR79 và [sửa nhãn/layout CTA lúc rỗng VUX-3a hẹp đã duyệt](VUX3A-DASHBOARD-CTA.vi.md) merge PR80 (`e30e678`). Giữ hai hành động cũ, guard registry/lifecycle; không đổi style Dashboard rộng hơn hay metadata. Geometry lúc có dữ liệu không đổi. |
+
+### Các phần UI theo phạm vi đã merge (PR62–80)
+
+Cột gate là số **test Rust pass/fail/ignored** thực của full gate local cuối, không phải số ca tham số hay test native. Tất cả PR dưới đây đã merge main; trang bằng chứng liên kết giữ đúng source từng lần chạy, cả quan sát trước tích hợp và giới hạn.
+
+| PR và main | Phạm vi và kết quả focused/bằng chứng thật | Full gate local |
+|---|---|---:|
+| [#62](https://github.com/pho-suite/typeset/pull/62) `de12f7d` | [VUX-0a](VUX0A-BASELINE.vi.md): 24 compact / 32 PNG; editor mặc định synthetic | 938/0/13 |
+| [#63](https://github.com/pho-suite/typeset/pull/63) `2e51427` | [VUX-1](VUX1-STYLE-EVIDENCE.vi.md): Palette logo và style button; 9 focused, 24 compact / 32 PNG | 949/0/13 |
+| [#64](https://github.com/pho-suite/typeset/pull/64) `a1a5123` | [VUX-0b1](VUX0B-EDITOR.vi.md): 120 compact / 48 PNG các state editor thật | 950/0/14 |
+| [#65](https://github.com/pho-suite/typeset/pull/65) `be68925` | [M1a-1](OVERLEAF-MENU-LEDGER.vi.md): Alias recovery và File active có guard (§9), giữ lối cũ | 954/0/14 |
+| [#66](https://github.com/pho-suite/typeset/pull/66) `af024ab` | [VUX-2a](VUX2A-REFINED.vi.md): Chỉ nối hai nét rule; 48 PNG đối chiếu; giữ pane bo góc, tách biệt | 956/0/14 |
+| [#67](https://github.com/pho-suite/typeset/pull/67) `d2bfd1c` | [M1a-2](OVERLEAF-MENU-LEDGER.vi.md): Dashboard Quit và thư viện tham khảo local toàn cục có guard (§10) | 958/0/14 |
+| [#68](https://github.com/pho-suite/typeset/pull/68) `d654d63` | [VUX-0b2a](VUX0B-TOOLBAR.vi.md): Baseline 80 geometry / 160 hủy popup / 20 edit-Undo / 32 PNG | 959/0/15 |
+| [#69](https://github.com/pho-suite/typeset/pull/69) `cae9c2e` | [VUX-0b3b](VUX0B3B-PDF-FIND.vi.md): 12 quan sát PDF Find compact, field/Close bị cắt, không nghiệm thu | 961/0/15 |
+| [#70](https://github.com/pho-suite/typeset/pull/70) `b54085b` | VUX-2c1: Sửa PDF Find compact thật; 12 ca strict và hồi quy target cũ | 962/0/15 |
+| [#71](https://github.com/pho-suite/typeset/pull/71) `ed282eb` | [VUX-2b1](VUX2B1-TOOLBAR.vi.md): Toolbar thích ứng; 80/160/20 đối chiếu control, 32 raster; 4 golden đã review | 966/0/15 |
+| [#72](https://github.com/pho-suite/typeset/pull/72) `796d441` | [VUX-0b2b](VUX0B-ROOT-MENU.vi.md): 32 ca, 192 inventory root, 24 PNG; ghi lỗi mở palette bằng chuột lúc trước | 968/0/16 |
+| [#73](https://github.com/pho-suite/typeset/pull/73) `3da2b6e` | [VUX-2b2](VUX2B2-POPUPS.vi.md): Heading/More 11 biến thể strict, 160/160 trả focus Escape, 32 PNG đối chiếu | 969/0/16 |
+| [#74](https://github.com/pho-suite/typeset/pull/74) `d1ede6f` | [M1b palette](M1B-PALETTE-OPEN.vi.md): 32/32 chuột và AT riêng, 4 ca focused có gõ query thật | 970/0/16 |
+| [#75](https://github.com/pho-suite/typeset/pull/75) `f78151e` | [M1b-1](M1B-FILE-EDIT.vi.md): 32 ca / 256 inventory menu con, 704 lệnh; 40 raster; giữ 23/22 lệnh File và 15 Edit | 972/0/17 |
+| [#76](https://github.com/pho-suite/typeset/pull/76) `708bdbf` | [M1b-2](M1B-OTHER-MENUS.vi.md): Bốn root editor còn lại; toàn ma trận sáu root 32 ca / 602 inventory menu con / 2.152 lệnh; 24 PNG root + 44 con | 976/0/18 |
+| [#77](https://github.com/pho-suite/typeset/pull/77) `8da8b32` | [VUX-0b3](VUX0B3-PDF-TOOLBAR.vi.md): Baseline 28 control / 36 raster, quan sát độ rộng/focus Zoom và mismatch Export sau hủy | 977/0/19 |
+| [#78](https://github.com/pho-suite/typeset/pull/78) `c74c65a` | [VUX-2c2](VUX2C2-PDF-ZOOM.vi.md): 28/28 Escape trả focus, 4 ca gõ Zoom/Find, 36 cặp ảnh thật cùng base | 978/0/19 |
+| [#79](https://github.com/pho-suite/typeset/pull/79) `f8273a5` | [VUX-0b4](VUX0B-DASHBOARD.vi.md): 28 geometry / 8 chuột / 4 dirty Resume / 32 PNG; quan sát nhãn Import bị cắt lúc rỗng | 979/0/20 |
+| [#80](https://github.com/pho-suite/typeset/pull/80) `e30e678` | [VUX-3a](VUX3A-DASHBOARD-CTA.vi.md): 24 ca shell thật / 2 ca component hẹp, 32 PNG đối chiếu và 22 test snapshot thường; geometry lúc có dữ liệu không đổi, không đổi golden | 981/0/20 |
 
 ## 3. Chưa hoàn tất / quyết định riêng
 
@@ -56,35 +80,14 @@ kiểm soát theo phạm vi, không khẳng định đóng mọi lỗi bảo m�
   Không triển khai account, cộng tác từ xa, cloud storage chia sẻ, billing, đổi GPU/parser/
   backend hay tự gửi trong kế hoạch này.
 
-## 4. Các PR tiếp theo nên làm
+## 4. Các phần còn lại cần review (không cấp quyền triển khai)
 
-1. **VUX-0 (R0 bằng chứng):** chốt đúng main, đối chiếu bảng M0 cũ với F05 #50/F04 #55
-   metadata, gate PDF đã nhận/còn mới của F07 #52 và F01 #59, History #51 và guard A2 #58
-   đã merge. Giữ predicate lịch sử ở SHA đã kiểm kê. Chụp fixture tổng hợp
-   tương đương dashboard đầy/rỗng, Code/Visual split/overflow, search, Review, History, settings,
-   compile/log/PDF; EN/VI sáng/tối 900×600, 1024×768, 1366×768, 1920×1080 logic,
-   compact 100/125/150%. Ghi geometry component, contrast role thực, bàn phím/AT và nguồn gốc
-   fixture/raster ổn định; không commit ảnh tham chiếu riêng, nội dung dự án/tài khoản hay asset
-   sao chép. Chụp native chỉ khi có quyền riêng, không đồng nghĩa nghiệm thu native.
-2. **VUX-1 (R1 chỉ style):** palette ngữ nghĩa và button riêng Typeset, tím/lavender/neutral từ logo,
-   Compile/Stop split, outline/ghost/selected/hover/focus/disabled; dùng kit/token có sẵn và
-   màu từ logo trong roadmap visual, giữ màu warning/error/diff ngữ nghĩa, tùy chọn dark/PDF paper.
-   Kiểm contrast tổng hợp text bật ≥4,5:1, focus/control ≥3:1, separator hiện có ≥1,15,
-   vùng bấm AccessKit dương, cả hai theme và mọi trạng thái fixture. Owner review ảnh trước/sau
-   tương đương về style trước VUX-2; không thêm schema preference hay dependency dùng chung.
-3. **VUX-2 (R1 chrome/mật độ):** rail/file/outline/tab, toolbar editor/PDF theo chiều rộng
-   và overflow xác định, hiện đủ lệnh hữu ích lúc rộng, control có tên tới được lúc hẹp.
-   Giữ gap 4 pt giữa pane trừ khi duyệt riêng, hàng caption/gutter History, fallback native,
-   vùng kéo/bấm, close có guard, Code|Visual và build/freshness. Test không đổi source khi
-   điều hướng, focus và resize; so p50/p95 idle/gõ/resize không suy số headless sang native.
-4. **M1a (R1 ưu tiên đường vào):** có thể sau khi đối chiếu M0, song song với visual trong PR
-   tách biệt; chỉ thêm **alias** qua đúng handler/predicate có kiểm, chưa bỏ lệnh cũ tới khi
-   đường thay thế pass chuột/bàn phím/AT. Recovery dễ thấy cả khi chưa có tài liệu, File active
-   khác đích folder/row chọn rõ, References có tên toàn cục kể cả Typst/thư viện không cần
-   project nơi hỗ trợ, Vim/retex transient khác Settings draft/Save, giữ trust/guard
-   Review/AI/PDF/export. M1b gom menu sau M1a đã test, M2 kiểm lại ma trận đường vào + bàn phím/
-   AT/compact (style VUX-4), không triển khai style hai lần. Tiếp VUX-3/4/5 và nghiệm thu VUX-6
-   theo roadmap gốc; không giấu chức năng mới trong điều hướng.
+Phần Dashboard hẹp VUX-3a owner duyệt đã hoàn tất (#80). Head review đúng `ff1070dae553e5c9cb40032447025ac223777058` đạt full gate 981 pass/0 fail/20 ignored (inventory engine 372/project 37/UI 482), cả hai CI SUCCESS; cây merge giống hệt. Không suy ra quyền redesign Dashboard rộng hơn. Header/table/search có dữ liệu trong mẫu R0 đã vừa; giữ card, row, lựa chọn, registry và handler.
+
+1. **VUX-4 (R0 bằng chứng rồi R1 theo phạm vi):** duyệt riêng phần Search/Review/History panel/layout. Chụp trước các state synthetic có dữ liệu/rỗng/review/history/diff, dirty/stale có kiểm; không dùng tài liệu thật. Giữ Accept/Reject/Undo/Restore, semantics editor, anchor review và format portable. Gom menu root M1b đã giao; không mở lại chỉ để style trùng.
+2. **VUX-5 (R0 bằng chứng rồi R1 theo phạm vi):** review riêng Settings và log/PDF affordance, gồm giới hạn build/freshness/receipt-first/no-clobber/Export sau Cancel. Sửa compact PDF Find và Zoom đã merge theo duyệt; không đổi trust/ghi/lưu/quyền dưới phạm vi visual.
+3. **M2 và VUX-6 (R0 QA):** đối chiếu đường vào hiện tại, 22 ID/chord, state bật/tắt/check, quyền sở hữu phím, hủy an toàn, invariant state/raster sau phần liên quan. Hoàn tất ma trận synthetic rộng hơn và review native W01–08, QA-01/02 P0, QA-03 P1 trên hệ hỗ trợ. Test package/open/save/crash-recovery, IME/AT/WM thật; không suy từ headless. Toolbar/insert mở rộng tùy chọn, breadcrumb, performance và I/O chậm thật tách phạm vi.
+4. **FP2–FP7 / R2/R3 còn lại:** giữ đề xuất và gate risk riêng trong kế hoạch feature/bảo mật; không suy ra duyệt hay đổi native/backend/network tự động.
 
 **Ranh giới review/phê duyệt:** từng phần PR riêng, reviewer độc lập, đúng base/head, risk,
 bằng chứng/giới hạn, gate không đổi `REQUIRE_SNAPSHOTS=1 ./scripts/security-check.sh`, cả hai
