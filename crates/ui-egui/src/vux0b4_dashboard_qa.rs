@@ -221,7 +221,7 @@ fn tap(h: &mut H, role: Role, label: &str) {
         event(h, egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
     }
 }
-fn label(pattern: &str, name: &str) -> String {
+fn label(pattern: &'static str, name: &str) -> String {
     i18n::tf(pattern, &[(if pattern.contains("{file}") { "file" } else { "title" }, name)])
 }
 fn row(h: &H, name: &str) -> Control {
