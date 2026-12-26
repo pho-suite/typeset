@@ -11359,29 +11359,12 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
     });
     let report = crate::editor::PdfReport { bytes: bytes_before.len() as u64, pages: 1, ..Default::default() };
     let validation = crate::editor::PdfValidation { profile: "2b".into(), compliant: true, ..Default::default() };
-    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report.clone()) }));
-    app.pdf_validation = Some((key.clone(), "2b".into(), validation.clone()));
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report) }));
+    app.pdf_validation = Some((key.clone(), "2b".into(), validation));
     app.pdf_build_fingerprint = Some("retired-request-fingerprint".into());
     app.slide_notes = Some("old synthetic mapping".into());
     app.slide_overlay = Some((1, 2));
     let retained_note = "Preserve this annotation draft";
-    app.dialogs.open(dialogs::AppDialog::Preflight {
-        issues: vec![dialogs::PreflightIssue {
-            origin: dialogs::PreflightIssueOrigin::Source,
-            message: "Unrelated source finding".into(),
-            file: Some(root.path().join("main.tex")),
-            line: 1,
-            rule: None,
-            line_range: None,
-        }],
-        ignored: vec![],
-        pdf: Some(report),
-        has_pdf: true,
-        pdf_validation: Some(validation),
-        pdf_busy: true,
-        pdf_progress: Some("old analysis".into()),
-        profile: "2b".into(),
-    });
     app.dialogs.open(dialogs::AppDialog::PdfAnnotation {
         generation: old_interaction,
         stale: false,
@@ -11390,6 +11373,8 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
         text: retained_note.into(),
         focus: true,
     });
+    assert!(app.host_has_dialog(dialogs::PDF_ANNOTATION));
+    assert!(!app.host_has_dialog("preflight"));
 
     with_pdf_publication_unverified_for_test(true, || {
         app.handle_build_status(BuildStatus::Failed);
@@ -11412,16 +11397,6 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
             app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION)),
             Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == retained_note
         ));
-        let Some(dialogs::AppDialog::Preflight { issues, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress, profile, .. }) =
-            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
-        else {
-            panic!("existing preflight dialog")
-        };
-        assert!(issues.iter().any(|issue| issue.message == "Unrelated source finding"));
-        assert!(issues.iter().any(|issue| issue.message.contains("Previous PDF checks are stale")));
-        assert!(pdf.is_none() && !*has_pdf && pdf_validation.is_none() && !*pdf_busy && pdf_progress.is_none());
-        assert_eq!(profile, "2b");
-
         // Explicit retry, polling, analysis and action guards all remain
         // closed while tainted, without destroying the displayed old pixels.
         app.pdf.pause_load_for_test(false);
@@ -11453,14 +11428,22 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
             app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION)),
             Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == retained_note
         ));
+        frames.step(&mut app, vec![]);
         let tree = frames.step(&mut app, vec![]);
-        let tree = if feedback_tree_contains(&tree, retained_note) { tree } else { frames.step(&mut app, vec![]) };
         assert!(
             tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Save annotation") && node.is_disabled())
         );
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Cancel") && !node.is_disabled()));
         frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
         frames.step(&mut app, vec![]);
+        assert!(!app.host_has_dialog(dialogs::PDF_ANNOTATION));
         assert_eq!(app.presenter_open_id(), Some(presenter));
+
+        // A real reopen after Cancel, rather than assuming a second AppDialog
+        // existed behind the annotation in the same host instance.
+        app.open_preflight_inner(false);
+        assert!(app.host_has_dialog("preflight"));
+        frames.step(&mut app, vec![]);
         let tree = frames.step(&mut app, vec![]);
         assert!(feedback_tree_contains(&tree, "Previous PDF checks are stale"));
         let escape =
@@ -11503,6 +11486,98 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
         assert!(app.pdf_load_notice.is_none());
         assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
     });
+}
+
+#[test]
+fn fac1a_ui_uncertain_publication_retires_existing_preflight_but_keeps_source_and_presenter() {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("PREVIOUSPDF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.pane_layout = PaneLayout::PdfOnly;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let key = app.current_pdf_key().unwrap();
+    let display_generation = app.pdf.display_generation();
+    let source_before = std::fs::read(root.path().join("main.tex")).unwrap();
+    let bytes_before = std::fs::read(root.path().join("main.pdf")).unwrap();
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.start_presenting(&ctx);
+    let presenter = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pdf_worker = Some(PdfWorker {
+        id: app.pdf_worker_seq,
+        key: key.clone(),
+        profile: Some("2b".into()),
+        cancel: cancel.clone(),
+        stage: Arc::new(AtomicU8::new(0)),
+        rx,
+    });
+    let report = crate::editor::PdfReport { bytes: bytes_before.len() as u64, pages: 1, ..Default::default() };
+    let validation = crate::editor::PdfValidation { profile: "2b".into(), compliant: true, ..Default::default() };
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report.clone()) }));
+    app.pdf_validation = Some((key, "2b".into(), validation.clone()));
+    app.dialogs.open(dialogs::AppDialog::Preflight {
+        issues: vec![dialogs::PreflightIssue {
+            origin: dialogs::PreflightIssueOrigin::Source,
+            message: "Unrelated source finding".into(),
+            file: Some(root.path().join("main.tex")),
+            line: 1,
+            rule: None,
+            line_range: None,
+        }],
+        ignored: vec![],
+        pdf: Some(report),
+        has_pdf: true,
+        pdf_validation: Some(validation),
+        pdf_busy: true,
+        pdf_progress: Some("old analysis".into()),
+        profile: "2b".into(),
+    });
+    assert!(app.host_has_dialog("preflight"));
+    assert!(!app.host_has_dialog(dialogs::PDF_ANNOTATION));
+    assert!(matches!(
+        app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight")),
+        Some(dialogs::AppDialog::Preflight { pdf: Some(_), has_pdf: true, pdf_validation: Some(_), pdf_busy: true, pdf_progress: Some(_), .. })
+    ));
+
+    with_pdf_publication_unverified_for_test(true, || {
+        app.handle_build_status(BuildStatus::Failed);
+        let Some(dialogs::AppDialog::Preflight { issues, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress, profile, .. }) =
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+        else {
+            panic!("existing preflight dialog");
+        };
+        assert!(issues.iter().any(|issue| issue.message == "Unrelated source finding"));
+        assert!(issues.iter().any(|issue| issue.message.contains("Previous PDF checks are stale")));
+        assert!(pdf.is_none() && !*has_pdf && pdf_validation.is_none() && !*pdf_busy && pdf_progress.is_none());
+        assert_eq!(profile, "2b");
+        assert!(app.pdf_inspection.is_none() && app.pdf_validation.is_none() && app.pdf_worker.is_none());
+        assert!(cancel.load(Ordering::Acquire));
+        assert!(tx.send(None).is_err(), "old analysis receiver is retired");
+        assert_eq!(app.pdf.display_generation(), display_generation);
+        assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PREVIOUSPDF");
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+        assert!(app.current_pdf_key().is_none() && !app.can_export_preview());
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(feedback_tree_contains(&tree, "Previous PDF checks are stale"));
+        let escape =
+            |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        frames.step(&mut app, vec![escape(true)]);
+        frames.step(&mut app, vec![escape(false)]);
+        frames.step(&mut app, vec![]);
+        assert!(!app.host_has_dialog("preflight"));
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+    });
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), source_before);
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes_before);
 }
 
 #[test]
