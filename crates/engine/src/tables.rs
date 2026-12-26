@@ -296,7 +296,8 @@ fn valid_cell_replacement(text: &str) -> bool {
                 if next.is_ascii_alphabetic() {
                     let mut command = String::from(next);
                     while chars.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
-                        command.push(chars.next().expect("peeked character"));
+                        let Some(letter) = chars.next() else { return false };
+                        command.push(letter);
                     }
                     if matches!(
                         command.as_str(),
