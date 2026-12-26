@@ -3951,6 +3951,192 @@ fn bibliography_usage_follows_each_buffer_revision() {
 }
 
 #[test]
+fn fp5a_reference_labels_and_passive_routes_at_compact_width() {
+    use egui::accesskit::{Action, ActionRequest, NodeId, TreeId, TreeUpdate};
+    use std::{collections::BTreeMap, fs};
+
+    // Only our disposable fixture: distinguish new paths/directories as well as changed bytes.
+    fn tree_bytes(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+        fn walk(root: &Path, at: &Path, out: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
+            for entry in fs::read_dir(at).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let kind = entry.file_type().unwrap();
+                let relative = path.strip_prefix(root).unwrap().to_path_buf();
+                if kind.is_dir() {
+                    out.insert(relative, None);
+                    walk(root, &path, out);
+                } else {
+                    assert!(kind.is_file());
+                    out.insert(relative, Some(fs::read(path).unwrap()));
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        walk(root, root, &mut out);
+        out
+    }
+    let act =
+        |action, target_node| vec![egui::Event::AccessKitActionRequest(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data: None })];
+    let node = |tree: &TreeUpdate, role, label: &str| -> NodeId {
+        tree.nodes
+            .iter()
+            .find(|(_, n)| n.role() == role && n.label() == Some(label) && !n.is_disabled())
+            .unwrap_or_else(|| panic!("missing enabled {label:?}"))
+            .0
+    };
+    let has = |tree: &TreeUpdate, label: &str| tree.nodes.iter().any(|(_, n)| n.label().or(n.value()) == Some(label));
+    let escape = |pressed| {
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 600.0));
+    for (language, empty, unmatched, no_match_hint, path_hint, import, panel, search, library, discover) in [
+        (
+            "en",
+            "No bibliography entries yet",
+            "No matching bibliography entries.",
+            "Try a different search or clear it.",
+            "For .bib: File → Import → Import file. For DOI: Insert → References.",
+            "Import RIS/CSL-JSON…",
+            "Bibliography",
+            "Search bibliography",
+            "Local reference library…",
+            "Find references…",
+        ),
+        (
+            "vi",
+            "Chưa có mục tài liệu tham khảo",
+            "Không có mục thư mục nào khớp.",
+            "Thử từ khóa khác hoặc xóa nội dung tìm kiếm.",
+            "Với .bib: Tệp → Nhập → Nhập tệp. Với DOI: Chèn → Tham chiếu.",
+            "Nhập RIS/CSL-JSON…",
+            "Thư mục",
+            "Tìm trong thư mục",
+            "Thư viện tài liệu tham khảo cục bộ…",
+            "Tìm tài liệu tham khảo…",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for populated in [false, true] {
+                let fixture = tempfile::tempdir().unwrap();
+                let project = fixture.path().join("project");
+                let private = fixture.path().join("private");
+                fs::create_dir(&project).unwrap();
+                fs::create_dir(&private).unwrap();
+                fs::write(project.join("main.tex"), "\\documentclass{article}\n\\begin{document}\nSynthetic text\n\\end{document}\n").unwrap();
+                if populated {
+                    fs::write(project.join("references.bib"), "@book{alpha, title={Alpha fixture}, author={A}, year={2024}}\n").unwrap();
+                }
+                let ctx = host_context();
+                ctx.set_theme(theme);
+                crate::window_chrome::configure_for_test(&ctx, true, false);
+                let mut app = PhoTypesetApp::empty();
+                app.session = Session::with_recovery(private.join("recovery"));
+                app.local_references.state_dir = Some(private.clone());
+                app.line_editor = Some(line_editor::LineEditor::default());
+                app.autosave = false;
+                app.build_on_save = false;
+                assert!(app.open_project(project.clone(), None, false));
+                app.saved_settings = settings::UiSettings {
+                    theme: if theme == egui::Theme::Light { settings::ThemeChoice::Light } else { settings::ThemeChoice::Dark },
+                    language: Some(language.into()),
+                    autosave: false,
+                    ..settings::UiSettings::default()
+                };
+                app.toast = None;
+                let revision = app.session.revision();
+                let active = app.session.active_document().unwrap().path.clone();
+                let before = tree_bytes(fixture.path());
+                let documents_before: Vec<_> = app.session.documents().iter().map(|doc| (doc.path.clone(), doc.text.clone(), doc.dirty)).collect();
+                let settings_before = app.saved_settings.clone();
+                let mut frame = eframe::Frame::_new_kittest();
+                let mut step = |app: &mut PhoTypesetApp, events| {
+                    crate::fonts::pho_input(&ctx);
+                    let mut output =
+                        ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| app.ui(ui, &mut frame));
+                    output.textures_delta.clear();
+                    assert!(app.doi_fetch.is_none() && app.zotero_fetch.is_none() && app.discover_fetch.is_none());
+                    assert!(app.doi_preview.is_none() && app.zotero_items.is_empty() && app.discover_items.is_empty() && !app.bib_import_open);
+                    assert!(!app.session.has_build_worker() && !app.build_trusted && app.pending.is_none());
+                    assert_eq!(app.session.revision(), revision);
+                    assert_eq!(app.session.active_document().unwrap().path, active);
+                    assert_eq!(app.session.documents().len(), documents_before.len());
+                    assert!(
+                        app.session
+                            .documents()
+                            .iter()
+                            .zip(&documents_before)
+                            .all(|(doc, (path, text, dirty))| &doc.path == path && &doc.text == text && doc.dirty == *dirty && !doc.dirty)
+                    );
+                    assert!(!app.session.has_pending_local_reference() && !app.session.needs_recovery_checkpoint());
+                    assert_eq!(app.session.pending_recovery_count(), 0);
+                    assert_eq!(app.saved_settings, settings_before);
+                    assert_eq!(tree_bytes(fixture.path()), before);
+                    output.platform_output.accesskit_update.unwrap()
+                };
+                step(&mut app, vec![]);
+                let tree = step(&mut app, vec![]);
+                step(&mut app, act(Action::Click, node(&tree, egui::Role::Tab, panel)));
+                step(&mut app, vec![]);
+                let mut tree = step(&mut app, vec![]);
+                assert!(app.show_left && app.side_tab == SideTab::Bibliography);
+                if populated {
+                    assert!(has(&tree, "Alpha fixture"));
+                    assert!(!has(&tree, empty) && !has(&tree, unmatched));
+                    step(&mut app, act(Action::Focus, node(&tree, egui::Role::TextInput, search)));
+                    step(&mut app, vec![egui::Event::Text("no-fixture-matches".into())]);
+                    tree = step(&mut app, vec![]);
+                    assert_eq!(app.bib_search, "no-fixture-matches");
+                    assert!(has(&tree, unmatched) && has(&tree, no_match_hint) && !has(&tree, empty) && !has(&tree, path_hint));
+                } else {
+                    assert!(has(&tree, empty) && has(&tree, path_hint) && !has(&tree, unmatched));
+                }
+                // Assert the truthful existing CTA is present and enabled in *both* cases,
+                // but never activate it here: it is the real native RIS/CSL-JSON picker.
+                let import_node = node(&tree, egui::Role::Button, import);
+                let bounds = tree.nodes.iter().find(|(id, _)| *id == import_node).unwrap().1.bounds().unwrap();
+                assert!(bounds.x0 >= 0.0 && bounds.x1 <= 900.0 && bounds.y0 >= 0.0 && bounds.y1 <= 600.0, "{bounds:?}");
+                assert!(!has(&tree, "Import .bib file…") && !has(&tree, "Nhập tệp .bib…"));
+                // Existing dialogs only, no native picker or provider request. Opening and
+                // cancelling by actual accessibility click/Escape never publishes anything.
+                for (button, key, title) in [
+                    (
+                        library,
+                        dialogs::LOCAL_REFERENCES,
+                        if language == "en" { "Local reference library" } else { "Thư viện tài liệu tham khảo cục bộ" },
+                    ),
+                    (discover, dialogs::DISCOVER, if language == "en" { "Search references" } else { "Tìm tài liệu tham khảo" }),
+                ] {
+                    step(&mut app, act(Action::Click, node(&tree, egui::Role::Button, button)));
+                    step(&mut app, vec![]);
+                    tree = step(&mut app, vec![]);
+                    assert!(app.host_has_dialog(key) && has(&tree, title), "{language} {title}");
+                    // A real independent keystroke includes release before the next modal.
+                    step(&mut app, escape(true));
+                    step(&mut app, escape(false));
+                    tree = step(&mut app, vec![]);
+                    assert!(!app.host_has_dialog(key), "{language} {title} did not close");
+                    assert!(app.show_left && app.side_tab == SideTab::Bibliography);
+                    node(&tree, egui::Role::Button, import);
+                }
+                assert!(!app.discover_open && !app.doi_open && !app.zotero_open);
+                eprintln!(
+                    "FP5a verified {language} {theme:?} populated={populated} compact 900x600, CTA={import:?}, buffer/disk/private/job proofs unchanged"
+                );
+            }
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn rail_tabs_switch_the_side_panel_like_overleaf() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.show_left && app.side_tab == SideTab::Files);
