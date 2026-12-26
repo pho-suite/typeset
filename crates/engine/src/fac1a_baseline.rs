@@ -208,6 +208,34 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
 
         #[test]
+        fn fac1b2a_nonmain_checked_save_revokes_completed_worker_without_main_pin_change() {
+            use std::os::unix::fs::MetadataExt as _;
+
+            let (fixture, mut session) = Fixture::new();
+            let main = fixture.plan.cwd.join("main.tex");
+            let other = second_open(&fixture, &mut session);
+            assert!(session.project().unwrap().files().iter().any(|file| file.path == other));
+            let main_before = fs::metadata(&main).unwrap();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            edit_active(&mut session, "Other saved later");
+            assert_eq!(fs::read(&other).unwrap(), b"Other original");
+            let saved = session.save_with_event(false).unwrap();
+            assert_eq!(saved.written(), 1);
+            assert!(saved.into_event().is_some());
+            assert_eq!(fs::read(&other).unwrap(), b"Other saved later");
+            assert!(!session.active_document().unwrap().dirty);
+            let main_after = fs::metadata(&main).unwrap();
+            assert_eq!((main_after.dev(), main_after.ino()), (main_before.dev(), main_before.ino()));
+            fixture.assert_source_unchanged();
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_prior(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
         fn fac1b2a_same_byte_positive_save_is_distinct_from_noop() {
             let (fixture, mut session) = Fixture::new();
             let (a, _) = fixture.complete_before_poll(&mut session);
