@@ -4,6 +4,8 @@
 // Pure planner consumed only by the checked Visual caption boundary.
 pub(crate) mod figure_caption;
 
+pub(crate) mod figure_asset;
+
 pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]

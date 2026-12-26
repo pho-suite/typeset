@@ -154,7 +154,7 @@ fn mount_table_local(text: &str, mount: u64) -> io::Result<()> {
     if found { Ok(()) } else { Err(invalid("project copy cannot verify the selected folder mount")) }
 }
 
-fn whole_mount(directory: &Directory) -> io::Result<u64> {
+pub(crate) fn whole_mount(directory: &Directory) -> io::Result<u64> {
     use std::io::Read as _;
     const MAX_TABLE: u64 = 4 * 1024 * 1024;
     let mount = directory.copy_directory_identity()?.2;
@@ -186,7 +186,7 @@ fn process_uid() -> io::Result<u32> {
     Ok(effective)
 }
 
-fn identity_in_ancestors(pin: &RootIdentity, path: &Path) -> io::Result<bool> {
+pub(crate) fn identity_in_ancestors(pin: &RootIdentity, path: &Path) -> io::Result<bool> {
     for ancestor in path.ancestors() {
         if Directory::open(ancestor)?.matches_identity(pin)? {
             return Ok(true);

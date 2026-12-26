@@ -2537,6 +2537,7 @@ impl eframe::App for PhoTypesetApp {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let start = Instant::now();
+        self.visual_assets.begin_exact_frame();
         window_chrome::sync(ui.ctx());
         let outer = ui.max_rect();
         let content = window_chrome::content_rect(ui.ctx(), outer);
@@ -2552,6 +2553,7 @@ impl eframe::App for PhoTypesetApp {
         } else {
             self.frame(ui, frame);
         }
+        self.visual_assets.finish_exact_frame(&self.session);
         self.show_presenter_window(ui.ctx());
         self.perf.show(ui.ctx());
         self.perf.record(start);

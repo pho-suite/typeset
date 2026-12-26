@@ -18,6 +18,10 @@ use std::{
 
 use egui::{ColorImage, TextureHandle, TextureId, TextureOptions, Vec2};
 use pho_typeset_build::Toolchain;
+use pho_typeset_engine::{
+    Session,
+    asset_boundary::{ExactAssetContext, ExactAssetPin, ExactAssetRequest},
+};
 
 /// A picture a folded block can show.
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -26,6 +30,9 @@ pub(crate) enum Asset {
     Math(String),
     /// A path as `\includegraphics` writes it, relative to the main file's folder.
     Graphic(String),
+    /// Reviewed direct ordinary source. Never resolved by the legacy path
+    /// lookup or satisfied by its texture cache.
+    ExactGraphic(Box<ExactAssetRequest>),
 }
 
 /// The pictures that are ready, by asset, with their size in points.
@@ -67,12 +74,20 @@ pub(crate) struct Assets {
     /// the files were last looked at.
     stamps: HashMap<Asset, Option<SystemTime>>,
     looked: Option<Instant>,
+    exact_context: Option<ExactAssetContext>,
+    // Keep selected pins through offscreen eviction for this source
+    // generation; scrolling back cannot silently re-pin a replaced file.
+    exact_pins: HashMap<Asset, ExactAssetPin>,
+    exact_looked: Option<Instant>,
+    exact_seen: bool,
 }
 
 // ponytail: budget RGBA texture payloads, not driver overhead; profile GPU allocations before tuning.
 const MAX_TEXTURE_BYTES: usize = 128 * 1024 * 1024;
 /// How often figure files are looked at for changes.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// Bound descriptor retention even in a document with many nested images.
+const MAX_EXACT_HANDLES: usize = 256;
 
 /// The figure files Visual reads: PNG, JPEG and the first page of a PDF.
 const READABLE: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
@@ -84,7 +99,28 @@ impl Assets {
 
     #[cfg(test)]
     pub(crate) fn has_graphic_request(&self) -> bool {
-        self.wanted.iter().chain(self.known.iter()).any(|asset| matches!(asset, Asset::Graphic(_)))
+        self.wanted.iter().chain(self.known.iter()).any(|asset| matches!(asset, Asset::Graphic(_) | Asset::ExactGraphic(_)))
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn exact_requests_for_test(&self) -> Vec<ExactAssetRequest> {
+        self.wanted
+            .iter()
+            .filter_map(|asset| match asset {
+                Asset::ExactGraphic(request) => Some(request.as_ref().clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn exact_ready_for_test(&self) -> bool {
+        self.ready.pictures.keys().any(|asset| matches!(asset, Asset::ExactGraphic(_)))
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn legacy_graphic_for_test(&self) -> bool {
+        self.wanted.iter().any(|asset| matches!(asset, Asset::Graphic(_)))
     }
 
     pub(crate) fn errors(&self) -> impl Iterator<Item = &str> {
@@ -120,6 +156,103 @@ impl Assets {
         }
     }
 
+    /// The context is set once from the current lexical generation, even
+    /// when all exact folds are offscreen. Retire old handles/keys on change.
+    pub(crate) fn begin_exact_frame(&mut self) {
+        self.exact_seen = false;
+    }
+
+    pub(crate) fn finish_exact_frame(&mut self, session: &Session) {
+        if self.exact_context.as_ref().is_some_and(|context| {
+            context.revision != session.revision()
+                || context.activation != session.visual_edit_activation()
+                || !session.exact_graphic_context_enabled()
+        }) {
+            self.retire_exact_context();
+        } else if !self.exact_seen {
+            self.suspend_exact_view();
+        }
+    }
+
+    pub(crate) fn set_exact_context(&mut self, context: Option<ExactAssetContext>) {
+        self.exact_seen = true;
+        let Some(context) = context else {
+            // Code or a hidden viewport is not a new source/session.
+            self.suspend_exact_view();
+            return;
+        };
+        if self.exact_context.as_ref() != Some(&context) {
+            self.retire_exact_context();
+            self.exact_context = Some(context);
+        }
+    }
+
+    fn suspend_exact_view(&mut self) {
+        let exact = |asset: &Asset| matches!(asset, Asset::ExactGraphic(_));
+        if let Some(job) = &self.job
+            && exact(&job.asset)
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        self.wanted.retain(|asset| !exact(asset));
+        self.queue.retain(|asset| !exact(asset));
+        // Retain the selected exact descriptors and sticky failures until
+        // the actual source/session generation changes. A hide/Code toggle
+        // cannot grant permission to repin a replaced file silently.
+        self.known.retain(|asset| !exact(asset) || self.errors.contains_key(asset));
+        self.textures.retain(|(asset, _)| !exact(asset));
+        if self.ready.pictures.keys().any(exact) {
+            self.ready.pictures.retain(|asset, _| !exact(asset));
+            self.ready.generation += 1;
+        }
+        self.exact_looked = None;
+    }
+
+    fn retire_exact_context(&mut self) {
+        self.suspend_exact_view();
+        self.known.retain(|asset| !matches!(asset, Asset::ExactGraphic(_)));
+        self.errors.retain(|asset, _| !matches!(asset, Asset::ExactGraphic(_)));
+        self.exact_pins.clear();
+        self.exact_context = None;
+    }
+
+    fn exact_failure(&mut self, asset: Asset) {
+        if let Some(job) = &self.job
+            && job.asset == asset
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        if self.ready.pictures.remove(&asset).is_some() {
+            self.ready.generation += 1;
+        }
+        self.textures.retain(|(cached, _)| cached != &asset);
+        self.known.insert(asset.clone());
+        self.errors.insert(asset, crate::i18n::t("Exact figure unavailable; reopen or check its indexed file.").to_owned());
+    }
+
+    /// Metadata-only periodic validation, before painting. No repinning
+    /// after a named entry or selected stamp has changed.
+    pub(crate) fn revalidate_exact_ready(&mut self, session: &Session) {
+        if self.exact_looked.is_some_and(|looked| looked.elapsed() < LOOK_EVERY) {
+            return;
+        }
+        self.exact_looked = Some(Instant::now());
+        let invalid: Vec<_> = self
+            .exact_pins
+            .iter()
+            .filter_map(|(asset, pin)| {
+                let Asset::ExactGraphic(request) = asset else { return None };
+                (self.wanted.contains(asset)
+                    && (self.ready.pictures.contains_key(asset) || self.job.as_ref().is_some_and(|job| &job.asset == asset))
+                    && session.verify_exact_graphic(request, pin).is_err())
+                .then_some(asset.clone())
+            })
+            .collect();
+        for asset in invalid {
+            self.exact_failure(asset);
+        }
+    }
+
     /// Forgets figures whose file changed, appeared or went since it was read; the editor asks
     /// for them again when it lays their blocks out again.
     fn look_at_figures(&mut self, folder: &Path) {
@@ -132,7 +265,7 @@ impl Assets {
             .iter()
             .filter(|(asset, stamp)| match asset {
                 Asset::Graphic(path) => stamp_of(folder, path) != **stamp,
-                Asset::Math(_) => false,
+                Asset::Math(_) | Asset::ExactGraphic(_) => false,
             })
             .map(|(asset, _)| asset.clone())
             .collect();
@@ -152,16 +285,35 @@ impl Assets {
     }
 
     /// Reconciles the complete viewport request, including pictures already cached.
-    pub(crate) fn request(&mut self, wanted: Vec<Asset>) {
+    pub(crate) fn request(&mut self, mut wanted: Vec<Asset>) {
+        wanted.retain(|asset| match asset {
+            Asset::ExactGraphic(request) => self.exact_context.as_ref() == Some(&request.context),
+            _ => true,
+        });
         self.wanted = wanted.iter().cloned().collect();
+        // Exact offscreen textures cannot be painted stale on the frame a
+        // fold re-enters the viewport. Keep its authority but recheck/reread
+        // the same descriptor before publishing a fresh texture.
+        let retired: Vec<_> =
+            self.ready.pictures.keys().filter(|asset| matches!(asset, Asset::ExactGraphic(_)) && !self.wanted.contains(*asset)).cloned().collect();
+        for asset in retired {
+            self.ready.pictures.remove(&asset);
+            self.textures.retain(|(cached, _)| cached != &asset);
+            self.known.remove(&asset);
+            self.ready.generation += 1;
+        }
         self.queue.clear();
         if let Some(job) = &self.job
             && !self.wanted.contains(&job.asset)
         {
             job.cancel.store(true, Ordering::Relaxed);
         }
-        self.known.retain(|asset| self.wanted.contains(asset) || self.ready.pictures.contains_key(asset));
-        self.errors.retain(|asset, _| self.wanted.contains(asset));
+        self.known.retain(|asset| {
+            self.wanted.contains(asset)
+                || self.ready.pictures.contains_key(asset)
+                || matches!(asset, Asset::ExactGraphic(_)) && self.errors.contains_key(asset)
+        });
+        self.errors.retain(|asset, _| self.wanted.contains(asset) || matches!(asset, Asset::ExactGraphic(_)));
         self.stamps.retain(|asset, _| self.known.contains(asset));
         // Touch visible textures, keeping offscreen entries first for eviction.
         for asset in &wanted {
@@ -214,6 +366,13 @@ impl Assets {
     }
 
     fn requeue_cancelled(&mut self, ctx: &egui::Context, asset: Asset) {
+        // Invalidated exact pins never acquire a new identity through the
+        // canceled-job requeue path.
+        if matches!(&asset, Asset::ExactGraphic(request)
+            if self.exact_context.as_ref() != Some(&request.context) || self.errors.contains_key(&asset))
+        {
+            return;
+        }
         self.known.remove(&asset);
         if self.wanted.contains(&asset) && !self.queue.contains(&asset) {
             self.queue.push_back(asset);
@@ -223,22 +382,39 @@ impl Assets {
 
     /// Collects a finished job and starts the next one. `folder` is the main file's folder;
     /// formulas run only with `compile` (builds approved), `start` gives their toolchain and macros.
-    pub(crate) fn update(&mut self, ctx: &egui::Context, folder: Option<&Path>, compile: bool, start: impl FnOnce() -> (Toolchain, String)) {
+    pub(crate) fn update(
+        &mut self,
+        ctx: &egui::Context,
+        folder: Option<&Path>,
+        compile: bool,
+        session: &mut Session,
+        start: impl FnOnce(&mut Session) -> (Toolchain, String),
+    ) {
         if self.root.as_deref() != folder {
-            if let Some(job) = self.job.take() {
+            let draining_exact = self.job.take().and_then(|job| {
                 job.cancel.store(true, Ordering::Relaxed);
-            }
+                // Exact decoding can be non-preemptible after the bounded
+                // read. Retain the receiver across root changes until it
+                // exits; never launch another decoder while it is draining.
+                matches!(job.asset, Asset::ExactGraphic(_)).then_some(job)
+            });
             let wanted = self.wanted.iter().cloned().collect();
             *self = Self {
                 root: folder.map(Path::to_path_buf),
                 ready: Ready { generation: self.ready.generation + 1, ..Ready::default() },
                 math_key: self.math_key,
+                exact_context: self.exact_context.clone(),
+                exact_seen: self.exact_seen,
+                job: draining_exact,
                 ..Self::default()
             };
             self.request(wanted);
         }
         if let Some(folder) = folder {
             self.look_at_figures(folder);
+        }
+        if self.wanted.iter().any(|asset| matches!(asset, Asset::ExactGraphic(_)) && self.ready.pictures.contains_key(asset)) {
+            ctx.request_repaint_after(LOOK_EVERY);
         }
         if let Some(job) = &self.job {
             match job.rx.try_recv() {
@@ -251,7 +427,18 @@ impl Assets {
                         self.requeue_cancelled(ctx, asset);
                     } else {
                         match result {
-                            Ok(image) => self.cache_image(ctx, asset, image, MAX_TEXTURE_BYTES),
+                            Ok(image) => {
+                                if let Asset::ExactGraphic(request) = &asset {
+                                    let current = self.wanted.contains(&asset)
+                                        && self.exact_context.as_ref() == Some(&request.context)
+                                        && self.exact_pins.get(&asset).is_some_and(|pin| session.verify_exact_graphic(request, pin).is_ok());
+                                    if !current {
+                                        self.exact_failure(asset);
+                                        return;
+                                    }
+                                }
+                                self.cache_image(ctx, asset, image, MAX_TEXTURE_BYTES);
+                            }
                             Err(error) => {
                                 self.errors.insert(asset, error);
                             }
@@ -275,7 +462,7 @@ impl Assets {
             }
         }
         // The next job it may run: a figure always, a formula only with builds approved.
-        let Some(index) = self.queue.iter().position(|asset| compile || matches!(asset, Asset::Graphic(_))) else { return };
+        let Some(index) = self.queue.iter().position(|asset| compile || matches!(asset, Asset::Graphic(_) | Asset::ExactGraphic(_))) else { return };
         let Some(asset) = self.queue.remove(index) else { return };
         self.known.insert(asset.clone());
         let (tx, rx) = channel();
@@ -283,7 +470,7 @@ impl Assets {
         let (flag, repaint, pixels) = (cancel.clone(), ctx.clone(), ctx.pixels_per_point());
         match &asset {
             Asset::Math(formula) => {
-                let (toolchain, macros) = start();
+                let (toolchain, macros) = start(session);
                 let formula = formula.clone();
                 std::thread::spawn(move || {
                     let result = pho_typeset_build::render_math(&toolchain, &formula, &macros, &flag)
@@ -291,6 +478,45 @@ impl Assets {
                         .and_then(|pdf| pdf.ok_or_else(|| "cancelled".to_owned()))
                         .and_then(|bytes| crate::math_preview::rasterize_at(&bytes, 1.4 * pixels))
                         .map(mask);
+                    let _ = tx.send(result);
+                    repaint.request_repaint();
+                });
+            }
+            Asset::ExactGraphic(request) => {
+                let pin = if let Some(pin) = self.exact_pins.get(&asset) {
+                    session.verify_exact_graphic(request, pin).map(|()| pin.clone())
+                } else {
+                    let used: usize = self
+                        .exact_pins
+                        .keys()
+                        .map(|asset| match asset {
+                            Asset::ExactGraphic(request) => request.scope.path.split('/').count() + 1,
+                            _ => 0,
+                        })
+                        .sum();
+                    if used + request.scope.path.split('/').count() + 1 > MAX_EXACT_HANDLES {
+                        Err(std::io::Error::other("exact figure handle limit exceeded"))
+                    } else {
+                        session.pin_exact_graphic(request)
+                    }
+                };
+                let Ok(pin) = pin else {
+                    self.exact_failure(asset);
+                    ctx.request_repaint();
+                    return;
+                };
+                self.exact_pins.insert(asset.clone(), pin.clone());
+                let path = request.scope.path.clone();
+                std::thread::spawn(move || {
+                    if flag.load(Ordering::Relaxed) {
+                        drop(pin);
+                        return;
+                    }
+                    let result =
+                        pin.read_bytes(&flag).map_err(|error| error.to_string()).and_then(|bytes| decode_figure(bytes, Path::new(&path), pixels));
+                    // Release worker ownership of the descriptor before
+                    // signaling completion and allowing the next job.
+                    drop(pin);
                     let _ = tx.send(result);
                     repaint.request_repaint();
                 });
@@ -388,6 +614,13 @@ fn load_figure(base: &Path, file: &Path, pixels_per_point: f32) -> Result<ColorI
     if bytes.len() as u64 > LIMIT {
         return Err("figure too large".to_owned());
     }
+    decode_figure(bytes, file, pixels_per_point)
+}
+
+/// Decode only with the supplied explicit extension and existing resource
+/// limits. The exact branch supplies bytes from its checked descriptor,
+/// never a pathname for this decoder to open.
+fn decode_figure(bytes: Vec<u8>, file: &Path, pixels_per_point: f32) -> Result<ColorImage, String> {
     let pdf = file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
     if pdf {
         return crate::math_preview::rasterize_at(&bytes, pixels_per_point);
@@ -429,6 +662,10 @@ fn same_file(handle: &std::fs::File, path: &Path) -> std::io::Result<bool> {
         Err(std::io::Error::other("figure identity verification is unsupported on this platform"))
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "visual_assets_exact_tests.rs"]
+mod exact_tests;
 
 #[cfg(test)]
 mod tests {
@@ -511,7 +748,7 @@ mod tests {
                 tx.send(Ok(picture())).unwrap();
             }
             drop(tx);
-            assets.update(&ctx, None, false, || panic!("no build approval"));
+            assets.update(&ctx, None, false, &mut Session::default(), |_| panic!("no build approval"));
             assert!(assets.job.is_none());
             assert_eq!(assets.queue, VecDeque::from([asset.clone()]));
             assert!(assets.ready.get(&asset).is_none());
@@ -547,7 +784,7 @@ mod tests {
         assert_eq!(assets.queue, VecDeque::from([b.clone()]));
         tx.send(Ok(picture())).unwrap();
         // No build approval: collect the stale result without starting another TeX process.
-        assets.update(&egui::Context::default(), None, false, || panic!("must not start TeX"));
+        assets.update(&egui::Context::default(), None, false, &mut Session::default(), |_| panic!("must not start TeX"));
         assert!(assets.ready.get(&a).is_none());
         assert!(assets.job.is_none());
         assets.request(vec![b]);
@@ -574,7 +811,7 @@ mod tests {
             ctx.begin_pass(egui::RawInput::default());
             ctx.end_pass().textures_delta.clear();
             ctx.begin_pass(egui::RawInput::default());
-            assets.update(&ctx, None, false, || panic!("must not run TeX"));
+            assets.update(&ctx, None, false, &mut Session::default(), |_| panic!("must not run TeX"));
             assert_eq!(assets.errors().count(), 1);
             assert!(assets.queue.is_empty());
             assert!(ctx.has_requested_repaint());
@@ -593,7 +830,7 @@ mod tests {
         assets.known.insert(asset.clone());
         assets.job = Some(Job { asset: asset.clone(), cancel: Arc::new(AtomicBool::new(false)), rx });
         tx.send(Err("missing package".into())).unwrap();
-        assets.update(&ctx, None, false, || panic!("must not start TeX"));
+        assets.update(&ctx, None, false, &mut Session::default(), |_| panic!("must not start TeX"));
         assert_eq!(assets.errors().collect::<Vec<_>>(), vec!["missing package"]);
         assets.request(vec![asset.clone()]);
         assert!(assets.queue.is_empty());
@@ -619,7 +856,7 @@ mod tests {
         assets.look_at_figures(dir.path());
         assert!(cancel.load(Ordering::Relaxed));
         tx.send(Ok(picture())).unwrap();
-        assets.update(&ctx, None, false, || panic!("no TeX"));
+        assets.update(&ctx, None, false, &mut Session::default(), |_| panic!("no TeX"));
         assert!(assets.ready.get(&asset).is_none());
         // update starts the replacement graphic immediately, without another interaction.
         assert!(assets.job.as_ref().is_some_and(|job| job.asset == asset));

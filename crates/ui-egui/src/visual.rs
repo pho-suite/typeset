@@ -650,6 +650,9 @@ pub(crate) struct Scan {
     pub table_actions: std::collections::BTreeMap<usize, Range<usize>>,
     /// Exact engine-issued raw graphic-line/figure/caption scope.
     pub caption_actions: std::collections::BTreeMap<usize, pho_typeset_engine::table_boundary::VisualCaptionScope>,
+    /// Strict exact scopes only for ordinary Graphic folds already rendered
+    /// by the legacy parser; detokenize anchors remain pathless.
+    pub exact_assets: std::collections::BTreeMap<usize, pho_typeset_engine::asset_boundary::VisualAssetScope>,
     pub edit_source_digest: Option<String>,
     pub lines: Vec<LineInfo>,
     pub title: Option<String>,
@@ -1028,7 +1031,8 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
     // either table's rendered identity. A folded block may have no action.
     let eligible = pho_typeset_engine::table_boundary::visual_table_extents(text);
     let captions = pho_typeset_engine::table_boundary::visual_caption_scopes(text);
-    if !eligible.is_empty() || !captions.is_empty() {
+    let assets = pho_typeset_engine::asset_boundary::visual_asset_scopes(text);
+    if !eligible.is_empty() || !captions.is_empty() || !assets.is_empty() {
         let mut offsets = Vec::with_capacity(lines.len());
         let mut offset = 0;
         for raw in &lines {
@@ -1036,7 +1040,9 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
             offset += raw.len() + 1;
         }
         for fold in &scan.folds {
-            if matches!(fold.kind, FoldKind::Graphic { .. }) && fold.lines.len() == 1 {
+            if let FoldKind::Graphic { path } = &fold.kind
+                && fold.lines.len() == 1
+            {
                 // Match the physical original graphic line including indent,
                 // comment and CR, without a path/ordinal or asset lookup.
                 let line = fold.lines.start;
@@ -1046,6 +1052,12 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
                     && found.next().is_none()
                 {
                     scan.caption_actions.insert(line, caption.clone());
+                }
+                let mut exact = assets.iter().filter(|asset| !asset.detokenized && asset.graphic_line == physical && &asset.path == path);
+                if let Some(asset) = exact.next()
+                    && exact.next().is_none()
+                {
+                    scan.exact_assets.insert(line, asset.clone());
                 }
                 continue;
             }
@@ -1076,7 +1088,7 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
         }
         scan.folds.extend(anchors);
         scan.folds.sort_by_key(|fold| fold.lines.start);
-        if !scan.table_actions.is_empty() || !scan.caption_actions.is_empty() {
+        if !scan.table_actions.is_empty() || !scan.caption_actions.is_empty() || !scan.exact_assets.is_empty() {
             scan.edit_source_digest = Some(pho_typeset_engine::review_exchange::source_digest(text.as_bytes()));
         }
     }
@@ -1110,7 +1122,11 @@ pub(crate) fn fold_line(fold: &Fold, look: &Look, note: Option<&str>) -> VisualL
             out.push_str(&text, 0, PLAIN);
         }
         FoldKind::Graphic { path } => {
-            let text = crate::i18n::tf("Figure: {path}", &[("path", path)]);
+            let text = if let Some(note) = note {
+                crate::i18n::tf("Figure: {path} ({note})", &[("path", path), ("note", note)])
+            } else {
+                crate::i18n::tf("Figure: {path}", &[("path", path)])
+            };
             out.push_str(&text, 0, Style { color: Some(palette.gutter), chip: Chip::Neutral, ..PLAIN });
         }
         FoldKind::CaptionGraphic => {

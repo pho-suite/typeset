@@ -135,6 +135,82 @@ impl RootIdentity {
     }
 }
 
+// Exact Visual asset reads reuse the held regular descriptor rather than
+// reopening a path after selection. Linux's ctime and mount identity are
+// part of the reviewed stamp, alongside the ordinary file metadata.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AssetFileStamp {
+    pub(crate) size: u64,
+    pub(crate) dev: u64,
+    pub(crate) ino: u64,
+    mtime: i64,
+    mtime_ns: i64,
+    ctime: i64,
+    ctime_ns: i64,
+    mode: u32,
+    uid: u32,
+    gid: u32,
+}
+
+#[cfg(target_os = "linux")]
+impl RootIdentity {
+    pub(crate) fn asset_stamp(&self, mount: u64, limit: u64) -> io::Result<AssetFileStamp> {
+        use std::os::unix::fs::MetadataExt;
+        self.copy_single_link(mount)?;
+        let meta = self.0.metadata()?;
+        if meta.len() > limit || meta.nlink() != 1 || !meta.is_file() {
+            return Err(io::Error::other("exact figure exceeds the input limit or is not a single-link regular file"));
+        }
+        Ok(AssetFileStamp {
+            size: meta.len(),
+            dev: meta.dev(),
+            ino: meta.ino(),
+            mtime: meta.mtime(),
+            mtime_ns: meta.mtime_nsec(),
+            ctime: meta.ctime(),
+            ctime_ns: meta.ctime_nsec(),
+            mode: meta.mode(),
+            uid: meta.uid(),
+            gid: meta.gid(),
+        })
+    }
+
+    pub(crate) fn read_asset_at(
+        &self,
+        expected: AssetFileStamp,
+        mount: u64,
+        limit: u64,
+        cancelled: &std::sync::atomic::AtomicBool,
+    ) -> io::Result<Vec<u8>> {
+        use std::{os::unix::fs::FileExt, sync::atomic::Ordering};
+        if self.asset_stamp(mount, limit)? != expected || cancelled.load(Ordering::Relaxed) {
+            return Err(invalid());
+        }
+        let mut bytes = Vec::with_capacity(expected.size as usize);
+        let mut chunk = [0u8; 64 * 1024];
+        while (bytes.len() as u64) < expected.size {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err(invalid());
+            }
+            let count = (expected.size - bytes.len() as u64).min(chunk.len() as u64) as usize;
+            let got = match self.0.read_at(&mut chunk[..count], bytes.len() as u64) {
+                Ok(got) => got,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            if got == 0 {
+                return Err(invalid());
+            }
+            bytes.extend_from_slice(&chunk[..got]);
+        }
+        if self.asset_stamp(mount, limit)? != expected || cancelled.load(Ordering::Relaxed) {
+            return Err(invalid());
+        }
+        Ok(bytes)
+    }
+}
+
 #[cfg(all(test, unix))]
 impl RootIdentity {
     /// Demonstrate that an unlinked synthetic file is still held by the actual
@@ -301,6 +377,55 @@ impl Directory {
         }
         self.verify()?;
         Ok(file)
+    }
+
+    /// Exact spelling check against the opened directory's actual entry
+    /// names, never case-folding or accepting a canonical alias.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn verify_asset_name(&self, name: &OsStr) -> io::Result<()> {
+        use rustix::fs::Dir;
+        use std::os::unix::ffi::OsStrExt;
+        const MAX_ENTRIES: usize = 8192;
+        let _ = self.checked_name(name)?;
+        self.verify()?;
+        for (index, entry) in Dir::read_from(&self.handle)?.enumerate() {
+            if index >= MAX_ENTRIES {
+                return Err(io::Error::other("exact figure directory exceeds its entry limit"));
+            }
+            if entry?.file_name().to_bytes() == name.as_bytes() {
+                return self.verify();
+            }
+        }
+        Err(invalid())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn pin_asset_regular(&self, name: &OsStr, limit: u64) -> io::Result<RootIdentity> {
+        use rustix::fs::{AtFlags, FileType, statat};
+        self.verify_asset_name(name)?;
+        // Refuse obvious special entries before opening; open_regular still
+        // uses NOFOLLOW/NONBLOCK and independently verifies the actual held
+        // descriptor. No promise against a same-UID replacement in between.
+        let meta = statat(&self.handle, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if FileType::from_raw_mode(meta.st_mode) != FileType::RegularFile
+            || meta.st_nlink != 1
+            || u64::try_from(meta.st_size).ok().is_none_or(|size| size > limit)
+        {
+            return Err(invalid());
+        }
+        self.pin_regular(name)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn verify_asset_pin(&self, name: &OsStr, pin: &RootIdentity, mount: u64, limit: u64, expected: AssetFileStamp) -> io::Result<()> {
+        let named = self.pin_asset_regular(name, limit)?;
+        // A bind of the same inode may still have another mount identity.
+        // Both held and currently named descriptors must prove the stamp
+        // and single-link/same-mount boundary before any read/publication.
+        if !named.same(pin)? || named.asset_stamp(mount, limit)? != expected || pin.asset_stamp(mount, limit)? != expected {
+            return Err(invalid());
+        }
+        self.verify()
     }
 
     /// Direct, regular .bib names only. Enumerate the opened directory, not a recursively

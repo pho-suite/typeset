@@ -278,6 +278,12 @@ fn suspicious_math(raw: &str) -> bool {
 }
 
 fn scan(source: &str) -> Result<Vec<Caption>, Error> {
+    scan_with_graphics(source, &mut Vec::new())
+}
+
+// The same balanced document/figure context owns both checked captions and
+// direct graphic lines. A candidate line cannot establish this ownership.
+fn scan_with_graphics(source: &str, graphics: &mut Vec<std::ops::Range<usize>>) -> Result<Vec<Caption>, Error> {
     screen_source(source)?;
     let lexed = tex_lexer::lex(source);
     // An explicit document wrapper means source before its begin or after
@@ -301,6 +307,12 @@ fn scan(source: &str) -> Result<Vec<Caption>, Error> {
             TokenKind::OpenBrace => depth += 1,
             TokenKind::CloseBrace => depth = depth.checked_sub(1).ok_or(Error::AmbiguousSource)?,
             TokenKind::Command if forbidden_command(raw) => return Err(Error::AmbiguousSource),
+            TokenKind::Command if raw == "\\includegraphics" && depth == 0 && square_depth == 0 => {
+                let direct = if wrappers == 0 { environments.is_empty() } else { matches!(environments.as_slice(), [("document", _, 0, 0, _)]) };
+                if direct {
+                    graphics.push(line_start(source, token.start)..line_end(source, token.end));
+                }
+            }
             TokenKind::Math(_) if suspicious_math(raw) => return Err(Error::AmbiguousSource),
             // Matched math is a separate token. A raw unmatched dollar or
             // partial delimiter cannot authorize a nested figure.
@@ -424,7 +436,7 @@ fn decimal(value: &str) -> bool {
         && parts.next().is_none()
 }
 
-fn width(value: &str) -> bool {
+pub(crate) fn width(value: &str) -> bool {
     let Some(value) = value.strip_prefix("width=") else { return false };
     if value.len() > 32 {
         return false;
@@ -652,6 +664,24 @@ fn runtime_review(source: &str) -> Result<ReviewedCaptions, Error> {
 /// Exact source-only candidates for the application. No asset access.
 pub(crate) fn runtime_captions(source: &str) -> Vec<Caption> {
     runtime_review(source).map_or_else(|_| Vec::new(), |review| review.captions().to_vec())
+}
+
+/// Exact direct source ownership for the FP4b2 prerequisite. Inert document
+/// context is checked once; a figure must pass the existing simple captioned
+/// figure grammar and a standalone command must be directly in the body.
+pub(crate) fn runtime_asset_lines(source: &str) -> Vec<std::ops::Range<usize>> {
+    if runtime_context(source).is_err() {
+        return Vec::new();
+    }
+    let mut graphics = Vec::new();
+    let Ok(captions) = scan_with_graphics(source, &mut graphics) else { return Vec::new() };
+    graphics.extend(captions.into_iter().map(|caption| caption.graphic_line));
+    graphics.sort_by_key(|range| (range.start, range.end));
+    graphics.dedup();
+    if graphics.len() > MAX_CAPTIONS {
+        return Vec::new();
+    }
+    graphics
 }
 
 /// Validate the exact original descriptor and entire prospective pure plan.
