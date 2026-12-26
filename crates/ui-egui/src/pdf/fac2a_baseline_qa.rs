@@ -1000,3 +1000,112 @@ fn fac2a_old_decoder_fatal_after_new_candidate_acceptance_cannot_retire_new_deco
     drain_replies(&mut pane, &ctx, vec![reply]);
     assert_adopted(&pane, &current, dimensions);
 }
+
+fn repaint_ledger(ctx: &egui::Context) -> Arc<Mutex<Vec<Duration>>> {
+    let ledger = Arc::new(Mutex::new(Vec::new()));
+    let observer = ledger.clone();
+    // Observe every request, including those coalesced by egui. No Context
+    // calls from the observer while its internal lock is held.
+    ctx.set_repaint_observer(move |info| observer.lock().unwrap().push(info.delay));
+    ledger
+}
+
+fn paints_retired_cue(output: &egui::FullOutput) -> bool {
+    fn visible(shape: &egui::Shape, clip: Rect) -> bool {
+        match shape {
+            egui::Shape::Text(text) => {
+                text.galley.text().contains("PDF renderer failed internally")
+                    && clip.intersects(text.galley.mesh_bounds.translate(text.pos.to_vec2()))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| visible(shape, clip)),
+            _ => false,
+        }
+    }
+    output.shapes.iter().any(|clipped| visible(&clipped.shape, clipped.clip_rect))
+}
+
+#[test]
+fn fac2a_fatal_between_body_and_finish_requests_one_actual_next_paint() {
+    assert!(crate::i18n::set_language("en"));
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let mut gate = Some(Probe::install(&pane, RenderProbePoint::After));
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let ticket = gate.as_ref().unwrap().ticket();
+    let ledger = repaint_ledger(&ctx);
+    let mut fatal_reply = None;
+    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))), ..Default::default() };
+    let before_cue = ctx.run_ui(input(), |ui| {
+        pane.begin_render_frame();
+        pane.body(ui, false);
+        assert!(pane.renderer_retired().is_none(), "body genuinely sampled healthy before fatal");
+        assert!(!ui.ctx().will_discard());
+        drop(gate.take());
+        let fatal = pane.rx.recv_timeout(WAIT).expect("actual fatal between body and final commit");
+        assert!(matches!(&fatal, Message::RendererRetired { generation } if *generation == ticket.key.generation));
+        fatal_reply = Some(fatal);
+        assert!(pane.renderer_retired().is_some() && !pane.mailbox.demand().pending());
+        ledger.lock().unwrap().clear();
+        pane.finish_render_frame(ui.ctx());
+        assert_eq!(*ledger.lock().unwrap(), vec![Duration::ZERO], "actual final commit requests the next paint despite no wanted entries");
+    });
+    assert!(!paints_retired_cue(&before_cue), "healthy-sampled body did not paint a premature fatal cue");
+    let after_cue = ctx.run_ui(input(), |ui| {
+        pane.begin_render_frame();
+        pane.body(ui, false);
+        ledger.lock().unwrap().clear();
+        pane.finish_render_frame(ui.ctx());
+        assert!(ledger.lock().unwrap().is_empty(), "observed retired generation must not spin");
+    });
+    assert!(paints_retired_cue(&after_cue), "the actual next body paints the fatal cue");
+    ledger.lock().unwrap().clear();
+    drain_replies(&mut pane, &ctx, vec![fatal_reply.unwrap()]);
+    assert!(ledger.lock().unwrap().is_empty(), "draining the held fatal reply does not announce the already-observed retirement twice");
+}
+
+#[test]
+fn fac2a_obsolete_actual_active_call_keeps_wake_until_late_fatal_then_stops() {
+    assert!(crate::i18n::set_language("en"));
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let gate = Probe::install(&pane, RenderProbePoint::After);
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let ticket = gate.ticket();
+    let ledger = repaint_ledger(&ctx);
+    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))), ..Default::default() };
+    let _ = ctx.run_ui(input(), |ui| {
+        // Real final demand is empty (hidden pane), but the already
+        // executing accepted-generation call has not returned.
+        pane.begin_render_frame();
+        ledger.lock().unwrap().clear();
+        pane.finish_render_frame(ui.ctx());
+        assert!(!has_ticket(&pane, &ticket) && !pane.mailbox.demand().pending());
+        assert!(pane.mailbox.demand().active_for(ticket.key.generation));
+        assert!(pane.renderer_retired().is_none());
+        assert_eq!(*ledger.lock().unwrap(), vec![Duration::from_millis(50)], "actual obsolete activity still schedules one bounded poll");
+    });
+    drop(gate);
+    let fatal = pane.rx.recv_timeout(WAIT).expect("fatal after demand removal/commit");
+    assert!(matches!(&fatal, Message::RendererRetired { generation } if *generation == ticket.key.generation));
+    let next = ctx.run_ui(input(), |ui| {
+        pane.begin_render_frame();
+        pane.body(ui, false);
+        ledger.lock().unwrap().clear();
+        pane.finish_render_frame(ui.ctx());
+        assert_eq!(*ledger.lock().unwrap(), vec![Duration::ZERO], "late accepted-decoder retirement is observed once");
+    });
+    assert!(paints_retired_cue(&next));
+    let _ = ctx.run_ui(input(), |ui| {
+        pane.begin_render_frame();
+        ledger.lock().unwrap().clear();
+        pane.finish_render_frame(ui.ctx());
+        assert!(ledger.lock().unwrap().is_empty());
+    });
+    ledger.lock().unwrap().clear();
+    drain_replies(&mut pane, &ctx, vec![fatal]);
+    assert!(ledger.lock().unwrap().is_empty(), "no recurring retired repaint");
+}

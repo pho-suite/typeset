@@ -79,7 +79,11 @@ struct Entry {
 #[derive(Default)]
 pub(super) struct Demand {
     entries: Vec<Entry>,
+    // Real worker activity is distinct from the wanted entries: revocation
+    // must not forget an obsolete call which can still report a fatal error.
+    active: Option<Arc<Ticket>>,
     fatal: Option<(u64, String)>,
+    fatal_notice: bool,
 }
 
 impl Demand {
@@ -104,9 +108,24 @@ impl Demand {
     }
 
     pub fn take_next(&mut self, generation: u64) -> Option<Arc<Ticket>> {
+        if self.active.is_some() {
+            return None;
+        }
         let entry = self.entries.iter_mut().find(|entry| entry.ticket.key.generation == generation && matches!(entry.state, State::Queued))?;
         entry.state = State::Rendering;
-        Some(entry.ticket.clone())
+        let ticket = entry.ticket.clone();
+        self.active = Some(ticket.clone());
+        Some(ticket)
+    }
+
+    pub fn finish_active(&mut self, ticket: &Arc<Ticket>) {
+        if self.active.as_ref().is_some_and(|active| Arc::ptr_eq(active, ticket)) {
+            self.active = None;
+        }
+    }
+
+    pub fn active_for(&self, generation: u64) -> bool {
+        self.active.as_ref().is_some_and(|ticket| ticket.key.generation == generation)
     }
 
     pub fn rendering(&self, ticket: &Arc<Ticket>) -> bool {
@@ -139,7 +158,20 @@ impl Demand {
     /// accepted document (or clear) resets this retirement.
     pub fn retire_generation(&mut self, generation: u64, error: String) {
         self.entries.retain(|entry| entry.ticket.key.generation != generation);
-        self.fatal = Some((generation, error));
+        if self.fatal_error(generation).is_none() {
+            self.fatal = Some((generation, error));
+            self.fatal_notice = false;
+        }
+    }
+
+    /// One wake for current decoder retirement, whether a normal result
+    /// drain or the frame's final demand commit sees it first.
+    pub fn take_fatal_notice(&mut self, generation: u64) -> bool {
+        if self.fatal_notice || self.fatal_error(generation).is_none() {
+            return false;
+        }
+        self.fatal_notice = true;
+        true
     }
 
     pub fn fatal_error(&self, generation: u64) -> Option<&str> {
@@ -157,6 +189,8 @@ impl Demand {
     pub fn reset(&mut self) {
         self.revoke();
         self.fatal = None;
+        self.fatal_notice = false;
+        // Only the worker's guard ends an actual active call.
     }
 
     pub fn pending(&self) -> bool {
