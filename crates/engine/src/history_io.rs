@@ -400,9 +400,32 @@ impl Directory {
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn verify_asset_pin(&self, name: &OsStr, pin: &RootIdentity) -> io::Result<()> {
+    pub(crate) fn pin_asset_regular(&self, name: &OsStr, limit: u64) -> io::Result<RootIdentity> {
+        use rustix::fs::{AtFlags, FileType, statat};
         self.verify_asset_name(name)?;
-        self.verify_regular_handle(name, &pin.0)
+        // Refuse obvious special entries before opening; open_regular still
+        // uses NOFOLLOW/NONBLOCK and independently verifies the actual held
+        // descriptor. No promise against a same-UID replacement in between.
+        let meta = statat(&self.handle, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if FileType::from_raw_mode(meta.st_mode) != FileType::RegularFile
+            || meta.st_nlink != 1
+            || u64::try_from(meta.st_size).ok().is_none_or(|size| size > limit)
+        {
+            return Err(invalid());
+        }
+        self.pin_regular(name)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn verify_asset_pin(&self, name: &OsStr, pin: &RootIdentity, mount: u64, limit: u64, expected: AssetFileStamp) -> io::Result<()> {
+        let named = self.pin_asset_regular(name, limit)?;
+        // A bind of the same inode may still have another mount identity.
+        // Both held and currently named descriptors must prove the stamp
+        // and single-link/same-mount boundary before any read/publication.
+        if !named.same(pin)? || named.asset_stamp(mount, limit)? != expected || pin.asset_stamp(mount, limit)? != expected {
+            return Err(invalid());
+        }
+        self.verify()
     }
 
     /// Direct, regular .bib names only. Enumerate the opened directory, not a recursively

@@ -70,6 +70,16 @@ fn exact_asset_actual_visual_root_main_and_activation_routes() {
     step(&mut frames, &mut app);
     assert!(app.visual_assets.exact_requests_for_test().is_empty());
     assert!(!app.visual_assets.exact_ready_for_test());
+    let file = root.path().join("figs/pic.png");
+    std::fs::rename(&file, root.path().join("figs/old.png")).unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 34, 56, 255])).save(&file).unwrap();
+    app.editor_mode = EditorMode::Visual;
+    step(&mut frames, &mut app);
+    let after_code = app.visual_assets.exact_requests_for_test();
+    assert_eq!(after_code, current); // No source/session-generation change.
+    assert!(!app.visual_assets.exact_ready_for_test());
+    assert!(!app.visual_editor.exact_picture_block_for_test());
+    assert!(app.visual_assets.errors().next().is_some());
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), SOURCE);
 }
 

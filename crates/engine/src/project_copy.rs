@@ -186,7 +186,7 @@ fn process_uid() -> io::Result<u32> {
     Ok(effective)
 }
 
-fn identity_in_ancestors(pin: &RootIdentity, path: &Path) -> io::Result<bool> {
+pub(crate) fn identity_in_ancestors(pin: &RootIdentity, path: &Path) -> io::Result<bool> {
     for ancestor in path.ancestors() {
         if Directory::open(ancestor)?.matches_identity(pin)? {
             return Ok(true);

@@ -30,7 +30,11 @@ pub struct ExactAssetRequest {
 /// Read-free lexical data, not authorization. No feature is certified on a
 /// platform without the complete exact regular-file/mount proof.
 pub fn visual_asset_scopes(source: &str) -> Vec<VisualAssetScope> {
-    if cfg!(target_os = "linux") { crate::structures::figure_asset::runtime_scopes(source) } else { Vec::new() }
+    if cfg!(target_os = "linux") && source.contains("\\includegraphics") {
+        crate::structures::figure_asset::runtime_scopes(source)
+    } else {
+        Vec::new()
+    }
 }
 
 fn unavailable() -> io::Error {
@@ -53,8 +57,9 @@ impl Session {
             })
     }
 
-    /// Revalidate source generation and exact lexical scope before granting
-    /// any read or publishing a result. R2a never authorizes detokenize.
+    /// Revalidate current source generation and actual bytes before any
+    /// read/publication. The minted private pin carries the already-proved
+    /// exact lexical scope; no repeated lex of identical bytes on a poll.
     fn exact_asset_current(&self, request: &ExactAssetRequest) -> bool {
         self.exact_graphic_context_enabled()
             && !request.scope.detokenized
@@ -64,14 +69,13 @@ impl Session {
                 doc.text.len() <= 256 * 1024
                     && !self.has_pending_draft(&doc.path)
                     && source_digest(doc.text.as_bytes()) == request.context.source_digest
-                    && visual_asset_scopes(&doc.text).contains(&request.scope)
             })
     }
 
     /// Pin precisely the indexed file selected by the original rendered
     /// line. The returned token can only read that descriptor.
     pub fn pin_exact_graphic(&self, request: &ExactAssetRequest) -> io::Result<ExactAssetPin> {
-        if !self.exact_asset_current(request) {
+        if !self.exact_asset_current(request) || self.active_document().is_none_or(|doc| !visual_asset_scopes(&doc.text).contains(&request.scope)) {
             return Err(unavailable());
         }
         #[cfg(target_os = "linux")]
@@ -147,7 +151,22 @@ mod linux {
         stamp: AssetFileStamp,
     }
 
-    fn project_private_overlap(session: &Session, root: &Path) -> io::Result<()> {
+    // Reuse the existing project-copy identity check in BOTH directions.
+    // Distinct whole-filesystem mount spellings can still alias an ancestor
+    // (a subtree-mount check alone does not establish disjoint identity).
+    fn require_identity_disjoint<T>(
+        project: &T,
+        target: &T,
+        private: &T,
+        mut in_ancestors: impl FnMut(&T, &T) -> io::Result<bool>,
+    ) -> io::Result<()> {
+        if in_ancestors(private, project)? || in_ancestors(project, private)? || in_ancestors(private, target)? || in_ancestors(target, private)? {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
+    fn project_private_overlap(session: &Session, root: &Path, target_parent: &Path) -> io::Result<()> {
         let mut protected = Vec::new();
         if let Some(directory) = &session.recovery_dir {
             protected.push(directory.as_path());
@@ -158,21 +177,44 @@ mod linux {
         if let Some(directory) = &session.history_base {
             protected.push(directory.as_path());
         }
-        // These are the configured, known private application roots only.
-        // Never walk or read their contents.
+        if protected.is_empty() {
+            return Ok(());
+        }
+        // Only known configured private names and ancestors, never content.
+        let root_pin = Directory::open(root)?.pin_identity()?;
+        let target_pin = Directory::open(target_parent)?.pin_identity()?;
         for path in protected {
-            let overlaps = |private: &Path| private.starts_with(root) || root.starts_with(private);
+            let overlaps = |private: &Path| {
+                private.starts_with(root) || root.starts_with(private) || private.starts_with(target_parent) || target_parent.starts_with(private)
+            };
             if !path.is_absolute() || overlaps(path) {
                 return Err(unavailable());
             }
-            match path.canonicalize() {
-                Ok(canonical) if overlaps(&canonical) => return Err(unavailable()),
-                Ok(_) => (),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => (),
-                Err(_) => return Err(unavailable()),
+            let canonical = path.canonicalize().map_err(|_| unavailable())?;
+            if overlaps(&canonical) {
+                return Err(unavailable());
             }
+            let private_pin = Directory::open(&canonical)?.pin_identity()?;
+            require_identity_disjoint(&(root, &root_pin), &(target_parent, &target_pin), &(canonical.as_path(), &private_pin), |identity, named| {
+                crate::project_copy::identity_in_ancestors(identity.1, named.0)
+            })?;
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn exact_asset_private_identity_alias_both_directions_and_unverifiable_refuse() {
+        // Synthetic identity alias oracle: names deliberately differ, no
+        // actual bind mounts or host filesystem privileges are required.
+        let project = "project";
+        let target = "target-parent";
+        let private = "private-alias";
+        for denied in [(private, project), (project, private), (private, target), (target, private)] {
+            assert!(require_identity_disjoint(&project, &target, &private, |a, b| Ok((*a, *b) == denied)).is_err());
+        }
+        assert!(require_identity_disjoint(&project, &target, &private, |_, _| Ok(false)).is_ok());
+        assert!(require_identity_disjoint(&project, &target, &private, |_, _| Err(unavailable())).is_err());
     }
 
     fn indexed_path(session: &Session, request: &ExactAssetRequest) -> io::Result<PathBuf> {
@@ -198,7 +240,7 @@ mod linux {
         if candidates.next().is_some() || file.kind != FileKind::Image || file.path != expected {
             return Err(unavailable());
         }
-        project_private_overlap(session, project.root())?;
+        project_private_overlap(session, project.root(), expected.parent().ok_or_else(unavailable)?)?;
         if session.last_good_pdf().is_some_and(|pdf| pdf == expected) {
             return Err(unavailable());
         }
@@ -242,8 +284,7 @@ mod linux {
             dir = checked_ancestor(&dir, name, mount)?;
             ancestors.push(dir.pin_identity()?);
         }
-        dir.verify_asset_name(&file_name)?;
-        let file = dir.pin_regular(&file_name)?;
+        let file = dir.pin_asset_regular(&file_name, LIMIT)?;
         let stamp = file.asset_stamp(mount, LIMIT)?;
         not_current_pdf(session, stamp)?;
         let pin = PinnedAsset { request: request.clone(), root, root_pin, mount, relative, indexed_path, file_name, ancestors, file, stamp };
@@ -268,10 +309,7 @@ mod linux {
             if pins.next().is_some() {
                 return Err(unavailable());
             }
-            dir.verify_asset_pin(&self.file_name, &self.file)?;
-            if self.file.asset_stamp(self.mount, LIMIT)? != self.stamp {
-                return Err(unavailable());
-            }
+            dir.verify_asset_pin(&self.file_name, &self.file, self.mount, LIMIT, self.stamp)?;
             Ok(())
         }
 
@@ -415,6 +453,19 @@ mod tests {
                 assert_eq!(b.join().unwrap(), b"synthetic");
             });
             assert!(session.verify_exact_graphic(&req, &pin).is_ok());
+            // Identical generation/digest is not permission to change scope.
+            let mut forged = req.clone();
+            forged.scope.path = "figs/pic.jpg".to_owned();
+            assert!(session.pin_exact_graphic(&forged).is_err());
+            assert!(session.verify_exact_graphic(&forged, &pin).is_err());
+            // Even a direct buffer mutation without the ordinary revision
+            // notification must be caught by the actual SHA-256 comparison.
+            session.active_document_mut().unwrap().text.push_str("changed");
+            assert_eq!(session.revision(), req.context.revision);
+            assert!(session.pin_exact_graphic(&req).is_err());
+            assert!(session.verify_exact_graphic(&req, &pin).is_err());
+            session.active_document_mut().unwrap().text = SOURCE.to_owned();
+            assert!(session.verify_exact_graphic(&req, &pin).is_ok());
             cancelled.store(true, Ordering::Relaxed);
             assert!(pin.read_bytes(&cancelled).is_err());
             assert_eq!(session.revision(), req.context.revision);
@@ -478,8 +529,8 @@ mod tests {
         }
 
         #[test]
-        fn exact_asset_file_and_ancestor_links_hardlinks_and_size_refuse() {
-            for attack in 0..4 {
+        fn exact_asset_file_and_ancestor_links_hardlinks_special_and_size_refuse() {
+            for attack in 0..5 {
                 let (outer, root, session) = fixture(SOURCE, &[("figs/pic.png", b"original")]);
                 let req = request(&session);
                 let pin = session.pin_exact_graphic(&req).unwrap();
@@ -496,7 +547,14 @@ mod tests {
                         std::os::unix::fs::symlink(outer.path().join("other"), root.join("figs")).unwrap();
                     }
                     2 => fs::hard_link(&file, root.join("figs/alias.png")).unwrap(),
-                    _ => fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(32 * 1024 * 1024 + 1).unwrap(),
+                    3 => fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(32 * 1024 * 1024 + 1).unwrap(),
+                    _ => {
+                        fs::remove_file(&file).unwrap();
+                        // An ordinary unprivileged synthetic FIFO. Never
+                        // read or write it; the pre-open named check rejects.
+                        let dir = fs::File::open(root.join("figs")).unwrap();
+                        rustix::fs::mkfifoat(&dir, "pic.png", rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR).unwrap();
+                    }
                 }
                 assert!(session.pin_exact_graphic(&req).is_err(), "attack {attack}");
                 assert!(pin.read_bytes(&AtomicBool::new(false)).is_err(), "attack {attack}");
@@ -510,6 +568,13 @@ mod tests {
             let req = request(&session);
             let pin = session.pin_exact_graphic(&req).unwrap();
             session.last_good_pdf = Some(root.join("figs/pic.pdf"));
+            assert!(session.pin_exact_graphic(&req).is_err());
+            assert!(session.verify_exact_graphic(&req, &pin).is_err());
+            // A differently named current PDF alias, without increasing the
+            // candidate's hard-link count, must also fail actual identity.
+            let alias = root.join("current.pdf");
+            std::os::unix::fs::symlink(root.join("figs/pic.pdf"), &alias).unwrap();
+            session.last_good_pdf = Some(alias);
             assert!(session.pin_exact_graphic(&req).is_err());
             assert!(session.verify_exact_graphic(&req, &pin).is_err());
             let text = SOURCE.replace("figs/pic.png", "target/pic.png");
@@ -534,8 +599,13 @@ mod tests {
             assert!(dir.verify_asset_name(std::ffi::OsStr::new("FIGS")).is_err());
             let file_dir = dir.subdirectory(Path::new("figs")).unwrap();
             let pin = file_dir.pin_regular(std::ffi::OsStr::new("pic.png")).unwrap();
-            assert!(pin.asset_stamp(mount, 32 * 1024 * 1024).is_ok());
+            let stamp = pin.asset_stamp(mount, 32 * 1024 * 1024).unwrap();
             assert!(pin.asset_stamp(mount.wrapping_add(1), 32 * 1024 * 1024).is_err());
+            assert!(file_dir.verify_asset_pin(std::ffi::OsStr::new("pic.png"), &pin, mount, 32 * 1024 * 1024, stamp).is_ok());
+            // Same actual regular inode/descriptor, but an unapproved named
+            // mount identity must not authorize a read. This is a synthetic
+            // wrong-mount assertion, not an actual bind mount.
+            assert!(file_dir.verify_asset_pin(std::ffi::OsStr::new("pic.png"), &pin, mount.wrapping_add(1), 32 * 1024 * 1024, stamp).is_err());
             let req = request(&session);
             assert!(session.pin_exact_graphic(&req).is_ok());
         }

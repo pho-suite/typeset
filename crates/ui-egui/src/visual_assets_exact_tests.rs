@@ -144,10 +144,22 @@ fn exact_asset_renderer_worker_publication_checks_stale_inode_and_latest_context
     assert_eq!(assets.exact_pins.len(), 1);
     assert!(assets.ready.get(&exact).is_none());
 
-    // Retire while the editor is hidden; no worker result can reappear.
+    // Hiding the editor evicts the texture but is not a new accepted
+    // source/session generation: keep the exact pin. A subsequent inode
+    // replacement during the hidden view cannot silently repin on return.
     assets.begin_exact_frame();
     assets.finish_exact_frame(&session);
-    assert!(assets.exact_pins.is_empty() && assets.ready.get(&current).is_none());
+    assert_eq!(assets.exact_pins.len(), 1);
+    assert!(assets.ready.get(&current).is_none());
+    assert_eq!(assets.exact_context.as_ref(), Some(&latest.context));
+    fs::rename(&file, path.join("figs/hidden-old.png")).unwrap();
+    png(&file);
+    let returned = start(&mut assets, &latest);
+    assert_eq!(returned, current);
+    finish(&mut assets, &ctx, &path, &mut session);
+    assert!(assets.ready.get(&returned).is_none());
+    assert!(assets.errors.contains_key(&returned));
+    assert_eq!(assets.exact_pins.len(), 1);
 }
 
 #[test]
@@ -174,4 +186,47 @@ fn exact_asset_renderer_explicit_decoder_and_periodic_stale_texture_guard() {
     assert!(assets.ready.get(&current).is_none());
     assert!(assets.errors.contains_key(&current));
     assert!(assets.exact_pins.contains_key(&current));
+}
+
+#[test]
+fn exact_asset_renderer_root_switch_drains_cancelled_worker_before_latest() {
+    let (_first_root, first, first_session) = fixture(true);
+    let (_second_root, second, mut second_session) = fixture(true);
+    let (_third_root, third, mut third_session) = fixture(true);
+    let ctx = egui::Context::default();
+    let first_request = request(&first_session);
+    let mut assets = Assets { root: Some(first.clone()), ..Assets::default() };
+    let old = start(&mut assets, &first_request);
+    let pin = first_session.pin_exact_graphic(&first_request).unwrap();
+    assets.exact_pins.insert(old.clone(), pin.clone());
+    assets.known.insert(old.clone());
+    assets.queue.clear();
+    // A controlled receiver models an already-reading/decoding exact worker
+    // whose completion cannot be preempted, with a real selected pin.
+    let (tx, rx) = channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    assets.job = Some(Job { asset: old.clone(), cancel: cancel.clone(), rx });
+
+    let middle = start(&mut assets, &request(&second_session));
+    step(&mut assets, &ctx, &second, &mut second_session);
+    assert!(cancel.load(Ordering::Relaxed));
+    assert!(assets.job.as_ref().is_some_and(|job| job.asset == old));
+    assert!(!assets.exact_pins.contains_key(&middle));
+    let latest = start(&mut assets, &request(&third_session));
+    step(&mut assets, &ctx, &third, &mut third_session);
+    assert!(assets.job.as_ref().is_some_and(|job| job.asset == old));
+    assert!(!assets.exact_pins.contains_key(&latest));
+    assert!(!assets.ready.pictures.contains_key(&old));
+
+    // As in the real worker, release the worker-held descriptor before
+    // delivering completion. The stale image is discarded; only the latest
+    // real exact worker is allowed to run.
+    drop(pin);
+    tx.send(Ok(ColorImage::new([1, 1], vec![crate::theme::ink(255)]))).unwrap();
+    step(&mut assets, &ctx, &third, &mut third_session);
+    assert!(assets.job.as_ref().is_some_and(|job| job.asset == latest));
+    finish(&mut assets, &ctx, &third, &mut third_session);
+    assert!(assets.ready.get(&latest).is_some());
+    assert!(assets.ready.get(&old).is_none() && assets.ready.get(&middle).is_none());
+    assert_eq!(assets.exact_pins.len(), 1);
 }

@@ -163,22 +163,31 @@ impl Assets {
     }
 
     pub(crate) fn finish_exact_frame(&mut self, session: &Session) {
-        if !self.exact_seen
-            || self.exact_context.as_ref().is_some_and(|context| {
-                context.revision != session.revision()
-                    || context.activation != session.visual_edit_activation()
-                    || !session.exact_graphic_context_enabled()
-            })
-        {
-            self.set_exact_context(None);
+        if self.exact_context.as_ref().is_some_and(|context| {
+            context.revision != session.revision()
+                || context.activation != session.visual_edit_activation()
+                || !session.exact_graphic_context_enabled()
+        }) {
+            self.retire_exact_context();
+        } else if !self.exact_seen {
+            self.suspend_exact_view();
         }
     }
 
     pub(crate) fn set_exact_context(&mut self, context: Option<ExactAssetContext>) {
         self.exact_seen = true;
-        if self.exact_context == context {
+        let Some(context) = context else {
+            // Code or a hidden viewport is not a new source/session.
+            self.suspend_exact_view();
             return;
+        };
+        if self.exact_context.as_ref() != Some(&context) {
+            self.retire_exact_context();
+            self.exact_context = Some(context);
         }
+    }
+
+    fn suspend_exact_view(&mut self) {
         let exact = |asset: &Asset| matches!(asset, Asset::ExactGraphic(_));
         if let Some(job) = &self.job
             && exact(&job.asset)
@@ -187,16 +196,24 @@ impl Assets {
         }
         self.wanted.retain(|asset| !exact(asset));
         self.queue.retain(|asset| !exact(asset));
-        self.known.retain(|asset| !exact(asset));
-        self.errors.retain(|asset, _| !exact(asset));
+        // Retain the selected exact descriptors and sticky failures until
+        // the actual source/session generation changes. A hide/Code toggle
+        // cannot grant permission to repin a replaced file silently.
+        self.known.retain(|asset| !exact(asset) || self.errors.contains_key(asset));
         self.textures.retain(|(asset, _)| !exact(asset));
         if self.ready.pictures.keys().any(exact) {
             self.ready.pictures.retain(|asset, _| !exact(asset));
             self.ready.generation += 1;
         }
-        self.exact_pins.clear();
         self.exact_looked = None;
-        self.exact_context = context;
+    }
+
+    fn retire_exact_context(&mut self) {
+        self.suspend_exact_view();
+        self.known.retain(|asset| !matches!(asset, Asset::ExactGraphic(_)));
+        self.errors.retain(|asset, _| !matches!(asset, Asset::ExactGraphic(_)));
+        self.exact_pins.clear();
+        self.exact_context = None;
     }
 
     fn exact_failure(&mut self, asset: Asset) {
@@ -374,9 +391,13 @@ impl Assets {
         start: impl FnOnce(&mut Session) -> (Toolchain, String),
     ) {
         if self.root.as_deref() != folder {
-            if let Some(job) = self.job.take() {
+            let draining_exact = self.job.take().and_then(|job| {
                 job.cancel.store(true, Ordering::Relaxed);
-            }
+                // Exact decoding can be non-preemptible after the bounded
+                // read. Retain the receiver across root changes until it
+                // exits; never launch another decoder while it is draining.
+                matches!(job.asset, Asset::ExactGraphic(_)).then_some(job)
+            });
             let wanted = self.wanted.iter().cloned().collect();
             *self = Self {
                 root: folder.map(Path::to_path_buf),
@@ -384,12 +405,16 @@ impl Assets {
                 math_key: self.math_key,
                 exact_context: self.exact_context.clone(),
                 exact_seen: self.exact_seen,
+                job: draining_exact,
                 ..Self::default()
             };
             self.request(wanted);
         }
         if let Some(folder) = folder {
             self.look_at_figures(folder);
+        }
+        if self.wanted.iter().any(|asset| matches!(asset, Asset::ExactGraphic(_)) && self.ready.pictures.contains_key(asset)) {
+            ctx.request_repaint_after(LOOK_EVERY);
         }
         if let Some(job) = &self.job {
             match job.rx.try_recv() {
@@ -484,10 +509,14 @@ impl Assets {
                 let path = request.scope.path.clone();
                 std::thread::spawn(move || {
                     if flag.load(Ordering::Relaxed) {
+                        drop(pin);
                         return;
                     }
                     let result =
                         pin.read_bytes(&flag).map_err(|error| error.to_string()).and_then(|bytes| decode_figure(bytes, Path::new(&path), pixels));
+                    // Release worker ownership of the descriptor before
+                    // signaling completion and allowing the next job.
+                    drop(pin);
                     let _ = tx.send(result);
                     repaint.request_repaint();
                 });
