@@ -6,6 +6,11 @@ pub(crate) mod figure_caption;
 
 pub(crate) mod figure_asset;
 
+// FP4c prepares a pure, narrow planner pending the separately accepted
+// structured-edit transaction scope. No production route is wired here.
+#[cfg(test)]
+mod simple_formula;
+
 pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]
