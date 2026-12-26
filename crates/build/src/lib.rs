@@ -1003,6 +1003,9 @@ fn typst_version(line: &str) -> Option<(u32, u32, u32)> {
     parse_version_triplet(line.strip_prefix("typst ")?.split_whitespace().next()?.split(['-', '+']).next()?)
 }
 
+#[cfg(all(test, unix))]
+mod fac3_r0;
+
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
