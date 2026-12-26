@@ -917,20 +917,42 @@ impl PhoTypesetApp {
         self.open_table_cells_scoped(None);
     }
 
-    fn open_visual_table_request(&mut self, path: &Path, request: line_editor::VisualTableRequest) {
+    fn open_visual_edit_request(&mut self, path: &Path, request: line_editor::VisualEditRequest) {
         let current = self.editor_mode.is_visual()
             && self.session.revision() == request.revision
-            && self.session.visual_table_activation() == request.activation
+            && self.session.visual_edit_activation() == request.activation
             && self.session.active_document().is_some_and(|doc| {
                 doc.path == path
                     && FileKind::from_path(&doc.path) == FileKind::Tex
                     && pho_typeset_engine::review_exchange::source_digest(doc.text.as_bytes()) == request.source_digest
             });
         if !current || !self.dialogs.open_dialogs().is_empty() {
-            self.notify_error(i18n::t("The visual table changed. Click its table button again."));
+            self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
             return;
         }
-        self.open_table_cells_scoped(Some(request.extent));
+        match request.target {
+            line_editor::VisualEditTarget::Table(extent) => self.open_table_cells_scoped(Some(extent)),
+            line_editor::VisualEditTarget::Caption(scope) => self.open_visual_caption_scope(&scope),
+        }
+    }
+
+    pub(crate) fn open_visual_caption_scope(&mut self, scope: &pho_typeset_engine::table_boundary::VisualCaptionScope) {
+        if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+            self.session.cancel_caption_edit();
+            self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+            return;
+        }
+        match self.session.caption_edit_stamp(scope) {
+            Ok(stamp) => {
+                let text = stamp.scope().text.clone();
+                let undo_available = self
+                    .caption_undo
+                    .as_ref()
+                    .is_some_and(|undo| undo.receipt.after_scope() == stamp.scope() && self.session.can_undo_caption_edit(&undo.receipt));
+                self.dialogs.open(dialogs::AppDialog::VisualCaption { stamp, text, focus: true, undo_available });
+            }
+            Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+        }
     }
 
     pub(crate) fn open_table_cells_scoped(&mut self, scope: Option<std::ops::Range<usize>>) {
@@ -1579,7 +1601,7 @@ impl PhoTypesetApp {
         // Format menu or toolbar click (which takes focus) still acts on it.
         let mut selection = self.selection.clone();
         let mut dirty = false;
-        let mut table_request = None;
+        let mut structured_request = None;
         let pending_draft = self.session.document(active).is_some_and(|document| self.session.has_pending_draft(&document.path));
         // The just-activated result's pointer release would otherwise surrender
         // the source focus when its widget is registered later in this pass.
@@ -1658,8 +1680,8 @@ impl PhoTypesetApp {
                 }
             }
             let workspace_restoring = self.workspace_restore_pending;
-            let table_revision = self.session.revision();
-            let table_activation = self.session.visual_table_activation();
+            let structured_revision = self.session.revision();
+            let structured_activation = self.session.visual_edit_activation();
             let Some(document) = self.session.document_mut(active) else { return };
             let is_typst = FileKind::from_path(&path) == FileKind::Typst;
             let index = self.text_index.update(&document.text);
@@ -1718,15 +1740,16 @@ impl PhoTypesetApp {
                     // Visual always runs on the line editor; Code on it too with `--line-editor`.
                     let visual = self.editor_mode.is_visual();
                     if !visual {
-                        self.visual_editor.retire_table_actions();
+                        self.visual_editor.retire_structured_actions();
                     }
                     let editor = if visual { Some(&mut self.visual_editor) } else { self.line_editor.as_mut() };
                     if let Some(line_editor) = editor {
                         let options = line_editor::Options {
                             visual,
                             wysiwyg: self.editor_mode.is_visual(),
-                            table_revision: (visual && FileKind::from_path(&path) == FileKind::Tex && !pending_draft).then_some(table_revision),
-                            table_activation: visual.then(|| table_activation.clone()),
+                            structured_revision: (visual && FileKind::from_path(&path) == FileKind::Tex && !pending_draft)
+                                .then_some(structured_revision),
+                            structured_activation: visual.then(|| structured_activation.clone()),
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
@@ -1745,8 +1768,8 @@ impl PhoTypesetApp {
                         };
                         let output = line_editor.show(ui, id, &path, &mut document.text, highlight_cache, text_index, &options);
                         visual_wanted = output.wanted.clone();
-                        if let Some(request) = output.table_request {
-                            table_request = Some((path.clone(), request));
+                        if let Some(request) = output.structured_request {
+                            structured_request = Some((path.clone(), request));
                         }
                         let editor_name = i18n::tf("Source of {file}", &[("file", &document.relative)]);
                         ui.ctx().accesskit_node_builder(output.response.id, |node| node.set_label(editor_name));
@@ -1979,11 +2002,11 @@ impl PhoTypesetApp {
         self.cursor = cursor;
         self.cursor_char = cursor_char;
         self.selection = selection;
-        if let Some((path, request)) = table_request {
+        if let Some((path, request)) = structured_request {
             if dirty {
-                self.notify_error(i18n::t("The visual table changed. Click its table button again."));
+                self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
             } else {
-                self.open_visual_table_request(&path, request);
+                self.open_visual_edit_request(&path, request);
             }
         }
     }

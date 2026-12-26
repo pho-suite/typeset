@@ -1,6 +1,9 @@
 //! Byte ranges for the formulas and graphics of a LaTeX document, so structured edits touch
 //! only the formula body or image path and keep every other byte (delimiters, options, comments).
 
+// Pure planner consumed only by the checked Visual caption boundary.
+pub(crate) mod figure_caption;
+
 pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]

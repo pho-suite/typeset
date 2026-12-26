@@ -101,9 +101,9 @@ pub(crate) struct Options<'a> {
     /// WYSIWYG mode: the caret's own line is drawn formatted too and edited through the displayed
     /// characters, keeping hidden markup.
     pub wysiwyg: bool,
-    /// Active Session revision for a contextual table action, only in Visual TeX.
-    pub table_revision: Option<u64>,
-    pub table_activation: Option<pho_typeset_engine::table_boundary::VisualTableActivation>,
+    /// Active Session revision for a contextual structured action, only in Visual TeX.
+    pub structured_revision: Option<u64>,
+    pub structured_activation: Option<pho_typeset_engine::table_boundary::VisualEditActivation>,
     /// Pictures for Visual's folded formulas and figures that are ready.
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
@@ -161,20 +161,42 @@ enum Block {
 
 /// Space around a block, and inside a table cell.
 const BLOCK_PAD: f32 = 6.0;
-const TABLE_ACTION_HEIGHT: f32 = theme::size::SLIM + BLOCK_PAD;
+const STRUCTURED_ACTION_HEIGHT: f32 = theme::size::SLIM + BLOCK_PAD;
 
 #[derive(Clone)]
-pub(crate) struct VisualTableRequest {
-    pub extent: Range<usize>,
+pub(crate) enum VisualEditTarget {
+    Table(Range<usize>),
+    Caption(pho_typeset_engine::table_boundary::VisualCaptionScope),
+}
+
+impl VisualEditTarget {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Table(_) => crate::i18n::t("Edit table cells"),
+            Self::Caption(_) => crate::i18n::t("Edit caption"),
+        }
+    }
+
+    fn identity_extent(&self) -> (&'static str, &Range<usize>) {
+        match self {
+            Self::Table(extent) => ("table", extent),
+            Self::Caption(scope) => ("caption", &scope.graphic_line),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct VisualEditRequest {
+    pub target: VisualEditTarget,
     pub revision: u64,
-    pub activation: pho_typeset_engine::table_boundary::VisualTableActivation,
+    pub activation: pho_typeset_engine::table_boundary::VisualEditActivation,
     pub source_digest: String,
 }
 
 #[derive(PartialEq, Eq)]
-struct TableActionIdentity {
+struct StructuredActionIdentity {
     revision: u64,
-    activation: pho_typeset_engine::table_boundary::VisualTableActivation,
+    activation: pho_typeset_engine::table_boundary::VisualEditActivation,
     digest: String,
     cursor: usize,
     anchor: usize,
@@ -193,7 +215,7 @@ pub(crate) struct Output {
     pub wanted: Vec<crate::visual_assets::Asset>,
     /// Character offset under a resting mouse pointer and its screen position.
     pub hover: Option<(usize, egui::Pos2)>,
-    pub table_request: Option<VisualTableRequest>,
+    pub structured_request: Option<VisualEditRequest>,
 }
 
 /// What a file keeps while another file is shown: its undo steps and the text they apply to.
@@ -223,8 +245,8 @@ pub(crate) struct LineEditor {
     open_fold: Option<usize>,
     /// A fold disclosure opened `open_fold` this frame; invalidate layouts after painting.
     fold_refresh: bool,
-    table_action_identity: Option<TableActionIdentity>,
-    table_action_generation: u64,
+    structured_action_identity: Option<StructuredActionIdentity>,
+    structured_action_generation: u64,
     wanted: Vec<crate::visual_assets::Asset>,
     pictures_generation: u64,
     /// A file just shown, or Visual just turned on: a caret at the very start moves below the
@@ -582,6 +604,7 @@ impl LineEditor {
         let scan = crate::visual::scan_latex(text);
         if scan.folds != self.scan.folds
             || scan.table_actions != self.scan.table_actions
+            || scan.caption_actions != self.scan.caption_actions
             || (&scan.title, &scan.author, &scan.date) != (&self.scan.title, &self.scan.author, &self.scan.date)
         {
             self.galleys.iter_mut().for_each(|slot| *slot = None);
@@ -661,12 +684,15 @@ impl LineEditor {
         let height = match &block {
             Some(Block::Bar { label }) => Some(label.rect.height().max(self.row_height) + 3.0 * BLOCK_PAD),
             Some(Block::Picture { size, .. }) => Some(size.y + 2.0 * BLOCK_PAD),
-            Some(Block::Table { heights, .. }) => Some(
-                heights.iter().sum::<f32>()
-                    + 2.0 * BLOCK_PAD
-                    + if self.wysiwyg && self.scan.table_actions.contains_key(&line) { TABLE_ACTION_HEIGHT } else { 0.0 },
-            ),
+            Some(Block::Table { heights, .. }) => Some(heights.iter().sum::<f32>() + 2.0 * BLOCK_PAD),
             None => None,
+        };
+        // Reserve the same real control row above eligible tables and both
+        // pictured/text-fallback Graphic folds. No new asset request is made.
+        let height = if self.wysiwyg && self.scan.has_edit_action(line) {
+            Some(height.unwrap_or_else(|| galley.rect.height().max(self.row_height)) + STRUCTURED_ACTION_HEIGHT)
+        } else {
+            height
         };
         self.galleys[line] = Some(Slot {
             galley: galley.clone(),
@@ -1713,10 +1739,10 @@ impl LineEditor {
         }
     }
 
-    fn refresh_table_action_identity(&mut self, opts: &Options) {
+    fn refresh_structured_action_identity(&mut self, opts: &Options) {
         let identity = if self.wysiwyg && opts.interactive && !opts.typst {
-            opts.table_revision.zip(opts.table_activation.as_ref()).zip(self.scan.table_source_digest.as_ref()).map(
-                |((revision, activation), digest)| TableActionIdentity {
+            opts.structured_revision.zip(opts.structured_activation.as_ref()).zip(self.scan.edit_source_digest.as_ref()).map(
+                |((revision, activation), digest)| StructuredActionIdentity {
                     revision,
                     activation: activation.clone(),
                     digest: digest.clone(),
@@ -1728,30 +1754,30 @@ impl LineEditor {
         } else {
             None
         };
-        if self.table_action_identity != identity {
-            self.table_action_generation = self.table_action_generation.wrapping_add(1);
-            self.table_action_identity = identity;
+        if self.structured_action_identity != identity {
+            self.structured_action_generation = self.structured_action_generation.wrapping_add(1);
+            self.structured_action_identity = identity;
         }
     }
 
-    pub(crate) fn retire_table_actions(&mut self) {
-        if self.table_action_identity.take().is_some() {
-            self.table_action_generation = self.table_action_generation.wrapping_add(1);
+    pub(crate) fn retire_structured_actions(&mut self) {
+        if self.structured_action_identity.take().is_some() {
+            self.structured_action_generation = self.structured_action_generation.wrapping_add(1);
         }
     }
 
-    fn table_action_slot(&self, origin: egui::Pos2, line: usize, width: f32) -> Rect {
+    fn structured_action_slot(&self, origin: egui::Pos2, line: usize, width: f32) -> Rect {
         Rect::from_min_size(pos2(origin.x, origin.y + self.top(line) + BLOCK_PAD / 2.0), vec2(width, theme::size::SLIM))
     }
 
-    fn pointer_on_table_action(&self, pointer: egui::Pos2, origin: egui::Pos2, width: f32) -> bool {
-        if self.table_action_identity.is_none() {
+    fn pointer_on_structured_action(&self, pointer: egui::Pos2, origin: egui::Pos2, width: f32) -> bool {
+        if self.structured_action_identity.is_none() {
             return false;
         }
         let line = self.line_at(pointer.y - origin.y);
-        self.scan.table_actions.contains_key(&line)
+        self.scan.has_edit_action(line)
             && self.scan.fold_of(line).is_some_and(|fold| self.open_fold != Some(fold))
-            && self.table_action_slot(origin, line, width).contains(pointer)
+            && self.structured_action_slot(origin, line, width).contains(pointer)
     }
 
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -1817,8 +1843,8 @@ impl LineEditor {
         let sense = if opts.interactive { Sense::click_and_drag() } else { Sense::hover() };
         let response = ui.interact(rect, id, sense);
         let origin = rect.min + vec2(GUTTER, PAD);
-        self.refresh_table_action_identity(opts);
-        let initial_table_generation = self.table_action_generation;
+        self.refresh_structured_action_identity(opts);
+        let initial_structured_generation = self.structured_action_generation;
         let table_width = self.wrap_width.unwrap_or(width);
         if response.hovered() && opts.interactive {
             ctx.set_cursor_icon(CursorIcon::Text);
@@ -1840,7 +1866,7 @@ impl LineEditor {
             && let Some(pointer) = response.interact_pointer_pos()
             // This reserved child control is not an editor click. In
             // particular a press must not retire its own selection/ID.
-            && !self.pointer_on_table_action(pointer, origin, table_width)
+            && !self.pointer_on_structured_action(pointer, origin, table_width)
         {
             let hit = self.hit(&ctx, text, cache, index, pointer - origin, opts);
             let shift = ui.input(|input| input.modifiers.shift);
@@ -2635,8 +2661,9 @@ impl LineEditor {
         let first = self.line_at(visible.top() - origin.y);
         let last = self.line_at(visible.bottom() - origin.y);
         let cursor_line = index.line_of_byte(self.cursor);
-        self.refresh_table_action_identity(opts);
-        let mut table_request = None;
+        self.refresh_structured_action_identity(opts);
+        let mut structured_request = None;
+        let mut multiple_structured_requests = false;
         let selected = self.selection();
         let selection_fill = ui.visuals().selection.bg_fill;
         let selection_marker = ui.visuals().selection.stroke;
@@ -2727,50 +2754,63 @@ impl LineEditor {
                 bar = (button.hovered(), button.has_focus());
             }
             let mut block_at = pos2(origin.x, top);
-            if self.wysiwyg
-                && matches!(&block, Some(Block::Table { .. }))
-                && let Some(extent) = self.scan.table_actions.get(&line)
-            {
-                block_at.y += TABLE_ACTION_HEIGHT;
-                // One source-bound accessible control per live, closed fold.
-                // Do not register partially clipped or stale geometry.
-                let slot = self.table_action_slot(origin, line, table_width);
-                if let Some(identity) = self.table_action_identity.as_ref()
+            let edit_target = if self.wysiwyg && closed.is_some() {
+                if matches!(&block, Some(Block::Table { .. })) {
+                    self.scan.table_actions.get(&line).cloned().map(VisualEditTarget::Table)
+                } else {
+                    self.scan.caption_actions.get(&line).cloned().map(VisualEditTarget::Caption)
+                }
+            } else {
+                None
+            };
+            if let Some(target) = edit_target {
+                block_at.y += STRUCTURED_ACTION_HEIGHT;
+                // Exactly one source-bound accessible control per live,
+                // closed fold, whether an image has loaded or not.
+                let slot = self.structured_action_slot(origin, line, table_width);
+                let (kind, extent) = target.identity_extent();
+                if let Some(identity) = self.structured_action_identity.as_ref()
                     && visible.top() <= slot.top()
                     && slot.bottom() <= visible.bottom()
                     && let Some(button) = crate::components::contextual_button_at(
                         ui,
                         id.with((
-                            "visual-table",
+                            "visual-structured",
+                            kind,
                             path,
                             self.epoch,
-                            self.table_action_generation,
+                            self.structured_action_generation,
                             identity.revision,
                             &identity.digest,
                             extent.start,
                             extent.end,
                         )),
-                        crate::i18n::t("Edit table cells"),
+                        target.label(),
                         slot.intersect(visible),
                     )
                     && button.clicked()
-                    && self.table_action_generation == initial_table_generation
+                    && self.structured_action_generation == initial_structured_generation
                     && !changed
                     && !moved
                     && self.preedit.is_none()
                 {
-                    table_request = Some(VisualTableRequest {
-                        extent: extent.clone(),
-                        revision: identity.revision,
-                        activation: identity.activation.clone(),
-                        source_digest: identity.digest.clone(),
-                    });
+                    if structured_request.is_some() {
+                        multiple_structured_requests = true;
+                        structured_request = None;
+                    } else if !multiple_structured_requests {
+                        structured_request = Some(VisualEditRequest {
+                            target,
+                            revision: identity.revision,
+                            activation: identity.activation.clone(),
+                            source_digest: identity.digest.clone(),
+                        });
+                    }
                 }
             }
             match block {
                 Some(block) => self.paint_block(ui, &painter, &block, block_at, opts, bar),
                 None => {
-                    painter.galley(pos2(origin.x, top), galley, opts.palette.text);
+                    painter.galley(block_at, galley, opts.palette.text);
                 }
             }
             if block_selected {
@@ -2868,7 +2908,7 @@ impl LineEditor {
             caret: Some(caret),
             wanted: std::mem::take(&mut self.wanted),
             hover,
-            table_request,
+            structured_request,
         }
     }
 
@@ -3186,8 +3226,8 @@ mod tests {
                 spelling_color: egui::Color32::RED,
                 visual: self.visual,
                 wysiwyg: false,
-                table_revision: None,
-                table_activation: None,
+                structured_revision: None,
+                structured_activation: None,
                 pictures: None,
                 math_note: None,
                 vim: self.vim,
