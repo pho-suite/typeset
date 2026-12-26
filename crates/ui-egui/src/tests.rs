@@ -11198,3 +11198,90 @@ fn presenter_owned_child_cancel_does_not_answer_pending_root_release() {
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "CHILDPROOF");
     assert!(!app.build_trusted && !app.session.has_build_worker());
 }
+
+#[test]
+fn presenter_root_escape_cancels_hosted_ai_result_without_releasing_a5_hold() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("AGENTPRESENTER");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.editor_mode = EditorMode::Source;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    let generation = app.presenter_accepted_generation().unwrap();
+    frames.step(&mut app, vec![]);
+    let main = app.session.active_document().unwrap().path.clone();
+    let pdf = root.path().join("main.pdf");
+    let pdf_before = std::fs::read(&pdf).unwrap();
+
+    // Synthetic in-memory prior A5 edit and its actual manual-Save/preview
+    // hold. No provider or command dispatch is requested by this fixture.
+    let held = "held AGENTPRESENTER";
+    app.session
+        .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "AGENTPRESENTER".into(), after: held.into() }])
+        .unwrap();
+    app.hold_agent_changes(std::slice::from_ref(&main));
+    let revision = app.session.revision();
+    app.autosave = true;
+    app.autosave_revision = revision;
+    app.autosave_deadline = Some(Instant::now());
+    let session = AgentSession {
+        feedback_scope: app.review_scope().ok(),
+        prompt: "Synthetic review".into(),
+        files: vec![],
+        stage: AgentStage::Result {
+            summary: "Review synthetic edit".into(),
+            edits: vec![AgentEditRow {
+                id: 0,
+                file: "main.tex".into(),
+                old: held.into(),
+                new: "another synthetic edit".into(),
+                reason: "review only".into(),
+                diff: "-held AGENTPRESENTER\n+another synthetic edit".into(),
+                selected: true,
+            }],
+            error: None,
+            proposal: Some("fake-reviewed-proposal-no-provider".into()),
+            result_view: crate::ai_flow::new_preview_view().unwrap(),
+            apply_view: crate::ai_flow::new_preview_view().unwrap(),
+        },
+    };
+    app.agent_result_guard = AgentResultGuard::displayed(&session);
+    app.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Review synthetic edit"));
+    assert!(
+        tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Apply selected changes") && !node.is_disabled())
+    );
+    assert!(app.host_has_dialog(dialogs::AI_AGENT) && app.agent_result_guard.is_some());
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+
+    let escape = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    frames.step(&mut app, vec![]);
+    assert!(!app.host_has_dialog(dialogs::AI_AGENT));
+    assert!(app.agent_result_guard.is_none() && app.agent_undo_view.is_none());
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    assert_eq!(app.presenter_accepted_generation(), Some(generation));
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, held);
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.recovery_autosave.contains(&main) && app.agent_preview_hold.contains(&main) && app.agent_review_stale.contains(&main));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "AGENTPRESENTER");
+    assert_eq!(std::fs::read(&pdf).unwrap(), pdf_before);
+    assert!(!app.session.has_build_worker() && !app.build_trusted);
+
+    // Only another actual free root Escape may close the owned Presenter.
+    assert_eq!(app.presenter_root_escape_owner(&ctx), Some(owned));
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    assert!(app.presenter_open_id().is_none());
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, held);
+    assert!(app.session.active_document().unwrap().dirty && app.recovery_autosave.contains(&main));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "AGENTPRESENTER");
+    assert_eq!(std::fs::read(&pdf).unwrap(), pdf_before);
+}
