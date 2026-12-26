@@ -114,8 +114,9 @@ route, normal PDF lifecycle. Native IME/AT and three-OS acceptance separate.
   activation, and one-use formula grant; stale/canceled/replayed input is
   refused. The modal has a non-recycled view identity and a per-draft
   nonwrapping action epoch (including A→B→A) so old pointer/accessibility
-  actions cannot apply a different draft. It has no live render or external
-  route. Apply validates the entire prospective exact source replacement
+  actions cannot apply a different draft. A stale same-key replacement
+  Cancel cannot revoke a newer live grant; genuine dismissal or mode loss
+  revokes it. The modal has no live render or external route. Apply validates the entire prospective exact source replacement
   before one buffer-only checked transaction; no-op/rejection preserves
   prior Undo. Dedicated Undo checks its exact formula receipt and restores
   prior dirty state/bytes and the prior app autosave exclusion; generic Undo

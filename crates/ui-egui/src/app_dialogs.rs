@@ -1879,7 +1879,16 @@ impl PhoTypesetApp {
                 }
                 Some(dialogs::VISUAL_CAPTION) => self.session.cancel_caption_edit(),
                 Some(dialogs::VISUAL_ASSET) => self.session.cancel_asset_edit(),
-                Some(dialogs::VISUAL_FORMULA) => self.session.cancel_formula_edit(),
+                Some(dialogs::VISUAL_FORMULA) => {
+                    // Craft queues Cancel for a replaced instance even
+                    // while its newer same-key modal is already open.
+                    // A stale close must not revoke the newer grant.
+                    // Genuine dismissal/mode loss is also covered by the
+                    // final host-absence check in show_dialogs.
+                    if !self.host_has_dialog(dialogs::VISUAL_FORMULA) {
+                        self.session.cancel_formula_edit();
+                    }
+                }
                 Some(dialogs::TEMPLATE) => self.template_open = false,
                 Some(dialogs::SYMBOL) => self.symbol_open = false,
                 Some(dialogs::ABOUT) => self.about_open = false,

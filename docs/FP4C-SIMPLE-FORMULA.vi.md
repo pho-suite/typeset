@@ -107,7 +107,9 @@ thường. IME/AT native, nghiệm thu ba hệ điều hành riêng.
 - Adapter Rust nội bộ dùng pin nguồn/đĩa, revision/activation và grant formula
   một lần; từ chối stale/cancel/replay. Modal có view không tái sử dụng và
   epoch action draft không wrap, cả A→B→A; pointer/AccessKit cũ không thể áp
-  dụng draft khác. Không live preview hoặc route ngoài. Apply kiểm toàn
+  dụng draft khác. Cancel cũ khi modal cùng key được thay không hủy grant
+  mới; dismiss thực sự hoặc đổi mode phải hủy grant. Không live preview
+  hoặc route ngoài. Apply kiểm toàn
   source sau splice trước một giao dịch buffer; no-op/từ chối giữ Undo cũ.
   Undo riêng kiểm receipt đúng công thức, phục hồi byte, dirty và trạng thái
   loại khỏi autosave trước đó; generic Undo không bypass.

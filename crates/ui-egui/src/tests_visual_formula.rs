@@ -227,16 +227,34 @@ fn visual_formula_trusted_first_held_frame_cancels_fake_jobs_no_inputs_or_cached
         // not be painted or re-requested even on the very first held frame.
         assert!(!app.visual_editor.math_picture_block_for_test());
         assert!(!app.visual_assets.math_wanted_for_test() && !app.math_preview.is_active());
+        // The old same-key host's replacement Cancel has now been
+        // delivered; it must leave the fresh live receipt/grant intact.
+        assert!(app.host_has_dialog(dialogs::VISUAL_FORMULA));
+        assert!(app.formula_undo.as_ref().is_some_and(|undo| app.session.can_undo_formula_edit(&undo.receipt)));
         let current = visual_formula_scopes(&app.session.active_document().unwrap().text)[1].clone();
         let undo = stamp(&mut app, &current);
         app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoVisualFormula(undo)), None);
-        assert_eq!(app.session.active_document().unwrap().text, SOURCE);
+        assert_eq!(
+            app.session.active_document().unwrap().text,
+            SOURCE,
+            "Undo result: {:?}",
+            app.toast.as_ref().map(|toast| (&toast.message, toast.error))
+        );
         assert!(!app.session.active_document().unwrap().dirty && !app.recovery_autosave.contains(&path));
         assert!(app.formula_preview_hold.contains(&path));
         frames.step(&mut app, vec![]);
         assert!(!app.visual_editor.math_picture_block_for_test());
+        let cancelled = stamp(&mut app, &scopes[1]);
+        let after_undo_revision = app.session.revision();
         frames.step(&mut app, key(egui::Key::Escape, true));
         frames.step(&mut app, key(egui::Key::Escape, false));
+        assert!(!app.host_has_dialog(dialogs::VISUAL_FORMULA));
+        // Genuine current-host Escape must revoke the new grant, unlike
+        // the earlier stale replacement Cancel.
+        app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualFormulaApply(cancelled, "x^9+y".into())), None);
+        assert_eq!(app.session.revision(), after_undo_revision);
+        assert_eq!(app.session.active_document().unwrap().text, SOURCE);
+        assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
         app.editor_mode = EditorMode::Source;
         step(&mut frames, &mut app);
         app.pane_layout = PaneLayout::PdfOnly;
