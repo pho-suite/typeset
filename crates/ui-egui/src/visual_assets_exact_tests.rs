@@ -6,26 +6,28 @@ use std::fs;
 const SOURCE: &str = "\\begin{document}\n\\includegraphics{figs/pic.png}\n\\end{document}\n";
 
 fn png(path: &Path) {
-    image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 34, 56, 255])).save(path).unwrap();
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 34, 56, 255])).save(path).unwrap_or_else(|error| panic!("synthetic PNG: {error}"));
 }
 
 fn fixture(exists: bool) -> (tempfile::TempDir, PathBuf, Session) {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap_or_else(|error| panic!("synthetic fixture directory: {error}"));
     let path = root.path().to_path_buf();
-    fs::create_dir(path.join("figs")).unwrap();
-    fs::write(path.join("main.tex"), SOURCE).unwrap();
-    fs::write(path.join("other.tex"), SOURCE).unwrap();
-    image::RgbImage::from_pixel(4, 4, image::Rgb([90, 70, 50])).save(path.join("figs/pic.jpg")).unwrap();
+    fs::create_dir(path.join("figs")).unwrap_or_else(|error| panic!("synthetic asset directory: {error}"));
+    fs::write(path.join("main.tex"), SOURCE).unwrap_or_else(|error| panic!("synthetic main source: {error}"));
+    fs::write(path.join("other.tex"), SOURCE).unwrap_or_else(|error| panic!("synthetic alternate source: {error}"));
+    image::RgbImage::from_pixel(4, 4, image::Rgb([90, 70, 50]))
+        .save(path.join("figs/pic.jpg"))
+        .unwrap_or_else(|error| panic!("synthetic JPEG: {error}"));
     if exists {
         png(&path.join("figs/pic.png"));
     }
     let mut session = Session::default();
-    session.open_project(&path).unwrap();
+    session.open_project(&path).unwrap_or_else(|error| panic!("open synthetic project: {error}"));
     (root, path, session)
 }
 
 fn request(session: &Session) -> Box<ExactAssetRequest> {
-    let doc = session.active_document().unwrap();
+    let doc = session.active_document().unwrap_or_else(|| panic!("synthetic source not active"));
     Box::new(ExactAssetRequest {
         context: ExactAssetContext {
             activation: session.visual_edit_activation(),
