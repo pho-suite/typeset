@@ -126,6 +126,8 @@ struct RewriteSession {
     action: String,
     provider: String,
     model: String,
+    grant: String,
+    credential: String,
     stage: RewriteStage,
 }
 
@@ -156,7 +158,7 @@ struct AgentEditRow {
 #[derive(Clone)]
 enum AgentStage {
     Compose,
-    Preview { content: String, provider: String, model: String },
+    Preview { content: String, provider: String, model: String, grant: String, credential: String },
     Running,
     Result { summary: String, edits: Vec<AgentEditRow>, error: Option<String> },
     Error(String),
@@ -425,9 +427,9 @@ struct AiSettings {
     providers: Vec<AiProviderChoice>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum RewriteAction {
-    Send,
+    Send(String),
     Cancel,
     Apply,
     Suggest,
@@ -441,6 +443,8 @@ enum AiState {
         content: String,
         provider: String,
         model: String,
+        grant: String,
+        credential: String,
     },
     Running,
     Result(String),

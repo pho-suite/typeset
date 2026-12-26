@@ -396,6 +396,37 @@ pub(crate) enum ConfirmChoice {
     Continue,
 }
 
+// A dialog may have a sizing/layout pass before its visible pass. Keep the
+// opening-frame guard for the whole egui frame, not only the mutable focus
+// flag. One transient grant hash per dialog (no raw token or persisted state).
+fn ai_preview_opening(ui: &egui::Ui, grant: &str, focus: bool) -> bool {
+    let id = ui.make_persistent_id("ai-preview-first-frame");
+    use std::hash::{Hash, Hasher};
+    // Do not pass the token to egui's Id constructor: debug ID tracing
+    // would remember its raw source. This hash is only a UI frame marker,
+    // never authority, and is held in a single temporary entry.
+    let mut hasher = std::hash::DefaultHasher::new();
+    grant.hash(&mut hasher);
+    let tag = hasher.finish();
+    let frame = ui.ctx().cumulative_frame_nr();
+    ui.ctx().data_mut(|data| {
+        if focus || data.get_temp::<(u64, u64)>(id).is_none_or(|(previous, _)| previous != tag) {
+            data.insert_temp(id, (tag, frame));
+        }
+        data.get_temp::<(u64, u64)>(id).is_some_and(|(_, first)| first == frame)
+    })
+}
+
+fn ai_send_ready(ui: &egui::Ui, opening: bool) -> bool {
+    !opening
+        && !ui.input(|input| {
+            input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter | egui::Key::Space, pressed: true, repeat: true, .. }))
+        })
+}
+
 impl AppDialog {
     fn key(&self) -> &'static str {
         match self {
@@ -727,10 +758,10 @@ pub(crate) enum AiKeyAction {
     Forget(String),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum DiagnosticAction {
     Preview,
-    Send,
+    Send(String),
     CancelAi,
     Apply,
 }
@@ -1521,7 +1552,7 @@ impl AppDialog {
                 ui.set_max_width(620.0);
                 if matches!(session.stage, crate::AgentStage::Compose) {
                     ui.label(
-                        egui::RichText::new(t("Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. Keys come from the environment and are never stored."))
+                        egui::RichText::new(t("Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview."))
                             .small()
                             .weak(),
                     );
@@ -1555,7 +1586,7 @@ impl AppDialog {
                     if preview.clicked() && ready {
                         result = Some(AppDialogResult::AiAgent(AgentAction::Preview(session.clone())));
                     }
-                } else if let crate::AgentStage::Preview { content, provider, model } = &session.stage {
+                } else if let crate::AgentStage::Preview { content, provider, model, credential, grant } = &session.stage {
                     ui.label(
                         egui::RichText::new(t("Sends only the checked files and your instruction to the provider you chose. Nothing is applied, saved or built until you approve the proposed changes."))
                             .small()
@@ -1565,17 +1596,27 @@ impl AppDialog {
                         "Sends to {provider} ({model}). This exact request will be sent:",
                         &[("provider", &provider.to_string()), ("model", &model.to_string())],
                     ));
+                    ui.label(crate::ai_flow::credential_label(credential));
+                    let opening = ai_preview_opening(ui, grant, *focus);
                     egui::ScrollArea::vertical().id_salt("ai-agent-request").max_height(220.0).show(ui, |ui| {
-                        ui.add(
+                        let preview = ui.add(
                             egui::Label::new(egui::RichText::new(content.as_str()).text_style(crate::fonts::code_small())).selectable(true).wrap(),
                         );
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
-                        if *focus {
-                            send.request_focus();
-                            *focus = false;
+                        if opening {
+                            preview.request_focus();
                         }
+                    });
+                    *focus = false;
+                    ui.horizontal_wrapped(|ui| {
+                        let ready = ai_send_ready(ui, opening);
+                        let send = crate::components::button_with(
+                            ui,
+                            t("Send request"),
+                            crate::components::Kind::Primary,
+                            None,
+                            crate::components::Density::Regular,
+                            ready,
+                        );
                         if send.clicked() {
                             result = Some(AppDialogResult::AiAgent(AgentAction::Send(session.clone())));
                         }
@@ -1711,7 +1752,7 @@ impl AppDialog {
                 ui.label(crate::fonts::semibold(if session.action == "grammar" { t("Fix grammar") } else { t("Make concise") }).strong());
                 ui.label(
                     egui::RichText::new(
-                        t("Sends only the selected passage to the provider you chose, which returns text for you to review. No full project files, log, settings or credentials. Keys come from the environment and are never stored. Nothing is applied until you choose Apply."),
+                        t("Sends only the selected passage to the provider you chose, which returns text for you to review. No full project files, log or settings. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview. Nothing is applied until you choose Apply."),
                     )
                     .small()
                     .weak(),
@@ -1722,21 +1763,31 @@ impl AppDialog {
                             "Sends to {provider} ({model}). This exact request will be sent:",
                             &[("provider", &session.provider.to_string()), ("model", &session.model.to_string())],
                         ));
+                        ui.label(crate::ai_flow::credential_label(&session.credential));
+                        let opening = ai_preview_opening(ui, &session.grant, *focus);
                         egui::ScrollArea::vertical().id_salt("rewrite-request").max_height(170.0).show(ui, |ui| {
-                            ui.add(
+                            let preview = ui.add(
                                 egui::Label::new(egui::RichText::new(content.as_str()).text_style(crate::fonts::code_small()))
                                     .selectable(true)
                                     .wrap(),
                             );
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
-                            if *focus {
-                                send.request_focus();
-                                *focus = false;
+                            if opening {
+                                preview.request_focus();
                             }
+                        });
+                        *focus = false;
+                        ui.horizontal_wrapped(|ui| {
+                            let ready = ai_send_ready(ui, opening);
+                            let send = crate::components::button_with(
+                                ui,
+                                t("Send request"),
+                                crate::components::Kind::Primary,
+                                None,
+                                crate::components::Density::Regular,
+                                ready,
+                            );
                             if send.clicked() {
-                                result = Some(AppDialogResult::Rewrite(RewriteAction::Send));
+                                result = Some(AppDialogResult::Rewrite(RewriteAction::Send(session.grant.clone())));
                             }
                             if crate::components::button(ui, t("Cancel AI rewrite"), crate::components::Kind::Ghost).clicked() {
                                 result = Some(AppDialogResult::Rewrite(RewriteAction::Cancel));
@@ -1903,7 +1954,7 @@ impl AppDialog {
                         &[("before", &fix.before.to_string()), ("after", &fix.after.to_string())],
                     ));
                     let apply = crate::components::button(ui, t("Apply suggestion"), crate::components::Kind::Primary);
-                    if *focus {
+                    if *focus && !matches!(ai, crate::AiState::Preview { .. }) {
                         apply.request_focus();
                         *focus = false;
                     }
@@ -1917,7 +1968,7 @@ impl AppDialog {
                 ui.label(crate::fonts::semibold(t("AI explanation (optional)")).strong());
                 ui.label(
                     egui::RichText::new(
-                        t("Sends only the problem, relative file name, line and source excerpt to the provider you chose. No full project files, log, settings or credentials. Keys come from the environment and are never stored. The answer is text only and is never applied to the document."),
+                        t("Sends only the problem, relative file name, line and source excerpt to the provider you chose. No full project files, log or settings. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview. The answer is text only and is never applied to the document."),
                     )
                     .small()
                     .weak(),
@@ -1933,26 +1984,36 @@ impl AppDialog {
                             result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Preview));
                         }
                     }
-                    crate::AiState::Preview { content, provider, model } => {
+                    crate::AiState::Preview { content, provider, model, credential, grant } => {
                         ui.label(crate::i18n::tf(
                             "Sends to {provider} ({model}). This exact request will be sent:",
                             &[("provider", &provider.to_string()), ("model", &model.to_string())],
                         ));
+                        ui.label(crate::ai_flow::credential_label(credential));
+                        let opening = ai_preview_opening(ui, grant, *focus);
                         egui::ScrollArea::vertical().id_salt("ai-request-preview").max_height(140.0).show(ui, |ui| {
-                            ui.add(
+                            let preview = ui.add(
                                 egui::Label::new(egui::RichText::new(content.as_str()).text_style(crate::fonts::code_small()))
                                     .selectable(true)
                                     .wrap(),
                             );
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            let send = crate::components::button(ui, t("Send request"), crate::components::Kind::Primary);
-                            if *focus {
-                                send.request_focus();
-                                *focus = false;
+                            if opening {
+                                preview.request_focus();
                             }
+                        });
+                        *focus = false;
+                        ui.horizontal_wrapped(|ui| {
+                            let ready = ai_send_ready(ui, opening);
+                            let send = crate::components::button_with(
+                                ui,
+                                t("Send request"),
+                                crate::components::Kind::Primary,
+                                None,
+                                crate::components::Density::Regular,
+                                ready,
+                            );
                             if send.clicked() {
-                                result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Send));
+                                result = Some(AppDialogResult::Diagnostic(DiagnosticAction::Send(grant.clone())));
                             }
                             if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
                                 result = Some(AppDialogResult::Diagnostic(DiagnosticAction::CancelAi));

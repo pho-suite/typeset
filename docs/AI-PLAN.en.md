@@ -103,3 +103,5 @@ No network request by default; cancel and project switching are safe; rejects st
 oversized edits; Undo is correct; never builds or saves in the background. Quality evaluation only
 on original sample documents. When `craft-ai-core` can be pinned, move the adapter to the shared AI
 layer (`craft-ai-core`, see [LIBRARIES.en.md](LIBRARIES.en.md)).
+
+[FP6 scoped Preview / Send (R2)](FP6-AI-PREVIEW-GRANT.en.md) binds the exact non-secret wire descriptor and one selected verified credential to a one-shot session grant. A5 Apply binding remains a separate slice.

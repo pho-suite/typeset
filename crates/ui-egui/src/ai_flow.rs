@@ -3,6 +3,28 @@
 
 use super::*;
 
+pub(crate) fn request_error(error: impl ToString) -> String {
+    let error = error.to_string();
+    match error.as_str() {
+        "The AI request changed or is unavailable. Preview it again." => {
+            i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned()
+        }
+        "Open AI Connection settings to verify the selected credential, then preview again." => {
+            i18n::t("Open AI Connection settings to verify the selected credential, then preview again.").to_owned()
+        }
+        _ => error,
+    }
+}
+
+pub(crate) fn credential_label(state: &str) -> &str {
+    match state {
+        "environment" => i18n::t("Environment credential (verified at Send)"),
+        "keychain" => i18n::t("System keychain credential (verified at Send)"),
+        "none" => i18n::t("No credential (verified at Send)"),
+        _ => i18n::t("Credential not verified; open AI Connection settings before Send"),
+    }
+}
+
 fn agent_edit_rows(value: &serde_json::Value) -> Vec<AgentEditRow> {
     value
         .as_array()
@@ -44,6 +66,10 @@ impl PhoTypesetApp {
                 if !files.iter().any(|file| file.selected) {
                     files[0].selected = true;
                 }
+                // Re-entry replaces the prior Compose/Preview/Running
+                // dialog. Revoke its outstanding receipt/job before opening
+                // a fresh Compose so an old cloned Send cannot survive.
+                let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                 self.dialogs.open(dialogs::AppDialog::AiAgent {
                     session: AgentSession { feedback_scope: self.review_scope().ok(), prompt: String::new(), files, stage: AgentStage::Compose },
                     focus: true,
@@ -69,11 +95,14 @@ impl PhoTypesetApp {
                 session.stage = AgentStage::Error(value["error"].as_str().unwrap_or("the AI request failed").to_string());
             }
             Ok(value) => {
-                let summary = value["summary"].as_str().unwrap_or("").to_string();
-                let edits = agent_edit_rows(&value["edits"]);
-                session.stage = AgentStage::Result { summary, edits, error: None };
+                if let Some(summary) = value["summary"].as_str() {
+                    let edits = agent_edit_rows(&value["edits"]);
+                    session.stage = AgentStage::Result { summary: summary.to_owned(), edits, error: None };
+                } else {
+                    session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
+                }
             }
-            Err(error) => session.stage = AgentStage::Error(error.to_string()),
+            Err(error) => session.stage = AgentStage::Error(request_error(error)),
         }
     }
 
@@ -85,7 +114,7 @@ impl PhoTypesetApp {
         match self.session.execute("editor.rewrite.preview", &serde_json::json!({ "start": start, "end": end, "action": action })) {
             Ok(value) => {
                 let original = value["original"].as_str().unwrap_or("").to_string();
-                let content = value["content"].as_str().unwrap_or("").to_string();
+                let content = value["preview"].as_str().unwrap_or("").to_string();
                 let provider = value["provider"].as_str().unwrap_or("the configured provider").to_string();
                 let model = value["model"].as_str().unwrap_or("").to_string();
                 self.rewrite = Some(RewriteSession {
@@ -97,6 +126,8 @@ impl PhoTypesetApp {
                     action,
                     provider,
                     model,
+                    grant: value["grant"].as_str().unwrap_or("").to_owned(),
+                    credential: value["credential"].as_str().unwrap_or("").to_owned(),
                     stage: RewriteStage::Preview(content),
                 });
                 self.rewrite_focus = true;
@@ -122,7 +153,7 @@ impl PhoTypesetApp {
                         let violations = check["violations"].as_array().map(|values| values.iter().filter_map(|value| value.as_str().map(str::to_string)).collect()).unwrap_or_default();
                         if let Some(current) = self.rewrite.as_mut() { current.stage = RewriteStage::Result { text, violations }; }
                     }
-                    Err(error) => { if let Some(current) = self.rewrite.as_mut() { current.stage = RewriteStage::Error(error.to_string()); } }
+                    Err(error) => { if let Some(current) = self.rewrite.as_mut() { current.stage = RewriteStage::Error(request_error(error)); } }
                 }
             }
             Ok(value) => {
@@ -132,7 +163,7 @@ impl PhoTypesetApp {
             }
             Err(error) => {
                 if let Some(current) = self.rewrite.as_mut() {
-                    current.stage = RewriteStage::Error(error.to_string());
+                    current.stage = RewriteStage::Error(request_error(error));
                 }
             }
         }
@@ -165,6 +196,7 @@ impl PhoTypesetApp {
                 match serde_json::from_value::<DiagnosticHelp>(value) {
                     Ok(mut help) => {
                         help.index = index;
+                        let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));
                         self.diagnostic_help = Some(help);
                         self.diagnostic_focus = true;
                         self.diagnostic_ai = AiState::Idle;
@@ -196,7 +228,7 @@ impl PhoTypesetApp {
             Ok(value) if value["running"] == true => ctx.request_repaint_after(Duration::from_millis(100)),
             Ok(value) if value["text"].is_string() => self.diagnostic_ai = AiState::Result(value["text"].as_str().unwrap_or("").to_string()),
             Ok(value) => self.diagnostic_ai = AiState::Error(value["error"].as_str().unwrap_or("the AI request failed").to_string()),
-            Err(error) => self.diagnostic_ai = AiState::Error(error.to_string()),
+            Err(error) => self.diagnostic_ai = AiState::Error(request_error(error)),
         }
     }
 

@@ -1542,11 +1542,20 @@ impl PhoTypesetApp {
                 self.apply_settings(ctx, *prefs);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(action)) => match action {
-                RewriteAction::Send => {
+                RewriteAction::Send(displayed_grant) => {
                     let Some(session) = self.rewrite.clone() else { return };
+                    if !matches!(session.stage, RewriteStage::Preview(_)) {
+                        return;
+                    }
+                    // A delayed result from preview A must never authorize
+                    // preview B, nor consume B's live one-shot receipt.
+                    if session.grant != displayed_grant {
+                        self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+                        return;
+                    }
                     match self.session.execute(
                         "editor.rewrite.explain",
-                        &serde_json::json!({ "start": session.start, "end": session.end, "action": session.action }),
+                        &serde_json::json!({ "start": session.start, "end": session.end, "action": session.action, "grant": displayed_grant }),
                     ) {
                         Ok(_) => {
                             if let Some(current) = self.rewrite.as_mut() {
@@ -1555,7 +1564,7 @@ impl PhoTypesetApp {
                         }
                         Err(error) => {
                             if let Some(current) = self.rewrite.as_mut() {
-                                current.stage = RewriteStage::Error(error.to_string());
+                                current.stage = RewriteStage::Error(crate::ai_flow::request_error(error));
                             }
                         }
                     }
@@ -1609,32 +1618,36 @@ impl PhoTypesetApp {
                     match self.session.execute("ai.agent.preview", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
                         Ok(value) => {
                             session.stage = AgentStage::Preview {
-                                content: value["content"].as_str().unwrap_or("").to_string(),
+                                content: value["preview"].as_str().unwrap_or("").to_string(),
+                                grant: value["grant"].as_str().unwrap_or("").to_owned(),
+                                credential: value["credential"].as_str().unwrap_or("").to_owned(),
                                 provider: value["provider"].as_str().unwrap_or("the configured provider").to_string(),
                                 model: value["model"].as_str().unwrap_or("").to_string(),
                             };
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                         Err(error) => {
-                            session.stage = AgentStage::Error(error.to_string());
+                            session.stage = AgentStage::Error(crate::ai_flow::request_error(error));
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                     }
                 }
                 dialogs::AgentAction::Send(mut session) => {
+                    let AgentStage::Preview { grant, .. } = &session.stage else { return };
                     let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
-                    match self.session.execute("ai.agent.run", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
+                    match self.session.execute("ai.agent.run", &serde_json::json!({ "prompt": session.prompt, "files": files, "grant": grant })) {
                         Ok(_) => {
                             session.stage = AgentStage::Running;
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                         Err(error) => {
-                            session.stage = AgentStage::Error(error.to_string());
+                            session.stage = AgentStage::Error(crate::ai_flow::request_error(error));
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                     }
                 }
                 dialogs::AgentAction::Back(mut session) => {
+                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                     session.stage = AgentStage::Compose;
                     self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                 }
@@ -1813,25 +1826,33 @@ impl PhoTypesetApp {
                     dialogs::DiagnosticAction::Preview => {
                         match self.session.execute("diagnostic.ai.preview", &serde_json::json!({ "index": help.index })) {
                             Ok(value) => {
+                                self.diagnostic_focus = true;
                                 self.diagnostic_ai = AiState::Preview {
-                                    content: value["content"].as_str().unwrap_or("").to_string(),
+                                    content: value["preview"].as_str().unwrap_or("").to_string(),
+                                    grant: value["grant"].as_str().unwrap_or("").to_owned(),
+                                    credential: value["credential"].as_str().unwrap_or("").to_owned(),
                                     provider: value["provider"].as_str().unwrap_or("the configured provider").to_string(),
                                     model: value["model"].as_str().unwrap_or("").to_string(),
                                 };
                             }
-                            Err(error) => self.diagnostic_ai = AiState::Error(error.to_string()),
+                            Err(error) => self.diagnostic_ai = AiState::Error(crate::ai_flow::request_error(error)),
                         }
                     }
-                    dialogs::DiagnosticAction::Send => {
+                    dialogs::DiagnosticAction::Send(displayed_grant) => {
+                        let AiState::Preview { grant, .. } = &self.diagnostic_ai else { return };
+                        if grant != &displayed_grant {
+                            self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+                            return;
+                        }
                         let before = self.session.active_index();
-                        match self.session.execute("diagnostic.ai.explain", &serde_json::json!({ "index": help.index })) {
+                        match self.session.execute("diagnostic.ai.explain", &serde_json::json!({ "index": help.index, "grant": displayed_grant })) {
                             Ok(_) => {
                                 if self.session.active_index() != before && self.editor_goto.is_none() {
                                     self.activate_document();
                                 }
                                 self.diagnostic_ai = AiState::Running;
                             }
-                            Err(error) => self.diagnostic_ai = AiState::Error(error.to_string()),
+                            Err(error) => self.diagnostic_ai = AiState::Error(crate::ai_flow::request_error(error)),
                         }
                     }
                     dialogs::DiagnosticAction::CancelAi => {
@@ -1839,6 +1860,7 @@ impl PhoTypesetApp {
                         self.diagnostic_ai = AiState::Idle;
                     }
                     dialogs::DiagnosticAction::Apply => {
+                        let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));
                         self.diagnostic_ai = AiState::Idle;
                         self.apply_diagnostic_fix(ctx, &help);
                     }

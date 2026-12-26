@@ -260,8 +260,8 @@
 	Sends to {provider} ({model}). This exact request will be sent:	Gửi tới {provider} ({model}). Yêu cầu sau sẽ được gửi đúng như vậy:
 	Replace “{before}” with “{after}”.	Thay “{before}” bằng “{after}”.
 	Checked {path}	Đã kiểm tra {path}
-	Sends only the selected passage to the provider you chose, which returns text for you to review. No full project files, log, settings or credentials. Keys come from the environment and are never stored. Nothing is applied until you choose Apply.	Chỉ gửi đoạn đã chọn tới nhà cung cấp bạn chọn; họ trả về văn bản để bạn xem lại. Không gửi toàn bộ tệp dự án, log, cài đặt hay thông tin đăng nhập. Khoá lấy từ biến môi trường và không bao giờ được lưu. Không có gì được áp dụng cho tới khi bạn chọn Áp dụng.
-	Sends only the problem, relative file name, line and source excerpt to the provider you chose. No full project files, log, settings or credentials. Keys come from the environment and are never stored. The answer is text only and is never applied to the document.	Chỉ gửi lỗi, tên tệp tương đối, số dòng và đoạn mã nguồn tới nhà cung cấp bạn chọn. Không gửi toàn bộ tệp dự án, log, cài đặt hay thông tin đăng nhập. Khoá lấy từ biến môi trường và không bao giờ được lưu. Câu trả lời chỉ là văn bản và không bao giờ được áp dụng vào tài liệu.
+	Sends only the selected passage to the provider you chose, which returns text for you to review. No full project files, log or settings. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview. Nothing is applied until you choose Apply.	Chỉ gửi đoạn đã chọn tới nhà cung cấp bạn chọn; họ trả về văn bản để bạn xem lại. Không gửi toàn bộ tệp dự án, log hay cài đặt. Khoá xác thực (nếu dùng) lấy từ biến môi trường hoặc keychain hệ thống, gửi trong header xác thực của nhà cung cấp chứ không hiện trong bản xem trước. Không có gì được áp dụng cho tới khi bạn chọn Áp dụng.
+	Sends only the problem, relative file name, line and source excerpt to the provider you chose. No full project files, log or settings. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview. The answer is text only and is never applied to the document.	Chỉ gửi lỗi, tên tệp tương đối, số dòng và đoạn mã nguồn tới nhà cung cấp bạn chọn. Không gửi toàn bộ tệp dự án, log hay cài đặt. Khoá xác thực (nếu dùng) lấy từ biến môi trường hoặc keychain hệ thống, gửi trong header xác thực của nhà cung cấp chứ không hiện trong bản xem trước. Câu trả lời chỉ là văn bản và không bao giờ được áp dụng vào tài liệu.
 	Select {title}	Chọn {title}
 	Open {title}	Mở {title}
 	Remove “{title}” from the list? The project files stay on disk.	Xoá “{title}” khỏi danh sách? Các tệp của dự án vẫn còn trên đĩa.
@@ -981,7 +981,7 @@
 	Images	Hình ảnh
 	AI multi-file edit	Chỉnh sửa nhiều tệp bằng AI
 	AI multi-file edit…	Chỉnh sửa nhiều tệp bằng AI…
-	Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. Keys come from the environment and are never stored.	Chỉ gửi các tệp được chọn bên dưới và yêu cầu của bạn tới nhà cung cấp bạn đã chọn. Mô hình trả về các đề xuất chỉnh sửa; chưa có gì được áp dụng, lưu hay build cho tới khi bạn xem lại và duyệt từng thay đổi. Khoá lấy từ biến môi trường và không bao giờ được lưu.
+	Sends only the files checked below and your instruction to the provider you chose. The model returns proposed edits; nothing is applied, saved or built until you review and approve each change. The authentication key, if used, comes from the environment or system keychain and goes in the provider authentication header, not the preview.	Chỉ gửi các tệp được chọn bên dưới và yêu cầu của bạn tới nhà cung cấp bạn đã chọn. Mô hình trả về các đề xuất chỉnh sửa; chưa có gì được áp dụng, lưu hay build cho tới khi bạn xem lại và duyệt từng thay đổi. Khoá xác thực (nếu dùng) lấy từ biến môi trường hoặc keychain hệ thống, gửi trong header xác thực của nhà cung cấp chứ không hiện trong bản xem trước.
 	Files to send	Tệp sẽ gửi
 	No LaTeX or Typst source files found in this project.	Không tìm thấy tệp nguồn LaTeX hoặc Typst nào trong dự án này.
 	Instruction	Yêu cầu
@@ -1477,3 +1477,9 @@
 	Table is unchanged.	Bảng không thay đổi.
 	The table edit can no longer be undone.	Không thể hoàn tác chỉnh sửa bảng này nữa.
 	Undid table edit.	Đã hoàn tác chỉnh sửa bảng.
+	The AI request changed or is unavailable. Preview it again.	Yêu cầu AI đã thay đổi hoặc không còn hợp lệ. Hãy xem trước lại.
+	Open AI Connection settings to verify the selected credential, then preview again.	Mở cài đặt kết nối AI để xác minh khóa đã chọn, rồi xem trước lại.
+	Environment credential (verified at Send)	Khoá từ biến môi trường (xác minh khi Gửi)
+	System keychain credential (verified at Send)	Khoá từ keychain hệ thống (xác minh khi Gửi)
+	No credential (verified at Send)	Không dùng khoá (xác minh khi Gửi)
+	Credential not verified; open AI Connection settings before Send	Chưa xác minh khoá; mở cài đặt Kết nối AI trước khi Gửi
