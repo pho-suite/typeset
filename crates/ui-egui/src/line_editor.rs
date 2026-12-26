@@ -114,6 +114,8 @@ pub(crate) struct Options<'a> {
     pub math_note: Option<&'a str>,
     /// Held source: never paint a cached Math image or request its worker.
     pub math_held: bool,
+    /// A5 held source: do not paint or request legacy or exact figures.
+    pub assets_held: bool,
     /// Vim keys: Normal mode swallows typing and interprets a small command set.
     pub vim: bool,
 }
@@ -548,6 +550,7 @@ impl LineEditor {
             opts.visual,
             opts.wysiwyg,
             opts.math_held,
+            opts.assets_held,
             wrap_width.map(f32::to_bits),
             atlas,
             ctx.pixels_per_point().to_bits(),
@@ -671,6 +674,20 @@ impl LineEditor {
     }
 
     #[cfg(test)]
+    pub(crate) fn graphic_picture_block_for_test(&self) -> bool {
+        self.scan
+            .folds
+            .iter()
+            .filter(|fold| matches!(fold.kind, crate::visual::FoldKind::Graphic { .. } | crate::visual::FoldKind::CaptionGraphic))
+            .any(|fold| {
+                self.galleys
+                    .get(fold.lines.start)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|slot| matches!(slot.block, Some(Block::Picture { formula: false, .. })))
+            })
+    }
+
+    #[cfg(test)]
     pub(crate) fn math_picture_block_for_test(&self) -> bool {
         self.scan.folds.iter().filter(|fold| matches!(fold.kind, crate::visual::FoldKind::Math { .. })).any(|fold| {
             self.galleys
@@ -696,6 +713,9 @@ impl LineEditor {
         match &fold.kind {
             crate::visual::FoldKind::Math { formula } => (!opts.math_held).then(|| Asset::Math(formula.clone())),
             crate::visual::FoldKind::Graphic { path } => {
+                if opts.assets_held {
+                    return None;
+                }
                 if opts.exact_graphics.is_some()
                     && let Some(scope) = self.scan.exact_assets.get(&fold.lines.start)
                 {
@@ -707,6 +727,9 @@ impl LineEditor {
                 Some(Asset::Graphic(path.clone()))
             }
             crate::visual::FoldKind::CaptionGraphic => {
+                if opts.assets_held {
+                    return None;
+                }
                 // A pathless detokenize anchor renders ONLY for a sealed
                 // explicit post-Apply binding of this exact current scope.
                 let selected = opts.selected_asset.as_ref()?;
@@ -742,6 +765,9 @@ impl LineEditor {
         let picture = asset.as_ref().and_then(|asset| opts.pictures.and_then(|pictures| pictures.get(asset)));
         let note = match &asset {
             _ if opts.math_held && matches!(fold.kind, crate::visual::FoldKind::Math { .. }) => opts.math_note,
+            _ if opts.assets_held && matches!(fold.kind, crate::visual::FoldKind::Graphic { .. }) => {
+                Some(crate::i18n::t("Preview paused until Save"))
+            }
             Some(crate::visual_assets::Asset::Math(_)) if picture.is_none() => opts.math_note,
             Some(crate::visual_assets::Asset::ExactGraphic(_)) if picture.is_none() => Some(crate::i18n::t("Exact preview unavailable")),
             _ => None,
@@ -3332,6 +3358,7 @@ mod tests {
                 pictures: None,
                 math_note: None,
                 math_held: false,
+                assets_held: false,
                 vim: self.vim,
             };
             let mut changed = false;

@@ -365,7 +365,11 @@ impl PhoTypesetApp {
                 match outcome {
                     Ok(_) if choice == dialogs::ConfirmChoice::Save => {
                         self.recovery_tabs.clear();
-                        self.recovery_autosave.clear();
+                        // Discarding pending drafts does not discard live AI
+                        // buffer edits. Preserve their exact manual Save exclusions.
+                        self.recovery_autosave.retain(|path| {
+                            self.agent_preview_hold.contains(path) && self.session.documents().iter().any(|doc| doc.dirty && &doc.path == path)
+                        });
                         self.notify(i18n::t("Recovery drafts discarded"));
                     }
                     Ok(result) if result["conflicts"].as_u64().unwrap_or(0) > 0 => {
@@ -704,6 +708,7 @@ impl PhoTypesetApp {
             self.dialogs.open(dialogs::AppDialog::Shortcuts);
         }
         self.dialogs.run(ui);
+        self.sync_agent_selection_after_host();
         while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
             self.apply_dialog(ui.ctx(), result, key.as_deref());
         }
@@ -717,6 +722,12 @@ impl PhoTypesetApp {
         }
         if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_FORMULA) {
             self.session.cancel_formula_edit();
+        }
+        if !self.host_has_dialog(dialogs::AI_AGENT) {
+            if self.agent_result_guard.take().is_some() {
+                let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+            }
+            self.agent_undo_view = None;
         }
     }
 
@@ -778,6 +789,8 @@ impl PhoTypesetApp {
                 if let Some(old) = delete_old {
                     self.recovery_autosave.remove(&old);
                     self.formula_preview_hold.remove(&old);
+                    self.agent_preview_hold.remove(&old);
+                    self.agent_review_stale.remove(&old);
                     self.recovery_tabs.remove(&old);
                     self.workspace_tabs.remove(&old);
                 }
@@ -790,6 +803,12 @@ impl PhoTypesetApp {
                     }
                     if self.formula_preview_hold.remove(&old) {
                         self.formula_preview_hold.insert(new.clone());
+                    }
+                    if self.agent_preview_hold.remove(&old) {
+                        self.agent_preview_hold.insert(new.clone());
+                    }
+                    if self.agent_review_stale.remove(&old) {
+                        self.agent_review_stale.insert(new.clone());
                     }
                     if let Some(tab) = self.recovery_tabs.remove(&old) {
                         self.recovery_tabs.insert(new.clone(), tab);
@@ -1614,6 +1633,8 @@ impl PhoTypesetApp {
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
                 dialogs::AgentAction::Preview(mut session) => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let Some(send_view) = crate::ai_flow::new_preview_view() else {
                         let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                         session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
@@ -1654,41 +1675,24 @@ impl PhoTypesetApp {
                     }
                 }
                 dialogs::AgentAction::Back(mut session) => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                     session.stage = AgentStage::Compose;
                     self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                 }
                 dialogs::AgentAction::Cancel => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                 }
-                dialogs::AgentAction::Apply { mut session, edits } => {
-                    let payload: Vec<serde_json::Value> =
-                        edits.iter().map(|edit| serde_json::json!({ "file": edit.file, "old": edit.old, "new": edit.new })).collect();
-                    match self.session.execute("ai.agent.apply", &serde_json::json!({ "edits": payload })) {
-                        Ok(value) => {
-                            let paths: Vec<PathBuf> =
-                                value["paths"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(PathBuf::from)).collect();
-                            for path in &paths {
-                                self.reset_editor_after_disk_change(ctx, path.clone());
-                            }
-                            self.relocate_comment_anchors(&paths);
-                            let files: Vec<String> =
-                                value["files"].as_array().into_iter().flatten().filter_map(|file| file.as_str().map(str::to_owned)).collect();
-                            session.stage = AgentStage::Applied { files, count: value["applied"].as_u64().unwrap_or(0) as usize };
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                        Err(error) => {
-                            let message = error.to_string();
-                            if let AgentStage::Result { error: slot, .. } = &mut session.stage {
-                                *slot = Some(message);
-                            } else {
-                                session.stage = AgentStage::Error(message);
-                            }
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                    }
+                dialogs::AgentAction::Apply { session, ids } => {
+                    self.apply_agent_result_with(ctx, session, ids, |engine, params| engine.execute("ai.agent.apply", params));
                 }
                 dialogs::AgentAction::Suggest(edits, scope) => {
+                    if !self.host_has_dialog(dialogs::AI_AGENT) && self.agent_result_guard.take().is_some() {
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    }
                     if let Err(error) = self.verify_review_scope(scope.as_ref(), false) {
                         self.notify_error(error);
                         let text = edits
@@ -1753,20 +1757,7 @@ impl PhoTypesetApp {
                     }
                 }
                 dialogs::AgentAction::Undo(session) => {
-                    let files = if let AgentStage::Applied { files, .. } = &session.stage { files.clone() } else { Vec::new() };
-                    match self.session.execute("edit.undo_transaction", &serde_json::json!({})) {
-                        Ok(_) => {
-                            if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
-                                let paths: Vec<PathBuf> = files.iter().map(|file| root.join(file)).collect();
-                                for path in &paths {
-                                    self.reset_editor_after_disk_change(ctx, path.clone());
-                                }
-                                self.relocate_comment_anchors(&paths);
-                            }
-                            self.notify(i18n::t("Undid the AI changes."));
-                        }
-                        Err(error) => self.notify_error(error.to_string()),
-                    }
+                    self.undo_agent_result_with(ctx, session, |engine, params| engine.execute("edit.undo_transaction", params));
                 }
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation { generation, page, rect, text }) => {
@@ -1943,7 +1934,13 @@ impl PhoTypesetApp {
                     self.rewrite = None;
                 }
                 Some(dialogs::AI_AGENT) => {
-                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    // A replacement queues the old host's Cancel; only a
+                    // genuinely absent current host may revoke its proposal.
+                    if !self.host_has_dialog(dialogs::AI_AGENT) {
+                        self.agent_result_guard = None;
+                        self.agent_undo_view = None;
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    }
                 }
                 Some(dialogs::DIAGNOSTIC) => {
                     let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));

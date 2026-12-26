@@ -81,6 +81,39 @@ use pho_typeset_project::{Engine, FileKind, Project, ProjectStore};
 use pho_ui::contract::Entry;
 use tree::{TreePlaces, show_tree};
 
+#[cfg(test)]
+thread_local! {
+    static FORBID_TEST_BUILD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAKE_TEST_BUILD_COUNT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn without_build_for_test<T>(test: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORBID_TEST_BUILD.set(false);
+        }
+    }
+    assert!(!FORBID_TEST_BUILD.replace(true));
+    let _reset = Reset;
+    test()
+}
+
+#[cfg(test)]
+fn with_fake_build_for_test(test: impl FnOnce()) -> usize {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FAKE_TEST_BUILD_COUNT.set(None);
+        }
+    }
+    assert!(FAKE_TEST_BUILD_COUNT.replace(Some(0)).is_none());
+    let _reset = Reset;
+    test();
+    FAKE_TEST_BUILD_COUNT.get().unwrap_or(0)
+}
+
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}
 \usepackage{amsmath}
 
@@ -147,8 +180,9 @@ struct AgentFileChoice {
     selected: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct AgentEditRow {
+    id: usize,
     file: String,
     old: String,
     new: String,
@@ -160,11 +194,30 @@ struct AgentEditRow {
 #[derive(Clone)]
 enum AgentStage {
     Compose,
-    Preview { content: String, provider: String, model: String, grant: String, credential: String, send_view: NonZeroU64 },
+    Preview {
+        content: String,
+        provider: String,
+        model: String,
+        grant: String,
+        credential: String,
+        send_view: NonZeroU64,
+    },
     Running,
-    Result { summary: String, edits: Vec<AgentEditRow>, error: Option<String> },
+    Result {
+        summary: String,
+        edits: Vec<AgentEditRow>,
+        error: Option<String>,
+        proposal: Option<String>,
+        result_view: NonZeroU64,
+        apply_view: NonZeroU64,
+    },
     Error(String),
-    Applied { files: Vec<String>, count: usize },
+    Applied {
+        files: Vec<String>,
+        count: usize,
+        undo: String,
+        undo_view: NonZeroU64,
+    },
 }
 
 #[derive(Clone)]
@@ -173,6 +226,23 @@ struct AgentSession {
     prompt: String,
     files: Vec<AgentFileChoice>,
     stage: AgentStage,
+}
+
+/// App-owned identity of the actually displayed immutable proposal and the
+/// currently selected rows. A delayed dialog result cannot substitute another.
+#[derive(Clone)]
+struct AgentResultGuard {
+    proposal: String,
+    summary: String,
+    result_view: NonZeroU64,
+    apply_view: NonZeroU64,
+    rows: Vec<AgentEditRow>,
+}
+
+struct AgentUndoView {
+    token: String,
+    view: NonZeroU64,
+    prior_excluded: Vec<(PathBuf, bool)>,
 }
 
 const TYPST_TEMPLATE: &str = "= Untitled\n\nStart writing here.\n";
@@ -906,6 +976,14 @@ pub struct PhoTypesetApp {
     /// not trigger a new formula preview before a verified Save or reopen.
     formula_preview_hold: std::collections::HashSet<PathBuf>,
     asset_undo: Option<AssetUndo>,
+    agent_result_guard: Option<AgentResultGuard>,
+    agent_undo_view: Option<AgentUndoView>,
+    /// AI-edited sources, including a clean Undo, cannot cause automatic
+    /// math/graphic preview reads or compilation before verified Save/reopen.
+    agent_preview_hold: std::collections::HashSet<PathBuf>,
+    /// A5-edited paths need explicit Review; never auto-rebind their legacy anchors.
+    /// Persists through Save until genuine project lifecycle.
+    agent_review_stale: std::collections::HashSet<PathBuf>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.
@@ -1174,6 +1252,10 @@ impl PhoTypesetApp {
             formula_undo: None,
             formula_preview_hold: Default::default(),
             asset_undo: None,
+            agent_result_guard: None,
+            agent_undo_view: None,
+            agent_preview_hold: Default::default(),
+            agent_review_stale: Default::default(),
             workspace_error: None,
             external_check_due: None,
             external_notified: std::collections::HashSet::new(),
@@ -1416,6 +1498,10 @@ impl PhoTypesetApp {
         self.formula_undo = None;
         self.formula_preview_hold.clear();
         self.asset_undo = None;
+        self.agent_result_guard = None;
+        self.agent_undo_view = None;
+        self.agent_preview_hold.clear();
+        self.agent_review_stale.clear();
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
         self.workspace_pdf_pending = None;
@@ -2030,6 +2116,10 @@ impl PhoTypesetApp {
         self.session.project().is_some_and(Project::is_typst)
     }
 
+    fn agent_dirty_held(&self) -> bool {
+        self.session.documents().iter().any(|doc| doc.dirty && self.agent_preview_hold.contains(&doc.path))
+    }
+
     fn autosave_tick(&mut self, ctx: &egui::Context) {
         if !self.autosave {
             self.autosave_deadline = None;
@@ -2052,14 +2142,23 @@ impl PhoTypesetApp {
             let dirty: Vec<PathBuf> =
                 self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
             self.recovery_autosave.retain(|path| dirty.contains(path));
-            let excluded: Vec<String> = self.recovery_autosave.iter().map(|path| path.to_string_lossy().into_owned()).collect();
-            let command = if excluded.is_empty() { "file.autosave" } else { "file.autosave_except" };
-            match self.session.execute(command, &serde_json::json!({ "paths": excluded })) {
+            // Keep exact OS path identities, including a canonical root whose
+            // bytes cannot roundtrip through JSON/UTF-8. A lossy exclusion can
+            // accidentally publish a checked dirty buffer.
+            let excluded: Vec<PathBuf> = self.recovery_autosave.iter().cloned().collect();
+            let saved_held_path = dirty.iter().any(|path| self.agent_preview_hold.contains(path) && !self.recovery_autosave.contains(path));
+            match self.session.autosave_except(&excluded) {
                 // Auto compile builds after every save, autosave included, as Overleaf compiles
                 // after a pause in typing.
-                Ok(value) if value["saved"].as_u64().unwrap_or(0) > 0 => {
+                Ok(saved) if saved > 0 => {
                     // Only once the project is trusted: otherwise every autosave would ask again.
-                    if self.build_on_save && self.build_trusted && self.recovery_autosave.is_empty() && !self.session.has_pending_local_reference() {
+                    if self.build_on_save
+                        && self.build_trusted
+                        && self.recovery_autosave.is_empty()
+                        && !saved_held_path
+                        && !self.agent_dirty_held()
+                        && !self.session.has_pending_local_reference()
+                    {
                         self.build(ctx);
                     }
                 }
@@ -2108,6 +2207,7 @@ impl PhoTypesetApp {
             && !self.session.has_pending_local_reference()
             && self.build_on_save
             && self.recovery_autosave.is_empty()
+            && !self.agent_dirty_held()
         {
             self.build(ctx);
         }
@@ -2117,13 +2217,13 @@ impl PhoTypesetApp {
         // Only a dirty, explicitly requested held source whose Save is
         // successfully verified can release this extra preview hold.
         // A clean Undo is deliberately not released by an unrelated/no-op Save.
-        let formula_saved: Vec<_> = self
+        let previews_saved: Vec<_> = self
             .session
             .documents()
             .iter()
             .filter(|doc| {
                 doc.dirty
-                    && self.formula_preview_hold.contains(&doc.path)
+                    && (self.formula_preview_hold.contains(&doc.path) || self.agent_preview_hold.contains(&doc.path))
                     && (all || self.session.active_document().is_some_and(|active| active.path == doc.path))
             })
             .map(|doc| doc.path.clone())
@@ -2147,9 +2247,10 @@ impl PhoTypesetApp {
                 let dirty: std::collections::HashSet<PathBuf> =
                     self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
                 self.recovery_autosave.retain(|path| dirty.contains(path));
-                for path in formula_saved {
+                for path in previews_saved {
                     if !dirty.contains(&path) {
                         self.formula_preview_hold.remove(&path);
+                        self.agent_preview_hold.remove(&path);
                     }
                 }
                 self.notify(message);
@@ -2183,6 +2284,13 @@ impl PhoTypesetApp {
     }
 
     fn build(&mut self, ctx: &egui::Context) {
+        #[cfg(test)]
+        assert!(!FORBID_TEST_BUILD.get(), "held synthetic AI source requested a real build");
+        #[cfg(test)]
+        if let Some(count) = FAKE_TEST_BUILD_COUNT.get() {
+            FAKE_TEST_BUILD_COUNT.set(Some(count + 1));
+            return;
+        }
         if self.session.reference_cleanup_unverified_path().is_some() {
             self.notify_error(i18n::t(
                 "Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.",

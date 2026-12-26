@@ -343,6 +343,8 @@ impl Session {
         self.caption_grant = None;
         self.formula_grant = None;
         self.asset_modal = None;
+        self.agent_proposal = None;
+        self.agent_undo = None;
     }
 
     /// Internal, read-free activation identity. This grants no edit authority.

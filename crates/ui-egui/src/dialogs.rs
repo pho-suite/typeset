@@ -100,6 +100,7 @@ pub(crate) enum AppDialog {
         state: crate::designers::EquationDesigner,
         preview: Option<Result<egui::TextureHandle, String>>,
         preview_enabled: bool,
+        preview_held: bool,
         typst: bool,
     },
     FigureDesigner {
@@ -750,7 +751,7 @@ pub(crate) enum AgentAction {
     Send(crate::AgentSession),
     Back(crate::AgentSession),
     Cancel,
-    Apply { session: crate::AgentSession, edits: Vec<crate::AgentEditRow> },
+    Apply { session: crate::AgentSession, ids: Vec<usize> },
     Suggest(Vec<crate::AgentEditRow>, Option<crate::review_runtime::Scope>),
     Undo(crate::AgentSession),
 }
@@ -1638,9 +1639,13 @@ impl AppDialog {
                     let mut chosen = Vec::new();
                     let mut apply_clicked = false;
                     let mut suggest_clicked = false;
-                    if let crate::AgentStage::Result { summary, edits, error } = &mut session.stage {
+                    if let crate::AgentStage::Result { summary, edits, error, proposal, result_view, apply_view } = &mut session.stage {
+                        let opening = ai_preview_opening(ui, *apply_view, *focus);
                         if !summary.is_empty() {
-                            ui.label(egui::RichText::new(summary.as_str()).small().weak());
+                            let label = ui.add(egui::Label::new(egui::RichText::new(summary.as_str()).small().weak()).selectable(true));
+                            if opening && *focus {
+                                label.request_focus();
+                            }
                         }
                         if let Some(error) = error {
                             ui.label(egui::RichText::new(error.as_str()).color(crate::theme::error(ui)));
@@ -1663,31 +1668,51 @@ impl AppDialog {
                                 .small()
                                 .weak(),
                             );
-                            egui::ScrollArea::vertical().id_salt("ai-agent-edits").max_height(300.0).show(ui, |ui| {
-                                for (index, edit) in edits.iter_mut().enumerate() {
+                            let before: Vec<_> = edits.iter().filter(|edit| edit.selected).map(|edit| edit.id).collect();
+                            egui::ScrollArea::vertical().id_salt(("ai-agent-edits", result_view.get())).max_height(300.0).show(ui, |ui| {
+                                for edit in edits.iter_mut() {
                                     let label = if edit.reason.is_empty() { edit.file.clone() } else { format!("{} — {}", edit.file, edit.reason) };
-                                    crate::components::checkbox(ui, &label, &mut edit.selected);
-                                    egui::ScrollArea::vertical().id_salt(("ai-agent-diff", index)).max_height(140.0).show(ui, |ui| {
-                                        ui.add(
-                                            egui::Label::new(egui::RichText::new(edit.diff.as_str()).text_style(crate::fonts::code_small()))
-                                                .selectable(true)
-                                                .wrap(),
-                                        );
+                                    ui.push_id(("agent-result-row", result_view.get(), edit.id), |ui| {
+                                        crate::components::checkbox(ui, &label, &mut edit.selected);
                                     });
+                                    egui::ScrollArea::vertical().id_salt(("ai-agent-diff", result_view.get(), edit.id)).max_height(140.0).show(
+                                        ui,
+                                        |ui| {
+                                            ui.add(
+                                                egui::Label::new(egui::RichText::new(edit.diff.as_str()).text_style(crate::fonts::code_small()))
+                                                    .selectable(true)
+                                                    .wrap(),
+                                            );
+                                        },
+                                    );
                                 }
                             });
                             chosen = edits.iter().filter(|edit| edit.selected).cloned().collect();
-                            let ready = !chosen.is_empty();
-                            let (cancel, apply) = crate::components::dialog_footer(
-                                ui,
-                                t("Cancel"),
-                                t("Apply selected changes"),
-                                crate::components::Confirm::Primary,
-                                ready,
-                            );
-                            if *focus {
-                                apply.request_focus();
-                                *focus = false;
+                            let changed = !chosen.iter().map(|edit| edit.id).eq(before);
+                            if changed {
+                                if let Some(view) = crate::ai_flow::new_preview_view() {
+                                    *apply_view = view;
+                                    ai_preview_opening(ui, *apply_view, true);
+                                } else {
+                                    *proposal = None;
+                                    *error = Some(t("The AI proposal changed or is unavailable. Preview it again.").to_owned());
+                                }
+                            }
+                            let ready = proposal.is_some() && !chosen.is_empty() && !changed && ai_send_ready(ui, opening);
+                            let (cancel, apply) = ui
+                                .horizontal(|ui| {
+                                    let cancel = crate::components::secondary_button(ui, t("Cancel"));
+                                    let apply = ui
+                                        .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            let id = ui.make_persistent_id(("agent-apply-view", apply_view.get()));
+                                            crate::components::primary_button_with_id(ui, t("Apply selected changes"), id, ready)
+                                        })
+                                        .inner;
+                                    (cancel, apply)
+                                })
+                                .inner;
+                            if *focus && summary.is_empty() {
+                                cancel.request_focus();
                             }
                             if cancel.clicked() {
                                 cancelled = true;
@@ -1701,7 +1726,10 @@ impl AppDialog {
                         }
                     }
                     if apply_clicked {
-                        result = Some(AppDialogResult::AiAgent(AgentAction::Apply { session: session.clone(), edits: chosen }));
+                        result = Some(AppDialogResult::AiAgent(AgentAction::Apply {
+                            session: session.clone(),
+                            ids: chosen.iter().map(|edit| edit.id).collect(),
+                        }));
                     } else if suggest_clicked {
                         result = Some(AppDialogResult::AiAgent(AgentAction::Suggest(chosen, session.feedback_scope.clone())));
                     }
@@ -1720,21 +1748,25 @@ impl AppDialog {
                             result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
                         }
                     });
-                } else if let crate::AgentStage::Applied { files, count } = &session.stage {
+                } else if let crate::AgentStage::Applied { files, count, undo, undo_view } = &session.stage {
                     ui.label(crate::i18n::tf(
                         "Applied {count} change(s) in {files} to the editor buffers. Nothing is saved until you save.",
                         &[("count", &count.to_string()), ("files", &files.join(", "))],
                     ));
+                    ui.label(t("AI preview changes are paused until explicit Save or project reopen. Review anchors against the changed source."));
+                    let opening = ai_preview_opening(ui, *undo_view, *focus);
                     ui.horizontal_wrapped(|ui| {
-                        let undo = crate::components::button(ui, t("Undo changes"), crate::components::Kind::Secondary);
-                        if *focus {
-                            undo.request_focus();
-                            *focus = false;
-                        }
-                        if undo.clicked() {
+                        let id = ui.make_persistent_id(("agent-undo-view", undo_view.get()));
+                        let ready = !undo.is_empty() && ai_send_ready(ui, opening);
+                        let undo_button = crate::components::secondary_button_with_id(ui, t("Undo changes"), id, ready);
+                        if undo_button.clicked() && ready {
                             result = Some(AppDialogResult::AiAgent(AgentAction::Undo(session.clone())));
                         }
-                        if crate::components::button(ui, t("Close"), crate::components::Kind::Primary).clicked() {
+                        let close = crate::components::button(ui, t("Close"), crate::components::Kind::Primary);
+                        if *focus {
+                            close.request_focus();
+                        }
+                        if close.clicked() {
                             cancelled = true;
                         }
                     });
@@ -2329,7 +2361,7 @@ impl AppDialog {
                     result = Some(AppDialogResult::TableSnippet(state.source_for(*typst)));
                 }
             }
-            AppDialog::EquationDesigner { state, preview, preview_enabled, typst } => {
+            AppDialog::EquationDesigner { state, preview, preview_enabled, preview_held, typst } => {
                 ui.label(t("Formula"));
                 crate::components::field(
                     ui,
@@ -2349,8 +2381,13 @@ impl AppDialog {
                         ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
                     }
                     None => {
-                        let text =
-                            if *preview_enabled { t("Preview appears after a moment.") } else { t("Approve compiling to see equation previews") };
+                        let text = if *preview_held {
+                            t("Equation preview paused. Save a changed source or reopen the project.")
+                        } else if *preview_enabled {
+                            t("Preview appears after a moment.")
+                        } else {
+                            t("Approve compiling to see equation previews")
+                        };
                         ui.label(egui::RichText::new(text).small().weak());
                     }
                 }
