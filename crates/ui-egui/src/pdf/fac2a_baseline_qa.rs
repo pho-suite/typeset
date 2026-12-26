@@ -546,9 +546,16 @@ fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
     app.start_presenting(&ctx);
     assert!(app.presenter_open_id().is_some());
     let mut frame = eframe::Frame::_new_kittest();
+    // Use the pinned panel's actual fully expanded/collapsed states,
+    // not a transitional slide frame whose real reading body still runs.
+    ctx.global_style_mut(|style| style.animation_time = 0.0);
     let gate = Probe::install(&app.pdf, RenderProbePoint::Before);
+    let reading_node = |tree: &egui::accesskit::TreeUpdate| {
+        tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Document && node.label() == Some("Page 1 of 1")).map(|(id, _)| *id)
+    };
+    let mut root_tree = None;
     for _ in 0..4 {
-        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        root_tree = Some(app_frame(&mut app, &ctx, &mut frame, vec![]));
         if !tickets(&app.pdf).is_empty() {
             break;
         }
@@ -558,12 +565,13 @@ fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
     // The embedded child may have an invisible first sizing pass; only the
     // actual live root+child frame can contribute both requests.
     for _ in 0..4 {
-        if requests.len() == 2 {
+        if requests.len() == 2 && root_tree.as_ref().and_then(reading_node).is_some() {
             break;
         }
-        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        root_tree = Some(app_frame(&mut app, &ctx, &mut frame, vec![]));
         requests = tickets(&app.pdf);
     }
+    let old_reading = root_tree.as_ref().and_then(reading_node).expect("actual exposed root reading PDF document");
     let reading_scale = app.pdf.scale_milli;
     assert_eq!(requests.len(), 2, "actual root reading + immediate Presenter demand: {requests:?}");
     assert!(requests.iter().all(|ticket| !ticket.key.thumbnail && ticket.key.generation == app.pdf.display_generation));
@@ -572,13 +580,20 @@ fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
     assert!(has_ticket(&app.pdf, &first));
     app.pane_layout = crate::PaneLayout::EditorOnly;
     let mut presenter_only = Vec::new();
+    let mut fully_hidden = false;
     for _ in 0..4 {
-        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        // Panel::show_collapsible runs its real body during a slide.
+        // Deterministic test-local animation setting, existing real layout.
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let tree = app_frame(&mut app, &ctx, &mut frame, vec![]);
         presenter_only = tickets(&app.pdf);
-        if presenter_only.len() == 1 {
+        fully_hidden = reading_node(&tree).is_none() && tree.nodes.iter().all(|(id, _)| *id != old_reading);
+        if presenter_only.len() == 1 && fully_hidden {
             break;
         }
     }
+    assert_eq!(app.pane_layout, crate::PaneLayout::EditorOnly);
+    assert!(fully_hidden, "actual root tree no longer exposes the reading document");
     assert_eq!(presenter_only.len(), 1, "actual hidden reading pane leaves only Presenter: {presenter_only:?}");
     assert_ne!(presenter_only[0].key.scale_milli, reading_scale);
     assert!(app.presenter_open_id().is_some());
@@ -845,7 +860,7 @@ fn paints_texture(output: &egui::FullOutput, texture: egui::TextureId) -> bool {
 
 fn surface_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, presenter: bool) -> egui::FullOutput {
     crate::fonts::pho_input(ctx);
-    ctx.run_ui(
+    let mut output = ctx.run_ui(
         egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)), max_texture_side: Some(4096), ..Default::default() },
         |ui| {
             pane.begin_render_frame();
@@ -856,7 +871,9 @@ fn surface_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, presenter:
             }
             pane.finish_render_frame(ui.ctx());
         },
-    )
+    );
+    output.textures_delta.clear();
+    output
 }
 
 #[test]
@@ -1050,7 +1067,7 @@ fn fac2a_fatal_between_body_and_finish_requests_one_actual_next_paint() {
     let ledger = repaint_ledger(&ctx);
     let mut fatal_reply = None;
     let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))), ..Default::default() };
-    let before_cue = ctx.run_ui(input(), |ui| {
+    let mut before_cue = ctx.run_ui(input(), |ui| {
         pane.begin_render_frame();
         pane.body(ui, false);
         assert!(pane.renderer_retired().is_none(), "body genuinely sampled healthy before fatal");
@@ -1064,14 +1081,16 @@ fn fac2a_fatal_between_body_and_finish_requests_one_actual_next_paint() {
         pane.finish_render_frame(ui.ctx());
         assert_eq!(*ledger.lock().unwrap(), vec![Duration::ZERO], "actual final commit requests the next paint despite no wanted entries");
     });
+    before_cue.textures_delta.clear();
     assert!(!paints_retired_cue(&before_cue), "healthy-sampled body did not paint a premature fatal cue");
-    let after_cue = ctx.run_ui(input(), |ui| {
+    let mut after_cue = ctx.run_ui(input(), |ui| {
         pane.begin_render_frame();
         pane.body(ui, false);
         ledger.lock().unwrap().clear();
         pane.finish_render_frame(ui.ctx());
         assert!(ledger.lock().unwrap().is_empty(), "observed retired generation must not spin");
     });
+    after_cue.textures_delta.clear();
     assert!(paints_retired_cue(&after_cue), "the actual next body paints the fatal cue");
     ledger.lock().unwrap().clear();
     drain_replies(&mut pane, &ctx, vec![fatal_reply.unwrap()]);
@@ -1090,7 +1109,7 @@ fn fac2a_obsolete_actual_active_call_keeps_wake_until_late_fatal_then_stops() {
     let ticket = gate.ticket();
     let ledger = repaint_ledger(&ctx);
     let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))), ..Default::default() };
-    let _ = ctx.run_ui(input(), |ui| {
+    let mut hidden_output = ctx.run_ui(input(), |ui| {
         // Real final demand is empty (hidden pane), but the already
         // executing accepted-generation call has not returned.
         pane.begin_render_frame();
@@ -1101,23 +1120,26 @@ fn fac2a_obsolete_actual_active_call_keeps_wake_until_late_fatal_then_stops() {
         assert!(pane.renderer_retired().is_none());
         assert_eq!(*ledger.lock().unwrap(), vec![Duration::from_millis(50)], "actual obsolete activity still schedules one bounded poll");
     });
+    hidden_output.textures_delta.clear();
     drop(gate);
     let fatal = pane.rx.recv_timeout(WAIT).expect("fatal after demand removal/commit");
     assert!(matches!(&fatal, Message::RendererRetired { generation } if *generation == ticket.key.generation));
-    let next = ctx.run_ui(input(), |ui| {
+    let mut next = ctx.run_ui(input(), |ui| {
         pane.begin_render_frame();
         pane.body(ui, false);
         ledger.lock().unwrap().clear();
         pane.finish_render_frame(ui.ctx());
         assert_eq!(*ledger.lock().unwrap(), vec![Duration::ZERO], "late accepted-decoder retirement is observed once");
     });
+    next.textures_delta.clear();
     assert!(paints_retired_cue(&next));
-    let _ = ctx.run_ui(input(), |ui| {
+    let mut settled_output = ctx.run_ui(input(), |ui| {
         pane.begin_render_frame();
         ledger.lock().unwrap().clear();
         pane.finish_render_frame(ui.ctx());
         assert!(ledger.lock().unwrap().is_empty());
     });
+    settled_output.textures_delta.clear();
     ledger.lock().unwrap().clear();
     drain_replies(&mut pane, &ctx, vec![fatal]);
     assert!(ledger.lock().unwrap().is_empty(), "no recurring retired repaint");
