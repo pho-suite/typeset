@@ -276,3 +276,42 @@ fn fac1b1_event_unknown_f01_never_deduplicates_distinct_positive_saves() {
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Second unknown");
     assert!(!app.session.has_build_worker());
 }
+
+// The engine's actual fake-worker tests establish the saved-superseded
+// reason. Exercise only the GUI's exact cancellation handler here, without
+// making the UI test invent an engine build/credential/tool route.
+#[test]
+fn fac1b2a_cancelled_build_keeps_real_partial_save_error_and_prior_pdf_evidence() {
+    let (root, _storage, mut app) = fixture();
+    app.build_on_save = false;
+    edit(&mut app, "Main saved prefix");
+    let other = root.path().join("other.tex");
+    app.session.open_file(&other).unwrap();
+    edit(&mut app, "Other unsaved");
+    std::fs::write(&other, "Other external conflict").unwrap();
+    app.pdf_build_fingerprint = Some("pending request".into());
+    app.pdf_fingerprint = Some("accepted prior sample".into());
+    assert!(app.write_files_outcome(true).is_none());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Main saved prefix");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "Other external conflict");
+    assert!(app.session.active_document().unwrap().dirty);
+    let error = app.toast.as_ref().unwrap();
+    assert!(error.error);
+    let message = error.message.clone();
+    let at = error.at;
+    app.handle_cancelled_build(true);
+    assert!(app.pdf_build_fingerprint.is_none());
+    assert_eq!(app.pdf_fingerprint.as_deref(), Some("accepted prior sample"));
+    let retained = app.toast.as_ref().unwrap();
+    assert!(retained.error && retained.message == message && retained.at == at);
+
+    app.toast = None;
+    app.pdf_build_fingerprint = Some("other pending request".into());
+    app.handle_cancelled_build(true);
+    assert!(app.pdf_build_fingerprint.is_none());
+    let notice = app.toast.as_ref().unwrap();
+    assert!(!notice.error && notice.message == i18n::t("A later source write stopped the previous compile"));
+    app.handle_cancelled_build(false);
+    let notice = app.toast.as_ref().unwrap();
+    assert!(!notice.error && notice.message == i18n::t("Compiling stopped"));
+}

@@ -391,6 +391,113 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
     }
 
     #[test]
+    fn fac1b2a_runtime_epoch_reason_and_fresh_owner() {
+        let (fixture, mut session) = Fixture::new();
+        let (a, cancel) = fixture.complete_before_poll(&mut session);
+        let epoch_before = session.saved_source_epoch.clone();
+        let owner_before = session.job.as_ref().unwrap().authority.clone();
+        session.execute("file.insert", &json!({"text":"% actual checked Save\n"})).unwrap();
+        assert!(Arc::ptr_eq(&epoch_before, &session.saved_source_epoch));
+        assert!(owner_before.matches_saved_source(&session));
+        let outcome = session.save_with_event(false).unwrap();
+        assert_eq!(outcome.written(), 1);
+        let fresh_event = outcome.into_event().unwrap();
+        assert!(!Arc::ptr_eq(&epoch_before, &session.saved_source_epoch));
+        assert!(!owner_before.matches_saved_source(&session) && !owner_before.belongs(&session));
+        assert!(cancel.load(Ordering::Relaxed));
+        assert!(session.current_build.is_none() && session.queued_build.is_none());
+        assert!(session.job.as_ref().is_some_and(|job| job.id == a));
+        assert!(session.build_saved_superseded());
+        assert_eq!(session.status(), BuildStatus::Cancelling);
+        assert_eq!(session.consume_verified_save_event(&fresh_event), Some(VerifiedSaveOrigin::Explicit));
+        assert_eq!(session.consume_verified_save_event(&fresh_event), None);
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Cancelled);
+        assert!(session.build_saved_superseded());
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+        fixture.assert_previous_state(&session);
+        assert!(!session.build_publication_unverified());
+
+        let (b, _) = fixture.complete_before_poll(&mut session);
+        assert_ne!(a, b);
+        assert!(!session.build_saved_superseded());
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Succeeded);
+        assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+
+        fixture.complete_before_poll(&mut session);
+        session.execute("file.insert", &json!({"text":"% later checked source\n"})).unwrap();
+        assert_eq!(session.save_with_event(false).unwrap().written(), 1);
+        assert!(session.build_saved_superseded());
+        assert!(session.cancel_build(), "explicit Stop on the still draining worker has its own reason");
+        assert!(!session.build_saved_superseded());
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Cancelled);
+        assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+        assert_eq!(session.log_text(), NEW_LOG);
+
+        fixture.complete_before_poll(&mut session);
+        session.execute("file.insert", &json!({"text":"% Save before reopening\n"})).unwrap();
+        assert_eq!(session.save_with_event(false).unwrap().written(), 1);
+        assert!(session.build_saved_superseded());
+        session.open_project(fixture.root.path()).unwrap();
+        assert!(!session.build_saved_superseded());
+        session.poll_build();
+        assert_eq!(session.status(), BuildStatus::Idle);
+        assert!(!session.has_build_worker());
+        assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+    }
+
+    #[test]
+    fn fac1b2a_runtime_real_prior_publication_uncertainty_survives_known_save_stop() {
+        let (fixture, mut session) = Fixture::new();
+        fixture.complete_before_poll(&mut session);
+        fs::write(&fixture.paths[0], b"external replacement of the prior PDF").unwrap();
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Failed);
+        assert!(session.build_publication_unverified());
+        assert!(session.synctex.is_none());
+        let retained = fixture.artifact_bytes();
+        let log = session.log_text().to_owned();
+        let diagnostics = session.diagnostics().to_vec();
+        fixture.complete_before_poll(&mut session);
+        session.execute("file.insert", &json!({"text":"% actual Save while next fake worker is ready\n"})).unwrap();
+        assert_eq!(session.save_with_event(false).unwrap().written(), 1);
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Cancelled);
+        assert!(session.build_saved_superseded());
+        // Supersession was not a new publication attempt or verification.
+        // In particular it cannot clear an independently established taint.
+        assert!(session.build_publication_unverified() && session.synctex.is_none());
+        assert_eq!(fixture.artifact_bytes(), retained);
+        assert_eq!(session.log_text(), log);
+        assert_eq!(session.diagnostics(), diagnostics);
+    }
+
+    #[test]
+    fn fac1b2a_runtime_defensive_saved_epoch_guard_retires_current_queued_owner_before_spawn() {
+        let (fixture, mut session) = Fixture::new();
+        let (_, cancel) = fixture.complete_before_poll(&mut session);
+        let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+        let queued = session.queued_build.as_ref().unwrap().0.clone();
+        assert_eq!(queued.id, b);
+        assert!(queued.matches_saved_source(&session));
+        // Unit-only defensive guard probe: emulate an epoch mismatch without
+        // calling the ordinary write's immediate retirement. The actual Save
+        // path is independently exercised by every corresponding baseline.
+        session.saved_source_epoch = Arc::new(());
+        assert!(!queued.matches_saved_source(&session));
+        assert!(cancel.load(Ordering::Relaxed));
+        assert!(session.poll_build());
+        assert!(session.build_saved_superseded());
+        assert_eq!(session.status(), BuildStatus::Cancelled);
+        assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+        fixture.assert_previous_state(&session);
+        assert!(!session.build_publication_unverified());
+    }
+
+    #[test]
     fn fac1b1_receipt_replay_never_affects_actual_fake_owner_and_stop_retires_waiting_event() {
         let (fixture, mut session) = Fixture::new();
         session.execute("file.insert", &json!({"text":"% first checked Save\n"})).unwrap();

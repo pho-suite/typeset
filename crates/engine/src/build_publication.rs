@@ -40,6 +40,7 @@ fn output_paths(paths: &ArtifactPaths) -> [&Path; 4] {
 pub(super) struct Authority {
     pub(super) id: u64,
     activation: Arc<()>,
+    saved_source_epoch: Arc<()>,
     root: PathBuf,
     main: PathBuf,
     root_pin: File,
@@ -54,11 +55,24 @@ impl Authority {
         let root_pin = session.review_root_pin.as_ref().ok_or_else(invalid)?.try_clone()?;
         Directory::open(&root)?.verify_file_identity(&root_pin)?;
         let paths = pho_typeset_build::artifact_paths(project).map_err(io::Error::other)?;
-        Ok(Arc::new(Self { id, activation: session.build_activation.clone(), root, main, root_pin, paths }))
+        Ok(Arc::new(Self {
+            id,
+            activation: session.build_activation.clone(),
+            saved_source_epoch: session.saved_source_epoch.clone(),
+            root,
+            main,
+            root_pin,
+            paths,
+        }))
+    }
+
+    pub(super) fn matches_saved_source(&self, session: &Session) -> bool {
+        Arc::ptr_eq(&self.saved_source_epoch, &session.saved_source_epoch)
     }
 
     pub(super) fn belongs(&self, session: &Session) -> bool {
         Arc::ptr_eq(&self.activation, &session.build_activation)
+            && self.matches_saved_source(session)
             && session.project().is_some_and(|project| project.root() == self.root && project.main() == self.main)
     }
 
