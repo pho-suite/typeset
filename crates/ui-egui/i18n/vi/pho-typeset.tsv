@@ -294,6 +294,7 @@
 	Autosave failed: {error}	Tự động lưu thất bại: {error}
 	Bibliography: {entries} entries, {errors} errors	Thư mục: {entries} mục, {errors} lỗi
 	Compiling stopped	Đã dừng biên dịch
+	A later source write stopped the previous compile	Lần ghi nguồn sau đã dừng lượt biên dịch trước
 	Compiling failed; see Problems	Biên dịch thất bại; xem Lỗi
 	Compiled	Đã biên dịch
 	Stopping compiling…	Đang dừng biên dịch…

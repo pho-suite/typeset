@@ -17,6 +17,7 @@ pub enum VerifiedSaveOrigin {
 pub(super) struct Identity {
     origin: VerifiedSaveOrigin,
     activation: Arc<()>,
+    saved_source_epoch: Arc<()>,
     root: PathBuf,
     main: PathBuf,
     revision: u64,
@@ -77,6 +78,7 @@ impl Session {
             let identity = Arc::new(Identity {
                 origin,
                 activation: self.build_activation.clone(),
+                saved_source_epoch: self.saved_source_epoch.clone(),
                 root: project.root().to_owned(),
                 main: project.main().to_owned(),
                 revision: self.revision,
@@ -99,6 +101,7 @@ impl Session {
         }
         let identity = self.verified_save_event.take()?;
         (Arc::ptr_eq(&identity.activation, &self.build_activation)
+            && Arc::ptr_eq(&identity.saved_source_epoch, &self.saved_source_epoch)
             && identity.revision == self.revision
             && self.project.as_ref().is_some_and(|project| project.root() == identity.root && project.main() == identity.main))
         .then_some(identity.origin)

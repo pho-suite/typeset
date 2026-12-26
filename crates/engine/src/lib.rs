@@ -324,6 +324,10 @@ pub struct Session {
     queued_build: Option<(Arc<build_publication::Authority>, BuildRun)>,
     /// Distinguishes every successful project activation, including reopen.
     build_activation: Arc<()>,
+    /// Known ordinary checked canonical source-write attempts, not buffer edits or F01.
+    saved_source_epoch: Arc<()>,
+    /// A known later checked write retired the current request, not a publication failure.
+    build_saved_superseded: bool,
     /// At most the current completed positive Save notification can be consumed.
     verified_save_event: Option<Arc<save_event::Identity>>,
     /// A partial or unverified canonical publication cannot authorize PDF or SyncTeX.
@@ -406,6 +410,8 @@ impl Default for Session {
             forge_job: None,
             queued_build: None,
             build_activation: Arc::new(()),
+            saved_source_epoch: Arc::new(()),
+            build_saved_superseded: false,
             verified_save_event: None,
             build_publication_unverified: false,
             bib_usage_files: std::collections::HashMap::new(),
@@ -1701,6 +1707,8 @@ impl Session {
         }
         self.current_build = None;
         self.build_activation = Arc::new(());
+        self.saved_source_epoch = Arc::new(());
+        self.build_saved_superseded = false;
         self.verified_save_event = None;
         self.build_publication_unverified = false;
         self.build_progress = None;
@@ -2046,12 +2054,22 @@ impl Session {
         if current != document.original && current != document.text && expected != Some(current.as_str()) {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
-        write_document_checked(document, &current).map_err(|failure| match failure {
+        let mut attempted = false;
+        let result = write_document_checked(document, &current, &mut attempted).map_err(|failure| match failure {
             WriteFailure::Changed => EngineError::SourceChanged(document.path.clone()),
             WriteFailure::Io(error) => EngineError::Io(format!("{}: {error}", document.path.display())),
-        })?;
-        document.dirty = false;
-        document.original.clone_from(&document.text);
+        });
+        if result.is_ok() {
+            document.dirty = false;
+            document.original.clone_from(&document.text);
+        }
+        // This synchronous checked write (including a possible rollback) may
+        // have changed the source that a pending worker used, even on Err.
+        // Retire it before propagating an error or checkpointing recovery.
+        if attempted {
+            self.note_checked_source_attempt();
+        }
+        result?;
         self.recovery_dirty = true;
         self.revision = self.revision.wrapping_add(1);
         self.invalidate_structured_modal_grants();
@@ -2561,6 +2579,13 @@ impl Session {
         self.build_publication_unverified
     }
 
+    /// The last pending build was stopped because a later ordinary checked
+    /// source write could have superseded its input. Not a PDF taint or F01 proof.
+    #[doc(hidden)]
+    pub fn build_saved_superseded(&self) -> bool {
+        self.build_saved_superseded
+    }
+
     pub fn last_good_pdf(&self) -> Option<&Path> {
         self.last_good_pdf.as_deref()
     }
@@ -2682,8 +2707,27 @@ impl Session {
             self.spawn_build(authority, run)?;
         }
         self.current_build = Some(id);
+        self.build_saved_superseded = false;
         self.last_error = None;
         Ok(id)
+    }
+
+    // Ordinary checked Save is synchronous on the Session owner. A later
+    // possible canonical source replacement invalidates both pending owners
+    // and an unused notification, before any next request or owner poll.
+    fn note_checked_source_attempt(&mut self) {
+        self.saved_source_epoch = Arc::new(());
+        self.verified_save_event = None;
+        self.retire_saved_build();
+    }
+
+    fn retire_saved_build(&mut self) -> bool {
+        if self.current_build.is_some() && self.cancel_build() {
+            self.build_saved_superseded = true;
+            true
+        } else {
+            false
+        }
     }
 
     fn spawn_build(&mut self, authority: Arc<build_publication::Authority>, run: BuildRun) -> Result<()> {
@@ -2723,10 +2767,16 @@ impl Session {
 
     /// Drain worker results. Only the active owner can publish, in this
     /// synchronous Session mutation; completed but unpolled workers cannot
-    /// write canonical artifacts after Stop, replacement or project switch.
+    /// write canonical artifacts after Stop, replacement, project switch or
+    /// a known later checked source-write attempt.
     pub fn poll_build(&mut self) -> bool {
-        let Some(job) = self.job.take() else { return false };
-        let mut changed = false;
+        // A known saved-source mismatch is supersession, not an uncertain
+        // canonical publication. Check both current owner positions before
+        // accepting any stale progress, report or queued worker spawn.
+        let saved_stale = self.job.as_ref().is_some_and(|job| self.current_build == Some(job.id) && !job.authority.matches_saved_source(self))
+            || self.queued_build.as_ref().is_some_and(|(owner, _)| self.current_build == Some(owner.id) && !owner.matches_saved_source(self));
+        let mut changed = saved_stale && self.retire_saved_build();
+        let Some(job) = self.job.take() else { return changed };
         // Main selection can also change within an existing Session.
         if self.current_build == Some(job.id) && !job.authority.belongs(self) {
             job.cancel.store(true, Ordering::Relaxed);
@@ -2813,6 +2863,7 @@ impl Session {
     pub fn cancel_build(&mut self) -> bool {
         if let Some(job) = &self.job {
             self.verified_save_event = None;
+            self.build_saved_superseded = false;
             job.cancel.store(true, Ordering::Relaxed);
             self.queued_build = None;
             self.current_build = None;
@@ -4746,7 +4797,10 @@ fn exchange_paths(first: &Path, second: &Path) -> std::io::Result<()> {
 /// mismatch; elsewhere the check is repeated immediately before the rename. A writer that
 /// changes the file during the post-swap check can still race the restore, but the earlier
 /// read-to-write window is gone.
-fn write_document_checked(document: &Document, expected: &str) -> std::result::Result<(), WriteFailure> {
+// `attempted` is conservative from the first possible canonical replacement
+// syscall. A verified restore, unsupported exchange followed by fallback or
+// an error after that boundary is not proof that no worker saw a change.
+fn write_document_checked(document: &Document, expected: &str, attempted: &mut bool) -> std::result::Result<(), WriteFailure> {
     let metadata = fs::symlink_metadata(&document.path)?;
     if !metadata.is_file() {
         return Err(WriteFailure::Io(std::io::Error::other("the source path is no longer a regular file")));
@@ -4757,31 +4811,35 @@ fn write_document_checked(document: &Document, expected: &str) -> std::result::R
     temp.as_file().set_permissions(metadata.permissions())?;
     temp.as_file().sync_all()?;
     #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
-    match exchange_paths(temp.path(), &document.path) {
-        Ok(()) => {
-            let old = match fs::read(temp.path()) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    let _ = exchange_paths(temp.path(), &document.path);
-                    return Err(WriteFailure::Io(error));
+    {
+        *attempted = true;
+        match exchange_paths(temp.path(), &document.path) {
+            Ok(()) => {
+                let old = match fs::read(temp.path()) {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        let _ = exchange_paths(temp.path(), &document.path);
+                        return Err(WriteFailure::Io(error));
+                    }
+                };
+                if old == expected.as_bytes() {
+                    drop(temp);
+                    return Ok(());
                 }
-            };
-            if old == expected.as_bytes() {
-                drop(temp);
-                return Ok(());
+                return match exchange_paths(temp.path(), &document.path) {
+                    Ok(()) => Err(WriteFailure::Changed),
+                    Err(error) => Err(WriteFailure::Io(error)),
+                };
             }
-            return match exchange_paths(temp.path(), &document.path) {
-                Ok(()) => Err(WriteFailure::Changed),
-                Err(error) => Err(WriteFailure::Io(error)),
-            };
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidInput || error.kind() == std::io::ErrorKind::Unsupported => {}
+            Err(error) => return Err(WriteFailure::Io(error)),
         }
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput || error.kind() == std::io::ErrorKind::Unsupported => {}
-        Err(error) => return Err(WriteFailure::Io(error)),
     }
     let current = fs::read(&document.path)?;
     if current != expected.as_bytes() {
         return Err(WriteFailure::Changed);
     }
+    *attempted = true;
     temp.persist(&document.path).map_err(|error| WriteFailure::Io(error.error))?;
     Ok(())
 }
@@ -5921,10 +5979,32 @@ mod tests {
         fs::write(&main, "original").unwrap();
         let document =
             Document { path: main.clone(), relative: "main.tex".into(), text: "new buffer".into(), original: "original".into(), dirty: true };
-        assert!(matches!(write_document_checked(&document, "stale expectation"), Err(WriteFailure::Changed)));
+        let mut attempted = false;
+        assert!(matches!(write_document_checked(&document, "stale expectation", &mut attempted), Err(WriteFailure::Changed)));
         assert_eq!(fs::read_to_string(&main).unwrap(), "original");
-        write_document_checked(&document, "original").unwrap();
+        // On exchange platforms the old source was potentially swapped then
+        // restored (or the exchange attempt was refused); fallback elsewhere
+        // compares before any possible canonical replacement.
+        assert_eq!(attempted, cfg!(any(target_os = "linux", target_os = "android", target_vendor = "apple")));
+        let mut attempted = false;
+        write_document_checked(&document, "original", &mut attempted).unwrap();
+        assert!(attempted);
         assert_eq!(fs::read_to_string(&main).unwrap(), "new buffer");
+    }
+
+    #[test]
+    fn fac1b2a_checked_write_early_validation_failure_has_no_attempt() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::create_dir(&main).unwrap();
+        let document =
+            Document { path: main.clone(), relative: "main.tex".into(), text: "new buffer".into(), original: "original".into(), dirty: true };
+        let mut attempted = false;
+        assert!(matches!(write_document_checked(&document, "original", &mut attempted), Err(WriteFailure::Io(_))));
+        assert!(!attempted);
+        assert!(main.is_dir());
+        assert_eq!(fs::read_dir(&main).unwrap().count(), 0);
+        assert!(document.dirty);
     }
 
     #[test]

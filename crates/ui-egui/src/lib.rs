@@ -2523,11 +2523,22 @@ impl PhoTypesetApp {
                     i18n::t("Compiling failed; see Problems")
                 });
             }
-            BuildStatus::Cancelled => {
-                self.pdf_build_fingerprint = None;
-                self.notify(i18n::t("Compiling stopped"));
-            }
+            BuildStatus::Cancelled => self.handle_cancelled_build(self.session.build_saved_superseded()),
             _ => {}
+        }
+    }
+
+    fn handle_cancelled_build(&mut self, saved_superseded: bool) {
+        self.pdf_build_fingerprint = None;
+        if saved_superseded {
+            // A partial Save All can have a real source error despite also
+            // retiring a pending worker. Do not overwrite that error with an
+            // automatic cancellation notice on the worker's later exit.
+            if !self.toast.as_ref().is_some_and(|toast| toast.error) {
+                self.notify(i18n::t("A later source write stopped the previous compile"));
+            }
+        } else {
+            self.notify(i18n::t("Compiling stopped"));
         }
     }
 
