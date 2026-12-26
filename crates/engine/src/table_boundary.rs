@@ -186,7 +186,14 @@ impl AssetEditStamp {
 fn next_asset_view() -> Result<u64> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1)).map_err(|_| asset_stale())
+    let mut observed = NEXT.load(Ordering::Relaxed);
+    loop {
+        let next = observed.checked_add(1).ok_or_else(asset_stale)?;
+        match NEXT.compare_exchange_weak(observed, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return Ok(observed),
+            Err(current) => observed = current,
+        }
+    }
 }
 
 #[doc(hidden)]

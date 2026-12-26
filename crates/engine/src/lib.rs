@@ -1830,7 +1830,8 @@ impl Session {
             self.last_review_receipt = None;
             self.last_transaction = None;
             self.last_structured_transaction = None;
-            self.invalidate_structured_modal_grants();
+            self.caption_grant = None;
+            self.asset_modal = None;
         }
         let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
         let refresh_checked_bib = removed_reference
