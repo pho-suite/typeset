@@ -72,17 +72,29 @@ fn host_frame(ctx: &egui::Context, host: &mut pho_ui::dialog::DialogHost, events
     use dialogs::{AgentAction, AppDialogResult};
     crate::fonts::pho_input(ctx);
     // egui computes repeat from its previous real key-down state, overriding
-    // the supplied RawInput flag. Observe the normalized event before the host
-    // can consume it, including the first pass of a multi-pass frame.
+    // the supplied RawInput flag. Craft routes/withdraws held-over events before
+    // the host pass; observe the normalized raw receipt and its absence from
+    // the mutable events in the same actual pass.
     let expected_repeat = events.iter().any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: true, .. }));
     let mut observed_repeat = false;
     let mut output = ctx.run_ui(
         egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 800.))), ..Default::default() },
         |ui| {
             if expected_repeat {
-                observed_repeat |= ui.input(|input| {
-                    input.events.iter().any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: true, .. }))
+                let (raw_repeat, remaining_press) = ui.input(|input| {
+                    let raw_repeat = input
+                        .raw
+                        .events
+                        .iter()
+                        .any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: true, .. }));
+                    let remaining_press =
+                        input.events.iter().any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, .. }));
+                    (raw_repeat, remaining_press)
                 });
+                if raw_repeat {
+                    assert!(!remaining_press, "Craft must withdraw the held Enter before the dialog host");
+                    observed_repeat = true;
+                }
             }
             host.run(ui);
         },
