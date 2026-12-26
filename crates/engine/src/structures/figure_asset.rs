@@ -20,7 +20,7 @@ enum Spelling {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Error {
+pub(crate) enum Error {
     TooLarge,
     InvalidOffset,
     UnsupportedLine,
