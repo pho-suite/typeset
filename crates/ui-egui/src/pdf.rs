@@ -2436,6 +2436,9 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
 }
 
 #[cfg(test)]
+mod fac2a_baseline_qa;
+
+#[cfg(test)]
 mod multipage_qa;
 
 #[test]
