@@ -10662,6 +10662,12 @@ mod visual_formula;
 #[path = "tests_a5.rs"]
 mod a5;
 
+#[path = "tests_fac1b1.rs"]
+mod fac1b1;
+
+#[path = "tests_fac1b1_event.rs"]
+mod fac1b1_event;
+
 #[cfg(target_os = "linux")]
 #[path = "tests_visual_asset.rs"]
 mod visual_asset;

@@ -57,6 +57,7 @@ pub mod review_exchange;
 pub mod review_exchange_store;
 mod review_source;
 mod rewrite;
+mod save_event;
 mod search;
 mod setup;
 mod slides;
@@ -69,6 +70,9 @@ mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
 pub use review_source::{ReviewEditToken, ReviewProjectGuard, publish_legacy_review_export, read_review_state_file};
+// Typed in-process UI Save route, not a public command/transport.
+#[doc(hidden)]
+pub use save_event::{VerifiedSaveEvent, VerifiedSaveOrigin, VerifiedSaveOutcome};
 pub use search::{PatternError, SearchHit, SearchReport};
 
 #[derive(Debug, thiserror::Error)]
@@ -320,6 +324,8 @@ pub struct Session {
     queued_build: Option<(Arc<build_publication::Authority>, BuildRun)>,
     /// Distinguishes every successful project activation, including reopen.
     build_activation: Arc<()>,
+    /// At most the current completed positive Save notification can be consumed.
+    verified_save_event: Option<Arc<save_event::Identity>>,
     /// A partial or unverified canonical publication cannot authorize PDF or SyncTeX.
     build_publication_unverified: bool,
     /// Citation counts per unopened file, kept until its mtime/length changes.
@@ -400,6 +406,7 @@ impl Default for Session {
             forge_job: None,
             queued_build: None,
             build_activation: Arc::new(()),
+            verified_save_event: None,
             build_publication_unverified: false,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
@@ -512,6 +519,7 @@ impl Session {
         let conflicts = docs.iter().filter(|(conflict, _)| *conflict).count();
         let changed = !docs.is_empty();
         self.recovery.as_mut().ok_or(EngineError::NoProject)?.pending.clear();
+        self.verified_save_event = None;
         if reference.is_some() {
             self.local_reference = reference;
         }
@@ -1693,6 +1701,7 @@ impl Session {
         }
         self.current_build = None;
         self.build_activation = Arc::new(());
+        self.verified_save_event = None;
         self.build_publication_unverified = false;
         self.build_progress = None;
         self.history = self.history_base.as_deref().and_then(|base| history::History::open(base, project.root()).ok());
@@ -1964,6 +1973,7 @@ impl Session {
         if disk != theirs {
             return Err(EngineError::SourceChanged(document.path.clone()));
         }
+        self.verified_save_event = None;
         self.write_dirty_document(index, Some(theirs))?;
         self.capture_history();
         Ok(true)
@@ -1989,20 +1999,30 @@ impl Session {
     }
 
     pub fn save_active(&mut self) -> Result<()> {
+        self.verified_save_event = None;
         let index = self.active.ok_or(EngineError::NoProject)?;
         self.save_document(index)
     }
 
     /// Saves one document and takes a history snapshot (an explicit save, as Ctrl+S).
     pub fn save_document(&mut self, index: usize) -> Result<()> {
+        self.verified_save_event = None;
+        self.save_document_written(index).map(|_| ())
+    }
+
+    // Preserve the actual positive checked-write result through the existing
+    // recovery checkpoint. Neither estimating from dirty/revision nor running
+    // a second save establishes a verified Save notification.
+    fn save_document_written(&mut self, index: usize) -> Result<bool> {
         let reference =
             self.local_reference_pending_path().filter(|path| self.documents.get(index).is_some_and(|doc| doc.path == *path)).map(Path::to_path_buf);
-        if self.write_dirty_document(index, None)? {
+        let written = self.write_dirty_document(index, None)?;
+        if written {
             self.capture_history();
         }
         match (reference, self.checkpoint_recovery()) {
             (Some(path), Err(error)) if self.local_reference.is_none() => Err(self.reference_save_partial(path, Some(error), None)),
-            (_, result) => result,
+            (_, result) => result.map(|()| written),
         }
     }
 
@@ -2320,6 +2340,7 @@ impl Session {
 
     /// Saves every edited document and takes one history snapshot for them all.
     pub fn save_all(&mut self) -> Result<usize> {
+        self.verified_save_event = None;
         let (saved, result) = self.write_all_dirty();
         if saved > 0 {
             self.capture_history();
@@ -2391,6 +2412,7 @@ impl Session {
 
     /// Autosave ordinary edits without publishing recovered buffers before explicit Save.
     pub fn autosave_except(&mut self, excluded: &[PathBuf]) -> Result<usize> {
+        self.verified_save_event = None;
         if let Some(error) = self.reference_cleanup_error() {
             return Err(error);
         }
@@ -2644,6 +2666,8 @@ impl Session {
     }
 
     fn start_build_run(&mut self, run: BuildRun) -> Result<u64> {
+        // A fresh explicit request is not a replay of a Save notification.
+        self.verified_save_event = None;
         let id = self.next_id;
         let next = id.checked_add(1).ok_or_else(|| EngineError::Io("build request identity exhausted".into()))?;
         let authority = build_publication::Authority::new(self, id).map_err(|error| EngineError::Io(error.to_string()))?;
@@ -2788,6 +2812,7 @@ impl Session {
 
     pub fn cancel_build(&mut self) -> bool {
         if let Some(job) = &self.job {
+            self.verified_save_event = None;
             job.cancel.store(true, Ordering::Relaxed);
             self.queued_build = None;
             self.current_build = None;
@@ -3893,6 +3918,7 @@ impl Session {
                     return Err(EngineError::Io("this project is not a Git repository".into()));
                 }
                 git::switch_branch(&root, &name).map_err(EngineError::Io)?;
+                self.verified_save_event = None;
                 for index in 0..self.documents.len() {
                     let _ = self.reload_clean_document(index);
                 }
@@ -4169,6 +4195,7 @@ impl Session {
                 {
                     recovery.finish_reference_checkpoint();
                 }
+                self.verified_save_event = None;
                 Ok(json!({ "discarded": pending.len() }))
             }
             "recovery.checkpoint" => {
