@@ -5,7 +5,7 @@
 //! directly remain on the egui modal host until their state is moved here.
 
 use egui::Ui;
-use pho_typeset_engine::table_boundary::{TableCellTarget, TableEditOperation, TableEditStamp};
+use pho_typeset_engine::table_boundary::{CaptionEditStamp, TableCellTarget, TableEditOperation, TableEditStamp};
 use pho_ui::contract::{Bind, Entry, ShowContainer as _};
 use pho_ui::dialog::{Dialog, DialogId, DialogResult, StackDialog, dialog_id};
 
@@ -17,6 +17,7 @@ use crate::{
 };
 
 pub(crate) const TEMPLATE: &str = "template";
+pub(crate) const VISUAL_CAPTION: &str = "visual-caption";
 
 pub(crate) fn suggestion_diff(original: &str, replacement: &str) -> String {
     crate::diff::lines(original, replacement)
@@ -171,6 +172,12 @@ pub(crate) enum AppDialog {
         focus_cell: bool,
         paste: String,
         paste_error: Option<String>,
+    },
+    VisualCaption {
+        stamp: CaptionEditStamp,
+        text: String,
+        focus: bool,
+        undo_available: bool,
     },
     Snippets {
         list: Vec<crate::snippets_store::Snippet>,
@@ -389,6 +396,7 @@ impl AppDialog {
             AppDialog::ReplaceInProject { .. } | AppDialog::ReplaceMatches { .. } => "replace-project",
             AppDialog::Headings { .. } => "headings",
             AppDialog::TableCells { .. } => "table-cells",
+            AppDialog::VisualCaption { .. } => VISUAL_CAPTION,
             AppDialog::Snippets { .. } => "snippets",
             AppDialog::Comments { .. } => "comments",
             AppDialog::VersionedComments { .. }
@@ -446,6 +454,7 @@ impl AppDialog {
             AppDialog::ReplaceInProject { .. } | AppDialog::ReplaceMatches { .. } => t("Replace in open files").to_owned(),
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
             AppDialog::TableCells { .. } => t("Table cells").to_owned(),
+            AppDialog::VisualCaption { .. } => t("Edit caption").to_owned(),
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
             AppDialog::Comments { copy_only: true, .. } => t("Comment copy (read only)").to_owned(),
             AppDialog::Comments { .. } => t("Comments").to_owned(),
@@ -651,6 +660,8 @@ pub(crate) enum AppDialogResult {
         scope: Option<std::ops::Range<usize>>,
     },
     UndoTableEdit(TableEditStamp, Option<std::ops::Range<usize>>),
+    VisualCaptionApply(CaptionEditStamp, String),
+    UndoVisualCaption(CaptionEditStamp),
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize, Option<crate::review_runtime::Scope>),
@@ -744,6 +755,7 @@ impl AppDialogResult {
             AppDialogResult::ReplaceProject(..) | AppDialogResult::ReplaceSelected { .. } => "replace-project",
             AppDialogResult::RenameHeading { .. } => "headings",
             AppDialogResult::TableEdit { .. } | AppDialogResult::UndoTableEdit(..) => "table-cells",
+            AppDialogResult::VisualCaptionApply(..) | AppDialogResult::UndoVisualCaption(..) => VISUAL_CAPTION,
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(..) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
             AppDialogResult::CommentJump(..)
@@ -3098,6 +3110,31 @@ impl AppDialog {
                     }
                 } else {
                     ui.label(egui::RichText::new(t("Choose a cell to edit its text.")).small().weak());
+                }
+            }
+            AppDialog::VisualCaption { stamp, text, focus, undo_available } => {
+                ui.label(egui::RichText::new(t("Caption edits remain in the buffer until explicit Save.")).small().weak());
+                if *undo_available && crate::components::button(ui, t("Undo caption edit"), crate::components::Kind::Secondary).clicked() {
+                    result = Some(AppDialogResult::UndoVisualCaption(stamp.clone()));
+                }
+                ui.label(t("Caption"));
+                crate::components::field(
+                    ui,
+                    t("Caption"),
+                    text,
+                    crate::components::FieldOptions { fill: true, focus: std::mem::take(focus), ..Default::default() },
+                );
+                if result.is_none() {
+                    let ready = !text.is_empty() && *text != stamp.scope().text;
+                    let (cancel, apply) = crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);
+                    if cancel.clicked() {
+                        cancelled = true;
+                    }
+                    if apply.clicked() && ready {
+                        // No trimming or normalization. The sealed pure plan
+                        // encodes plain text and validates exact source bytes.
+                        result = Some(AppDialogResult::VisualCaptionApply(stamp.clone(), text.clone()));
+                    }
                 }
             }
             AppDialog::Snippets { list, name, body, selected, focus, dirty } => {

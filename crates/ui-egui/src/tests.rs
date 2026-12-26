@@ -9914,3 +9914,6 @@ fn table_modal_accesskit_cancel_apply_and_undo() {
 
 #[path = "tests_visual_table.rs"]
 mod visual_table;
+
+#[path = "tests_visual_caption.rs"]
+mod visual_caption;

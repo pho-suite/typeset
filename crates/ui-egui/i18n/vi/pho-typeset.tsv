@@ -1433,6 +1433,16 @@
 	Table edits remain in the buffer until explicit Save.	Chỉnh sửa bảng chỉ nằm trong bộ đệm cho tới khi bạn chủ động Lưu.
 	Undo table edit	Hoàn tác chỉnh sửa bảng
 	Edit table cells	Sửa ô trong bảng
+	Edit caption	Sửa chú thích hình
+	Figure (preview unavailable)	Hình (không có xem trước)
+	Undo caption edit	Hoàn tác sửa chú thích
+	Caption edits remain in the buffer until explicit Save.	Chỉnh sửa chú thích chỉ nằm trong bộ đệm cho tới khi bạn chủ động Lưu.
+	Caption edit refused: {error}	Đã từ chối sửa chú thích: {error}
+	Caption updated. Save explicitly.	Đã sửa chú thích. Hãy chủ động Lưu.
+	Caption is unchanged.	Chú thích không thay đổi.
+	The caption edit can no longer be undone.	Không thể hoàn tác chỉnh sửa chú thích này nữa.
+	Undid caption edit.	Đã hoàn tác chỉnh sửa chú thích.
+	The visual source changed. Click its edit button again.	Nguồn Visual đã thay đổi. Hãy nhấn lại nút sửa.
 	The visual table changed. Click its table button again.	Bảng Visual đã thay đổi. Hãy nhấn lại nút của bảng.
 	This table edit is not supported in Visual. Edit the source in Code.	Visual không hỗ trợ chỉnh sửa bảng này. Hãy sửa mã nguồn trong Code.
 	Table edit refused: {error}	Đã từ chối chỉnh sửa bảng: {error}

@@ -29,7 +29,7 @@ fn own_line_suffix(source: &str, at: usize) -> bool {
 
 // Check a bounded, known control's required arguments using the same lexer.
 // Do not let a missing/optional argument consume a later environment token.
-fn known_arguments(source: &str, end: usize, groups: usize, star: bool, optional: bool) -> bool {
+pub(crate) fn known_arguments(source: &str, end: usize, groups: usize, star: bool, optional: bool) -> bool {
     let mut line = source[end..].split('\n').next().unwrap_or_default();
     if line.len() > MAX_ARGUMENT_LINE {
         return false;
@@ -58,7 +58,7 @@ fn known_arguments(source: &str, end: usize, groups: usize, star: bool, optional
     true
 }
 
-fn known_control(source: &str, token: &tex_lexer::Token) -> bool {
+pub(crate) fn known_control(source: &str, token: &tex_lexer::Token) -> bool {
     let command = &source[token.start..token.end];
     match command {
         // Known complete single-argument controls, including simple display
@@ -82,7 +82,7 @@ fn known_control(source: &str, token: &tex_lexer::Token) -> bool {
 // The shared lexer masks literal/math spans for structural scanning. Its
 // recovery-oriented spans are not necessarily complete editable context:
 // verify the exact inert wrapper here, not an optimistic token kind.
-fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
+pub(crate) fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
     let raw = &source[token.start..token.end];
     if let Some(rest) = raw.strip_prefix("\\verb") {
         let rest = rest.strip_prefix('*').unwrap_or(rest);
@@ -114,7 +114,7 @@ fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
     close > token.start + opening.len() + arguments.len() && raw.contains('\n')
 }
 
-fn safe_literal_math(raw: &str) -> bool {
+pub(crate) fn safe_literal_math(raw: &str) -> bool {
     let body = if raw.starts_with("$$") {
         raw.strip_prefix("$$").and_then(|rest| rest.strip_suffix("$$"))
     } else {
@@ -123,7 +123,7 @@ fn safe_literal_math(raw: &str) -> bool {
     body.is_some_and(|body| !body.trim().is_empty() && !body.contains(['$', '{', '}', '#', '%', '\\', '&', '\r', '\n']))
 }
 
-fn safe_direct_wrapper(source: &str, token: &tex_lexer::Token, env: &str) -> bool {
+pub(crate) fn safe_direct_wrapper(source: &str, token: &tex_lexer::Token, env: &str) -> bool {
     if !own_line_prefix(source, token.start) {
         return false;
     }

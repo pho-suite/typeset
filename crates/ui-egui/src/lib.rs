@@ -705,6 +705,12 @@ struct TableUndo {
     visual: Option<VisualTableUndoScope>,
 }
 
+#[derive(Clone)]
+struct CaptionUndo {
+    receipt: pho_typeset_engine::table_boundary::CaptionEditReceipt,
+    was_excluded: bool,
+}
+
 pub struct PhoTypesetApp {
     session: Session,
     screen: Screen,
@@ -875,6 +881,7 @@ pub struct PhoTypesetApp {
     /// Restored drafts wait for an explicit Save; autosave must not publish them.
     recovery_autosave: std::collections::HashSet<PathBuf>,
     table_undo: Option<TableUndo>,
+    caption_undo: Option<CaptionUndo>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.
@@ -1139,6 +1146,7 @@ impl PhoTypesetApp {
             recovery_tabs: Default::default(),
             recovery_autosave: Default::default(),
             table_undo: None,
+            caption_undo: None,
             workspace_error: None,
             external_check_due: None,
             external_notified: std::collections::HashSet::new(),
@@ -1377,6 +1385,7 @@ impl PhoTypesetApp {
         self.recovery_tabs.clear();
         self.recovery_autosave.clear();
         self.table_undo = None;
+        self.caption_undo = None;
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
         self.workspace_pdf_pending = None;

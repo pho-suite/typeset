@@ -82,6 +82,11 @@ impl Assets {
         &self.ready
     }
 
+    #[cfg(test)]
+    pub(crate) fn has_graphic_request(&self) -> bool {
+        self.wanted.iter().chain(self.known.iter()).any(|asset| matches!(asset, Asset::Graphic(_)))
+    }
+
     pub(crate) fn errors(&self) -> impl Iterator<Item = &str> {
         self.errors.iter().filter(|(asset, _)| self.wanted.contains(*asset)).map(|(_, error)| error.as_str())
     }

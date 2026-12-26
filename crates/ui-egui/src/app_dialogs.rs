@@ -707,6 +707,11 @@ impl PhoTypesetApp {
         while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
             self.apply_dialog(ui.ctx(), result, key.as_deref());
         }
+        // A replaced or dismissed caption modal must not retain authority.
+        // Apply/Undo reopen a fresh stamped modal before this check.
+        if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_CAPTION) {
+            self.session.cancel_caption_edit();
+        }
     }
 
     pub(crate) fn apply_file_action(&mut self, mut state: FileActionState) {
@@ -1227,6 +1232,57 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())])),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualCaptionApply(stamp, text)) => {
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_caption_edit();
+                    self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+                    return;
+                }
+                match self.session.apply_caption_edit(&stamp, &text) {
+                    Ok(Some(receipt)) => {
+                        let path = receipt.path().to_owned();
+                        let was_excluded = !self.recovery_autosave.insert(path.clone());
+                        let scope = receipt.after_scope().clone();
+                        self.caption_undo = Some(CaptionUndo { receipt, was_excluded });
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_caption_scope(&scope);
+                        self.notify(i18n::t("Caption updated. Save explicitly."));
+                    }
+                    Ok(None) => {
+                        self.open_visual_caption_scope(stamp.scope());
+                        self.notify(i18n::t("Caption is unchanged."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoVisualCaption(stamp)) => {
+                let Some(CaptionUndo { receipt, was_excluded }) = self.caption_undo.clone() else {
+                    self.session.cancel_caption_edit();
+                    self.notify_error(i18n::t("The caption edit can no longer be undone."));
+                    return;
+                };
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_caption_edit();
+                    self.notify_error(i18n::t("The caption edit can no longer be undone."));
+                    return;
+                }
+                match self.session.undo_caption_edit(&stamp, &receipt) {
+                    Ok(()) => {
+                        let path = receipt.path().to_owned();
+                        if !was_excluded || self.session.active_document().is_some_and(|doc| !doc.dirty) {
+                            self.recovery_autosave.remove(&path);
+                        }
+                        let scope = receipt.before_scope().clone();
+                        self.caption_undo = None;
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_caption_scope(&scope);
+                        self.notify(i18n::t("Undid caption edit."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameHeading { start, end, original, title }) => {
                 match self
                     .session
@@ -1675,6 +1731,7 @@ impl PhoTypesetApp {
                     self.review_runtime.cancel_slot();
                     self.review.invalidate();
                 }
+                Some(dialogs::VISUAL_CAPTION) => self.session.cancel_caption_edit(),
                 Some(dialogs::TEMPLATE) => self.template_open = false,
                 Some(dialogs::SYMBOL) => self.symbol_open = false,
                 Some(dialogs::ABOUT) => self.about_open = false,

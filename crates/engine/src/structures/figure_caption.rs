@@ -7,7 +7,6 @@
 //! project/root identity, open epoch and revision, and consume its UI grant.
 
 use crate::tex_lexer::{self, TokenKind};
-use std::ops::Range;
 
 const MAX_SOURCE_BYTES: usize = 256 * 1024;
 const MAX_MARKER_STARTS: usize = 256;
@@ -16,7 +15,7 @@ const MAX_CAPTION_BYTES: usize = 4 * 1024;
 const MAX_CAPTIONS: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Error {
+pub(crate) enum Error {
     TooLarge,
     AmbiguousSource,
     UnsupportedFigure,
@@ -24,14 +23,7 @@ enum Error {
     StaleSource,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Caption {
-    figure: Range<usize>,
-    /// Editable payload only, not the braces or surrounding horizontal spaces.
-    body: Range<usize>,
-    /// The decoded plain text that is safe to show in an edit field.
-    text: String,
-}
+use crate::table_boundary::VisualCaptionScope as Caption;
 
 /// Inert read-only snapshot. No identity or permission is implied by this
 /// structure; the later shared Session scope must supply that authority.
@@ -70,7 +62,19 @@ impl ReviewedCaptions {
         let expected_end = old.body.start + replacement.len();
         let expected_figure_end = old.figure.end - old.body.len() + replacement.len();
         let next = scan(&after)?.into_iter().find(|caption| caption.figure.start == figure_start).ok_or(Error::UnsupportedFigure)?;
-        if next.body != (old.body.start..expected_end) || next.figure != (old.figure.start..expected_figure_end) || next.text != text {
+        // The graphic line may follow the edited caption. Its exact raw
+        // byte extent changes by the payload delta only in that case.
+        let expected_graphic = if old.body.end <= old.graphic_line.start {
+            old.graphic_line.start - old.body.len() + replacement.len()..old.graphic_line.end - old.body.len() + replacement.len()
+        } else {
+            old.graphic_line.clone()
+        };
+        if next.body != (old.body.start..expected_end)
+            || next.figure != (old.figure.start..expected_figure_end)
+            || next.graphic_line != expected_graphic
+            || next.detokenized != old.detokenized
+            || next.text != text
+        {
             return Err(Error::UnsupportedCaption);
         }
         Ok(CaptionPlan { before: self.source.clone(), after: Some(after) })
@@ -443,24 +447,28 @@ fn literal_path(path: &str) -> bool {
         })
 }
 
-fn graphic_line(line: &str) -> bool {
-    let Some(rest) = line.strip_prefix("\\includegraphics") else { return false };
+fn graphic_kind(line: &str) -> Option<bool> {
+    let rest = line.strip_prefix("\\includegraphics")?;
     let mut rest = skip_horizontal(rest);
     if rest.starts_with('[') {
-        let Some((options, tail)) = bracket(rest) else { return false };
+        let (options, tail) = bracket(rest)?;
         if !width(options) {
-            return false;
+            return None;
         }
         rest = skip_horizontal(tail);
     }
-    let Some((path, tail)) = group(rest) else { return false };
-    let path = if let Some(inner) = path.strip_prefix("\\detokenize") {
-        let Some((value, "")) = group(inner) else { return false };
-        value
+    let (path, tail) = group(rest)?;
+    let (path, detokenized) = if let Some(inner) = path.strip_prefix("\\detokenize") {
+        let (value, "") = group(inner)? else { return None };
+        (value, true)
     } else {
-        path
+        (path, false)
     };
-    literal_path(path) && tail_is_inert(tail)
+    (literal_path(path) && tail_is_inert(tail)).then_some(detokenized)
+}
+
+fn graphic_line(line: &str) -> bool {
+    graphic_kind(line).is_some()
 }
 
 fn label_line(line: &str) -> bool {
@@ -494,13 +502,14 @@ fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Opt
     }
 
     let mut offset = first_end + 1;
-    let mut graphic = false;
+    let mut graphic = None;
     let mut centering = false;
     let mut label = false;
     let mut caption = None;
     for raw in source[offset..last_start].split_inclusive('\n') {
-        let line = raw.strip_suffix('\n').unwrap_or(raw);
-        let line = line_without_cr(line);
+        let physical = raw.strip_suffix('\n').unwrap_or(raw);
+        let graphic_line_extent = offset..offset + physical.len();
+        let line = line_without_cr(physical);
         let content = skip_horizontal(line);
         let content_offset = offset + line.len() - content.len();
         offset += raw.len();
@@ -513,10 +522,10 @@ fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Opt
             }
             centering = true;
         } else if content.starts_with("\\includegraphics") {
-            if graphic || !graphic_line(content) {
+            if graphic.is_some() {
                 return None;
             }
-            graphic = true;
+            graphic = Some((graphic_line_extent, graphic_kind(content)?));
         } else if content.starts_with("\\label") {
             if label || !label_line(content) {
                 return None;
@@ -536,12 +545,127 @@ fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Opt
             let leading = payload.len() - payload.trim_start_matches(horizontal).len();
             let body_start = content_offset + content.len() - group_text.len() + 1 + leading;
             let text = decode(trimmed).ok()?;
-            caption = Some(Caption { figure: begin..end, body: body_start..body_start + trimmed.len(), text });
+            caption = Some((body_start..body_start + trimmed.len(), text));
         } else {
             return None;
         }
     }
-    graphic.then_some(caption).flatten()
+    let (body, text) = caption?;
+    let (graphic_line, detokenized) = graphic?;
+    Some(Caption { figure: begin..end, graphic_line, detokenized, body, text })
+}
+
+// Production eligibility is deliberately stricter than the historical pure
+// planner. In particular, a recovery lexer token is not proof of inertness.
+// Reuse the tested FP4a1 lexical guards; do not interpret macro semantics.
+fn runtime_context(source: &str) -> Result<(), Error> {
+    use crate::tables::visual_context::{known_arguments, known_control, safe_direct_wrapper, safe_literal, safe_literal_math};
+
+    screen_source(source)?;
+    if source.bytes().filter(|byte| *byte == b'\\').count() > 2048
+        || source.chars().any(|ch| ch.is_control() && !matches!(ch, '\r' | '\n' | '\t'))
+        || source.match_indices('\r').any(|(at, _)| !source[at..].starts_with("\r\n"))
+    {
+        return Err(Error::AmbiguousSource);
+    }
+    let mut depth = 0usize;
+    let mut square = 0usize;
+    for token in &tex_lexer::lex(source).tokens {
+        if usize::try_from(token.depth).ok() != Some(depth) {
+            return Err(Error::AmbiguousSource);
+        }
+        let raw = &source[token.start..token.end];
+        match token.kind {
+            TokenKind::OpenBrace => depth += 1,
+            TokenKind::CloseBrace => depth = depth.checked_sub(1).ok_or(Error::AmbiguousSource)?,
+            TokenKind::Text => {
+                for ch in raw.chars() {
+                    match ch {
+                        '[' if depth == 0 => square += 1,
+                        ']' if depth == 0 => square = square.checked_sub(1).ok_or(Error::AmbiguousSource)?,
+                        '$' | '#' => return Err(Error::AmbiguousSource),
+                        _ => (),
+                    }
+                }
+            }
+            TokenKind::Verbatim if !safe_literal(source, token) => return Err(Error::AmbiguousSource),
+            TokenKind::Math(_) if !safe_literal_math(raw) => return Err(Error::AmbiguousSource),
+            TokenKind::Command => {
+                let supported = match raw {
+                    "\\includegraphics" => {
+                        trim_horizontal(&source[line_start(source, token.start)..token.start]).is_empty()
+                            && graphic_line(line_without_cr(&source[token.start..line_end(source, token.end)]))
+                    }
+                    "\\detokenize" => known_arguments(source, token.end, 1, false, false),
+                    "\\linewidth" | "\\textwidth" => square > 0,
+                    "\\textbackslash" | "\\textasciitilde" | "\\textasciicircum" => source[token.end..].starts_with("{}"),
+                    _ => known_control(source, token),
+                };
+                if !supported || forbidden_command(raw) {
+                    return Err(Error::AmbiguousSource);
+                }
+            }
+            TokenKind::EnvironmentBegin | TokenKind::EnvironmentEnd => {
+                let open = token.kind == TokenKind::EnvironmentBegin;
+                let name = token_environment(raw, if open { "\\begin{" } else { "\\end{" }).ok_or(Error::AmbiguousSource)?;
+                if depth != 0 || square != 0 {
+                    return Err(Error::AmbiguousSource);
+                }
+                let line_tail = &source[token.end..line_end(source, token.end)];
+                let own_line = trim_horizontal(&source[line_start(source, token.start)..token.start]).is_empty();
+                let supported = match name {
+                    // A valid figure may carry an ordinary placement and inert
+                    // comments on its raw opening/closing lines.
+                    "document" => own_line && tail_is_inert(line_tail),
+                    "figure" | "figure*" if open => {
+                        let tail = skip_horizontal(line_tail);
+                        own_line
+                            && if tail.starts_with('[') {
+                                bracket(tail).is_some_and(|(position, rest)| placement(position) && tail_is_inert(rest))
+                            } else {
+                                tail_is_inert(tail)
+                            }
+                    }
+                    "figure" | "figure*" => own_line && tail_is_inert(line_tail),
+                    "table" | "table*" => safe_direct_wrapper(source, token, name),
+                    "tabular" if open => known_arguments(source, token.end, 1, false, false),
+                    "tabular" | "center" | "itemize" | "enumerate" | "description" | "quote" | "quotation" => own_line && tail_is_inert(line_tail),
+                    _ => false,
+                };
+                if !supported {
+                    return Err(Error::AmbiguousSource);
+                }
+            }
+            _ => (),
+        }
+    }
+    if depth != 0 || square != 0 {
+        return Err(Error::AmbiguousSource);
+    }
+    Ok(())
+}
+
+fn runtime_review(source: &str) -> Result<ReviewedCaptions, Error> {
+    runtime_context(source)?;
+    ReviewedCaptions::new(source)
+}
+
+/// Exact source-only candidates for the application. No asset access.
+pub(crate) fn runtime_captions(source: &str) -> Vec<Caption> {
+    runtime_review(source).map_or_else(|_| Vec::new(), |review| review.captions().to_vec())
+}
+
+/// Validate the exact original descriptor and entire prospective pure plan.
+/// Keep the stronger runtime context check on the actual output as well.
+pub(crate) fn runtime_plan(source: &str, expected: &Caption, text: &str) -> Result<Option<(String, Caption)>, Error> {
+    let review = runtime_review(source)?;
+    if !review.captions().contains(expected) {
+        return Err(Error::StaleSource);
+    }
+    let Some(after) = review.plan(expected.figure.start, text)?.apply(source)? else { return Ok(None) };
+    let next =
+        runtime_review(&after)?.captions.into_iter().find(|caption| caption.figure.start == expected.figure.start).ok_or(Error::UnsupportedFigure)?;
+    Ok(Some((after, next)))
 }
 
 #[cfg(test)]
@@ -750,6 +874,49 @@ mod tests {
         assert!(scan(&oversized).unwrap().is_empty());
         assert_eq!(scan(&"a".repeat(MAX_SOURCE_BYTES + 1)), Err(Error::TooLarge));
         assert_eq!(scan(&"$".repeat(MAX_MARKER_STARTS + 1)), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn visual_caption_runtime_exact_graphic_line_and_prospective_scope() {
+        let first = SIMPLE.replace("Old", "Tiếng Việt").replace("\n", "\r\n");
+        let second = "\\begin{figure}\r\n  \\caption{Tiếng Việt}\r\n  \\includegraphics{figures/plot_1.png} % untouched\r\n\\end{figure}\r\n";
+        let source = format!("Mở đầu\r\n{first}{second}");
+        let candidates = runtime_captions(&source);
+        assert_eq!(candidates.len(), 2);
+        assert!(source[candidates[0].graphic_line.clone()].ends_with('\r'));
+        assert!(source[candidates[1].graphic_line.clone()].contains("% untouched"));
+        let (after, next) = runtime_plan(&source, &candidates[1], "Đo 3% & #2").unwrap().unwrap();
+        assert_eq!(&after[..candidates[1].figure.start], &source[..candidates[1].figure.start]);
+        assert_eq!(&after[next.graphic_line.clone()], &source[candidates[1].graphic_line.clone()]);
+        assert_ne!(next.graphic_line.start, candidates[1].graphic_line.start);
+        assert_eq!(next.text, "Đo 3% & #2");
+        assert!(runtime_plan(&source, &next, "stale").is_err());
+        assert!(runtime_plan(&source, &candidates[1], "Tiếng Việt").unwrap().is_none());
+        assert!(runtime_plan(&source, &candidates[1], " leading").is_err());
+    }
+
+    #[test]
+    fn visual_caption_runtime_refuses_ambiguous_neighbors_before_control_is_shown() {
+        for prefix in [
+            "\\verb|unclosed",
+            "\\verbatim|prefix|",
+            "\\verb*aXa",
+            "\\begin{verbatim}\ntext \\end{verbatim}",
+            "\\begin{lstlisting}[escapeinside=xx]\ntext\n\\end{lstlisting}",
+            "\\begin{verbatim}\ntext",
+            "$x{$",
+            "$\\gdef\\x{}$",
+            "\\documentclass",
+            "\\unknown",
+            "\\section[",
+            "\\begin{document} trailing",
+        ] {
+            assert!(runtime_captions(&format!("{prefix}\n{SIMPLE}")).is_empty(), "{prefix:?}");
+        }
+        let inert = format!("\\verb|literal|\n$1+2$\n\\begin{{verbatim}}\ntext\n\\end{{verbatim}}\n{SIMPLE}");
+        assert_eq!(runtime_captions(&inert).len(), 1);
+        let doc = format!("\\documentclass{{article}}\n\\begin{{document}} % body\n{SIMPLE}\\end{{document}}\n");
+        assert_eq!(runtime_captions(&doc).len(), 1);
     }
 
     #[test]
