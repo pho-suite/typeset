@@ -9921,3 +9921,7 @@ mod visual_caption;
 #[cfg(target_os = "linux")]
 #[path = "tests_visual_asset.rs"]
 mod visual_asset;
+
+#[cfg(target_os = "linux")]
+#[path = "tests_visual_asset_edit.rs"]
+mod visual_asset_edit;

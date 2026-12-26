@@ -711,6 +711,12 @@ struct CaptionUndo {
     was_excluded: bool,
 }
 
+#[derive(Clone)]
+struct AssetUndo {
+    receipt: pho_typeset_engine::table_boundary::AssetEditReceipt,
+    was_excluded: bool,
+}
+
 pub struct PhoTypesetApp {
     session: Session,
     screen: Screen,
@@ -882,6 +888,7 @@ pub struct PhoTypesetApp {
     recovery_autosave: std::collections::HashSet<PathBuf>,
     table_undo: Option<TableUndo>,
     caption_undo: Option<CaptionUndo>,
+    asset_undo: Option<AssetUndo>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.
@@ -1147,6 +1154,7 @@ impl PhoTypesetApp {
             recovery_autosave: Default::default(),
             table_undo: None,
             caption_undo: None,
+            asset_undo: None,
             workspace_error: None,
             external_check_due: None,
             external_notified: std::collections::HashSet::new(),
@@ -1386,6 +1394,7 @@ impl PhoTypesetApp {
         self.recovery_autosave.clear();
         self.table_undo = None;
         self.caption_undo = None;
+        self.asset_undo = None;
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
         self.workspace_pdf_pending = None;

@@ -5,7 +5,9 @@
 //! directly remain on the egui modal host until their state is moved here.
 
 use egui::Ui;
-use pho_typeset_engine::table_boundary::{CaptionEditStamp, TableCellTarget, TableEditOperation, TableEditStamp};
+use pho_typeset_engine::table_boundary::{
+    AssetEditStamp, AssetSelectionToken, CaptionEditStamp, TableCellTarget, TableEditOperation, TableEditStamp,
+};
 use pho_ui::contract::{Bind, Entry, ShowContainer as _};
 use pho_ui::dialog::{Dialog, DialogId, DialogResult, StackDialog, dialog_id};
 
@@ -18,6 +20,7 @@ use crate::{
 
 pub(crate) const TEMPLATE: &str = "template";
 pub(crate) const VISUAL_CAPTION: &str = "visual-caption";
+pub(crate) const VISUAL_ASSET: &str = "visual-asset";
 
 pub(crate) fn suggestion_diff(original: &str, replacement: &str) -> String {
     crate::diff::lines(original, replacement)
@@ -176,6 +179,14 @@ pub(crate) enum AppDialog {
     VisualCaption {
         stamp: CaptionEditStamp,
         text: String,
+        focus: bool,
+        undo_available: bool,
+    },
+    VisualAsset {
+        stamp: AssetEditStamp,
+        candidates: Vec<String>,
+        filter: String,
+        selected: Option<AssetSelectionToken>,
         focus: bool,
         undo_available: bool,
     },
@@ -397,6 +408,7 @@ impl AppDialog {
             AppDialog::Headings { .. } => "headings",
             AppDialog::TableCells { .. } => "table-cells",
             AppDialog::VisualCaption { .. } => VISUAL_CAPTION,
+            AppDialog::VisualAsset { .. } => VISUAL_ASSET,
             AppDialog::Snippets { .. } => "snippets",
             AppDialog::Comments { .. } => "comments",
             AppDialog::VersionedComments { .. }
@@ -455,6 +467,7 @@ impl AppDialog {
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
             AppDialog::TableCells { .. } => t("Table cells").to_owned(),
             AppDialog::VisualCaption { .. } => t("Edit caption").to_owned(),
+            AppDialog::VisualAsset { .. } => t("Change image").to_owned(),
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
             AppDialog::Comments { copy_only: true, .. } => t("Comment copy (read only)").to_owned(),
             AppDialog::Comments { .. } => t("Comments").to_owned(),
@@ -662,6 +675,10 @@ pub(crate) enum AppDialogResult {
     UndoTableEdit(TableEditStamp, Option<std::ops::Range<usize>>),
     VisualCaptionApply(CaptionEditStamp, String),
     UndoVisualCaption(CaptionEditStamp),
+    VisualAssetSelect(AssetEditStamp, String, String),
+    VisualAssetClear(AssetEditStamp, AssetSelectionToken, String),
+    VisualAssetApply(AssetEditStamp, AssetSelectionToken),
+    UndoVisualAsset(AssetEditStamp),
     Snippets(Vec<crate::snippets_store::Snippet>, Option<String>),
     Comments(Vec<crate::comments_store::Comment>, Option<crate::review_runtime::Scope>),
     CommentApplySuggestion(Vec<crate::comments_store::Comment>, usize, Option<crate::review_runtime::Scope>),
@@ -756,6 +773,10 @@ impl AppDialogResult {
             AppDialogResult::RenameHeading { .. } => "headings",
             AppDialogResult::TableEdit { .. } | AppDialogResult::UndoTableEdit(..) => "table-cells",
             AppDialogResult::VisualCaptionApply(..) | AppDialogResult::UndoVisualCaption(..) => VISUAL_CAPTION,
+            AppDialogResult::VisualAssetSelect(..)
+            | AppDialogResult::VisualAssetClear(..)
+            | AppDialogResult::VisualAssetApply(..)
+            | AppDialogResult::UndoVisualAsset(..) => VISUAL_ASSET,
             AppDialogResult::Snippets(..) => "snippets",
             AppDialogResult::Comments(..) | AppDialogResult::CommentApplySuggestion(..) | AppDialogResult::CommentRejectSuggestion(..) => "comments",
             AppDialogResult::CommentJump(..)
@@ -833,7 +854,7 @@ impl StackDialog for AppDialog {
             // results are dropped.
             if pho_ui::runtime::measure::active(ui.ctx()) {
                 let mut copy = self.clone();
-                if matches!(copy, Self::WordCount { .. } | Self::About) || copy.key() == "project-copy" {
+                if matches!(copy, Self::WordCount { .. } | Self::About | Self::VisualAsset { .. }) || copy.key() == "project-copy" {
                     // Craft can sweep these bodies more than once at different widths
                     // in one pass. Give each measuring copy its own widget IDs;
                     // reset the ordinal each show so measurement IDs remain bounded.
@@ -3136,6 +3157,92 @@ impl AppDialog {
                         result = Some(AppDialogResult::VisualCaptionApply(stamp.clone(), text.clone()));
                     }
                 }
+            }
+            AppDialog::VisualAsset { stamp, candidates, filter, selected, focus, undo_available } => {
+                // Each re-opened selection view owns distinct actual controls;
+                // row IDs also include their exact indexed spelling.
+                ui.push_id(("asset-modal-view", stamp.view_identity()), |ui| {
+                    let width = crate::theme::size::PDF_PANE.min(ui.available_width());
+                    ui.set_min_width(width);
+                    ui.set_max_width(width);
+                    let current = &stamp.scope().path;
+                    ui.add(egui::Label::new(tf("Current image: {path}", &[("path", current)])).truncate()).on_hover_text(current);
+                    ui.label(egui::RichText::new(t("Choose an indexed image. The source changes only on Apply and remains unsaved.")).small().weak());
+                    if *undo_available && crate::components::button(ui, t("Undo image change"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::UndoVisualAsset(stamp.clone()));
+                    }
+                    crate::components::field(
+                        ui,
+                        t("Filter indexed images"),
+                        filter,
+                        crate::components::FieldOptions { fill: true, focus: std::mem::take(focus), ..Default::default() },
+                    );
+                    // No user-entered path authority. Search is a bounded
+                    // case-insensitive ASCII substring of the exact names.
+                    let query = (filter.len() <= 1024).then(|| filter.to_ascii_lowercase());
+                    let matches = |path: &str| query.as_ref().is_some_and(|query| path.to_ascii_lowercase().contains(query));
+                    if result.is_none()
+                        && let Some(token) = selected.as_ref().filter(|token| !matches(token.path()))
+                    {
+                        result = Some(AppDialogResult::VisualAssetClear(stamp.clone(), token.clone(), filter.clone()));
+                    }
+                    let filtered: Vec<_> = candidates.iter().filter(|path| matches(path)).collect();
+                    if filtered.is_empty() {
+                        ui.label(t("No compatible indexed images."));
+                    } else {
+                        let row = crate::theme::size::ROW;
+                        let mut clicked = None;
+                        let mut collision = false;
+                        egui::ScrollArea::vertical().id_salt("indexed-image-list").max_height(row * 7.0).show_rows(
+                            ui,
+                            row,
+                            filtered.len(),
+                            |ui, range| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                for path in &filtered[range] {
+                                    let chosen = selected.as_ref().is_some_and(|token| token.path() == path.as_str());
+                                    let response = ui
+                                        .push_id(("asset-choice", path), |ui| {
+                                            crate::widgets::row(ui, crate::widgets::Row::new(path).selected(chosen)).response
+                                        })
+                                        .inner
+                                        .on_hover_text(path.as_str());
+                                    if response.clicked() {
+                                        if clicked.is_some() {
+                                            collision = true;
+                                        }
+                                        clicked = Some((*path).clone());
+                                    }
+                                }
+                            },
+                        );
+                        if result.is_none()
+                            && !collision
+                            && let Some(path) = clicked
+                        {
+                            result = Some(AppDialogResult::VisualAssetSelect(stamp.clone(), path, filter.clone()));
+                        }
+                    }
+                    if let Some(token) = selected.as_ref() {
+                        ui.add(egui::Label::new(tf("Selected image: {path}", &[("path", token.path())])).truncate()).on_hover_text(token.path());
+                    } else {
+                        ui.label(t("Choose an image from the list."));
+                    }
+                    if result.is_none() {
+                        let ready = selected.as_ref().is_some_and(|token| token.path() != current.as_str());
+                        let (cancel, apply) =
+                            crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);
+                        if cancel.clicked() {
+                            cancelled = true;
+                        }
+                        if apply.clicked()
+                            && ready
+                            && let Some(token) = selected
+                        {
+                            result = Some(AppDialogResult::VisualAssetApply(stamp.clone(), token.clone()));
+                        }
+                    }
+                });
             }
             AppDialog::Snippets { list, name, body, selected, focus, dirty } => {
                 egui::ScrollArea::vertical().id_salt("snippet-list").max_height(180.0).show(ui, |ui| {

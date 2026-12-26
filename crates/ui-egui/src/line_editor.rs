@@ -106,6 +106,8 @@ pub(crate) struct Options<'a> {
     pub structured_activation: Option<pho_typeset_engine::table_boundary::VisualEditActivation>,
     /// Read-free exact renderer context for Linux direct root-main source.
     pub exact_graphics: Option<(u64, pho_typeset_engine::table_boundary::VisualEditActivation)>,
+    /// Sealed explicit selected-asset request installed after checked Apply.
+    pub selected_asset: Option<pho_typeset_engine::asset_boundary::ExactAssetRequest>,
     /// Pictures for Visual's folded formulas and figures that are ready.
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
@@ -169,6 +171,7 @@ const STRUCTURED_ACTION_HEIGHT: f32 = theme::size::SLIM + BLOCK_PAD;
 pub(crate) enum VisualEditTarget {
     Table(Range<usize>),
     Caption(pho_typeset_engine::table_boundary::VisualCaptionScope),
+    Asset(pho_typeset_engine::asset_boundary::VisualAssetScope),
 }
 
 impl VisualEditTarget {
@@ -176,6 +179,7 @@ impl VisualEditTarget {
         match self {
             Self::Table(_) => crate::i18n::t("Edit table cells"),
             Self::Caption(_) => crate::i18n::t("Edit caption"),
+            Self::Asset(_) => crate::i18n::t("Change image"),
         }
     }
 
@@ -183,6 +187,7 @@ impl VisualEditTarget {
         match self {
             Self::Table(extent) => ("table", extent),
             Self::Caption(scope) => ("caption", &scope.graphic_line),
+            Self::Asset(scope) => ("asset", &scope.graphic_line),
         }
     }
 }
@@ -557,7 +562,7 @@ impl LineEditor {
             self.tops.clear();
             self.scan_valid = false;
         }
-        let rescan = !self.scan_valid || !matches!(change, highlight::Change::None);
+        let rescan = !self.scan_valid || !matches!(change, highlight::Change::None) || self.exact_graphics.is_some() != opts.exact_graphics.is_some();
         match change {
             highlight::Change::None => {}
             highlight::Change::Lines { first, old_end, new_len } => {
@@ -577,7 +582,7 @@ impl LineEditor {
         }
         if opts.visual && !opts.typst {
             if rescan {
-                self.rescan(text);
+                self.rescan(text, opts.exact_graphics.is_some());
             }
             if self.exact_graphics != opts.exact_graphics {
                 self.exact_graphics.clone_from(&opts.exact_graphics);
@@ -613,13 +618,14 @@ impl LineEditor {
 
     /// Scans the document again (Visual, LaTeX) and lays out again only the lines whose list place
     /// changed; a change of folds or title lays out everything.
-    fn rescan(&mut self, text: &str) {
-        let scan = crate::visual::scan_latex(text);
+    fn rescan(&mut self, text: &str, asset_actions: bool) {
+        let scan = if asset_actions { crate::visual::scan_latex_asset_actions(text, true) } else { crate::visual::scan_latex(text) };
         if scan.folds != self.scan.folds
             || scan.table_actions != self.scan.table_actions
             || scan.caption_actions != self.scan.caption_actions
             || scan.exact_assets != self.scan.exact_assets
-            || (!scan.exact_assets.is_empty() && scan.edit_source_digest != self.scan.edit_source_digest)
+            || scan.asset_actions != self.scan.asset_actions
+            || ((!scan.exact_assets.is_empty() || !scan.asset_actions.is_empty()) && scan.edit_source_digest != self.scan.edit_source_digest)
             || (&scan.title, &scan.author, &scan.date) != (&self.scan.title, &self.scan.author, &self.scan.date)
         {
             self.galleys.iter_mut().for_each(|slot| *slot = None);
@@ -653,12 +659,13 @@ impl LineEditor {
         self.scan
             .exact_assets
             .keys()
+            .chain(self.scan.asset_actions.keys())
             .any(|line| self.galleys.get(*line).and_then(Option::as_ref).is_some_and(|slot| matches!(slot.block, Some(Block::Picture { .. }))))
     }
 
     fn exact_context(&self, opts: &Options) -> Option<pho_typeset_engine::asset_boundary::ExactAssetContext> {
         let (revision, activation) = opts.exact_graphics.as_ref()?;
-        (!self.scan.exact_assets.is_empty()).then_some(pho_typeset_engine::asset_boundary::ExactAssetContext {
+        (!self.scan.exact_assets.is_empty() || !self.scan.asset_actions.is_empty()).then_some(pho_typeset_engine::asset_boundary::ExactAssetContext {
             revision: *revision,
             activation: activation.clone(),
             source_digest: self.scan.edit_source_digest.clone()?,
@@ -681,6 +688,14 @@ impl LineEditor {
                     })));
                 }
                 Some(Asset::Graphic(path.clone()))
+            }
+            crate::visual::FoldKind::CaptionGraphic => {
+                // A pathless detokenize anchor renders ONLY for a sealed
+                // explicit post-Apply binding of this exact current scope.
+                let selected = opts.selected_asset.as_ref()?;
+                let scope = self.scan.asset_actions.get(&fold.lines.start)?;
+                (scope.detokenized && scope == &selected.scope && self.exact_context(opts).as_ref() == Some(&selected.context))
+                    .then(|| Asset::ExactGraphic(Box::new(selected.clone())))
             }
             _ => None,
         }
@@ -718,7 +733,11 @@ impl LineEditor {
         let mut block = None;
         if let Some((texture, size)) = picture {
             // A figure shows as a thumbnail; a formula at its own size, both within the text width.
-            let limit = if matches!(fold.kind, crate::visual::FoldKind::Graphic { .. }) { vec2(360.0, 240.0) } else { vec2(f32::INFINITY, 400.0) };
+            let limit = if matches!(fold.kind, crate::visual::FoldKind::Graphic { .. } | crate::visual::FoldKind::CaptionGraphic) {
+                vec2(360.0, 240.0)
+            } else {
+                vec2(f32::INFINITY, 400.0)
+            };
             let room = vec2((width - 2.0 * BLOCK_PAD).min(limit.x), limit.y);
             let scale = (room.x / size.x).min(room.y / size.y).min(1.0);
             block = Some(Block::Picture { texture, size: size * scale, formula: matches!(fold.kind, crate::visual::FoldKind::Math { .. }) });
@@ -736,10 +755,13 @@ impl LineEditor {
             Some(Block::Table { heights, .. }) => Some(heights.iter().sum::<f32>() + 2.0 * BLOCK_PAD),
             None => None,
         };
-        // Reserve the same real control row above eligible tables and both
-        // pictured/text-fallback Graphic folds. No new asset request is made.
+        // Reserve separate compact rows for source-bound controls. A
+        // caption and Change image action never share overlapping hitboxes.
         let height = if self.wysiwyg && self.scan.has_edit_action(line) {
-            Some(height.unwrap_or_else(|| galley.rect.height().max(self.row_height)) + STRUCTURED_ACTION_HEIGHT)
+            Some(
+                height.unwrap_or_else(|| galley.rect.height().max(self.row_height))
+                    + STRUCTURED_ACTION_HEIGHT * self.scan.edit_action_count(line) as f32,
+            )
         } else {
             height
         };
@@ -1815,8 +1837,11 @@ impl LineEditor {
         }
     }
 
-    fn structured_action_slot(&self, origin: egui::Pos2, line: usize, width: f32) -> Rect {
-        Rect::from_min_size(pos2(origin.x, origin.y + self.top(line) + BLOCK_PAD / 2.0), vec2(width, theme::size::SLIM))
+    fn structured_action_slot(&self, origin: egui::Pos2, line: usize, width: f32, row: usize) -> Rect {
+        Rect::from_min_size(
+            pos2(origin.x, origin.y + self.top(line) + BLOCK_PAD / 2.0 + row as f32 * STRUCTURED_ACTION_HEIGHT),
+            vec2(width, theme::size::SLIM),
+        )
     }
 
     fn pointer_on_structured_action(&self, pointer: egui::Pos2, origin: egui::Pos2, width: f32) -> bool {
@@ -1826,7 +1851,7 @@ impl LineEditor {
         let line = self.line_at(pointer.y - origin.y);
         self.scan.has_edit_action(line)
             && self.scan.fold_of(line).is_some_and(|fold| self.open_fold != Some(fold))
-            && self.structured_action_slot(origin, line, width).contains(pointer)
+            && (0..self.scan.edit_action_count(line)).any(|row| self.structured_action_slot(origin, line, width, row).contains(pointer))
     }
 
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -2803,20 +2828,26 @@ impl LineEditor {
                 bar = (button.hovered(), button.has_focus());
             }
             let mut block_at = pos2(origin.x, top);
-            let edit_target = if self.wysiwyg && closed.is_some() {
+            let mut edit_targets = Vec::new();
+            if self.wysiwyg && closed.is_some() {
                 if matches!(&block, Some(Block::Table { .. })) {
-                    self.scan.table_actions.get(&line).cloned().map(VisualEditTarget::Table)
+                    if let Some(extent) = self.scan.table_actions.get(&line) {
+                        edit_targets.push(VisualEditTarget::Table(extent.clone()));
+                    }
                 } else {
-                    self.scan.caption_actions.get(&line).cloned().map(VisualEditTarget::Caption)
+                    if let Some(scope) = self.scan.caption_actions.get(&line) {
+                        edit_targets.push(VisualEditTarget::Caption(scope.clone()));
+                    }
+                    if let Some(scope) = self.scan.asset_actions.get(&line) {
+                        edit_targets.push(VisualEditTarget::Asset(scope.clone()));
+                    }
                 }
-            } else {
-                None
-            };
-            if let Some(target) = edit_target {
-                block_at.y += STRUCTURED_ACTION_HEIGHT;
-                // Exactly one source-bound accessible control per live,
-                // closed fold, whether an image has loaded or not.
-                let slot = self.structured_action_slot(origin, line, table_width);
+            }
+            block_at.y += STRUCTURED_ACTION_HEIGHT * edit_targets.len() as f32;
+            for (row, target) in edit_targets.into_iter().enumerate() {
+                // Each independent named action has a source-bound identity
+                // and stacked slot, even when its figure has no preview.
+                let slot = self.structured_action_slot(origin, line, table_width, row);
                 let (kind, extent) = target.identity_extent();
                 if let Some(identity) = self.structured_action_identity.as_ref()
                     && visible.top() <= slot.top()
@@ -3276,6 +3307,7 @@ mod tests {
                 structured_revision: None,
                 structured_activation: None,
                 exact_graphics: None,
+                selected_asset: None,
                 pictures: None,
                 math_note: None,
                 vim: self.vim,

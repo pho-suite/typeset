@@ -1434,6 +1434,19 @@
 	Undo table edit	Hoàn tác chỉnh sửa bảng
 	Edit table cells	Sửa ô trong bảng
 	Edit caption	Sửa chú thích hình
+	Change image	Đổi hình
+	Current image: {path}	Hình hiện tại: {path}
+	Choose an indexed image. The source changes only on Apply and remains unsaved.	Chọn hình trong danh sách dự án. Nguồn chỉ thay đổi khi Áp dụng và chưa được lưu.
+	Filter indexed images	Lọc hình trong dự án
+	No compatible indexed images.	Không có hình tương thích trong danh sách dự án.
+	Selected image: {path}	Hình đã chọn: {path}
+	Choose an image from the list.	Chọn một hình từ danh sách.
+	Undo image change	Hoàn tác đổi hình
+	Image path updated. Save explicitly.	Đã đổi đường dẫn hình. Hãy chủ động Lưu.
+	Image path is unchanged.	Đường dẫn hình không thay đổi.
+	The image change can no longer be undone.	Không thể hoàn tác việc đổi hình này nữa.
+	Undid image change.	Đã hoàn tác đổi hình.
+	Image change refused: {error}	Đã từ chối đổi hình: {error}
 	Figure (preview unavailable)	Hình (không có xem trước)
 	Figure: {path} ({note})	Hình: {path} ({note})
 	Exact preview unavailable	Không có xem trước đã xác minh

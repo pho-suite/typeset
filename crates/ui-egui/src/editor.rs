@@ -933,6 +933,7 @@ impl PhoTypesetApp {
         match request.target {
             line_editor::VisualEditTarget::Table(extent) => self.open_table_cells_scoped(Some(extent)),
             line_editor::VisualEditTarget::Caption(scope) => self.open_visual_caption_scope(&scope),
+            line_editor::VisualEditTarget::Asset(scope) => self.open_visual_asset_scope(&scope),
         }
     }
 
@@ -952,6 +953,45 @@ impl PhoTypesetApp {
                 self.dialogs.open(dialogs::AppDialog::VisualCaption { stamp, text, focus: true, undo_available });
             }
             Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+        }
+    }
+
+    pub(crate) fn open_visual_asset_scope(&mut self, scope: &pho_typeset_engine::asset_boundary::VisualAssetScope) {
+        if !self.editor_mode.is_visual() || self.review_acceptance.is_some() || !self.session.exact_graphic_context_enabled() {
+            self.session.cancel_asset_edit();
+            self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+            return;
+        }
+        match self.session.asset_edit_stamp(scope) {
+            Ok(stamp) => self.show_visual_asset_modal(stamp, None, String::new()),
+            Err(error) => self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())])),
+        }
+    }
+
+    /// Reopen the same current modal view after a metadata selection event;
+    /// only successful Apply/Undo creates a fresh source/modal stamp.
+    pub(crate) fn show_visual_asset_modal(
+        &mut self,
+        mut stamp: pho_typeset_engine::table_boundary::AssetEditStamp,
+        mut selected: Option<pho_typeset_engine::table_boundary::AssetSelectionToken>,
+        filter: String,
+    ) {
+        match self.session.asset_edit_candidates(&stamp) {
+            Ok(candidates) => {
+                if let Some(token) = selected.as_ref().filter(|token| !candidates.iter().any(|path| path == token.path())) {
+                    if let Err(error) = self.session.clear_asset_selection(&mut stamp, token) {
+                        self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())]));
+                        return;
+                    }
+                    selected = None;
+                }
+                let undo_available = self
+                    .asset_undo
+                    .as_ref()
+                    .is_some_and(|undo| undo.receipt.after_scope() == stamp.scope() && self.session.can_undo_asset_edit(&undo.receipt));
+                self.dialogs.open(dialogs::AppDialog::VisualAsset { stamp, candidates, filter, selected, focus: true, undo_available });
+            }
+            Err(error) => self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())])),
         }
     }
 
@@ -1754,6 +1794,7 @@ impl PhoTypesetApp {
                                 .then_some(structured_revision),
                             structured_activation: visual.then(|| structured_activation.clone()),
                             exact_graphics: if visual { exact_graphics.clone() } else { None },
+                            selected_asset: if visual { self.visual_assets.selected_request().cloned() } else { None },
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
