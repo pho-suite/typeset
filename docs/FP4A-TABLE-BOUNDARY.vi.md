@@ -23,7 +23,8 @@ tự ghi source hoặc build, ID MCP/công khai hay bộ phân tích LaTeX thay 
    transaction bộ đệm, dùng checkpoint recovery và ngoại lệ autosave hiện có
    để chờ Lưu chủ động; không tự build. Undo kiểm chứng stamp, transaction,
    revision và tệp đĩa, khôi phục đúng byte/dirty trước đó, từ chối nếu đã sửa,
-   lưu hoặc đổi tài liệu sau đó. Chặn xung đột review/reference/recovery,
+   lưu hoặc đổi tài liệu sau đó. Undo chung không được bỏ qua receipt đã kiểm
+   chứng; lệnh raw cũ vẫn dùng Undo chung. Chặn xung đột review/reference/recovery,
    build đang chạy. Chỉ cập nhật neo comment cũ khi có thay đổi thật; không gán
    lại feedback theo phiên bản.
 4. **Giới hạn/an toàn.** Chỉ đọc tệp TeX hiện tại đã kiểm chứng/lập chỉ mục,

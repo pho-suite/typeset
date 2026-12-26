@@ -1246,8 +1246,16 @@ fn pasting_cells_fills_the_existing_table_as_one_transaction() {
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(result), None);
     assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{ll}\n1 & 2 \\\\\n3 & 4 \\\\\n\\end{tabular}\n");
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
-    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
+    let revision = app.session.revision();
+    assert!(app.session.execute("edit.undo_transaction", &serde_json::json!({})).is_err());
+    assert_eq!(app.session.revision(), revision);
+    assert!(app.table_undo.as_ref().is_some_and(|(receipt, _)| app.session.can_undo_table_edit(receipt)));
+    let stamp = app.session.table_edit_stamp().unwrap();
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
     assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.table_undo.is_none());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
 }
 
 #[test]

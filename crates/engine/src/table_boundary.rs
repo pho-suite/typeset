@@ -9,7 +9,7 @@ use pho_typeset_project::{FileKind, MAX_FILE_BYTES};
 use serde_json::json;
 
 use crate::{
-    EngineError, Result, Session,
+    EngineError, Result, Session, TableTransactionKind,
     history_io::{Directory, RootIdentity},
     review_exchange::source_digest,
     tables,
@@ -73,7 +73,7 @@ impl Session {
             return Err(EngineError::Io("The table edit exceeds the source size limit.".into()));
         }
         self.apply_transaction_inner(vec![crate::BufferEdit { path, before, after }], false)?;
-        self.last_table_transaction_revision = Some(self.revision);
+        self.last_table_transaction = Some(TableTransactionKind::Raw(self.revision));
         Ok(())
     }
 
@@ -176,6 +176,7 @@ impl Session {
         if self.revision == stamp.revision {
             return Ok(None);
         }
+        self.last_table_transaction = Some(TableTransactionKind::Checked(self.revision));
         Ok(Some(TableEditReceipt {
             stamp: TableEditStamp(stamp.clone()),
             after_revision: self.revision,
@@ -189,7 +190,7 @@ impl Session {
         // UI may call this on modal open; Undo itself repeats checked disk reads.
         Arc::ptr_eq(&self.table_epoch, &stamp.epoch)
             && self.revision == receipt.after_revision
-            && self.last_table_transaction_revision == Some(receipt.after_revision)
+            && self.last_table_transaction == Some(TableTransactionKind::Checked(receipt.after_revision))
             && self.active_document().is_some_and(|doc| doc.path == stamp.path && source_digest(doc.text.as_bytes()) == receipt.after_digest)
             && self.last_transaction.as_ref().is_some_and(|transaction| {
                 transaction.revision == receipt.after_revision
@@ -349,6 +350,128 @@ suffix
         assert_eq!(session.active_document().unwrap().text, current);
         assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), SOURCE);
     }
+
+    // Generic Undo is callable independently of the GUI. Refusing it must
+    // preserve all transaction/dirty/recovery state, not merely the active text.
+    fn assert_generic_table_undo_refused(session: &mut Session) {
+        let transaction = |value: Option<&crate::Transaction>| {
+            value.map(|transaction| {
+                (
+                    transaction.revision,
+                    transaction.edits.iter().map(|edit| (edit.path.clone(), edit.before.clone(), edit.after.clone())).collect::<Vec<_>>(),
+                )
+            })
+        };
+        let state = |session: &Session| {
+            (
+                session.revision(),
+                session.documents().iter().map(|doc| (doc.path.clone(), doc.text.clone(), doc.original.clone(), doc.dirty)).collect::<Vec<_>>(),
+                transaction(session.last_transaction.as_ref()),
+                transaction(session.last_delta.as_ref()),
+                session.last_table_transaction,
+                session.recovery_dirty,
+                session.pending_recovery_count(),
+            )
+        };
+        let before = state(session);
+        assert!(session.undo_last_transaction().unwrap_err().to_string().contains("Undo table edit"));
+        assert_eq!(state(session), before);
+        assert!(session.execute("edit.undo_transaction", &json!({})).unwrap_err().to_string().contains("Undo table edit"));
+        assert_eq!(state(session), before);
+    }
+
+    #[test]
+    fn table_boundary_generic_undo_requires_checked_receipt_even_after_noop() {
+        let (root, mut session) = fixture();
+        let cell = target(&session);
+        let stamp = session.table_edit_stamp().unwrap();
+        let receipt = session.apply_table_edit(&stamp, &cell, TableEditOperation::SetCell("changed".into())).unwrap().unwrap();
+        let revision = session.revision();
+        assert_generic_table_undo_refused(&mut session);
+
+        let cell = target(&session);
+        let stamp = session.table_edit_stamp().unwrap();
+        assert!(session.apply_table_edit(&stamp, &cell, TableEditOperation::SetCell(cell.original.clone())).unwrap().is_none());
+        session.execute("tables.set_cell", &json!({"start": cell.start, "end": cell.end, "original": cell.original, "text": cell.original})).unwrap();
+        assert_eq!(session.revision(), revision);
+        assert!(session.can_undo_table_edit(&receipt));
+        assert_generic_table_undo_refused(&mut session);
+
+        let view = session.table_edit_stamp().unwrap();
+        session.undo_table_edit(&view, &receipt).unwrap();
+        assert_eq!(session.active_document().unwrap().text, SOURCE);
+        assert!(!session.active_document().unwrap().dirty);
+        assert!(session.last_transaction.is_none() && session.last_table_transaction.is_none());
+        assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), SOURCE);
+    }
+
+    #[test]
+    fn table_boundary_generic_and_checked_undo_refuse_stale_receipt() {
+        for scenario in ["switch", "replace", "save"] {
+            let (root, mut session) = fixture();
+            let main = root.path().join("main.tex");
+            let cell = target(&session);
+            let stamp = session.table_edit_stamp().unwrap();
+            let receipt = session.apply_table_edit(&stamp, &cell, TableEditOperation::SetCell("changed".into())).unwrap().unwrap();
+            let edited = session.active_document().unwrap().text.clone();
+            match scenario {
+                "switch" => {
+                    session.open_file(root.path().join("other.tex")).unwrap();
+                    assert_generic_table_undo_refused(&mut session);
+                    session.open_file(&main).unwrap();
+                }
+                "replace" => {
+                    // Same saved bytes, different regular-file identity; keep the old file
+                    // so the test cannot pass merely because an inode number was reused.
+                    fs::rename(&main, root.path().join("original.keep")).unwrap();
+                    fs::write(&main, SOURCE).unwrap();
+                }
+                "save" => session.save_active().unwrap(),
+                _ => unreachable!(),
+            }
+            let revision = session.revision();
+            let view = session.table_edit_stamp().unwrap();
+            assert!(session.undo_table_edit(&view, &receipt).is_err(), "{scenario}");
+            assert_generic_table_undo_refused(&mut session);
+            assert_eq!(session.revision(), revision, "{scenario}");
+            assert_eq!(session.active_document().unwrap().text, edited, "{scenario}");
+            assert_eq!(session.active_document().unwrap().dirty, scenario != "save", "{scenario}");
+            assert_eq!(fs::read_to_string(&main).unwrap(), if scenario == "save" { edited.as_str() } else { SOURCE }, "{scenario}");
+            assert_eq!(fs::read_to_string(root.path().join("other.tex")).unwrap(), SOURCE);
+        }
+    }
+
+    #[test]
+    fn table_boundary_raw_undo_and_later_transactions_are_unchanged() {
+        let (root, mut session) = fixture();
+        let cell = target(&session);
+        session.execute("tables.set_cell", &json!({"start":cell.start,"end":cell.end,"original":cell.original,"text":"raw"})).unwrap();
+        assert_eq!(session.execute("edit.undo_transaction", &json!({})).unwrap()["restored"], 1);
+        assert_eq!(session.active_document().unwrap().text, SOURCE);
+
+        let cell = target(&session);
+        let stamp = session.table_edit_stamp().unwrap();
+        let receipt = session.apply_table_edit(&stamp, &cell, TableEditOperation::SetCell("checked".into())).unwrap().unwrap();
+        let checked = session.active_document().unwrap().text.clone();
+        let cell = target(&session);
+        session.execute("tables.set_cell", &json!({"start":cell.start,"end":cell.end,"original":cell.original,"text":"later raw"})).unwrap();
+        session.undo_last_transaction().unwrap();
+        assert_eq!(session.active_document().unwrap().text, checked);
+        assert!(!session.can_undo_table_edit(&receipt));
+
+        let cell = target(&session);
+        let stamp = session.table_edit_stamp().unwrap();
+        let receipt = session.apply_table_edit(&stamp, &cell, TableEditOperation::SetCell("another checked".into())).unwrap().unwrap();
+        let checked = session.active_document().unwrap().text.clone();
+        let path = session.active_document().unwrap().path.clone();
+        session.apply_transaction(vec![BufferEdit { path, before: checked.clone(), after: format!("{checked}later") }]).unwrap();
+        session.undo_last_transaction().unwrap();
+        assert_eq!(session.active_document().unwrap().text, checked);
+        assert!(!session.can_undo_table_edit(&receipt));
+        assert!(session.last_table_transaction.is_none());
+        assert_eq!(fs::read_to_string(root.path().join("main.tex")).unwrap(), SOURCE);
+    }
+
     #[test]
     fn table_boundary_recovery_roundtrip_never_publishes_source() {
         let root = tempfile::tempdir().unwrap();

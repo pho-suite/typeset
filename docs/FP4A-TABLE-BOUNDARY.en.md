@@ -28,7 +28,8 @@ or replacement full-LaTeX parser is introduced.
    existing manual-save exclusion prevents delayed autosave/build on the edited
    source. Explicit Undo validates current stamp, transaction, revision and disk
    identity, restores exact previous text and dirty state, and refuses after a
-   later edit/save/switch. Pending review/reference/recovery and active build
+   later edit/save/switch. Generic Undo cannot bypass the checked receipt; raw
+   legacy table commands retain their generic Undo behavior. Pending review/reference/recovery and active build
    conflicts fail closed. Legacy anchors continue only for real changes;
    versioned feedback is not rebound.
 4. **Scope/resource isolation.** Read only the checked indexed active TeX source

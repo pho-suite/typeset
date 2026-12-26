@@ -127,6 +127,14 @@ pub struct Transaction {
     pub revision: u64,
 }
 
+/// Raw table commands keep their legacy generic Undo. Checked table dialogs
+/// mint a receipt and can only undo through the receipt-bound context checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableTransactionKind {
+    Raw(u64),
+    Checked(u64),
+}
+
 /// Which compiler a build asks for; `Retex` is opt-in and has no fallback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
@@ -241,7 +249,7 @@ pub struct Session {
     recovery: Option<Recovery>,
     recovery_dirty: bool,
     last_transaction: Option<Transaction>,
-    last_table_transaction_revision: Option<u64>,
+    last_table_transaction: Option<TableTransactionKind>,
     last_review_receipt: Option<u64>,
     local_reference: Option<local_bib_import::LocalReferencePending>,
     /// A verified source Save must never be retried as a recovery-state write after an
@@ -315,7 +323,7 @@ impl Default for Session {
             recovery: None,
             recovery_dirty: false,
             last_transaction: None,
-            last_table_transaction_revision: None,
+            last_table_transaction: None,
             last_review_receipt: None,
             local_reference: None,
             reference_cleanup_unverified: None,
@@ -1809,6 +1817,7 @@ impl Session {
         {
             self.last_review_receipt = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
         }
         let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
         let refresh_checked_bib = removed_reference
@@ -1817,6 +1826,7 @@ impl Session {
         if removed_reference {
             self.local_reference = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
             if let Some(recovery) = &mut self.recovery {
                 recovery.finish_reference_checkpoint();
             }
@@ -1913,6 +1923,7 @@ impl Session {
         self.last_error = None;
         self.last_delta = None;
         self.last_transaction = None;
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         self.local_reference = None;
         self.checked_reference_bibliography = None;
@@ -1988,7 +1999,7 @@ impl Session {
         let count = edits.len();
         self.last_delta = Some(Transaction { edits: edits.clone(), revision: self.revision });
         self.last_transaction = Some(Transaction { edits, revision: self.revision });
-        self.last_table_transaction_revision = None;
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         if refresh_indexes {
             self.refresh_labels();
@@ -1997,9 +2008,15 @@ impl Session {
         Ok(count)
     }
 
-    /// Revert the last transaction when no later edit has happened; buffers stay dirty.
+    /// Revert the last generic transaction when no later edit has happened; buffers stay dirty.
+    /// Checked table edits require their original receipt, even after a context or revision change.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
-        self.undo_last_transaction_inner(self.last_table_transaction_revision != Some(self.revision))
+        if matches!(self.last_table_transaction, Some(TableTransactionKind::Checked(revision))
+            if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
+        {
+            return Err(EngineError::Io("use Undo table edit for the checked table transaction".into()));
+        }
+        self.undo_last_transaction_inner(self.last_table_transaction != Some(TableTransactionKind::Raw(self.revision)))
     }
 
     fn undo_last_transaction_inner(&mut self, refresh_indexes: bool) -> Result<usize> {
@@ -2024,7 +2041,7 @@ impl Session {
             }
         }
         let Some(transaction) = self.last_transaction.take() else { return Err(EngineError::Io("no transaction to undo".into())) };
-        self.last_table_transaction_revision = None;
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         for edit in &transaction.edits {
             if let Some(document) = self.documents.iter_mut().find(|document| document.path == edit.path) {
@@ -2358,6 +2375,7 @@ impl Session {
             self.last_good_pdf = None;
             self.synctex = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
             self.last_review_receipt = None;
             self.last_delta = None;
             self.bib_usage_files.clear();
@@ -2958,6 +2976,7 @@ impl Session {
                 let removed_reference = self.local_reference.take().is_some();
                 if removed_reference {
                     self.last_transaction = None;
+                    self.last_table_transaction = None;
                     if let Some(recovery) = &mut self.recovery {
                         recovery.finish_reference_checkpoint();
                     }

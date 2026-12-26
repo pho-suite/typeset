@@ -669,6 +669,7 @@ impl Session {
         self.local_reference = None;
         self.bibliography = bibliography;
         self.last_transaction = None;
+        self.last_table_transaction = None;
         self.revision = self.revision.wrapping_add(1);
         self.checked_reference_bibliography = Some(self.revision);
         self.recovery_dirty = true;
