@@ -710,10 +710,7 @@ mod tests {
             format!("the provider blocked the request: {}[redact…", "x".repeat(493))
         );
         let blocked = json!({"promptFeedback":{"blockReason":format!("{secret}, {secret}")}}).to_string();
-        assert_eq!(
-            parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(),
-            "the provider blocked the request: [redacted], [redacted]"
-        );
+        assert_eq!(parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(), "the provider blocked the request: [redacted], [redacted]");
         let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}}).to_string();
         assert_eq!(parse_response(Provider::Gemini, &blocked, None).unwrap_err(), "the provider blocked the request: SAFETY");
     }
