@@ -133,6 +133,9 @@ impl PreviewFile {
     /// previously rendered last-good file may be older than the current intended
     /// artifact; it still belongs to this same pinned project/main.
     pub fn verify_session(&self, session: &Session) -> io::Result<()> {
+        if session.build_publication_unverified() {
+            return Err(invalid());
+        }
         self.verify_project_session(session)?;
         self.verify()
     }
@@ -190,6 +193,9 @@ impl Session {
     /// output path. No arbitrary PDF path, fallback to a different path on an
     /// unsafe output, or source-file scanning.
     pub fn pin_preview_pdf(&self) -> io::Result<Option<PreviewFile>> {
+        if self.build_publication_unverified() {
+            return Err(invalid());
+        }
         let Some(project) = self.project() else { return Ok(None) };
         let session_built = self.last_good_pdf().is_some();
         let path = if let Some(built) = self.last_good_pdf() {

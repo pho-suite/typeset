@@ -85,6 +85,9 @@ use tree::{TreePlaces, show_tree};
 thread_local! {
     static FORBID_TEST_BUILD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAKE_TEST_BUILD_COUNT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    // Synthetic engine publication state only for UI tests. Production always
+    // reads the Session's sticky checked-publication authority.
+    static TEST_PDF_PUBLICATION_UNVERIFIED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
@@ -112,6 +115,19 @@ fn with_fake_build_for_test(test: impl FnOnce()) -> usize {
     let _reset = Reset;
     test();
     FAKE_TEST_BUILD_COUNT.get().unwrap_or(0)
+}
+
+#[cfg(test)]
+fn with_pdf_publication_unverified_for_test<T>(tainted: bool, test: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_PDF_PUBLICATION_UNVERIFIED.set(None);
+        }
+    }
+    assert!(TEST_PDF_PUBLICATION_UNVERIFIED.replace(Some(tainted)).is_none());
+    let _reset = Reset;
+    test()
 }
 
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}
@@ -907,6 +923,9 @@ pub struct PhoTypesetApp {
     loaded_pdf_file: Option<Arc<pho_typeset_engine::pdf_preview::PreviewFile>>,
     pending_pdf_load: Option<PendingPdfLoad>,
     pdf_load_notice: Option<String>,
+    /// Presentation transition only, not authority. Every PDF action checks
+    /// Session taint directly. Do not retire the display interaction twice.
+    pdf_publication_taint_handled: bool,
     /// Inspected notes/report and last explicit PDF/A or PDF/UA validation, tied to the
     /// content fingerprint and validation profile they were computed from.
     pdf_inspection: Option<(editor::PdfCacheKey, editor::PdfInspection)>,
@@ -1197,6 +1216,7 @@ impl PhoTypesetApp {
             loaded_pdf_file: None,
             pending_pdf_load: None,
             pdf_load_notice: None,
+            pdf_publication_taint_handled: false,
             pdf_inspection: None,
             pdf_validation: None,
             preflight_profile: "2b".to_owned(),
@@ -2426,25 +2446,39 @@ impl PhoTypesetApp {
         }
     }
 
+    fn handle_build_status(&mut self, status: BuildStatus) {
+        let unverified = self.sync_pdf_publication_taint();
+        match status {
+            BuildStatus::Succeeded if !unverified => {
+                if !self.quit_approved {
+                    self.load_built_pdf();
+                }
+                self.notify(i18n::t("Compiled"));
+            }
+            BuildStatus::Succeeded => {
+                // A defensive inconsistent status must not promote the PDF.
+                self.pdf_build_fingerprint = None;
+                self.notify_error(i18n::t("PDF publication could not be verified. Compile again."));
+            }
+            BuildStatus::Failed => {
+                self.pdf_build_fingerprint = None;
+                self.notify_error(if unverified {
+                    i18n::t("PDF publication could not be verified. Compile again.")
+                } else {
+                    i18n::t("Compiling failed; see Problems")
+                });
+            }
+            BuildStatus::Cancelled => {
+                self.pdf_build_fingerprint = None;
+                self.notify(i18n::t("Compiling stopped"));
+            }
+            _ => {}
+        }
+    }
+
     fn poll_build(&mut self, ctx: &egui::Context) {
         if self.session.poll_build() {
-            match self.session.status() {
-                BuildStatus::Succeeded => {
-                    if !self.quit_approved {
-                        self.load_built_pdf();
-                    }
-                    self.notify(i18n::t("Compiled"));
-                }
-                BuildStatus::Failed => {
-                    self.pdf_build_fingerprint = None;
-                    self.notify_error(i18n::t("Compiling failed; see Problems"));
-                }
-                BuildStatus::Cancelled => {
-                    self.pdf_build_fingerprint = None;
-                    self.notify(i18n::t("Compiling stopped"));
-                }
-                _ => {}
-            }
+            self.handle_build_status(self.session.status());
         }
         if self.session.has_build_worker() {
             ctx.request_repaint_after(Duration::from_millis(100));

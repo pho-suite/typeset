@@ -11285,3 +11285,400 @@ fn presenter_root_escape_cancels_hosted_ai_result_without_releasing_a5_hold() {
     assert_eq!(std::fs::read_to_string(&main).unwrap(), "AGENTPRESENTER");
     assert_eq!(std::fs::read(&pdf).unwrap(), pdf_before);
 }
+
+#[test]
+fn fac1a_ui_nonpartial_failure_preserves_checked_prior_preview() {
+    let root = presenter_fixture("BEFOREFAILURE");
+    let (_state, mut app) = presenter_test_app(root.path());
+    let ctx = host_context();
+    let key = app.current_pdf_key().unwrap();
+    let display_generation = app.pdf.display_generation();
+    let interaction_generation = app.pdf.interaction_generation();
+    let fingerprint = app.session.pdf_source_fingerprint().unwrap();
+    // Seed existing UI build freshness from a real sample of the synthetic
+    // project, without invoking a compiler. The engine's publication tests
+    // separately establish real Session taint transitions.
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(fingerprint.clone());
+    app.pdf_build_fingerprint = Some(fingerprint);
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection::default()));
+    app.start_presenting(&ctx);
+    let presenter = app.presenter_open_id().unwrap();
+
+    with_pdf_publication_unverified_for_test(false, || app.handle_build_status(BuildStatus::Failed));
+    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.pdf_session_built && app.pdf_fingerprint.is_some() && app.pdf_inspection.is_some());
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    assert_eq!(app.current_pdf_key().as_ref(), Some(&key));
+    assert!(app.can_export_preview());
+    assert_eq!(app.pdf.display_generation(), display_generation);
+    assert_eq!(app.pdf.interaction_generation(), interaction_generation);
+    assert_eq!(app.presenter_open_id(), Some(presenter));
+    assert!(app.pdf_load_notice.is_none());
+}
+
+#[test]
+fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_drafts() {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("PREVIOUSPDF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.pane_layout = PaneLayout::PdfOnly;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let key = app.current_pdf_key().unwrap();
+    let display_generation = app.pdf.display_generation();
+    let source_before = std::fs::read(root.path().join("main.tex")).unwrap();
+    let bytes_before = std::fs::read(root.path().join("main.pdf")).unwrap();
+
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.start_presenting(&ctx);
+    let presenter = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+
+    // A separately held actual parser request, plus a synthetic analysis
+    // receipt. Neither may publish a current result after partial commit.
+    app.pdf.pause_load_for_test(true);
+    app.load_pdf();
+    assert!(app.pending_pdf_load.is_some());
+    let old_interaction = app.pdf.interaction_generation();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pdf_worker = Some(PdfWorker {
+        id: app.pdf_worker_seq,
+        key: key.clone(),
+        profile: Some("2b".into()),
+        cancel: cancel.clone(),
+        stage: Arc::new(AtomicU8::new(0)),
+        rx,
+    });
+    let report = crate::editor::PdfReport { bytes: bytes_before.len() as u64, pages: 1, ..Default::default() };
+    let validation = crate::editor::PdfValidation { profile: "2b".into(), compliant: true, ..Default::default() };
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report) }));
+    app.pdf_validation = Some((key.clone(), "2b".into(), validation));
+    app.pdf_build_fingerprint = Some("retired-request-fingerprint".into());
+    app.slide_notes = Some("old synthetic mapping".into());
+    app.slide_overlay = Some((1, 2));
+    let retained_note = "Preserve this annotation draft";
+    app.dialogs.open(dialogs::AppDialog::PdfAnnotation {
+        generation: old_interaction,
+        stale: false,
+        page: 1,
+        rect: [10., 10., 20., 20.],
+        text: retained_note.into(),
+        focus: true,
+    });
+    assert!(app.host_has_dialog(dialogs::PDF_ANNOTATION));
+    assert!(!app.host_has_dialog("preflight"));
+
+    with_pdf_publication_unverified_for_test(true, || {
+        app.handle_build_status(BuildStatus::Failed);
+        let retired = app.pdf.interaction_generation();
+        assert_ne!(retired, old_interaction);
+        assert_eq!(app.pdf.display_generation(), display_generation);
+        assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PREVIOUSPDF");
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+        assert!(app.presenter_status_for_test().is_some_and(|s| s.contains("publication could not be verified")));
+        assert!(app.pdf_fingerprint.is_none() && !app.pdf_session_built && app.pdf_build_fingerprint.is_none());
+        assert!(app.slide_notes.is_none() && app.slide_overlay.is_none());
+        assert!(app.pdf_inspection.is_none() && app.pdf_validation.is_none() && app.pdf_worker.is_none());
+        assert!(cancel.load(Ordering::Acquire));
+        assert!(tx.send(None).is_err(), "old analysis receiver is retired");
+        assert!(app.pending_pdf_load.is_none());
+        assert_ne!(app.pdf_freshness, PdfFreshness::UpToDate);
+        assert!(app.current_pdf_key().is_none() && !app.can_export_preview());
+        assert!(!app.loaded_pdf_is_current_file());
+        assert!(matches!(
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION)),
+            Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == retained_note
+        ));
+        // Explicit retry, polling, analysis and action guards all remain
+        // closed while tainted, without destroying the displayed old pixels.
+        app.pdf.pause_load_for_test(false);
+        app.load_pdf();
+        app.poll_pdf_load(&ctx);
+        app.refresh_pdf_freshness();
+        app.start_pdf_worker(key.clone(), Some("2b".into()));
+        assert!(app.pending_pdf_load.is_none() && app.pdf_worker.is_none());
+        assert!(app.current_pdf_key().is_none());
+        app.export_pdf(&ctx); // proven no current key: cannot reach native file dialog
+        assert_eq!(app.pdf.interaction_generation(), retired);
+        assert_ne!(app.pdf_freshness, PdfFreshness::UpToDate);
+
+        // A late raw/typed annotation action still cannot write, and its text
+        // is retained for copying. No user annotation file is opened here.
+        let count = app.pdf.annotations().len();
+        app.apply_dialog(
+            &ctx,
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AddPdfAnnotation {
+                generation: old_interaction,
+                page: 1,
+                rect: [10., 10., 20., 20.],
+                text: retained_note.into(),
+            }),
+            None,
+        );
+        assert_eq!(app.pdf.annotations().len(), count);
+        assert!(matches!(
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION)),
+            Some(dialogs::AppDialog::PdfAnnotation { stale: true, text, .. }) if text == retained_note
+        ));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(
+            tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Save annotation") && node.is_disabled())
+        );
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Cancel") && !node.is_disabled()));
+        frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+        frames.step(&mut app, vec![]);
+        assert!(!app.host_has_dialog(dialogs::PDF_ANNOTATION));
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+
+        // A real reopen after Cancel, rather than assuming a second AppDialog
+        // existed behind the annotation in the same host instance.
+        app.open_preflight_inner(false);
+        assert!(app.host_has_dialog("preflight"));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(feedback_tree_contains(&tree, "Previous PDF checks are stale"));
+        let escape =
+            |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        frames.step(&mut app, vec![escape(true)]);
+        frames.step(&mut app, vec![escape(false)]);
+        frames.step(&mut app, vec![]);
+        assert!(!app.host_has_dialog("preflight"));
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+        let tree = frames.step(&mut app, vec![]);
+        assert!(feedback_tree_contains(&tree, "PDF publication could not be verified"));
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Export PDF") && node.is_disabled()));
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Annotate PDF") && node.is_disabled()));
+
+        // Refreshes while a fresh attempt runs must not erase its separate
+        // build-start sample. The actual engine clears taint only on verified success.
+        app.pdf_build_fingerprint = Some("new-attempt".into());
+        app.refresh_pdf_freshness();
+        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("new-attempt"));
+        app.stop_presenting(&ctx);
+        app.start_presenting(&ctx);
+        assert!(app.presenter_open_id().is_none());
+        assert_eq!(app.pdf.display_generation(), display_generation);
+        assert_eq!(app.pdf.interaction_generation(), retired);
+    });
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), source_before);
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes_before);
+
+    // Substitute only the engine's verified-success state in the UI. A real
+    // new synthetic file must still pass the existing parser/acceptance flow;
+    // this adopted-file fixture never claims actual Session-built freshness.
+    std::fs::write(root.path().join("main.pdf"), synthetic_text_preview_pdf("AFTERVERIFIED")).unwrap();
+    with_pdf_publication_unverified_for_test(false, || {
+        app.handle_build_status(BuildStatus::Succeeded);
+        assert!(app.pending_pdf_load.is_some() && !app.pdf_publication_taint_handled);
+        wait_pdf_preview(&mut app);
+        assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "AFTERVERIFIED");
+        assert_ne!(app.pdf.display_generation(), display_generation);
+        assert!(app.current_pdf_key().is_some() && app.can_export_preview());
+        assert!(app.pdf_load_notice.is_none());
+        assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
+    });
+}
+
+#[test]
+fn fac1a_ui_uncertain_publication_retires_existing_preflight_but_keeps_source_and_presenter() {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("PREVIOUSPDF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.pane_layout = PaneLayout::PdfOnly;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let key = app.current_pdf_key().unwrap();
+    let display_generation = app.pdf.display_generation();
+    let source_before = std::fs::read(root.path().join("main.tex")).unwrap();
+    let bytes_before = std::fs::read(root.path().join("main.pdf")).unwrap();
+    app.pdf_session_built = true;
+    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
+    app.start_presenting(&ctx);
+    let presenter = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pdf_worker = Some(PdfWorker {
+        id: app.pdf_worker_seq,
+        key: key.clone(),
+        profile: Some("2b".into()),
+        cancel: cancel.clone(),
+        stage: Arc::new(AtomicU8::new(0)),
+        rx,
+    });
+    let report = crate::editor::PdfReport { bytes: bytes_before.len() as u64, pages: 1, ..Default::default() };
+    let validation = crate::editor::PdfValidation { profile: "2b".into(), compliant: true, ..Default::default() };
+    app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report.clone()) }));
+    app.pdf_validation = Some((key, "2b".into(), validation.clone()));
+    app.dialogs.open(dialogs::AppDialog::Preflight {
+        issues: vec![dialogs::PreflightIssue {
+            origin: dialogs::PreflightIssueOrigin::Source,
+            message: "Unrelated source finding".into(),
+            file: Some(root.path().join("main.tex")),
+            line: 1,
+            rule: None,
+            line_range: None,
+        }],
+        ignored: vec![],
+        pdf: Some(report),
+        has_pdf: true,
+        pdf_validation: Some(validation),
+        pdf_busy: true,
+        pdf_progress: Some("old analysis".into()),
+        profile: "2b".into(),
+    });
+    assert!(app.host_has_dialog("preflight"));
+    assert!(!app.host_has_dialog(dialogs::PDF_ANNOTATION));
+    assert!(matches!(
+        app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight")),
+        Some(dialogs::AppDialog::Preflight { pdf: Some(_), has_pdf: true, pdf_validation: Some(_), pdf_busy: true, pdf_progress: Some(_), .. })
+    ));
+
+    with_pdf_publication_unverified_for_test(true, || {
+        app.handle_build_status(BuildStatus::Failed);
+        let Some(dialogs::AppDialog::Preflight { issues, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress, profile, .. }) =
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+        else {
+            panic!("existing preflight dialog");
+        };
+        assert!(issues.iter().any(|issue| issue.message == "Unrelated source finding"));
+        assert!(issues.iter().any(|issue| issue.message.contains("Previous PDF checks are stale")));
+        assert!(pdf.is_none() && !*has_pdf && pdf_validation.is_none() && !*pdf_busy && pdf_progress.is_none());
+        assert_eq!(profile, "2b");
+        assert!(app.pdf_inspection.is_none() && app.pdf_validation.is_none() && app.pdf_worker.is_none());
+        assert!(cancel.load(Ordering::Acquire));
+        assert!(tx.send(None).is_err(), "old analysis receiver is retired");
+        assert_eq!(app.pdf.display_generation(), display_generation);
+        assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PREVIOUSPDF");
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+        assert!(app.current_pdf_key().is_none() && !app.can_export_preview());
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(feedback_tree_contains(&tree, "Previous PDF checks are stale"));
+        let escape =
+            |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        frames.step(&mut app, vec![escape(true)]);
+        frames.step(&mut app, vec![escape(false)]);
+        frames.step(&mut app, vec![]);
+        assert!(!app.host_has_dialog("preflight"));
+        assert_eq!(app.presenter_open_id(), Some(presenter));
+    });
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), source_before);
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes_before);
+}
+
+#[test]
+fn fac1a_ui_taint_retires_only_pdf_origin_findings_and_replaces_translated_warning() {
+    use dialogs::PreflightIssueOrigin::{Pdf, PublicationWarning, Source};
+    use std::sync::atomic::{AtomicBool, AtomicU8};
+
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "Synthetic source").unwrap();
+    let mut bytes = synthetic_preview_pdf(2);
+    // Same-length change of the second page box retains the exact xref.
+    // Inspect these actual mixed-size fixture pages, not a made-up note.
+    let needle = b"/MediaBox [0 0 200 300]";
+    let boxes: Vec<_> = bytes.windows(needle.len()).enumerate().filter_map(|(index, value)| (value == needle).then_some(index)).collect();
+    assert_eq!(boxes.len(), 2);
+    bytes[boxes[1]..boxes[1] + needle.len()].copy_from_slice(b"/MediaBox [0 0 201 300]");
+    let (report, notes) = crate::editor::inspect_pdf_bytes(&bytes);
+    let report = report.expect("actual mixed-size PDF report");
+    let note = "The PDF pages do not all have the same size.".to_owned();
+    assert_eq!(report.pages, 2);
+    assert_eq!(notes, vec![note.clone()]);
+    std::fs::write(root.path().join("main.pdf"), &bytes).unwrap();
+    let (_state, mut app) = presenter_test_app(root.path());
+    let key = app.current_pdf_key().unwrap();
+    let inspection = crate::editor::PdfInspection { notes, report: Some(report) };
+    let ctx = host_context();
+
+    // Exercise the real cached finding constructor.
+    app.pdf_inspection = Some((key.clone(), inspection.clone()));
+    app.open_preflight_inner(false);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("cached Preflight");
+    };
+    assert!(issues.iter().any(|issue| issue.origin == Pdf && issue.message == note));
+
+    // Reopen without a cache and inject an exact-key analysis receipt with the
+    // actual inspected result. A source finding may have no file and even the
+    // same message as a PDF note; that is not evidence of PDF provenance.
+    app.pdf_inspection = None;
+    app.open_preflight_inner(false);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("uncached Preflight");
+    };
+    issues.push(dialogs::PreflightIssue {
+        origin: Source,
+        message: note.clone(),
+        file: None,
+        line: 0,
+        rule: Some("Synthetic source rule".into()),
+        line_range: None,
+    });
+    assert!(!issues.iter().any(|issue| issue.origin == Pdf && issue.message == note));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pdf_worker = Some(PdfWorker {
+        id: app.pdf_worker_seq,
+        key,
+        profile: None,
+        cancel: Arc::new(AtomicBool::new(false)),
+        stage: Arc::new(AtomicU8::new(1)),
+        rx,
+    });
+    assert!(tx.send(Some(crate::editor::PdfWorkerResult { inspection, validation: None })).is_ok());
+    app.poll_pdf_analysis(&ctx);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("updated Preflight");
+    };
+    assert_eq!(issues.iter().filter(|issue| issue.origin == Pdf && issue.message == note).count(), 1);
+    assert_eq!(issues.iter().filter(|issue| issue.origin == Source && issue.message == note).count(), 1);
+
+    let warning = "Previous PDF checks are stale. Compile again and reopen Submission check.";
+    with_pdf_publication_unverified_for_test(true, || {
+        for language in ["en", "vi", "vi", "en"] {
+            assert!(i18n::set_language(language));
+            assert!(app.sync_pdf_publication_taint());
+            let Some(dialogs::AppDialog::Preflight { issues, .. }) =
+                app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+            else {
+                panic!("tainted Preflight");
+            };
+            assert!(!issues.iter().any(|issue| issue.origin == Pdf));
+            assert_eq!(issues.iter().filter(|issue| issue.origin == PublicationWarning).count(), 1);
+            assert!(issues.iter().any(|issue| issue.origin == PublicationWarning && issue.message == i18n::t(warning)));
+            assert!(issues.iter().any(|issue| issue.origin == Source
+                && issue.message == note
+                && issue.file.is_none()
+                && issue.line == 0
+                && issue.rule.as_deref() == Some("Synthetic source rule")
+                && issue.line_range.is_none()));
+        }
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, has_pdf, .. }) =
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+        else {
+            panic!("reopened tainted Preflight");
+        };
+        assert!(!*has_pdf && !issues.iter().any(|issue| issue.origin == Pdf));
+        assert_eq!(issues.iter().filter(|issue| issue.origin == PublicationWarning && issue.message == i18n::t(warning)).count(), 1);
+    });
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes);
+}

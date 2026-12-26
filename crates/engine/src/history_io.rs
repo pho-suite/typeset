@@ -304,6 +304,86 @@ impl Directory {
         Ok(directory)
     }
 
+    /// Create only missing, checked output directories beneath this already
+    /// pinned root. Reopen each component without following links. A concurrent
+    /// name appearing instead of our mkdir is not permission to use it.
+    pub(crate) fn build_output_directory(&self, relative: &Path) -> io::Result<Self> {
+        self.verify()?;
+        let mut directory = self.try_clone()?;
+        for component in relative.components() {
+            let Component::Normal(name) = component else { return Err(invalid()) };
+            let child = Path::new(name);
+            match directory.subdirectory(child) {
+                Ok(next) => directory = next,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    directory.require_absent(name)?;
+                    #[cfg(unix)]
+                    rustix::fs::mkdirat(&directory.handle, name, rustix::fs::Mode::from_bits_truncate(0o777))?;
+                    #[cfg(windows)]
+                    fs::create_dir(directory.checked_name(name)?)?;
+                    #[cfg(not(any(unix, windows)))]
+                    return Err(invalid());
+                    directory.verify()?;
+                    directory = directory.subdirectory(child)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        self.verify()?;
+        directory.verify()?;
+        Ok(directory)
+    }
+
+    /// Move one already-checked staged build artifact between guarded
+    /// directories. The caller verifies both actual file receipts before and
+    /// after replacement. An existing-target rename is not a filesystem CAS.
+    pub(crate) fn move_build_artifact(&self, source: &OsStr, destination: &Self, target: &OsStr, replace: bool) -> io::Result<()> {
+        self.verify()?;
+        destination.verify()?;
+        let from = self.checked_name(source)?;
+        let to = destination.checked_name(target)?;
+        if !replace {
+            destination.require_absent(target)?;
+        }
+        #[cfg(unix)]
+        {
+            let _ = (&from, &to);
+            if replace {
+                rustix::fs::renameat(&self.handle, source, &destination.handle, target)?;
+            } else {
+                #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+                rustix::fs::renameat_with(&self.handle, source, &destination.handle, target, rustix::fs::RenameFlags::NOREPLACE)?;
+                #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+                return Err(io::Error::other("safe exclusive build publication is unsupported on this platform"));
+            }
+        }
+        #[cfg(windows)]
+        if replace {
+            fs::rename(from, to)?;
+        } else {
+            renamore::rename_exclusive(&from, &to)?;
+        }
+        #[cfg(not(any(unix, windows)))]
+        return Err(invalid());
+        Ok(())
+    }
+
+    /// Remove an empty, already-verified owned build stage, never a tree.
+    pub(crate) fn remove_empty_build_directory(&self, name: &OsStr) -> io::Result<()> {
+        self.verify()?;
+        let path = self.checked_name(name)?;
+        #[cfg(unix)]
+        {
+            let _ = path;
+            rustix::fs::unlinkat(&self.handle, name, rustix::fs::AtFlags::REMOVEDIR)?;
+        }
+        #[cfg(windows)]
+        fs::remove_dir(path)?;
+        #[cfg(not(any(unix, windows)))]
+        return Err(invalid());
+        Ok(())
+    }
+
     pub(crate) fn pin_identity(&self) -> io::Result<RootIdentity> {
         self.verify()?;
         #[cfg(unix)]

@@ -171,6 +171,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_pdf_toolbar(&mut self, ui: &mut Ui) {
+        let publication_tainted = self.sync_pdf_publication_taint();
         // As tall as the editor's tab row (the strip sits on its rule with no gap), so the rules
         // under the file tree title, the editor tabs and this bar meet at one height.
         let height = theme::size::TAB_BAR;
@@ -245,7 +246,7 @@ impl PhoTypesetApp {
                     self.export_pdf(ui.ctx());
                 }
                 let escape_enabled = !self.dialog_open() && !self.palette.is_open();
-                zoom_cancelled = self.pdf.toolbar(ui, escape_enabled);
+                zoom_cancelled = self.pdf.toolbar(ui, escape_enabled, !publication_tainted);
             }
         });
         // Find must not allocate after the right-aligned zoom controls in
@@ -258,6 +259,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn show_pdf_body(&mut self, ui: &mut Ui) {
+        let publication_tainted = self.sync_pdf_publication_taint();
         if self.right_tab == RightTab::Log {
             self.show_log_cards(ui);
             return;
@@ -272,7 +274,7 @@ impl PhoTypesetApp {
                     if components::button(ui, i18n::t("Cancel PDF loading"), components::Kind::Secondary).clicked() {
                         self.cancel_pending_pdf_load();
                     }
-                } else if components::button(ui, i18n::t("Retry PDF preview"), components::Kind::Secondary).clicked() {
+                } else if !publication_tainted && components::button(ui, i18n::t("Retry PDF preview"), components::Kind::Secondary).clicked() {
                     self.load_pdf();
                 }
             });
@@ -336,7 +338,7 @@ impl PhoTypesetApp {
                 },
             );
         }
-        self.pdf.body(ui, !self.is_typst());
+        self.pdf.body(ui, !self.is_typst() && !publication_tainted);
         if let Some((page, rect)) = self.pdf.take_annotation_draft()
             && self.current_pdf_key().is_some()
         {
@@ -360,6 +362,7 @@ impl PhoTypesetApp {
     pub(crate) fn show_sync_buttons(&mut self, ctx: &egui::Context, pdf: egui::Rect) {
         // Syncing needs this build's SyncTeX index, not just a PDF found on disk.
         if self.is_typst()
+            || self.pdf_publication_unverified()
             || self.loaded_pdf.is_none()
             || self.pdf_freshness != PdfFreshness::UpToDate
             || self.session.synctex().is_none()
@@ -509,11 +512,82 @@ impl PhoTypesetApp {
         }
     }
 
+    /// The engine is the only production authority for uncertain canonical
+    /// artifact publication; the test seam substitutes this boolean only.
+    pub(crate) fn pdf_publication_unverified(&self) -> bool {
+        #[cfg(test)]
+        if let Some(tainted) = crate::TEST_PDF_PUBLICATION_UNVERIFIED.get() {
+            return tainted;
+        }
+        self.session.build_publication_unverified()
+    }
+
+    /// Keep accepted old pixels readable, but synchronously retire every
+    /// current-PDF authority on partial/uncertain publication. The engine's
+    /// sticky state is checked on every relevant route, not just the toast.
+    pub(crate) fn sync_pdf_publication_taint(&mut self) -> bool {
+        if !self.pdf_publication_unverified() {
+            self.pdf_publication_taint_handled = false;
+            return false;
+        }
+        let first = !self.pdf_publication_taint_handled;
+        let pending = self.pending_pdf_load.take().is_some();
+        if first || pending {
+            self.pdf.retire_current_authority();
+        }
+        if first {
+            // Do not clear a later new build's request fingerprint on every
+            // stale-display refresh while it is running.
+            self.pdf_build_fingerprint = None;
+        }
+        self.pdf_publication_taint_handled = true;
+        self.cancel_pdf_worker();
+        self.pdf_inspection = None;
+        self.pdf_validation = None;
+        self.pdf_session_built = false;
+        self.pdf_fingerprint = None;
+        self.clear_slide_notes();
+        self.pdf_freshness = if self.loaded_pdf.is_some() { PdfFreshness::Outdated } else { PdfFreshness::Unknown };
+        self.pdf_load_notice = Some(i18n::t("PDF publication could not be verified. Compile again.").to_owned());
+
+        // Keyed access also invalidates a dialog behind another host dialog.
+        // Do not drop its unrelated source issues, choices or unsaved text.
+        if let Some(dialogs::AppDialog::Preflight { issues, pdf, has_pdf, pdf_validation, pdf_busy, pdf_progress, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+        {
+            *pdf = None;
+            *has_pdf = false;
+            *pdf_validation = None;
+            *pdf_busy = false;
+            *pdf_progress = None;
+            // Do not infer provenance from a missing file or translated text.
+            // Remove old PDF findings and replace the warning in the current language.
+            issues.retain(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source);
+            issues.push(dialogs::PreflightIssue {
+                origin: dialogs::PreflightIssueOrigin::PublicationWarning,
+                message: i18n::t("Previous PDF checks are stale. Compile again and reopen Submission check.").to_owned(),
+                file: None,
+                line: 0,
+                rule: None,
+                line_range: None,
+            });
+        }
+        if let Some(dialogs::AppDialog::PdfAnnotation { stale, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION))
+        {
+            *stale = true;
+        }
+        true
+    }
+
     pub(crate) fn clear_pdf_preview(&mut self) {
         self.invalidate_presenter();
         self.cancel_pdf_worker();
         self.pending_pdf_load = None;
         self.pdf_load_notice = None;
+        if !self.pdf_publication_unverified() {
+            self.pdf_publication_taint_handled = false;
+        }
         self.pdf.clear();
         self.loaded_pdf = None;
         self.loaded_pdf_file = None;
@@ -543,6 +617,9 @@ impl PhoTypesetApp {
     }
 
     fn request_pdf_load(&mut self, produced_by_build: bool, fingerprint: Option<String>) {
+        if self.sync_pdf_publication_taint() {
+            return;
+        }
         if self.session.project().is_none() {
             self.clear_pdf_preview();
             return;
@@ -584,6 +661,9 @@ impl PhoTypesetApp {
         // window without an egui context; request its Close before adopting
         // any new render generation.
         self.flush_presenter_close(ctx);
+        if self.sync_pdf_publication_taint() {
+            return;
+        }
         let result = self.pdf.take_file_result(ctx);
         if let Some(result) = result
             && let Some(pending) = self.pending_pdf_load.take()
@@ -634,11 +714,13 @@ impl PhoTypesetApp {
     /// The old rendered preview may remain visible during failure or cancellation.
     /// Actions reading bytes must independently check its still-current actual file.
     pub(crate) fn can_export_preview(&self) -> bool {
-        self.pending_pdf_load.is_none() && self.loaded_pdf_file.is_some()
+        !self.pdf_publication_unverified() && self.pending_pdf_load.is_none() && self.loaded_pdf_file.is_some()
     }
 
     pub(crate) fn loaded_pdf_is_current_file(&self) -> bool {
-        self.pending_pdf_load.is_none() && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_ok())
+        !self.pdf_publication_unverified()
+            && self.pending_pdf_load.is_none()
+            && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_ok())
     }
 
     pub(crate) fn cancel_pdf_worker(&mut self) {
@@ -699,8 +781,15 @@ impl PhoTypesetApp {
         {
             *pdf = inspection.report.clone();
             for note in &inspection.notes {
-                if !issues.iter().any(|issue| issue.file.is_none() && &issue.message == note) {
-                    issues.push(dialogs::PreflightIssue { message: note.clone(), file: None, line: 0, rule: None, line_range: None });
+                if !issues.iter().any(|issue| issue.origin == dialogs::PreflightIssueOrigin::Pdf && &issue.message == note) {
+                    issues.push(dialogs::PreflightIssue {
+                        origin: dialogs::PreflightIssueOrigin::Pdf,
+                        message: note.clone(),
+                        file: None,
+                        line: 0,
+                        rule: None,
+                        line_range: None,
+                    });
                 }
             }
             if let Some(validation) = validation {
@@ -719,6 +808,9 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn poll_pdf_analysis(&mut self, ctx: &egui::Context) {
+        if self.sync_pdf_publication_taint() {
+            return;
+        }
         let Some(worker) = self.pdf_worker.as_ref() else { return };
         match worker.rx.try_recv() {
             Ok(result) => {
@@ -760,6 +852,9 @@ impl PhoTypesetApp {
     /// A build this session is current until the sources or config change; an adopted PDF stays
     /// unverified even if its file is newer.
     pub(crate) fn refresh_pdf_freshness(&mut self) {
+        if self.sync_pdf_publication_taint() {
+            return;
+        }
         if self.pending_pdf_load.is_none()
             && self.pdf_load_notice.is_none()
             && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_err())
@@ -964,6 +1059,9 @@ impl PhoTypesetApp {
     /// Old accepted bytes may remain on the display within the same project,
     /// but are never labelled current while a replacement is pending/failed.
     fn presenter_warning(&self) -> Option<&'static str> {
+        if self.pdf_publication_unverified() {
+            return Some(i18n::t("PDF publication could not be verified. Showing the previous PDF preview; compile again."));
+        }
         if self.pending_pdf_load.is_some()
             || self.pdf_load_notice.is_some()
             || self.loaded_pdf_file.as_ref().is_none_or(|file| file.verify_session(&self.session).is_err())
@@ -1195,7 +1293,8 @@ impl PhoTypesetApp {
     /// pending/failed load, or an edit waiting for that check through the
     /// session's current SyncTeX index.
     fn presenter_notes_allowed(&self) -> bool {
-        self.presenter_matches_accepted()
+        !self.pdf_publication_unverified()
+            && self.presenter_matches_accepted()
             && self.pending_pdf_load.is_none()
             && self.pdf_load_notice.is_none()
             && self.pdf_session_built

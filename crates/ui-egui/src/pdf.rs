@@ -343,6 +343,17 @@ impl PdfPane {
         self.control(LoadControl::Cancel);
     }
 
+    /// Revoke pending candidate and interaction authority without clearing the
+    /// worker's old accepted document, textures or display generation.
+    pub(crate) fn retire_current_authority(&mut self) {
+        self.cancel_load();
+        self.annotate = false;
+        self.annotation_start = None;
+        self.pending_annotation = None;
+        self.click = None;
+        self.highlight = None;
+    }
+
     pub(crate) fn take_file_result(&mut self, ctx: &egui::Context) -> Option<LoadResult> {
         self.drain(ctx);
         self.completed.take()
@@ -899,7 +910,7 @@ impl PdfPane {
     /// The zoom popup is the first owner of Escape while it is open. Return
     /// whether it cancelled so the separate PDF Find strip does not also close
     /// on the toolkit's same-pass Escape report.
-    pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool) -> bool {
+    pub fn toolbar(&mut self, ui: &mut Ui, escape_enabled: bool, annotation_allowed: bool) -> bool {
         self.drain(ui.ctx());
         let mut zoom_cancelled = false;
         ui.horizontal(|ui| {
@@ -921,7 +932,7 @@ impl PdfPane {
                     annotate_kind,
                     None,
                     crate::components::Density::Compact,
-                    self.page_count() > 0 && !self.loading,
+                    self.page_count() > 0 && !self.loading && annotation_allowed,
                 )
                 .clicked()
             {
@@ -1001,7 +1012,7 @@ impl PdfPane {
                                 }
                             }
                             if compact && loaded {
-                                if crate::components::menu_item(ui, annotate_label, !self.loading).clicked() {
+                                if crate::components::menu_item(ui, annotate_label, !self.loading && annotation_allowed).clicked() {
                                     self.toggle_annotate();
                                     ui.close();
                                 }
@@ -1696,7 +1707,7 @@ fn pdf_pages_and_thumbnails_expose_accessible_names() {
     pane.show_thumbnails = true;
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 700.0));
     let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-        let zoom_cancelled = pane.toolbar(ui, true);
+        let zoom_cancelled = pane.toolbar(ui, true, true);
         pane.search_toolbar(ui, !zoom_cancelled);
         pane.body(ui, false);
     });
@@ -1817,7 +1828,7 @@ fn narrow_pdf_zoom_menu_scrolls_to_the_last_preset() {
         let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
             ui.style_mut().animation_time = 0.0;
             ui.add_space(crate::theme::size::TOOLBAR * 3.0);
-            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui, true));
+            ui.allocate_ui(vec2(300.0, 36.0), |ui| pane.toolbar(ui, true, true));
         });
         output.textures_delta.clear();
         output.platform_output.accesskit_update.unwrap()
@@ -2415,7 +2426,7 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
             ..Default::default()
         },
         |ui| {
-            let zoom_cancelled = pane.toolbar(ui, true);
+            let zoom_cancelled = pane.toolbar(ui, true, true);
             pane.search_toolbar(ui, !zoom_cancelled);
         },
     );

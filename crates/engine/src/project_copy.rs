@@ -720,7 +720,8 @@ mod tests {
         fresh.open_project(&f.root).unwrap();
         let (_tx, rx) = std::sync::mpsc::channel();
         let (_progress_tx, progress) = std::sync::mpsc::channel();
-        fresh.job = Some(crate::BuildJob { id: 1, rx, progress, cancel: std::sync::Arc::new(AtomicBool::new(false)) });
+        let authority = crate::build_publication::Authority::new(&fresh, 1).unwrap();
+        fresh.job = Some(crate::BuildJob { id: 1, authority, rx, progress, cancel: std::sync::Arc::new(AtomicBool::new(false)) });
         f.session = fresh;
         assert!(f.preview(&f.parent, "copy").is_err());
         assert!(!f.parent.join("copy").exists());

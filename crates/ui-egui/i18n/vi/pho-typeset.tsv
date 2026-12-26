@@ -1492,3 +1492,6 @@
 	Preview paused until Save	Tạm dừng xem trước cho tới khi Lưu
 	AI edit result is unavailable. Review the unsaved buffers; automatic Save is paused.	Không có kết quả chỉnh sửa AI. Kiểm tra các buffer chưa lưu; đã tạm dừng tự động Lưu.
 	AI-edited source: review comment anchors before relying on them.	Nguồn đã sửa bằng AI: hãy kiểm tra neo nhận xét trước khi sử dụng.
+	PDF publication could not be verified. Compile again.	Không thể xác minh việc xuất bản PDF. Hãy biên dịch lại.
+	Previous PDF checks are stale. Compile again and reopen Submission check.	Các kiểm tra PDF trước đó đã cũ. Hãy biên dịch lại và mở lại Kiểm tra nộp bài.
+	PDF publication could not be verified. Showing the previous PDF preview; compile again.	Không thể xác minh việc xuất bản PDF. Đang hiển thị bản xem trước trước đó; hãy biên dịch lại.

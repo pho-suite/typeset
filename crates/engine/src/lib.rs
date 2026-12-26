@@ -29,8 +29,11 @@ mod ai_grant;
 pub mod archive;
 mod assist;
 mod bibimport;
+mod build_publication;
 mod completion;
 mod doi;
+#[cfg(test)]
+mod fac1a_baseline;
 mod git;
 mod headings;
 mod history;
@@ -193,13 +196,19 @@ struct GitJob {
     cancel: Arc<AtomicBool>,
 }
 
-#[derive(Debug)]
 struct BuildJob {
     id: u64,
-    rx: Receiver<BuildReport>,
+    authority: Arc<build_publication::Authority>,
+    rx: Receiver<build_publication::PreparedJob>,
     /// Short progress lines from the retex worker; the external build sends none.
     progress: Receiver<String>,
     cancel: Arc<AtomicBool>,
+}
+
+impl Drop for BuildJob {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 type CitationCounts = std::collections::BTreeMap<String, u64>;
@@ -308,7 +317,11 @@ pub struct Session {
     job: Option<BuildJob>,
     git_job: Option<GitJob>,
     forge_job: Option<GitJob>,
-    queued_build: Option<(u64, BuildRun)>,
+    queued_build: Option<(Arc<build_publication::Authority>, BuildRun)>,
+    /// Distinguishes every successful project activation, including reopen.
+    build_activation: Arc<()>,
+    /// A partial or unverified canonical publication cannot authorize PDF or SyncTeX.
+    build_publication_unverified: bool,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
     /// The retex worker, kept between builds so its preamble snapshot survives.
@@ -386,6 +399,8 @@ impl Default for Session {
             git_job: None,
             forge_job: None,
             queued_build: None,
+            build_activation: Arc::new(()),
+            build_publication_unverified: false,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
             retex_symbols: None,
@@ -1677,6 +1692,9 @@ impl Session {
             job.cancel.store(true, Ordering::Relaxed);
         }
         self.current_build = None;
+        self.build_activation = Arc::new(());
+        self.build_publication_unverified = false;
+        self.build_progress = None;
         self.history = self.history_base.as_deref().and_then(|base| history::History::open(base, project.root()).ok());
         // A new project's first autosave takes a snapshot, whatever the last project did.
         self.last_history_capture = None;
@@ -2515,6 +2533,12 @@ impl Session {
         &self.log_text
     }
 
+    /// Sticky until verified publication or a successful project activation.
+    /// A prior rendered PDF may remain visible as previous, not current.
+    pub fn build_publication_unverified(&self) -> bool {
+        self.build_publication_unverified
+    }
+
     pub fn last_good_pdf(&self) -> Option<&Path> {
         self.last_good_pdf.as_deref()
     }
@@ -2620,23 +2644,28 @@ impl Session {
     }
 
     fn start_build_run(&mut self, run: BuildRun) -> Result<u64> {
-        self.ai_diagnostic_epoch = self.ai_diagnostic_epoch.wrapping_add(1);
         let id = self.next_id;
-        self.next_id += 1;
+        let next = id.checked_add(1).ok_or_else(|| EngineError::Io("build request identity exhausted".into()))?;
+        let authority = build_publication::Authority::new(self, id).map_err(|error| EngineError::Io(error.to_string()))?;
+        self.next_id = next;
+        self.ai_diagnostic_epoch = self.ai_diagnostic_epoch.wrapping_add(1);
         self.build_progress = None;
         if let Some(job) = &self.job {
             job.cancel.store(true, Ordering::Relaxed);
-            self.queued_build = Some((id, run));
+            self.queued_build = Some((authority, run));
             self.status = BuildStatus::Cancelling;
         } else {
-            self.spawn_build(id, run)?;
+            self.spawn_build(authority, run)?;
         }
         self.current_build = Some(id);
         self.last_error = None;
         Ok(id)
     }
 
-    fn spawn_build(&mut self, id: u64, run: BuildRun) -> Result<()> {
+    fn spawn_build(&mut self, authority: Arc<build_publication::Authority>, run: BuildRun) -> Result<()> {
+        authority.verify_session(self).map_err(|error| EngineError::Io(error.to_string()))?;
+        let stage = build_publication::Stage::create(authority.clone(), &run).map_err(|error| EngineError::Io(error.to_string()))?;
+        let id = authority.id;
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
         let (progress, progress_rx) = mpsc::channel();
@@ -2645,21 +2674,49 @@ impl Session {
         std::thread::Builder::new()
             .name("pho-typeset-build".into())
             .spawn(move || {
-                let _ = tx.send(run_build(id, run, worker_cancel, retex, progress));
+                let result = if worker_cancel.load(Ordering::Relaxed) {
+                    let mut report = failed_report(id, "build", "the build was stopped before starting", Duration::ZERO);
+                    report.cancelled = true;
+                    build_publication::PreparedJob::seal(stage, report)
+                } else {
+                    match stage.redirected(run) {
+                        Ok(private_run) => {
+                            let report = run_build(id, private_run, worker_cancel, retex, progress);
+                            build_publication::PreparedJob::seal(stage, report)
+                        }
+                        Err(error) => {
+                            build_publication::PreparedJob::failed_stage(stage, failed_report(id, "build", &error.to_string(), Duration::ZERO))
+                        }
+                    }
+                };
+                let _ = tx.send(result);
             })
             .map_err(|error| EngineError::Io(error.to_string()))?;
-        self.job = Some(BuildJob { id, rx, progress: progress_rx, cancel });
+        self.job = Some(BuildJob { id, authority, rx, progress: progress_rx, cancel });
         self.status = BuildStatus::Running;
         Ok(())
     }
 
-    /// Drain the worker channel. Returns true when the visible state changed.
+    /// Drain worker results. Only the active owner can publish, in this
+    /// synchronous Session mutation; completed but unpolled workers cannot
+    /// write canonical artifacts after Stop, replacement or project switch.
     pub fn poll_build(&mut self) -> bool {
         let Some(job) = self.job.take() else { return false };
         let mut changed = false;
-        while let Ok(line) = job.progress.try_recv() {
-            self.build_progress = Some(line);
+        // Main selection can also change within an existing Session.
+        if self.current_build == Some(job.id) && !job.authority.belongs(self) {
+            job.cancel.store(true, Ordering::Relaxed);
+            self.current_build = None;
+            self.build_progress = None;
+            self.status = BuildStatus::Cancelling;
             changed = true;
+        }
+        let active = self.current_build == Some(job.id) && job.authority.belongs(self) && !job.cancel.load(Ordering::Relaxed);
+        while let Ok(line) = job.progress.try_recv() {
+            if active {
+                self.build_progress = Some(line);
+                changed = true;
+            }
         }
         let result = match job.rx.try_recv() {
             Err(TryRecvError::Empty) => {
@@ -2668,33 +2725,64 @@ impl Session {
             }
             result => result,
         };
-        if let Some((id, plan)) = self.queued_build.take() {
-            if let Err(error) = self.spawn_build(id, plan) {
+        if let Some((authority, plan)) = self.queued_build.take() {
+            // Destroy the revoked candidate and its private stage before
+            // granting the one latest queued request authority to run.
+            drop(result);
+            drop(job);
+            let id = authority.id;
+            let spawn = if self.current_build == Some(id) {
+                self.spawn_build(authority, plan)
+            } else {
+                Err(EngineError::Io("queued build request is no longer current".into()))
+            };
+            if let Err(error) = spawn {
                 self.current_build = None;
                 self.status = BuildStatus::Failed;
                 self.last_error = Some(error.to_string());
             }
             return true;
         }
-        if self.current_build != Some(job.id) {
+        if !active {
+            if self.current_build == Some(job.id) {
+                self.current_build = None;
+            }
             if self.status == BuildStatus::Cancelling {
                 self.status = BuildStatus::Cancelled;
                 return true;
             }
             return changed;
         }
-        self.current_build = None;
-        if job.cancel.load(Ordering::Relaxed) {
-            self.status = BuildStatus::Cancelled;
-            return true;
-        }
         match result {
-            Ok(report) => self.apply_report(report),
+            Ok(prepared) => {
+                if prepared.report.id != job.id || !Arc::ptr_eq(&prepared.authority, &job.authority) {
+                    self.status = BuildStatus::Failed;
+                    self.last_error = Some("build publication request mismatch".into());
+                } else if prepared.report.cancelled || job.cancel.load(Ordering::Relaxed) {
+                    self.status = BuildStatus::Cancelled;
+                } else {
+                    let (report, uncertain) = match job.authority.verify_session(self) {
+                        Ok(()) => prepared.publish(),
+                        Err(error) => prepared.reject(error),
+                    };
+                    if uncertain {
+                        self.build_publication_unverified = true;
+                        self.synctex = None;
+                        self.retex_symbols = None;
+                        self.retex_provider = None;
+                        self.retex_provider_path = None;
+                    } else if report.success {
+                        self.build_publication_unverified = false;
+                    }
+                    self.apply_report(report);
+                }
+            }
             Err(_) => {
                 self.status = BuildStatus::Failed;
                 self.last_error = Some("the build worker stopped unexpectedly".into());
             }
         }
+        self.current_build = None;
         true
     }
 
@@ -2702,6 +2790,8 @@ impl Session {
         if let Some(job) = &self.job {
             job.cancel.store(true, Ordering::Relaxed);
             self.queued_build = None;
+            self.current_build = None;
+            self.build_progress = None;
             self.status = BuildStatus::Cancelling;
             true
         } else {
@@ -4969,9 +5059,12 @@ fn run_retex_build(
         diagnostics.push(Diagnostic::error(error.to_string()));
         write_failed = true;
     }
-    let mut success =
-        !write_failed && !outcome.cancelled && outcome.pdf.is_some() && diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error);
-    let mut synctex = None;
+    let cancelled = outcome.cancelled || cancel.load(Ordering::Relaxed);
+    let mut success = !write_failed
+        && !cancelled
+        && !outcome.timed_out
+        && outcome.pdf.is_some()
+        && diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error);
     if success && let Some(pdf) = &outcome.pdf {
         if let Err(error) = pho_typeset_build::publish_bytes(&plan.root, &plan.pdf_path, pdf) {
             diagnostics.push(Diagnostic::error(error.to_string()));
@@ -4979,29 +5072,32 @@ fn run_retex_build(
         } else if let Some(bytes) = &outcome.synctex {
             match pho_typeset_tex::gzip(bytes) {
                 Ok(gz) => match pho_typeset_build::publish_bytes(&plan.root, &plan.synctex_path, &gz) {
-                    Ok(()) => match load_synctex(&plan.synctex_path, &plan.root) {
-                        Ok(index) => synctex = Some(index),
-                        Err(error) => diagnostics.push(synctex_warning(error)),
-                    },
-                    Err(error) => diagnostics.push(Diagnostic::error(error.to_string())),
+                    Ok(()) => {}
+                    Err(error) => {
+                        diagnostics.push(Diagnostic::error(error.to_string()));
+                        success = false;
+                    }
                 },
-                Err(error) => diagnostics.push(Diagnostic::error(error.to_string())),
+                Err(error) => {
+                    diagnostics.push(Diagnostic::error(error.to_string()));
+                    success = false;
+                }
             }
         }
     }
     BuildReport {
         id,
         success,
-        cancelled: outcome.cancelled,
+        cancelled,
         timed_out: outcome.timed_out,
         duration,
         pdf: success.then_some(plan.pdf_path),
-        synctex,
+        synctex: None, // parsed from the sealed private receipt before handoff
         symbols: outcome.symbols,
         diagnostics,
         log: outcome.log,
         command,
-        error: (!success && !outcome.cancelled).then(|| "the retex build failed; see the log for details".to_string()),
+        error: (!success && !cancelled).then(|| "the retex build failed; see the log for details".to_string()),
     }
 }
 
@@ -5021,13 +5117,6 @@ fn report_from_outcome(id: u64, plan: BuildPlan, outcome: BuildOutcome, command:
     {
         diagnostics.push(Diagnostic::error(error));
     }
-    let mut synctex = None;
-    if success && outcome.synctex_ready && plan.engine != Engine::Typst {
-        match load_synctex(&plan.synctex_path, &plan.cwd) {
-            Ok(index) => synctex = Some(index),
-            Err(error) => diagnostics.push(synctex_warning(error)),
-        }
-    }
     BuildReport {
         id,
         success,
@@ -5035,7 +5124,7 @@ fn report_from_outcome(id: u64, plan: BuildPlan, outcome: BuildOutcome, command:
         timed_out: false,
         duration,
         pdf: success.then_some(plan.pdf_path),
-        synctex,
+        synctex: None, // parsed from the sealed private receipt before handoff
         symbols: None,
         diagnostics,
         log,
@@ -5062,6 +5151,7 @@ pub fn build_diagnostics(typst: bool, root: &Path, log: &str, bibliography_log: 
     diagnostics
 }
 
+#[cfg(test)]
 fn load_synctex(path: &Path, build_dir: &Path) -> std::result::Result<SyncIndex, String> {
     let mut index = SyncIndex::parse_file(path).map_err(|error| format!("{}: {error}", path.display()))?;
     index.resolve_inputs(build_dir);
@@ -5837,24 +5927,28 @@ mod tests {
         session.open_project(old.path()).unwrap();
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        session.job = Some(BuildJob { id: 1, rx, progress: mpsc::channel().1, cancel: cancel.clone() });
+        let authority = build_publication::Authority::new(&session, 1).unwrap();
+        session.job = Some(BuildJob { id: 1, authority: authority.clone(), rx, progress: mpsc::channel().1, cancel: cancel.clone() });
         session.current_build = Some(1);
         session.open_project(new.path()).unwrap();
         assert!(cancel.load(Ordering::Relaxed));
-        tx.send(BuildReport {
-            id: 1,
-            success: true,
-            cancelled: false,
-            timed_out: false,
-            duration: Duration::ZERO,
-            pdf: Some(old.path().join("main.pdf")),
-            synctex: None,
-            symbols: None,
-            diagnostics: Vec::new(),
-            log: "old project log".into(),
-            command: String::new(),
-            error: None,
-        })
+        tx.send(build_publication::PreparedJob::failed(
+            authority,
+            BuildReport {
+                id: 1,
+                success: true,
+                cancelled: false,
+                timed_out: false,
+                duration: Duration::ZERO,
+                pdf: Some(old.path().join("main.pdf")),
+                synctex: None,
+                symbols: None,
+                diagnostics: Vec::new(),
+                log: "old project log".into(),
+                command: String::new(),
+                error: None,
+            },
+        ))
         .unwrap();
         assert!(!session.poll_build());
         assert!(!session.has_build_worker());
@@ -5873,14 +5967,19 @@ mod tests {
         let plan = pho_typeset_build::plan(&project, &toolchain, None).unwrap();
         let (_tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        let mut session = Session { job: Some(BuildJob { id: 0, rx, progress: mpsc::channel().1, cancel: cancel.clone() }), ..Session::default() };
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let authority = build_publication::Authority::new(&session, 0).unwrap();
+        session.job = Some(BuildJob { id: 0, authority, rx, progress: mpsc::channel().1, cancel: cancel.clone() });
+        session.current_build = Some(0);
+        session.status = BuildStatus::Running;
         let first = session.start_build_with_plan(plan.clone()).unwrap();
         let latest = session.start_build_with_plan(plan).unwrap();
         assert_ne!(first, latest);
         assert!(cancel.load(Ordering::Relaxed));
         assert!(!session.poll_build());
         assert!(session.job.as_ref().is_some_and(|job| job.id == 0));
-        assert!(session.queued_build.as_ref().is_some_and(|(id, _)| *id == latest));
+        assert!(session.queued_build.as_ref().is_some_and(|(owner, _)| owner.id == latest));
         session.cancel_build();
         assert!(session.queued_build.is_none());
     }
