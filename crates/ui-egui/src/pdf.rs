@@ -4,7 +4,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
     thread,
@@ -21,6 +21,9 @@ use pho_pdf::{
     raster::{self, Options, RenderCache},
 };
 
+mod render_demand;
+use render_demand::{Candidate as RenderCandidate, Demand as RenderDemand, Key as RenderKey, Priority as RenderPriority, Ticket as RenderTicket};
+
 const MAX_PAGE_TEXTURES: usize = 24;
 const MAX_THUMBNAILS: usize = 160;
 const MAX_PDF_SEARCH_MATCHES: usize = 500;
@@ -31,13 +34,27 @@ const PAGE_GROUP: f32 = 80.0;
 
 enum Command {
     Wake,
-    Render { generation: u64, page: usize, scale_milli: u32, thumbnail: bool },
     Shutdown,
 }
 
 enum Message {
     Loaded(LoadResult),
-    Rendered { generation: u64, page: usize, scale_milli: u32, width: u32, height: u32, rgba: Vec<u8>, thumbnail: bool, error: Option<String> },
+    Rendered { ticket: Arc<RenderTicket>, width: u32, height: u32, rgba: Vec<u8>, error: Option<String> },
+    RendererRetired { generation: u64 },
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum RenderProbePoint {
+    Before,
+    After,
+}
+
+#[cfg(test)]
+struct RenderProbe {
+    point: RenderProbePoint,
+    selected: SyncSender<Arc<RenderTicket>>,
+    proceed: Receiver<()>,
 }
 
 /// One latest control request, rather than a queue of PDF contents. The worker
@@ -57,9 +74,49 @@ struct LoadMailbox {
     request: Mutex<Option<LoadControl>>,
     generation: AtomicU64,
     accepted: AtomicU64,
+    closed: AtomicBool,
+    render: Mutex<RenderDemand>,
     #[cfg(test)]
-    pause: std::sync::atomic::AtomicBool,
+    pause: AtomicBool,
+    #[cfg(test)]
+    render_probe: Mutex<Option<RenderProbe>>,
+    #[cfg(test)]
+    fail_next_renderer: AtomicBool,
 }
+
+impl LoadMailbox {
+    fn demand(&self) -> std::sync::MutexGuard<'_, RenderDemand> {
+        self.render.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn rendering(&self, ticket: &Arc<RenderTicket>) -> bool {
+        !self.closed.load(Ordering::Acquire) && self.accepted.load(Ordering::Acquire) == ticket.key.generation && self.demand().rendering(ticket)
+    }
+
+    #[cfg(test)]
+    fn probe(&self, point: RenderProbePoint, ticket: &Arc<RenderTicket>) {
+        let probe = {
+            let mut slot = self.render_probe.lock().unwrap_or_else(|error| error.into_inner());
+            if slot.as_ref().is_some_and(|probe| probe.point == point) { slot.take() } else { None }
+        };
+        if let Some(probe) = probe
+            && probe.selected.send(ticket.clone()).is_ok()
+        {
+            let _ = probe.proceed.recv_timeout(std::time::Duration::from_secs(10));
+        }
+    }
+}
+struct ActiveRaster<'a> {
+    mailbox: &'a LoadMailbox,
+    ticket: Arc<RenderTicket>,
+}
+
+impl Drop for ActiveRaster<'_> {
+    fn drop(&mut self) {
+        self.mailbox.demand().finish_active(&self.ticket);
+    }
+}
+
 pub(crate) struct LoadResult {
     pub(crate) generation: u64,
     pub(crate) file: Option<Arc<pho_typeset_engine::pdf_preview::PreviewFile>>,
@@ -87,10 +144,10 @@ pub struct PdfPane {
     texture_order: VecDeque<(usize, u32)>,
     thumbnails: HashMap<usize, TextureHandle>,
     thumbnail_order: VecDeque<usize>,
-    thumbnail_pending: HashSet<usize>,
+    frame_demands: Vec<RenderCandidate>,
+    protected_pages: HashSet<(usize, u32)>,
     show_thumbnails: bool,
     invert: bool,
-    pending: HashSet<(usize, u32)>,
     zoom: f32,
     fit_width: bool,
     // Fit both axes for an entire page, neither for manual zoom.
@@ -101,7 +158,7 @@ pub struct PdfPane {
     center_after_zoom: bool,
     scale_milli: u32,
     loading: bool,
-    error: Option<String>,
+    load_error: Option<String>,
     scroll_offset: f32,
     pending_offset: Option<f32>,
     scroll_to: Option<usize>,
@@ -217,7 +274,9 @@ impl PdfSelection {
 
 impl Drop for PdfPane {
     fn drop(&mut self) {
-        self.mailbox.generation.store(self.generation.wrapping_add(1), Ordering::Relaxed);
+        self.mailbox.closed.store(true, Ordering::Release);
+        self.mailbox.generation.store(self.generation.wrapping_add(1), Ordering::Release);
+        self.mailbox.demand().revoke();
         let _ = self.tx.try_send(Command::Shutdown);
     }
 }
@@ -230,7 +289,7 @@ impl Default for PdfPane {
 
 impl PdfPane {
     pub fn new() -> Self {
-        let (tx, command_rx) = mpsc::sync_channel(32);
+        let (tx, command_rx) = mpsc::sync_channel(1);
         let (message_tx, rx) = mpsc::sync_channel(2);
         let mailbox = Arc::new(LoadMailbox::default());
         let worker_mailbox = mailbox.clone();
@@ -249,10 +308,10 @@ impl PdfPane {
             texture_order: VecDeque::new(),
             thumbnails: HashMap::new(),
             thumbnail_order: VecDeque::new(),
-            thumbnail_pending: HashSet::new(),
+            frame_demands: Vec::new(),
+            protected_pages: HashSet::new(),
             show_thumbnails: false,
             invert: false,
-            pending: HashSet::new(),
             zoom: 1.0,
             fit_width: true,
             fit_height: false,
@@ -260,7 +319,7 @@ impl PdfPane {
             center_after_zoom: false,
             scale_milli: 0,
             loading: false,
-            error: None,
+            load_error: None,
             scroll_offset: 0.0,
             pending_offset: None,
             scroll_to: None,
@@ -293,8 +352,8 @@ impl PdfPane {
             self.mailbox.generation.store(self.generation, Ordering::Release);
             *slot = Some(request);
         }
-        // If full, the queued render commands already wake the worker; it
-        // prioritizes control before each command. Never block the UI.
+        // One pending signal is enough: the worker checks latest control and
+        // demand before every selection. Never block the UI.
         let _ = self.tx.try_send(Command::Wake);
     }
 
@@ -319,7 +378,7 @@ impl PdfPane {
         self.completed = None;
         self.reset_document_interactions();
         self.loading = true;
-        self.error = None;
+        self.load_error = None;
         self.control(LoadControl::Load { generation: self.generation, source });
         self.generation
     }
@@ -338,8 +397,7 @@ impl PdfPane {
         self.generation = self.generation.wrapping_add(1);
         self.completed = None;
         self.loading = false;
-        self.pending.clear();
-        self.thumbnail_pending.clear();
+        self.revoke_rasters(false);
         self.control(LoadControl::Cancel);
     }
 
@@ -405,12 +463,20 @@ impl PdfPane {
             return;
         }
         // The worker can now promote this exact candidate before rasterizing.
-        self.mailbox.accepted.store(result.generation, Ordering::Release);
+        {
+            // Reset old decoder retirement/tickets with the acceptance
+            // generation change under the same small demand lock.
+            let mut demand = self.mailbox.demand();
+            demand.reset();
+            self.mailbox.accepted.store(result.generation, Ordering::Release);
+        }
+        self.frame_demands.clear();
+        self.protected_pages.clear();
         let _ = self.tx.try_send(Command::Wake);
         self.display_generation = result.generation;
         self.reset_document_interactions();
         self.loading = false;
-        self.error = None;
+        self.load_error = None;
         self.pages = result.pages.into_iter().map(|[w, h]| vec2(w.max(1.0), h.max(1.0))).collect();
         self.texts = result.texts;
         self.current_page = self.current_page.clamp(1, self.pages.len().max(1));
@@ -418,8 +484,6 @@ impl PdfPane {
         self.texture_order.clear();
         self.thumbnails.clear();
         self.thumbnail_order.clear();
-        self.thumbnail_pending.clear();
-        self.pending.clear();
         self.scale_milli = 0;
         self.highlight = None;
         self.click = None;
@@ -433,7 +497,13 @@ impl PdfPane {
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.display_generation = self.generation;
-        self.mailbox.accepted.store(0, Ordering::Release);
+        {
+            let mut demand = self.mailbox.demand();
+            demand.reset();
+            self.mailbox.accepted.store(0, Ordering::Release);
+        }
+        self.frame_demands.clear();
+        self.protected_pages.clear();
         self.completed = None;
         self.control(LoadControl::Clear);
         self.reset_document_interactions();
@@ -443,14 +513,12 @@ impl PdfPane {
         self.texture_order.clear();
         self.thumbnails.clear();
         self.thumbnail_order.clear();
-        self.thumbnail_pending.clear();
-        self.pending.clear();
         self.matches.clear();
         self.close_search();
         self.selection = None;
         self.selection_drag = false;
         self.loading = false;
-        self.error = None;
+        self.load_error = None;
         self.highlight = None;
         self.click = None;
         self.scroll_to = None;
@@ -567,10 +635,123 @@ impl PdfPane {
         if (zoom - self.zoom).abs() > 0.001 {
             self.zoom = zoom;
             self.center_after_zoom = true;
-            self.textures.clear();
-            self.texture_order.clear();
-            self.pending.clear();
-            self.scale_milli = 0;
+            // A retired decoder cannot supply a replacement scale. Keep
+            // only already accepted pixels for its explicit previous view.
+            if self.revoke_rasters(true) {
+                self.textures.clear();
+                self.texture_order.clear();
+                self.scale_milli = 0;
+            }
+        }
+    }
+
+    /// Collect an actual root frame, including the synchronous immediate
+    /// Presenter, before replacing the worker's previous viewport demand.
+    pub(crate) fn begin_render_frame(&mut self) {
+        self.frame_demands.clear();
+    }
+
+    pub(crate) fn finish_render_frame(&mut self, ctx: &egui::Context) {
+        // An egui sizing/discarded pass is not the displayed viewport. The
+        // previous live demand stays in effect until the actionable pass.
+        if ctx.will_discard() {
+            self.frame_demands.clear();
+            return;
+        }
+        let accepted = self.mailbox.accepted.load(Ordering::Acquire);
+        self.protected_pages.clear();
+        if self.worker_closed || accepted == 0 || accepted != self.display_generation {
+            self.frame_demands.clear();
+            self.mailbox.demand().revoke();
+            return;
+        }
+        // Keep the bounded frame allocation across steady frames; only
+        // missing selected keys enter the worker mailbox.
+        let (pages, thumbnails, protected, candidates) = (&self.textures, &self.thumbnails, &mut self.protected_pages, &mut self.frame_demands);
+        candidates.retain(|candidate| {
+            let key = candidate.key;
+            if key.generation != accepted {
+                return false;
+            }
+            let cached = if key.thumbnail {
+                thumbnails.get(&key.page)
+            } else {
+                protected.insert((key.page, key.scale_milli));
+                pages.get(&(key.page, key.scale_milli))
+            };
+            !cached.is_some_and(|texture| texture.size().into_iter().all(|side| side <= candidate.cap))
+        });
+        // Sample actual accepted activity and fatal state under the same
+        // lock as replacement. An obsolete in-flight call can still retire
+        // its decoder after its ticket was removed from this frame's wants.
+        let (pending, active, fatal, announce) = {
+            let mut demand = self.mailbox.demand();
+            demand.replace(candidates);
+            (demand.pending(), demand.active_for(accepted), demand.fatal_error(accepted).is_some(), demand.take_fatal_notice(accepted))
+        };
+        candidates.clear();
+        if pending {
+            let _ = self.tx.try_send(Command::Wake);
+        }
+        if announce {
+            ctx.request_repaint();
+        } else if !fatal && (pending || active) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+    }
+
+    fn offer_raster(&mut self, key: RenderKey, cap: usize, priority: RenderPriority, distance: f32) {
+        render_demand::offer(&mut self.frame_demands, RenderCandidate { key, cap, priority, distance }, MAX_PAGE_TEXTURES);
+    }
+
+    /// For scale invalidation, report whether the decoder was still live
+    /// at the same lock boundary as the ticket revocation.
+    fn revoke_rasters(&mut self, pages_only: bool) -> bool {
+        self.protected_pages.clear();
+        let mut demand = self.mailbox.demand();
+        let live = demand.fatal_error(self.display_generation).is_none();
+        if pages_only {
+            self.frame_demands.retain(|candidate| candidate.key.thumbnail);
+            demand.revoke_pages();
+        } else {
+            self.frame_demands.clear();
+            demand.revoke();
+        }
+        live
+    }
+
+    fn render_failure(&self, key: RenderKey, cap: usize) -> Option<String> {
+        self.mailbox.demand().failure(key, cap).map(str::to_owned)
+    }
+
+    pub(crate) fn renderer_retired(&self) -> Option<String> {
+        self.mailbox
+            .demand()
+            .fatal_error(self.display_generation)
+            .map(|_| crate::i18n::t("PDF renderer failed internally. Reload the PDF preview.").to_owned())
+    }
+
+    /// The ordinary viewer uses only the exact current scale. If that
+    /// accepted decoder was retired, its previously adopted same-page
+    /// pixels may be stretched under the explicit error cue, never rerendered.
+    fn page_texture(&self, page: usize, scale: u32, cap: usize, retired: bool) -> Option<&TextureHandle> {
+        let usable = |texture: &&TextureHandle| texture.size().into_iter().all(|side| side <= cap);
+        let exact = self.textures.get(&(page, scale)).filter(usable);
+        if exact.is_some() || !retired {
+            return exact;
+        }
+        self.texture_order.iter().rev().filter(|(index, _)| *index == page).find_map(|key| self.textures.get(key).filter(usable))
+    }
+
+    fn paint_render_failure(&self, ui: &Ui, page: Rect, key: RenderKey, cap: usize) {
+        if let Some(error) = self.render_failure(key, cap) {
+            ui.painter().with_clip_rect(ui.clip_rect().intersect(page)).text(
+                page.center(),
+                Align2::CENTER_CENTER,
+                error,
+                FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::error(ui),
+            );
         }
     }
 
@@ -582,8 +763,7 @@ impl PdfPane {
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.worker_closed = true;
-                    self.pending.clear();
-                    self.thumbnail_pending.clear();
+                    self.revoke_rasters(false);
                     break;
                 }
             };
@@ -596,7 +776,7 @@ impl PdfPane {
                         // Only direct synthetic byte fixtures use this branch.
                         self.loading = false;
                         if let Some(error) = result.error.as_ref() {
-                            self.error = Some(error.clone());
+                            self.load_error = Some(error.clone());
                         } else {
                             self.accept_load(result);
                         }
@@ -604,22 +784,30 @@ impl PdfPane {
                         self.completed = Some(result);
                     }
                 }
-                Message::Rendered { generation, page, scale_milli, width, height, mut rgba, thumbnail, error } => {
-                    if generation != self.display_generation {
-                        continue;
+                Message::RendererRetired { generation } => {
+                    // A fatal decoder failure is generation-scoped, not
+                    // ticket-scoped. The mailbox has already revoked its work.
+                    if generation == self.display_generation && self.mailbox.demand().take_fatal_notice(generation) {
+                        ctx.request_repaint();
                     }
-                    if thumbnail {
-                        self.thumbnail_pending.remove(&page);
-                    } else {
-                        self.pending.remove(&(page, scale_milli));
+                }
+                Message::Rendered { ticket, width, height, mut rgba, error } => {
+                    let key = ticket.key;
+                    if key.generation != self.display_generation || !self.mailbox.rendering(&ticket) {
+                        continue;
                     }
                     if let Some(error) = error {
-                        if !thumbnail {
-                            self.error = Some(error);
-                        }
+                        self.mailbox.demand().fail(&ticket, error);
                         continue;
                     }
-                    if width == 0 || height == 0 {
+                    let cap = ticket.cap.min(ctx.input(|input| input.max_texture_side));
+                    let Some(size) = checked_raster_size(width, height, rgba.len(), cap) else {
+                        self.mailbox
+                            .demand()
+                            .fail(&ticket, crate::i18n::t("PDF raster exceeds the output size limit or has invalid dimensions").to_owned());
+                        continue;
+                    };
+                    if !self.mailbox.demand().complete(&ticket) {
                         continue;
                     }
                     if self.invert {
@@ -629,14 +817,14 @@ impl PdfPane {
                             pixel[2] = 255 - pixel[2];
                         }
                     }
-                    let image = ColorImage::from_rgba_premultiplied([width as usize, height as usize], &rgba);
+                    let image = ColorImage::from_rgba_premultiplied(size, &rgba);
                     // Pages are drawn one texel per pixel, so nearest sampling keeps glyph edges
                     // sharp; thumbnails are scaled and keep linear sampling.
-                    let options = if thumbnail { TextureOptions::LINEAR } else { TextureOptions::NEAREST };
-                    let texture = ctx.load_texture(format!("pdf-{generation}-{page}-{scale_milli}"), image, options);
-                    if thumbnail {
-                        if self.thumbnails.insert(page, texture).is_none() {
-                            self.thumbnail_order.push_back(page);
+                    let options = if key.thumbnail { TextureOptions::LINEAR } else { TextureOptions::NEAREST };
+                    let texture = ctx.load_texture(format!("pdf-{}-{}-{}", key.generation, key.page, key.scale_milli), image, options);
+                    if key.thumbnail {
+                        if self.thumbnails.insert(key.page, texture).is_none() {
+                            self.thumbnail_order.push_back(key.page);
                         }
                         while self.thumbnail_order.len() > MAX_THUMBNAILS {
                             if let Some(old) = self.thumbnail_order.pop_front() {
@@ -644,11 +832,13 @@ impl PdfPane {
                             }
                         }
                     } else {
-                        if self.textures.insert((page, scale_milli), texture).is_none() {
-                            self.texture_order.push_back((page, scale_milli));
+                        let texture_key = (key.page, key.scale_milli);
+                        if self.textures.insert(texture_key, texture).is_none() {
+                            self.texture_order.push_back(texture_key);
                         }
                         while self.texture_order.len() > MAX_PAGE_TEXTURES {
-                            if let Some(old) = self.texture_order.pop_front() {
+                            let old = self.texture_order.iter().position(|old| !self.protected_pages.contains(old));
+                            if let Some(old) = old.and_then(|index| self.texture_order.remove(index)).or_else(|| self.texture_order.pop_front()) {
                                 self.textures.remove(&old);
                             }
                         }
@@ -656,7 +846,7 @@ impl PdfPane {
                 }
             }
         }
-        if self.loading || !self.pending.is_empty() || !self.thumbnail_pending.is_empty() {
+        if self.loading || self.mailbox.demand().pending() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
@@ -814,7 +1004,7 @@ impl PdfPane {
         None
     }
 
-    fn show_thumbnail_drawer(&mut self, ui: &mut Ui) {
+    fn show_thumbnail_drawer(&mut self, ui: &mut Ui, retired: bool) {
         if !self.show_thumbnails || self.pages.len() <= 1 {
             return;
         }
@@ -830,7 +1020,12 @@ impl PdfPane {
                     });
                     let thumbnail = Rect::from_min_size(pos2(rect.min.x + 4.0, rect.min.y + 2.0), vec2(width, height));
                     if ui.clip_rect().intersects(rect) {
-                        if let Some(texture) = self.thumbnails.get(&index) {
+                        let cap = ui.ctx().input(|input| input.max_texture_side);
+                        let key = RenderKey { generation: self.display_generation, page: index, scale_milli: 250, thumbnail: true };
+                        if !retired && !ui.is_sizing_pass() {
+                            self.offer_raster(key, cap, RenderPriority::Thumbnail, (rect.center().y - ui.clip_rect().center().y).abs());
+                        }
+                        if let Some(texture) = self.thumbnails.get(&index).filter(|texture| texture.size().into_iter().all(|side| side <= cap)) {
                             ui.painter().image(texture.id(), thumbnail, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                         } else {
                             ui.painter().rect_filled(thumbnail, 1.0, crate::theme::pdf_page(ui));
@@ -841,14 +1036,7 @@ impl PdfPane {
                                 FontId::proportional(crate::theme::text::TITLE),
                                 crate::theme::pdf_page_text(ui),
                             );
-                            if !self.thumbnail_pending.contains(&index)
-                                && self
-                                    .tx
-                                    .try_send(Command::Render { generation: self.display_generation, page: index, scale_milli: 250, thumbnail: true })
-                                    .is_ok()
-                            {
-                                self.thumbnail_pending.insert(index);
-                            }
+                            self.paint_render_failure(ui, thumbnail, key, cap);
                         }
                         let selected = self.current_page == index + 1;
                         let color = if selected { crate::theme::pdf_sync_stroke(ui) } else { crate::theme::pdf_page_border(ui) };
@@ -887,10 +1075,9 @@ impl PdfPane {
         self.invert = !self.invert;
         self.textures.clear();
         self.texture_order.clear();
-        self.pending.clear();
         self.thumbnails.clear();
         self.thumbnail_order.clear();
-        self.thumbnail_pending.clear();
+        self.revoke_rasters(false);
     }
 
     pub fn go_to_page(&mut self, page: usize) {
@@ -1302,7 +1489,7 @@ impl PdfPane {
         self.drain(ui.ctx());
         let tokens = crate::theme::tokens(ui);
         ui.painter().rect_filled(ui.max_rect(), 0.0, tokens.canvas);
-        if let Some(error) = &self.error {
+        if let Some(error) = &self.load_error {
             ui.colored_label(crate::theme::error(ui), error);
             return;
         }
@@ -1316,6 +1503,11 @@ impl PdfPane {
             });
             return;
         }
+        let retired = self.renderer_retired();
+        if let Some(error) = &retired {
+            ui.colored_label(crate::theme::error(ui), error);
+        }
+        let retired = retired.is_some();
         let page_index = self.current_page.saturating_sub(1).min(self.pages.len() - 1);
         let page_size = self.pages[page_index];
         let ppp = ui.ctx().pixels_per_point();
@@ -1326,19 +1518,19 @@ impl PdfPane {
         let display = page_size * scale;
         let page_rect = Rect::from_center_size(area.center(), display);
         let largest = page_size.x.max(page_size.y);
-        let cap = ui.ctx().input(|input| input.max_texture_side) as f32 / largest;
+        let gpu_cap = ui.ctx().input(|input| input.max_texture_side);
+        let cap = gpu_cap as f32 / largest;
         let scale_milli = ((scale * ppp).clamp(0.25, 3.0).min(cap) * 1000.0) as u32;
-        if !self.textures.contains_key(&(page_index, scale_milli)) && !self.pending.contains(&(page_index, scale_milli)) {
-            if self.tx.try_send(Command::Render { generation: self.display_generation, page: page_index, scale_milli, thumbnail: false }).is_ok() {
-                self.pending.insert((page_index, scale_milli));
-            }
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        let key = RenderKey { generation: self.display_generation, page: page_index, scale_milli, thumbnail: false };
+        if !retired && !ui.is_sizing_pass() {
+            self.offer_raster(key, gpu_cap, RenderPriority::Primary, 0.0);
         }
         ui.painter().rect_filled(page_rect.translate(vec2(0.0, 3.0)).expand(4.0), 3.0, crate::theme::shadow(90));
-        if let Some(texture) = self.textures.get(&(page_index, scale_milli)) {
+        if let Some(texture) = self.page_texture(page_index, scale_milli, gpu_cap, retired) {
             ui.painter().image(texture.id(), page_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         } else {
             ui.painter().rect_filled(page_rect, 1.0, crate::theme::pdf_page(ui));
+            self.paint_render_failure(ui, page_rect, key, gpu_cap);
         }
         ui.painter().rect_stroke(page_rect, 1.0, Stroke::new(1.0, crate::theme::pdf_page_border(ui)), StrokeKind::Inside);
         if let Some((index, count)) = overlay {
@@ -1366,10 +1558,18 @@ impl PdfPane {
     pub fn body(&mut self, ui: &mut Ui, sync_enabled: bool) {
         // The pane draws the rule under its toolbar; a second one here doubled it.
 
-        if let Some(error) = &self.error {
+        if let Some(error) = &self.load_error {
             ui.colored_label(crate::theme::error(ui), error);
             ui.add_space(crate::theme::spacing::XS);
         }
+        // Sample once: only a frame which actually shows this cue may
+        // paint an explicit retired-only previous-scale fallback.
+        let retired = self.renderer_retired();
+        if let Some(error) = &retired {
+            ui.colored_label(crate::theme::error(ui), error);
+            ui.add_space(crate::theme::spacing::XS);
+        }
+        let retired = retired.is_some();
         if self.pages.is_empty() {
             ui.centered_and_justified(|ui| {
                 ui.label(if self.loading {
@@ -1383,15 +1583,15 @@ impl PdfPane {
 
         if self.show_thumbnails && self.pages.len() > 1 {
             ui.horizontal_top(|ui| {
-                self.show_thumbnail_drawer(ui);
+                self.show_thumbnail_drawer(ui, retired);
                 crate::theme::vrule_full(ui);
-                self.show_pages(ui, sync_enabled);
+                self.show_pages(ui, sync_enabled, retired);
             });
         } else {
-            self.show_pages(ui, sync_enabled);
+            self.show_pages(ui, sync_enabled, retired);
         }
     }
-    fn show_pages(&mut self, ui: &mut Ui, sync_enabled: bool) {
+    fn show_pages(&mut self, ui: &mut Ui, sync_enabled: bool, retired: bool) {
         let available_size = ui.available_size();
         if self.fit_width || self.fit_height {
             let largest = self.pages.iter().copied().fold(Vec2::splat(1.0), Vec2::max);
@@ -1410,16 +1610,20 @@ impl PdfPane {
         // A page's texture may not exceed the GPU's largest side (egui panics on a bigger one); past
         // it the page renders at the largest scale that fits and is drawn stretched, a little soft.
         let largest_page_side = self.pages.iter().map(|page| page.x.max(page.y)).fold(1.0_f32, f32::max);
-        let texture_cap = ui.ctx().input(|input| input.max_texture_side) as f32 / largest_page_side;
+        let gpu_cap = ui.ctx().input(|input| input.max_texture_side);
+        let texture_cap = gpu_cap as f32 / largest_page_side;
         let scale_milli = ((self.zoom * ppp).clamp(0.25, 3.0).min(texture_cap) * 1000.0) as u32;
         // Stretch the current texture while dragging instead of queuing a raster per pixel.
         let resizing = self.scale_milli != 0 && self.fit_width && ui.input(|input| input.pointer.primary_down());
-        if !resizing && scale_milli != self.scale_milli {
+        if !retired && !ui.is_sizing_pass() && !resizing && scale_milli != self.scale_milli && self.revoke_rasters(true) {
             self.scale_milli = scale_milli;
             self.textures.clear();
             self.texture_order.clear();
-            self.pending.clear();
         }
+        // If retirement raced with the healthy cue sample, keeping the
+        // old cache must not silently draw a different-scale fallback in
+        // this frame. The next frame with the explicit cue may stretch it.
+        let render_scale = if !retired && !resizing && !ui.is_sizing_pass() { scale_milli } else { self.scale_milli };
 
         // Pages wider than the pane scroll sideways inside the card. A vertical-only scroll area
         // is clipped by egui only vertically, so a zoomed page spilled past the card's right edge
@@ -1503,13 +1707,27 @@ impl PdfPane {
                     }
                 }
                 let visible = ui.clip_rect().intersects(rect.expand(250.0));
-                let scale = self.scale_milli;
+                let scale = render_scale;
 
                 if visible {
+                    let clip = ui.clip_rect();
+                    let center = clip.center().y;
+                    // Match the reading anchor's distance to paper edges.
+                    // Actually visible pages outrank the retained 250pt fringe.
+                    let distance = (page_rect.top() - center).max(center - page_rect.bottom()).max(0.0);
+                    let priority = if clip.intersects(page_rect) {
+                        if distance == 0.0 { RenderPriority::Primary } else { RenderPriority::Visible }
+                    } else {
+                        RenderPriority::Fringe
+                    };
+                    let key = RenderKey { generation: self.display_generation, page: page_index, scale_milli: scale, thumbnail: false };
+                    if !retired && !ui.is_sizing_pass() {
+                        self.offer_raster(key, gpu_cap, priority, distance);
+                    }
                     let shadow = page_rect.translate(vec2(0.0, 2.0)).expand(3.0);
                     let alpha = if ui.visuals().dark_mode { 90 } else { 22 };
                     ui.painter().rect_filled(shadow, 3.0, crate::theme::shadow(alpha));
-                    if let Some(texture) = self.textures.get(&(page_index, scale)) {
+                    if let Some(texture) = self.page_texture(page_index, scale, gpu_cap, retired) {
                         // One texel per screen pixel: the page was rendered at this zoom and
                         // pixel density, so it is drawn at its own pixel size from a pixel corner.
                         // Stretched to the page rectangle instead (a pixel or so larger, from
@@ -1528,19 +1746,7 @@ impl PdfPane {
                         // While the page renders: a skeleton of text lines on the page, not a label.
                         ui.painter().rect_filled(page_rect, 1.0, crate::theme::pdf_page(ui));
                         paint_page_skeleton(ui, page_rect);
-                        if !self.pending.contains(&(page_index, scale))
-                            && self
-                                .tx
-                                .try_send(Command::Render {
-                                    generation: self.display_generation,
-                                    page: page_index,
-                                    scale_milli: scale,
-                                    thumbnail: false,
-                                })
-                                .is_ok()
-                        {
-                            self.pending.insert((page_index, scale));
-                        }
+                        self.paint_render_failure(ui, page_rect, key, gpu_cap);
                     }
                     ui.painter().rect_stroke(page_rect, 1.0, Stroke::new(1.0, crate::theme::pdf_page_border(ui)), StrokeKind::Outside);
                     ui.painter().text(
@@ -1689,6 +1895,12 @@ impl PdfPane {
         if let Some((index, local)) = reading_point(&page_rects, center, self.zoom) {
             self.current_page = index + 1;
             self.view_anchor = Some((index as u32 + 1, local.x, local.y));
+            // Bind the primary reading demand to the same measured viewport
+            // center used by navigation/SyncTeX, including uneven paper sizes.
+            if !retired && !ui.is_sizing_pass() && output.inner_rect.intersects(page_rects[index]) {
+                let key = RenderKey { generation: self.display_generation, page: index, scale_milli: render_scale, thumbnail: false };
+                self.offer_raster(key, gpu_cap, RenderPriority::Primary, 0.0);
+            }
         }
     }
 }
@@ -1709,7 +1921,9 @@ fn pdf_pages_and_thumbnails_expose_accessible_names() {
     let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
         let zoom_cancelled = pane.toolbar(ui, true, true);
         pane.search_toolbar(ui, !zoom_cancelled);
+        pane.begin_render_frame();
         pane.body(ui, false);
+        pane.finish_render_frame(ui.ctx());
     });
     output.textures_delta.clear();
     let tree = output.platform_output.accesskit_update.unwrap();
@@ -2048,13 +2262,38 @@ fn merge_rects(mut rects: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     merged
 }
 
+fn checked_raster_size(width: u32, height: u32, bytes: usize, cap: usize) -> Option<[usize; 2]> {
+    let [w, h] = [usize::try_from(width).ok()?, usize::try_from(height).ok()?];
+    if w == 0 || h == 0 || width > raster::MAX_SIDE || height > raster::MAX_SIDE || w > cap || h > cap {
+        return None;
+    }
+    let pixels = u64::from(width).checked_mul(u64::from(height))?;
+    if pixels > raster::MAX_PIXELS || w.checked_mul(h)?.checked_mul(4)? != bytes {
+        return None;
+    }
+    Some([w, h])
+}
+
+fn render_ticket(document: &pho_pdf::syntax::Pdf, ticket: &RenderTicket, _mailbox: &LoadMailbox) -> Result<raster::Raster, raster::Error> {
+    let page = document.pages().get(ticket.key.page).ok_or(raster::Error::InvalidPage)?;
+    let scale = ticket.key.scale_milli as f32 / 1000.0;
+    let options = Options { scale: [scale, scale], background: [255; 4], ..Default::default() };
+    // The pinned raster contract validates its own side/area limit before
+    // allocation. Also apply the originating surface's actual texture cap.
+    let [w, h] = raster::dimensions(page, &options)?;
+    let bytes = usize::try_from(u64::from(w) * u64::from(h)).ok().and_then(|pixels| pixels.checked_mul(4)).ok_or(raster::Error::OutputLimit)?;
+    checked_raster_size(w, h, bytes, ticket.cap).ok_or(raster::Error::OutputLimit)?;
+    #[cfg(test)]
+    if _mailbox.fail_next_renderer.swap(false, Ordering::AcqRel) {
+        return Err(raster::Error::BackendPanic);
+    }
+    raster::render(page, &RenderCache::new(), &Default::default(), &options)
+}
+
 fn worker(rx: Receiver<Command>, tx: SyncSender<Message>, mailbox: Arc<LoadMailbox>) {
     let mut pdf: Option<(u64, pho_pdf::syntax::Pdf)> = None;
     let mut candidate: Option<(u64, pho_pdf::syntax::Pdf)> = None;
-    while let Ok(command) = rx.recv() {
-        if matches!(command, Command::Shutdown) {
-            break;
-        }
+    while !mailbox.closed.load(Ordering::Acquire) {
         let request = mailbox.request.lock().unwrap_or_else(|error| error.into_inner()).take();
         let accepted = mailbox.accepted.load(Ordering::Acquire);
         // Clear can be coalesced with Cancel before a new project's load is
@@ -2140,63 +2379,80 @@ fn worker(rx: Receiver<Command>, tx: SyncSender<Message>, mailbox: Arc<LoadMailb
             }
             None => {}
         }
-        match command {
-            Command::Wake | Command::Shutdown => {}
-            Command::Render { generation, page, scale_milli, thumbnail } => {
-                let Some((accepted_generation, document)) = &pdf else {
-                    continue;
-                };
-                if *accepted_generation != generation {
-                    continue;
-                }
-                let Some(page_ref) = document.pages().get(page) else {
-                    let _ = tx.send(Message::Rendered {
-                        generation,
-                        page,
-                        scale_milli,
-                        width: 0,
-                        height: 0,
-                        rgba: Vec::new(),
-                        thumbnail,
-                        error: Some(format!("page {} is out of range", page + 1)),
-                    });
-                    continue;
-                };
-                let scale = scale_milli as f32 / 1000.0;
-                let options = Options { scale: [scale, scale], background: [255; 4], ..Default::default() };
-                match raster::render(page_ref, &RenderCache::new(), &Default::default(), &options) {
-                    Ok(raster) => {
-                        let rgba = raster.bytes().to_vec();
-                        if tx
-                            .send(Message::Rendered {
-                                generation,
-                                page,
-                                scale_milli,
-                                width: raster.width,
-                                height: raster.height,
-                                rgba,
-                                thumbnail,
-                                error: None,
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    Err(error) => {
-                        let _ = tx.send(Message::Rendered {
-                            generation,
-                            page,
-                            scale_milli,
-                            width: 0,
-                            height: 0,
-                            rgba: Vec::new(),
-                            thumbnail,
-                            error: Some(format!("could not render page {}: {error}", page + 1)),
-                        });
-                    }
-                }
+        // At each selection, a pending load/cancel/clear wins over
+        // raster work. The control lock is held only during bounded metadata
+        // selection, never during parsing, rendering or sends.
+        let accepted = mailbox.accepted.load(Ordering::Acquire);
+        let ticket = {
+            let control = mailbox.request.lock().unwrap_or_else(|error| error.into_inner());
+            if control.is_some() {
+                continue;
             }
+            if pdf.as_ref().is_some_and(|(generation, _)| *generation == accepted) { mailbox.demand().take_next(accepted) } else { None }
+        };
+        if let Some(ticket) = ticket {
+            let _active = ActiveRaster { mailbox: &mailbox, ticket: ticket.clone() };
+            #[cfg(test)]
+            mailbox.probe(RenderProbePoint::Before, &ticket);
+            if !mailbox.rendering(&ticket) {
+                continue;
+            }
+            let key = ticket.key;
+            // The accepted decoder cannot be replaced on this worker
+            // while one call into the renderer is active. If the local
+            // invariant is unavailable, fail this exact ticket closed.
+            let Some((_, document)) = pdf.as_ref().filter(|(generation, _)| *generation == key.generation) else {
+                if mailbox.rendering(&ticket) {
+                    mailbox.demand().fail(&ticket, "PDF decoder is unavailable".to_owned());
+                }
+                continue;
+            };
+            let result = render_ticket(document, &ticket, &mailbox);
+            #[cfg(test)]
+            mailbox.probe(RenderProbePoint::After, &ticket);
+            if matches!(&result, Err(raster::Error::BackendPanic)) {
+                // The pinned raster API requires the caller to discard the
+                // parser and render cache after BackendPanic. Even an
+                // obsolete ticket is fatal to that *decoder*, not the pinned
+                // file or a different accepted generation.
+                pdf = None;
+                let retired = {
+                    let mut demand = mailbox.demand();
+                    if mailbox.accepted.load(Ordering::Acquire) == key.generation {
+                        demand.retire_generation(key.generation, "PDF renderer failed internally. Reload the PDF preview.".to_owned());
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if retired && tx.send(Message::RendererRetired { generation: key.generation }).is_err() {
+                    break;
+                }
+                continue;
+            }
+            if !mailbox.rendering(&ticket) {
+                continue;
+            }
+            let message = match result {
+                Ok(raster) => Message::Rendered { ticket, width: raster.width, height: raster.height, rgba: raster.bytes().to_vec(), error: None },
+                Err(error) => Message::Rendered {
+                    ticket,
+                    width: 0,
+                    height: 0,
+                    rgba: Vec::new(),
+                    error: Some(format!("could not render page {}: {error}", key.page + 1)),
+                },
+            };
+            if tx.send(message).is_err() {
+                break;
+            }
+            continue;
+        }
+        // Wake is only a signal; if there is already eligible work, the
+        // worker never needs further per-job wake messages.
+        match rx.recv() {
+            Ok(Command::Wake) => {}
+            Ok(Command::Shutdown) | Err(_) => break,
         }
     }
 }
@@ -2434,6 +2690,9 @@ fn pdf_find_bar_closes_on_escape_and_resets_search() {
     assert!(!pane.search_open);
     assert!(pane.query.is_empty() && pane.matches.is_empty());
 }
+
+#[cfg(test)]
+mod fac2a_baseline_qa;
 
 #[cfg(test)]
 mod multipage_qa;

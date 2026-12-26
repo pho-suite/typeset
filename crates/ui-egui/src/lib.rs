@@ -2790,6 +2790,7 @@ impl eframe::App for PhoTypesetApp {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.pdf.begin_render_frame();
         let start = Instant::now();
         let presenter_escape_owner = self.presenter_root_escape_owner(ui.ctx());
         self.visual_assets.begin_exact_frame();
@@ -2812,6 +2813,7 @@ impl eframe::App for PhoTypesetApp {
         self.finish_presenter_root_escape(ui.ctx(), presenter_escape_owner);
         self.remember_presenter_root_text_candidates(ui.ctx());
         self.show_presenter_window(ui.ctx());
+        self.pdf.finish_render_frame(ui.ctx());
         self.perf.show(ui.ctx());
         self.perf.record(start);
     }

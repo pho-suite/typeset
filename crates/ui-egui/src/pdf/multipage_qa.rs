@@ -113,7 +113,11 @@ fn wait_for(harness: &mut Harness<'_, PhoTypesetApp>, reason: &str, condition: i
     // Bounded even when the asynchronous PDF worker is unavailable or a page never appears.
     for _ in 0..300 {
         step(harness);
-        assert!(harness.state().pdf.error.is_none(), "PDF worker: {:?}", harness.state().pdf.error);
+        let pdf = &harness.state().pdf;
+        assert!(
+            pdf.load_error.is_none() && pdf.renderer_retired().is_none() && !pdf.mailbox.demand().any_failure(),
+            "PDF worker/decoder or desired raster failed"
+        );
         if condition(harness.state()) {
             return;
         }
@@ -228,12 +232,18 @@ fn workspace_multipage_pdf_navigation_raster_and_stale_generation() {
     let previous_generation = harness.state().pdf.display_generation;
     // Queue an old-document page before replacement. The bounded worker can
     // coalesce the new load ahead of it, but it may never become a new-generation texture.
-    harness
-        .state()
-        .pdf
-        .tx
-        .try_send(Command::Render { generation: previous_generation, page: PAGES - 1, scale_milli: 777, thumbnail: false })
-        .unwrap();
+    let ctx = harness.ctx.clone();
+    {
+        let pdf = &mut harness.state_mut().pdf;
+        pdf.begin_render_frame();
+        pdf.offer_raster(
+            RenderKey { generation: previous_generation, page: PAGES - 1, scale_milli: 777, thumbnail: false },
+            4096,
+            RenderPriority::Primary,
+            0.0,
+        );
+        pdf.finish_render_frame(&ctx);
+    }
     fs::write(fixture.project.path().join("main.pdf"), &fixture.single_pdf).unwrap();
     harness.state_mut().load_pdf();
     // The accepted previous preview stays visible while checking the new file;
@@ -253,9 +263,29 @@ fn workspace_multipage_pdf_navigation_raster_and_stale_generation() {
     // Deliberately queue a stale-generation render followed by a real
     // current-generation raster barrier. Worker dispatch/drain must never
     // promote the stale job's texture into the accepted generation.
-    pdf.tx.try_send(Command::Render { generation: previous_generation, page: 0, scale_milli: 333, thumbnail: false }).unwrap();
-    pdf.tx.try_send(Command::Render { generation: pdf.display_generation, page: 0, scale_milli: 444, thumbnail: false }).unwrap();
-    wait_for(&mut harness, "current-generation barrier", |app| app.pdf.textures.contains_key(&(0, 444)));
+    let accepted = pdf.display_generation;
+    {
+        let pdf = &mut harness.state_mut().pdf;
+        pdf.begin_render_frame();
+        pdf.offer_raster(
+            RenderKey { generation: previous_generation, page: 0, scale_milli: 333, thumbnail: false },
+            4096,
+            RenderPriority::Primary,
+            0.0,
+        );
+        pdf.offer_raster(RenderKey { generation: accepted, page: 0, scale_milli: 444, thumbnail: false }, 4096, RenderPriority::Primary, 0.0);
+        pdf.finish_render_frame(&ctx);
+        // Hold this explicit test demand until the real current raster reply;
+        // a new ordinary app frame would legitimately replace it.
+        for _ in 0..4 {
+            if pdf.textures.contains_key(&(0, 444)) {
+                break;
+            }
+            let reply = pdf.rx.recv_timeout(Duration::from_secs(10)).expect("current-generation raster barrier");
+            super::fac2a_baseline_qa::drain_replies(pdf, &ctx, vec![reply]);
+        }
+        assert!(pdf.textures.contains_key(&(0, 444)));
+    }
     assert!(!harness.state().pdf.textures.contains_key(&(0, 333)), "a stale worker reply became a current texture");
     fixture.capture(&mut harness, "multipage-replaced-one-page");
 }
