@@ -1332,10 +1332,11 @@ impl PhoTypesetApp {
                 }),
                 _ => None,
             };
-            issues.push(dialogs::PreflightIssue { message, file, line, rule, line_range });
+            issues.push(dialogs::PreflightIssue { origin: dialogs::PreflightIssueOrigin::Source, message, file, line, rule, line_range });
         }
         if stale {
             issues.push(dialogs::PreflightIssue {
+                origin: dialogs::PreflightIssueOrigin::Pdf,
                 message: i18n::t("The PDF is not current; compile before submitting.").to_owned(),
                 file: None,
                 line: 0,
@@ -1364,7 +1365,14 @@ impl PhoTypesetApp {
                     .map(|(_, _, validation)| validation.clone());
                 if let Some(inspection) = &cached_inspection {
                     for message in &inspection.notes {
-                        issues.push(dialogs::PreflightIssue { message: message.clone(), file: None, line: 0, rule: None, line_range: None });
+                        issues.push(dialogs::PreflightIssue {
+                            origin: dialogs::PreflightIssueOrigin::Pdf,
+                            message: message.clone(),
+                            file: None,
+                            line: 0,
+                            rule: None,
+                            line_range: None,
+                        });
                     }
                     pdf_report_value = inspection.report.clone();
                 }
@@ -1394,6 +1402,10 @@ impl PhoTypesetApp {
             pdf_progress,
             profile,
         });
+        // A newly opened check must show the same taint warning immediately.
+        if self.pdf_publication_unverified() {
+            self.sync_pdf_publication_taint();
+        }
     }
 
     /// Reload the active file from disk when it is clean.

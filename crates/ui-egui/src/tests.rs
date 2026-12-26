@@ -11367,6 +11367,7 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
     let retained_note = "Preserve this annotation draft";
     app.dialogs.open(dialogs::AppDialog::Preflight {
         issues: vec![dialogs::PreflightIssue {
+            origin: dialogs::PreflightIssueOrigin::Source,
             message: "Unrelated source finding".into(),
             file: Some(root.path().join("main.tex")),
             line: 1,
@@ -11502,4 +11503,107 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
         assert!(app.pdf_load_notice.is_none());
         assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
     });
+}
+
+#[test]
+fn fac1a_ui_taint_retires_only_pdf_origin_findings_and_replaces_translated_warning() {
+    use dialogs::PreflightIssueOrigin::{Pdf, PublicationWarning, Source};
+    use std::sync::atomic::{AtomicBool, AtomicU8};
+
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "Synthetic source").unwrap();
+    let mut bytes = synthetic_preview_pdf(2);
+    // Same-length change of the second page box retains the exact xref.
+    // Inspect these actual mixed-size fixture pages, not a made-up note.
+    let needle = b"/MediaBox [0 0 200 300]";
+    let boxes: Vec<_> = bytes.windows(needle.len()).enumerate().filter_map(|(index, value)| (value == needle).then_some(index)).collect();
+    assert_eq!(boxes.len(), 2);
+    bytes[boxes[1]..boxes[1] + needle.len()].copy_from_slice(b"/MediaBox [0 0 201 300]");
+    let (report, notes) = crate::editor::inspect_pdf_bytes(&bytes);
+    let report = report.expect("actual mixed-size PDF report");
+    let note = "The PDF pages do not all have the same size.".to_owned();
+    assert_eq!(report.pages, 2);
+    assert_eq!(notes, vec![note.clone()]);
+    std::fs::write(root.path().join("main.pdf"), &bytes).unwrap();
+    let (_state, mut app) = presenter_test_app(root.path());
+    let key = app.current_pdf_key().unwrap();
+    let inspection = crate::editor::PdfInspection { notes, report: Some(report) };
+    let ctx = host_context();
+
+    // Exercise the real cached finding constructor.
+    app.pdf_inspection = Some((key.clone(), inspection.clone()));
+    app.open_preflight_inner(false);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("cached Preflight");
+    };
+    assert!(issues.iter().any(|issue| issue.origin == Pdf && issue.message == note));
+
+    // Reopen without a cache and inject an exact-key analysis receipt with the
+    // actual inspected result. A source finding may have no file and even the
+    // same message as a PDF note; that is not evidence of PDF provenance.
+    app.pdf_inspection = None;
+    app.open_preflight_inner(false);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("uncached Preflight");
+    };
+    issues.push(dialogs::PreflightIssue {
+        origin: Source,
+        message: note.clone(),
+        file: None,
+        line: 0,
+        rule: Some("Synthetic source rule".into()),
+        line_range: None,
+    });
+    assert!(!issues.iter().any(|issue| issue.origin == Pdf && issue.message == note));
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.pdf_worker = Some(PdfWorker {
+        id: app.pdf_worker_seq,
+        key,
+        profile: None,
+        cancel: Arc::new(AtomicBool::new(false)),
+        stage: Arc::new(AtomicU8::new(1)),
+        rx,
+    });
+    assert!(tx.send(Some(crate::editor::PdfWorkerResult { inspection, validation: None })).is_ok());
+    app.poll_pdf_analysis(&ctx);
+    let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+    else {
+        panic!("updated Preflight");
+    };
+    assert_eq!(issues.iter().filter(|issue| issue.origin == Pdf && issue.message == note).count(), 1);
+    assert_eq!(issues.iter().filter(|issue| issue.origin == Source && issue.message == note).count(), 1);
+
+    let warning = "Previous PDF checks are stale. Compile again and reopen Submission check.";
+    with_pdf_publication_unverified_for_test(true, || {
+        for language in ["en", "vi", "vi", "en"] {
+            assert!(i18n::set_language(language));
+            assert!(app.sync_pdf_publication_taint());
+            let Some(dialogs::AppDialog::Preflight { issues, .. }) =
+                app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+            else {
+                panic!("tainted Preflight");
+            };
+            assert!(!issues.iter().any(|issue| issue.origin == Pdf));
+            assert_eq!(issues.iter().filter(|issue| issue.origin == PublicationWarning).count(), 1);
+            assert!(issues.iter().any(|issue| issue.origin == PublicationWarning && issue.message == i18n::t(warning)));
+            assert!(issues.iter().any(|issue| issue.origin == Source
+                && issue.message == note
+                && issue.file.is_none()
+                && issue.line == 0
+                && issue.rule.as_deref() == Some("Synthetic source rule")
+                && issue.line_range.is_none()));
+        }
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, has_pdf, .. }) =
+            app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("preflight"))
+        else {
+            panic!("reopened tainted Preflight");
+        };
+        assert!(!*has_pdf && !issues.iter().any(|issue| issue.origin == Pdf));
+        assert_eq!(issues.iter().filter(|issue| issue.origin == PublicationWarning && issue.message == i18n::t(warning)).count(), 1);
+    });
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes);
 }

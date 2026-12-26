@@ -607,9 +607,18 @@ pub(crate) struct TableFormatRow {
     pub complex: bool,
 }
 
+/// Where a preflight finding came from; source findings may lack a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PreflightIssueOrigin {
+    Source,
+    Pdf,
+    PublicationWarning,
+}
+
 /// One preflight row: what is wrong and where its source lives.
 #[derive(Clone)]
 pub(crate) struct PreflightIssue {
+    pub origin: PreflightIssueOrigin,
     pub message: String,
     pub file: Option<std::path::PathBuf>,
     pub line: u32,

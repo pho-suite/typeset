@@ -560,10 +560,17 @@ impl PhoTypesetApp {
             *pdf_validation = None;
             *pdf_busy = false;
             *pdf_progress = None;
-            let message = i18n::t("Previous PDF checks are stale. Compile again and reopen Submission check.");
-            if !issues.iter().any(|issue| issue.file.is_none() && issue.message == message) {
-                issues.push(dialogs::PreflightIssue { message: message.to_owned(), file: None, line: 0, rule: None, line_range: None });
-            }
+            // Do not infer provenance from a missing file or translated text.
+            // Remove old PDF findings and replace the warning in the current language.
+            issues.retain(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source);
+            issues.push(dialogs::PreflightIssue {
+                origin: dialogs::PreflightIssueOrigin::PublicationWarning,
+                message: i18n::t("Previous PDF checks are stale. Compile again and reopen Submission check.").to_owned(),
+                file: None,
+                line: 0,
+                rule: None,
+                line_range: None,
+            });
         }
         if let Some(dialogs::AppDialog::PdfAnnotation { stale, .. }) =
             self.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id(dialogs::PDF_ANNOTATION))
@@ -774,8 +781,15 @@ impl PhoTypesetApp {
         {
             *pdf = inspection.report.clone();
             for note in &inspection.notes {
-                if !issues.iter().any(|issue| issue.file.is_none() && &issue.message == note) {
-                    issues.push(dialogs::PreflightIssue { message: note.clone(), file: None, line: 0, rule: None, line_range: None });
+                if !issues.iter().any(|issue| issue.origin == dialogs::PreflightIssueOrigin::Pdf && &issue.message == note) {
+                    issues.push(dialogs::PreflightIssue {
+                        origin: dialogs::PreflightIssueOrigin::Pdf,
+                        message: note.clone(),
+                        file: None,
+                        line: 0,
+                        rule: None,
+                        line_range: None,
+                    });
                 }
             }
             if let Some(validation) = validation {
