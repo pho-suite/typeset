@@ -76,6 +76,7 @@ impl PhoTypesetApp {
         }
         let mut action = None;
         let bibliography = self.session.live_bibliography();
+        let has_entries = !bibliography.is_empty();
         let issues: Vec<(IssueSeverity, String, PathBuf, u32)> =
             bibliography.issues.iter().map(|issue| (issue.severity, issue.message.clone(), issue.file.clone(), issue.line)).collect();
         let mut rows: Vec<(String, String, String, String, PathBuf, u32)> = {
@@ -190,13 +191,14 @@ impl PhoTypesetApp {
             }
         }
         if rows.is_empty() {
-            if components::empty_state(
-                ui,
-                icons::BOOK,
-                i18n::t("No bibliography yet"),
-                i18n::t("Import a .bib file, or a DOI from the File menu."),
-                Some(i18n::t("Import .bib file…")),
-            ) {
+            // A filter with no matches is not an empty project bibliography.
+            // The existing import action picks RIS or CSL-JSON, not .bib.
+            let (title, hint) = if has_entries {
+                (i18n::t("No matching bibliography entries."), i18n::t("Try a different search or clear it."))
+            } else {
+                (i18n::t("No bibliography entries yet"), i18n::t("For .bib: File → Import → Import file. For DOI: Insert → References."))
+            };
+            if components::empty_state(ui, icons::BOOK, title, hint, Some(i18n::t("Import RIS/CSL-JSON…"))) {
                 self.import_bib_file();
             }
             return;
