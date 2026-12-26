@@ -1485,3 +1485,7 @@ fn m1b_other_menu_group_pictures() {
 
 #[path = "vux_m2_qa.rs"]
 mod m2;
+
+#[cfg(unix)]
+#[path = "fp5b_git_labels_qa.rs"]
+mod fp5b_git_labels;
