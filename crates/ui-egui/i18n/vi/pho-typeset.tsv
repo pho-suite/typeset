@@ -1385,6 +1385,8 @@
 	Choose a different regular PDF file.	Chọn một tệp PDF thông thường khác.
 	Cancel PDF loading	Hủy tải PDF
 	Retry PDF preview	Thử lại bản xem trước PDF
+	PDF renderer failed internally. Reload the PDF preview.	Bộ kết xuất PDF gặp lỗi nội bộ. Hãy tải lại bản xem trước PDF.
+	PDF raster exceeds the output size limit or has invalid dimensions	Ảnh PDF vượt giới hạn kích thước đầu ra hoặc có kích thước không hợp lệ
 	Showing the previous PDF preview.	Đang hiển thị bản xem trước PDF trước đó.
 	The PDF export destination changed; inspect the selected file before retrying.	Đích xuất PDF đã thay đổi; hãy kiểm tra tệp đã chọn trước khi thử lại.
 	Could not verify all PDF source inputs. Resolve scan or read errors and compile again if needed.	Không thể xác minh hết nguồn PDF. Xử lý lỗi quét hoặc đọc tệp rồi biên dịch lại nếu cần.

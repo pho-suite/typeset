@@ -1,4 +1,4 @@
-//! Synthetic, test-only diagnostic baseline for visible-first raster demand.
+//! Synthetic regressions for visible-first raster demand (including the frozen red baseline oracles).
 //! No compiler, native window, external PDF, file writes or timing benchmark.
 
 use super::*;
@@ -61,7 +61,8 @@ fn context() -> egui::Context {
     ctx
 }
 
-fn body_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, max_side: usize) {
+fn body_geometry(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, max_side: usize) {
+    pane.begin_render_frame();
     crate::fonts::pho_input(ctx);
     let mut output = ctx.run_ui(
         egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)), max_texture_side: Some(max_side), ..Default::default() },
@@ -74,48 +75,62 @@ fn body_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, max_side: usi
     output.textures_delta.clear();
 }
 
-#[derive(Debug)]
-struct Request {
-    generation: u64,
-    page: usize,
-    scale_milli: u32,
-    thumbnail: bool,
+fn body_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, max_side: usize) {
+    body_geometry(pane, ctx, size, max_side);
+    pane.finish_render_frame(ctx);
 }
 
-/// Observe the actual commands emitted by the real pane geometry, with a bounded
-/// channel of the same capacity. Only this frame's receiver is a test observer;
-/// the decoder was genuinely accepted by the original worker.
-fn observe_body(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2) -> Vec<Request> {
-    // No fake renderer replied to the earlier observed frame; retire its
-    // undelivered requests so this frame can express its actual missing work.
-    pane.pending.clear();
-    pane.thumbnail_pending.clear();
-    let (observer, requests) = mpsc::sync_channel(32);
-    let actual_sender = std::mem::replace(&mut pane.tx, observer);
-    body_frame(pane, ctx, size, 4096);
-    pane.tx = actual_sender;
-    let requests = requests
-        .try_iter()
-        .map(|command| match command {
-            Command::Render { generation, page, scale_milli, thumbnail } => Request { generation, page, scale_milli, thumbnail },
-            _ => panic!("only real render requests should be issued by this observed body frame"),
-        })
-        .collect::<Vec<_>>();
-    assert!(requests.len() <= 32);
-    assert!(requests.iter().all(|request| request.generation == pane.display_generation && request.page < pane.page_count()));
-    requests
+/// One-shot test-only barrier at the actual worker's selection/return.
+/// No sleeps; release on unwind so a failed assertion cannot strand it.
+struct Probe {
+    selected: Receiver<Arc<RenderTicket>>,
+    proceed: SyncSender<()>,
 }
 
-fn assert_visible_reading_request(pane: &PdfPane, requests: &[Request]) -> usize {
+impl Probe {
+    fn install(pane: &PdfPane, point: RenderProbePoint) -> Self {
+        let (selected_tx, selected) = mpsc::sync_channel(1);
+        let (proceed, proceed_rx) = mpsc::sync_channel(1);
+        let mut probe = pane.mailbox.render_probe.lock().unwrap();
+        assert!(probe.is_none());
+        *probe = Some(RenderProbe { point, selected: selected_tx, proceed: proceed_rx });
+        Self { selected, proceed }
+    }
+
+    fn ticket(&self) -> Arc<RenderTicket> {
+        self.selected.recv_timeout(WAIT).expect("actual worker ticket barrier")
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        let _ = self.proceed.try_send(());
+    }
+}
+
+fn tickets(pane: &PdfPane) -> Vec<Arc<RenderTicket>> {
+    pane.mailbox.demand().tickets()
+}
+
+fn has_ticket(pane: &PdfPane, ticket: &Arc<RenderTicket>) -> bool {
+    tickets(pane).iter().any(|candidate| Arc::ptr_eq(candidate, ticket))
+}
+
+fn key_of(ticket: &RenderTicket) -> (usize, u32) {
+    (ticket.key.page, ticket.key.scale_milli)
+}
+
+fn assert_visible_reading_request(pane: &PdfPane, requests: &[Arc<RenderTicket>]) -> usize {
     let reading = pane.current_page - 1;
     let layout = pane.reading_layout.expect("actual reading geometry");
-    let paper = pane.last_pages.1[reading];
-    assert!(layout.inner_rect.intersects(paper), "reading page must actually intersect the viewport");
+    assert!(layout.inner_rect.intersects(pane.last_pages.1[reading]), "reading page must actually intersect the viewport");
     assert!(pane.view_anchor.is_some_and(|(page, ..)| page as usize == reading + 1));
     assert!(
-        requests.iter().any(|request| !request.thumbnail && request.page == reading && request.scale_milli == pane.scale_milli),
-        "the actual frame must request a missing raster for its visible reading page: {requests:?}"
+        requests.iter().any(|request| !request.key.thumbnail && key_of(request) == (reading, pane.scale_milli)),
+        "actual frame must request missing visible reading raster: {requests:?}"
     );
+    assert!(requests.len() <= 32);
+    assert!(requests.iter().all(|request| request.key.generation == pane.display_generation && request.key.page < pane.page_count()));
     reading
 }
 
@@ -125,11 +140,14 @@ fn fac2a_baseline_visible_reading_raster_precedes_thumbnails() {
     let ctx = context();
     pane.set_zoom(1.0);
     pane.show_thumbnails = true;
-    let requests = observe_body(&mut pane, &ctx, vec2(800.0, 420.0));
+    let probe = Probe::install(&pane, RenderProbePoint::Before);
+    body_frame(&mut pane, &ctx, vec2(800.0, 420.0), 4096);
+    let first = probe.ticket();
+    let requests = tickets(&pane);
     let reading = assert_visible_reading_request(&pane, &requests);
-    assert!(requests.iter().any(|request| request.thumbnail), "actual open drawer must request at least one missing thumbnail: {requests:?}");
-    let first = requests.first().expect("actual missing work");
-    assert!(!first.thumbnail && first.page == reading, "visible reading raster must precede drawer work: {requests:?}");
+    assert!(requests.iter().any(|request| request.key.thumbnail), "actual open drawer requests at least one missing thumbnail: {requests:?}");
+    assert!(!first.key.thumbnail && first.key.page == reading, "visible reading raster precedes drawer work: {requests:?}");
+    pane.clear();
 }
 
 #[test]
@@ -138,48 +156,49 @@ fn fac2a_baseline_visible_reading_raster_precedes_offscreen_fringe() {
     let ctx = context();
     pane.set_zoom(1.0);
     let size = vec2(720.0, 220.0);
-    let _ = observe_body(&mut pane, &ctx, size);
+    // Settle real scroll geometry before committing the measured frame.
+    body_geometry(&mut pane, &ctx, size, 4096);
     pane.go_to_page(3);
-    // A deferred jump is observed in real scroll geometry on subsequent
-    // frames; no sleeps or manually constructed page/clip rectangles.
-    let mut requests = Vec::new();
     for _ in 0..4 {
-        requests = observe_body(&mut pane, &ctx, size);
+        body_geometry(&mut pane, &ctx, size, 4096);
         if pane.current_page == 3 && pane.scroll_to.is_none() {
             break;
         }
     }
     assert_eq!(pane.current_page, 3, "actual page jump must settle");
+    let probe = Probe::install(&pane, RenderProbePoint::Before);
+    pane.finish_render_frame(&ctx);
+    let first = probe.ticket();
+    let requests = tickets(&pane);
     let reading = assert_visible_reading_request(&pane, &requests);
     let clip = pane.reading_layout.unwrap().inner_rect;
     assert!(
         requests.iter().any(|request| {
-            !request.thumbnail
-                && request.page < reading
-                && !clip.intersects(pane.last_pages.1[request.page])
-                && clip.expand(250.0).intersects(pane.last_pages.1[request.page])
+            let page = request.key.page;
+            !request.key.thumbnail
+                && page < reading
+                && !clip.intersects(pane.last_pages.1[page])
+                && clip.expand(250.0).intersects(pane.last_pages.1[page])
         }),
-        "the earlier paper must really be offscreen but inside the retained fringe: {requests:?}; clip={clip:?}; pages={:?}",
+        "earlier paper really offscreen inside retained fringe: {requests:?}; clip={clip:?}; pages={:?}",
         pane.last_pages.1
     );
-    let first = requests.first().expect("actual missing work");
-    assert!(!first.thumbnail && first.page == reading, "visible center must precede earlier offscreen fringe: {requests:?}");
+    assert!(!first.key.thumbnail && first.key.page == reading, "visible center precedes earlier offscreen fringe: {requests:?}");
+    pane.clear();
 }
 
-fn rendered_reply(pane: &PdfPane, expect_error: bool) -> (Message, (usize, u32), [usize; 2]) {
+fn rendered_reply(pane: &PdfPane, expect_error: bool) -> (Message, Arc<RenderTicket>, [usize; 2]) {
     let message = pane.rx.recv_timeout(WAIT).expect("real raster worker response");
-    let Message::Rendered { generation, page, scale_milli, width, height, rgba, thumbnail, error } = &message else {
-        panic!("expected actual raster response")
-    };
-    assert_eq!(*generation, pane.display_generation);
-    assert_eq!(*page, pane.current_page - 1);
-    assert_eq!(*scale_milli, pane.scale_milli);
-    assert!(!*thumbnail && pane.pending.contains(&(*page, *scale_milli)));
+    let Message::Rendered { ticket, width, height, rgba, error } = &message else { panic!("expected actual raster response") };
+    assert_eq!(ticket.key.generation, pane.display_generation);
+    assert_eq!(ticket.key.page, pane.current_page - 1);
+    assert_eq!(ticket.key.scale_milli, pane.scale_milli);
+    assert!(!ticket.key.thumbnail && pane.mailbox.demand().rendering(ticket));
     let size = [*width as usize, *height as usize];
     if expect_error {
         assert!(error.as_ref().is_some_and(|error| error.contains("output size limit")), "expected bounded renderer rejection: {error:?}");
         assert_eq!(size, [0, 0]);
-        assert!(rgba.is_empty(), "rejected geometry must not allocate returned pixels");
+        assert!(rgba.is_empty(), "rejected geometry returns no pixels");
     } else {
         assert!(error.is_none(), "{error:?}");
         assert!(size.iter().all(|side| (1..=256).contains(side)), "tiny fixture output: {size:?}");
@@ -188,13 +207,13 @@ fn rendered_reply(pane: &PdfPane, expect_error: bool) -> (Message, (usize, u32),
         let [r, g, b, a]: [u8; 4] = rgba[center..center + 4].try_into().unwrap();
         assert!(r > 200 && g < 40 && b < 40 && a == 255, "real red synthetic page center");
     }
-    let key = (*page, *scale_milli);
-    (message, key, size)
+    let ticket = ticket.clone();
+    (message, ticket, size)
 }
 
-/// Delay actual captured bounded worker messages until after a real view
-/// mutation; exercise the exact existing UI drain, not a replacement handler.
-fn drain_replies(pane: &mut PdfPane, ctx: &egui::Context, replies: Vec<Message>) {
+/// Delay captured actual bounded worker messages until after a real view
+/// mutation; exercise the exact UI drain, not a replacement handler.
+pub(super) fn drain_replies(pane: &mut PdfPane, ctx: &egui::Context, replies: Vec<Message>) {
     assert!((1..=2).contains(&replies.len()));
     let (sender, receiver) = mpsc::sync_channel(2);
     let real_receiver = std::mem::replace(&mut pane.rx, receiver);
@@ -207,19 +226,24 @@ fn drain_replies(pane: &mut PdfPane, ctx: &egui::Context, replies: Vec<Message>)
     assert!(!pane.worker_closed);
 }
 
+fn assert_adopted(pane: &PdfPane, ticket: &Arc<RenderTicket>, size: [usize; 2]) {
+    assert_eq!(pane.textures.get(&key_of(ticket)).map(TextureHandle::size), Some(size));
+    assert!(!has_ticket(pane, ticket));
+    assert!(pane.load_error.is_none());
+    assert!(pane.renderer_retired().is_none());
+    assert!(pane.reading_texture_ready_for_test());
+}
+
 #[test]
 fn fac2a_baseline_current_wanted_raster_is_adopted() {
     let mut pane = accepted_pane(1, 72);
     let ctx = context();
     pane.set_zoom(1.0);
     body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
-    let (reply, key, size) = rendered_reply(&pane, false);
+    let (reply, ticket, size) = rendered_reply(&pane, false);
     assert!(pane.textures.is_empty());
     drain_replies(&mut pane, &ctx, vec![reply]);
-    assert_eq!(pane.textures.get(&key).map(TextureHandle::size), Some(size));
-    assert!(!pane.pending.contains(&key));
-    assert!(pane.error.is_none());
-    assert!(pane.reading_texture_ready_for_test());
+    assert_adopted(&pane, &ticket, size);
 }
 
 #[test]
@@ -230,49 +254,542 @@ fn fac2a_baseline_obsolete_zoom_reply_cannot_upload_or_remove_new_demand() {
     let size = vec2(480.0, 320.0);
     body_frame(&mut pane, &ctx, size, 4096);
     let generation = pane.display_generation;
-    let (old_reply, old_key, _) = rendered_reply(&pane, false);
-    // Exact actual manual zoom invalidation followed by a new body request.
+    let (old_reply, old_ticket, _) = rendered_reply(&pane, false);
     pane.zoom_in();
-    assert!(!pane.pending.contains(&old_key));
+    assert!(!has_ticket(&pane, &old_ticket));
     body_frame(&mut pane, &ctx, size, 4096);
-    let (current_reply, current_key, current_size) = rendered_reply(&pane, false);
-    assert_ne!(old_key, current_key);
+    let (current_reply, current_ticket, current_size) = rendered_reply(&pane, false);
+    assert_ne!(old_ticket.key, current_ticket.key);
     assert_eq!(pane.display_generation, generation, "same accepted document, different raster demand");
     assert!(pane.textures.is_empty());
     drain_replies(&mut pane, &ctx, vec![old_reply]);
-    assert!(pane.pending.contains(&current_key), "obsolete result must not retire the actual current request");
+    assert!(has_ticket(&pane, &current_ticket), "obsolete result cannot retire actual current request");
     drain_replies(&mut pane, &ctx, vec![current_reply]);
-    assert_eq!(pane.textures.get(&current_key).map(TextureHandle::size), Some(current_size), "actual new raster must remain usable");
-    assert!(pane.reading_texture_ready_for_test());
-    assert!(!pane.pending.contains(&current_key));
-    assert!(!pane.textures.contains_key(&old_key), "obsolete same-generation zoom reply must not upload into the current demand/cache");
+    assert_adopted(&pane, &current_ticket, current_size);
+    assert!(!pane.textures.contains_key(&key_of(&old_ticket)), "obsolete same-generation zoom reply must not upload");
 }
 
 #[test]
 fn fac2a_baseline_obsolete_zoom_error_cannot_poison_current_view() {
-    // A short PDF with a large paper box only. The real worker rejects the
-    // requested >8192 side in Craft raster::dimensions, before pixel allocation.
+    // Short synthetic PDF, large paper box only; Craft rejects the old
+    // >8192 side before pixel allocation.
     let mut pane = accepted_pane(1, 4000);
     let ctx = context();
     pane.set_zoom(3.0);
     let size = vec2(480.0, 320.0);
     body_frame(&mut pane, &ctx, size, 16384);
-    assert!(pane.scale_milli > 2048, "the actual old request must exceed the Craft output side cap");
+    assert!(pane.scale_milli > 2048);
     let generation = pane.display_generation;
-    let (old_error, old_key, _) = rendered_reply(&pane, true);
-    assert!(pane.error.is_none());
+    let (old_error, old_ticket, _) = rendered_reply(&pane, true);
+    assert!(pane.render_failure(old_ticket.key, old_ticket.cap).is_none());
     pane.set_zoom(0.25);
-    assert!(!pane.pending.contains(&old_key));
-    // Observe the real *new* body request but don't allocate this larger
-    // fixture's new raster: its normal positive case is tested on the tiny PDF.
-    let requests = observe_body(&mut pane, &ctx, size);
-    let reading = assert_visible_reading_request(&pane, &requests);
-    let current_key = (reading, pane.scale_milli);
-    assert_ne!(old_key, current_key);
+    assert!(!has_ticket(&pane, &old_ticket));
+    // Genuine new body demand, held before any larger raster allocation.
+    let probe = Probe::install(&pane, RenderProbePoint::Before);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let current = probe.ticket();
+    assert_visible_reading_request(&pane, &tickets(&pane));
+    assert_ne!(old_ticket.key, current.key);
     assert_eq!(pane.display_generation, generation);
-    assert!(pane.pending.contains(&current_key));
     drain_replies(&mut pane, &ctx, vec![old_error]);
-    assert!(pane.pending.contains(&current_key));
+    assert!(has_ticket(&pane, &current));
     assert!(pane.textures.is_empty());
-    assert!(pane.error.is_none(), "obsolete same-generation render failure must not poison current view: {:?}", pane.error);
+    assert!(pane.load_error.is_none() && pane.renderer_retired().is_none());
+    assert!(pane.render_failure(current.key, current.cap).is_none(), "obsolete render error cannot poison current view");
+    pane.clear();
+}
+
+#[test]
+fn fac2a_same_key_aba_cannot_consume_new_ticket() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (old_reply, old, _) = rendered_reply(&pane, false);
+    // An actual empty demand commit models the pane being hidden, then
+    // the same accepted PDF/scale becomes visible again.
+    pane.begin_render_frame();
+    pane.finish_render_frame(&ctx);
+    assert!(tickets(&pane).is_empty());
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    assert_eq!(old.key, current.key);
+    assert!(!Arc::ptr_eq(&old, &current));
+    drain_replies(&mut pane, &ctx, vec![old_reply]);
+    assert!(pane.textures.is_empty() && has_ticket(&pane, &current));
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_worker_rechecks_ticket_after_actual_raster_and_services_latest() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    let old_gate = Probe::install(&pane, RenderProbePoint::After);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let old = old_gate.ticket();
+    pane.begin_render_frame();
+    pane.finish_render_frame(&ctx);
+    let next_gate = Probe::install(&pane, RenderProbePoint::Before);
+    body_frame(&mut pane, &ctx, size, 4096);
+    drop(old_gate);
+    let next = next_gate.ticket();
+    assert_eq!(old.key, next.key);
+    assert!(!Arc::ptr_eq(&old, &next));
+    assert!(matches!(pane.rx.try_recv(), Err(mpsc::TryRecvError::Empty)), "obsolete completed raster was not sent");
+    drop(next_gate);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    assert!(Arc::ptr_eq(&next, &current));
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_worker_load_control_precedes_remaining_retired_demand() {
+    let mut pane = accepted_pane(4, 300);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    pane.show_thumbnails = true;
+    let gate = Probe::install(&pane, RenderProbePoint::Before);
+    body_frame(&mut pane, &ctx, vec2(800.0, 420.0), 4096);
+    let obsolete = gate.ticket();
+    assert!(tickets(&pane).len() > 1);
+    pane.cancel_load();
+    pane.load(synthetic_pdf(1, 72));
+    assert!(tickets(&pane).is_empty());
+    drop(gate);
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("latest actual load") else {
+        panic!("obsolete queued raster preceded latest load")
+    };
+    assert!(result.error.is_none() && result.generation != obsolete.key.generation);
+    pane.accept_load(result);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_current_render_failure_is_local_and_not_retried_each_frame() {
+    let mut pane = accepted_pane(1, 4000);
+    let ctx = context();
+    pane.set_zoom(3.0);
+    let size = vec2(480.0, 320.0);
+    body_frame(&mut pane, &ctx, size, 16384);
+    let (reply, failed, _) = rendered_reply(&pane, true);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert!(pane.render_failure(failed.key, failed.cap).is_some());
+    assert!(pane.load_error.is_none() && pane.renderer_retired().is_none());
+    assert!(!pane.mailbox.demand().pending());
+    body_frame(&mut pane, &ctx, size, 16384);
+    assert!(has_ticket(&pane, &failed) && !pane.mailbox.demand().pending());
+    assert!(matches!(pane.rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    pane.clear();
+}
+
+#[test]
+fn fac2a_fatal_renderer_retires_only_accepted_generation_and_fresh_load_recovers() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    let generation = pane.display_generation;
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let fatal = pane.rx.recv_timeout(WAIT).expect("synthetic fatal renderer outcome");
+    assert!(matches!(&fatal, Message::RendererRetired { generation: failed } if *failed == generation));
+    drain_replies(&mut pane, &ctx, vec![fatal]);
+    assert!(pane.renderer_retired().is_some() && tickets(&pane).is_empty());
+    pane.zoom_in();
+    body_frame(&mut pane, &ctx, size, 4096);
+    assert!(tickets(&pane).is_empty() && pane.renderer_retired().is_some());
+    pane.load(synthetic_pdf(1, 72));
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("explicit fresh accepted decoder") else {
+        panic!("retired decoder must not render further")
+    };
+    assert!(result.error.is_none() && result.generation != generation);
+    pane.accept_load(result);
+    assert!(pane.renderer_retired().is_none());
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_stale_fatal_cannot_poison_fresh_generation() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    let gate = Probe::install(&pane, RenderProbePoint::After);
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let failed = gate.ticket();
+    pane.clear();
+    pane.load(synthetic_pdf(1, 72));
+    drop(gate);
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("fresh load after stale fatal") else {
+        panic!("a retired generation's fatal result must not poison fresh load")
+    };
+    assert!(result.error.is_none() && result.generation != failed.key.generation);
+    pane.accept_load(result);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_bounded_ranked_candidates_protect_primary_and_merge_surface_caps() {
+    let mut candidates = Vec::new();
+    for page in 0..100 {
+        for thumbnail in [true, false] {
+            let key = RenderKey { generation: 1, page, scale_milli: 1000, thumbnail };
+            render_demand::offer(
+                &mut candidates,
+                RenderCandidate {
+                    key,
+                    cap: 4096,
+                    priority: if thumbnail { RenderPriority::Thumbnail } else { RenderPriority::Fringe },
+                    distance: page as f32,
+                },
+                MAX_PAGE_TEXTURES,
+            );
+        }
+    }
+    let primary = RenderKey { generation: 1, page: 99, scale_milli: 1000, thumbnail: false };
+    for cap in [8192, 2048] {
+        render_demand::offer(
+            &mut candidates,
+            RenderCandidate { key: primary, cap, priority: RenderPriority::Primary, distance: 0.0 },
+            MAX_PAGE_TEXTURES,
+        );
+    }
+    assert_eq!(candidates.len(), 32);
+    assert_eq!(candidates.iter().filter(|candidate| !candidate.key.thumbnail).count(), MAX_PAGE_TEXTURES);
+    assert_eq!(candidates.first().unwrap().key, primary);
+    assert_eq!(candidates.first().unwrap().cap, 2048);
+}
+
+#[test]
+fn fac2a_malformed_current_pixels_are_rejected_before_upload() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reply, ticket, _) = rendered_reply(&pane, false);
+    // Genuine selected ticket, deliberately malformed transport shape.
+    let Message::Rendered { width, height, .. } = reply else { unreachable!() };
+    drain_replies(&mut pane, &ctx, vec![Message::Rendered { ticket: ticket.clone(), width, height, rgba: vec![0], error: None }]);
+    assert!(pane.textures.is_empty() && !pane.mailbox.demand().pending());
+    assert!(pane.render_failure(ticket.key, ticket.cap).is_some());
+    assert!(pane.load_error.is_none());
+}
+
+fn checked_app() -> (tempfile::TempDir, tempfile::TempDir, crate::PhoTypesetApp, egui::Context) {
+    assert!(crate::i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), b"synthetic source only").unwrap();
+    std::fs::write(root.path().join("main.pdf"), synthetic_pdf(1, 300)).unwrap();
+    let ctx = context();
+    ctx.enable_accesskit();
+    ctx.set_embed_viewports(true);
+    let mut app = crate::PhoTypesetApp::empty();
+    app.session = pho_typeset_engine::Session::with_recovery(state.path().join("recovery"));
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().into(), None, false));
+    let loaded = app.pdf.rx.recv_timeout(WAIT).expect("actual checked-file worker load");
+    assert!(matches!(&loaded, Message::Loaded(result) if result.file.is_some() && result.error.is_none()));
+    drain_replies(&mut app.pdf, &ctx, vec![loaded]);
+    app.poll_pdf_load(&ctx);
+    assert!(app.pending_pdf_load.is_none() && app.current_pdf_key().is_some() && !app.build_trusted);
+    (root, state, app, ctx)
+}
+
+fn app_frame(
+    app: &mut crate::PhoTypesetApp,
+    ctx: &egui::Context,
+    frame: &mut eframe::Frame,
+    events: Vec<egui::Event>,
+) -> egui::accesskit::TreeUpdate {
+    use eframe::App as _;
+    crate::fonts::pho_input(ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0))),
+            max_texture_side: Some(4096),
+            ..Default::default()
+        },
+        |ui| app.ui(ui, frame),
+    );
+    output.textures_delta.clear();
+    output.platform_output.accesskit_update.expect("actual app AccessKit frame")
+}
+
+fn retry_button(tree: &egui::accesskit::TreeUpdate) -> Option<egui::accesskit::NodeId> {
+    tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Retry PDF preview")).map(|(id, _)| *id)
+}
+
+#[test]
+fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
+    let (root, _state, mut app, ctx) = checked_app();
+    let key = app.current_pdf_key().unwrap();
+    app.pane_layout = crate::PaneLayout::Split;
+    app.pdf.set_zoom(1.0);
+    app.start_presenting(&ctx);
+    assert!(app.presenter_open_id().is_some());
+    let mut frame = eframe::Frame::_new_kittest();
+    let gate = Probe::install(&app.pdf, RenderProbePoint::Before);
+    let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    let first = gate.ticket();
+    let requests = tickets(&app.pdf);
+    let reading_scale = app.pdf.scale_milli;
+    assert_eq!(requests.len(), 2, "actual root reading + immediate Presenter demand: {requests:?}");
+    assert!(requests.iter().all(|ticket| !ticket.key.thumbnail && ticket.key.generation == app.pdf.display_generation));
+    assert!(requests.iter().any(|ticket| ticket.key.scale_milli == reading_scale));
+    assert!(requests.iter().any(|ticket| ticket.key.scale_milli != reading_scale));
+    assert!(has_ticket(&app.pdf, &first));
+    app.pane_layout = crate::PaneLayout::EditorOnly;
+    let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    let presenter_only = tickets(&app.pdf);
+    assert_eq!(presenter_only.len(), 1, "actual hidden reading pane leaves only Presenter: {presenter_only:?}");
+    assert_ne!(presenter_only[0].key.scale_milli, reading_scale);
+    assert!(app.presenter_open_id().is_some());
+    app.stop_presenting(&ctx);
+    let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    assert!(tickets(&app.pdf).is_empty() && !has_ticket(&app.pdf, &first));
+    assert!(app.presenter_open_id().is_none());
+    assert_eq!(app.current_pdf_key(), Some(key));
+    assert!(app.can_export_preview() && !app.session.has_build_worker());
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), synthetic_pdf(1, 300));
+    assert_eq!(std::fs::read(root.path().join("main.tex")).unwrap(), b"synthetic source only");
+}
+
+fn retire_checked_renderer(app: &mut crate::PhoTypesetApp, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    app.pane_layout = crate::PaneLayout::PdfOnly;
+    app.pdf.set_zoom(1.0);
+    let gate = Probe::install(&app.pdf, RenderProbePoint::After);
+    app.pdf.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    let _ = app_frame(app, ctx, frame, vec![]);
+    let failed = gate.ticket();
+    drop(gate);
+    let fatal = app.pdf.rx.recv_timeout(WAIT).expect("synthetic typed BackendPanic retirement");
+    assert!(matches!(&fatal, Message::RendererRetired { generation } if *generation == failed.key.generation));
+    drain_replies(&mut app.pdf, ctx, vec![fatal]);
+    assert!(app.pdf.renderer_retired().is_some() && tickets(&app.pdf).is_empty());
+}
+
+#[test]
+fn fac2a_actual_explicit_checked_retry_recovers_renderer_without_file_taint() {
+    let (root, _state, mut app, ctx) = checked_app();
+    let original = app.current_pdf_key().unwrap();
+    let freshness = app.pdf_freshness;
+    let generation = app.pdf.display_generation;
+    let mut frame = eframe::Frame::_new_kittest();
+    retire_checked_renderer(&mut app, &ctx, &mut frame);
+    assert_eq!(app.current_pdf_key().as_ref(), Some(&original));
+    assert_eq!(app.pdf_freshness, freshness);
+    assert!(app.can_export_preview() && !app.pdf_publication_unverified());
+    let first = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    let live = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    let retry = retry_button(&live).or_else(|| retry_button(&first)).expect("actual explicit existing Retry button");
+    assert!(app.pending_pdf_load.is_none(), "retired renderer never automatically reloads");
+    let _ = app_frame(
+        &mut app,
+        &ctx,
+        &mut frame,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target: retry,
+            data: None,
+        })],
+    );
+    assert!(app.pending_pdf_load.is_some(), "explicit Retry starts checked file load");
+    let loaded = app.pdf.rx.recv_timeout(WAIT).expect("actual Retry file decode");
+    assert!(matches!(&loaded, Message::Loaded(result) if result.file.is_some() && result.error.is_none()));
+    drain_replies(&mut app.pdf, &ctx, vec![loaded]);
+    app.poll_pdf_load(&ctx);
+    assert!(app.pdf.renderer_retired().is_none() && app.pdf.display_generation != generation);
+    assert_eq!(app.current_pdf_key(), Some(original));
+    assert!(app.can_export_preview() && !app.session.has_build_worker());
+    assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), synthetic_pdf(1, 300));
+}
+
+#[test]
+fn fac2a_actual_publication_taint_disallows_renderer_retry() {
+    let (_root, _state, mut app, ctx) = checked_app();
+    let mut frame = eframe::Frame::_new_kittest();
+    retire_checked_renderer(&mut app, &ctx, &mut frame);
+    crate::with_pdf_publication_unverified_for_test(true, || {
+        let first = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        let live = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        assert!(retry_button(&first).is_none() && retry_button(&live).is_none());
+        assert!(app.pdf_load_notice.is_some() && app.current_pdf_key().is_none() && !app.can_export_preview());
+        assert!(app.pending_pdf_load.is_none() && app.pdf.renderer_retired().is_some());
+        assert!(!app.session.has_build_worker());
+    });
+}
+
+#[test]
+fn fac2a_actual_captured_prior_pdf_raster_cannot_cross_acceptance() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (old_reply, old, _) = rendered_reply(&pane, false);
+    pane.load(synthetic_pdf(1, 72));
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("new actual accepted PDF") else { panic!("expected new load") };
+    assert!(result.error.is_none() && result.generation != old.key.generation);
+    pane.accept_load(result);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    assert_eq!(key_of(&old), key_of(&current));
+    assert_ne!(old.key.generation, current.key.generation);
+    drain_replies(&mut pane, &ctx, vec![old_reply]);
+    assert!(pane.textures.is_empty() && has_ticket(&pane, &current));
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_obsolete_ticket_fatal_still_retires_same_decoder() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    let gate = Probe::install(&pane, RenderProbePoint::After);
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let old = gate.ticket();
+    pane.zoom_in();
+    body_frame(&mut pane, &ctx, size, 4096);
+    let current = tickets(&pane);
+    assert_eq!(current.len(), 1);
+    assert_eq!(old.key.generation, current[0].key.generation);
+    assert_ne!(old.key, current[0].key);
+    drop(gate);
+    let fatal = pane.rx.recv_timeout(WAIT).expect("fatal still belongs to the accepted decoder");
+    assert!(matches!(&fatal, Message::RendererRetired { generation } if *generation == old.key.generation));
+    drain_replies(&mut pane, &ctx, vec![fatal]);
+    assert!(pane.renderer_retired().is_some() && tickets(&pane).is_empty());
+    assert!(!has_ticket(&pane, &current[0]));
+}
+
+#[test]
+fn fac2a_pixel_shape_and_actual_surface_cap_do_not_expand_existing_bounds() {
+    assert_eq!(checked_raster_size(72, 72, 72 * 72 * 4, 256), Some([72, 72]));
+    assert_eq!(checked_raster_size(72, 72, 72 * 72 * 4, 64), None);
+    assert_eq!(checked_raster_size(72, 72, 72 * 72 * 4 - 1, 256), None);
+    assert_eq!(checked_raster_size(0, 72, 0, 256), None);
+    assert_eq!(checked_raster_size(8193, 1, 8193 * 4, 16384), None);
+    assert_eq!(checked_raster_size(8192, 8192, 8192 * 8192 * 4, 16384), None);
+}
+
+#[test]
+fn fac2a_steady_visible_frames_keep_one_actual_worker_ticket() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let size = vec2(480.0, 320.0);
+    let gate = Probe::install(&pane, RenderProbePoint::Before);
+    body_frame(&mut pane, &ctx, size, 4096);
+    let first = gate.ticket();
+    for _ in 0..5 {
+        body_frame(&mut pane, &ctx, size, 4096);
+        let wanted = tickets(&pane);
+        assert_eq!(wanted.len(), 1);
+        assert!(Arc::ptr_eq(&wanted[0], &first));
+    }
+    drop(gate);
+    let (reply, actual, dimensions) = rendered_reply(&pane, false);
+    assert!(Arc::ptr_eq(&actual, &first));
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &actual, dimensions);
+}
+
+#[test]
+fn fac2a_actual_visible_cached_page_is_not_evicted_by_second_surface() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reading_reply, reading, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reading_reply]);
+    assert_adopted(&pane, &reading, dimensions);
+    let reading_key = key_of(&reading);
+    // Saturate the existing bounded cache with harmless tiny synthetic
+    // textures behind the actual visible reading page, the oldest entry.
+    for scale in 1001..1001 + (MAX_PAGE_TEXTURES as u32 - 1) {
+        let key = (0, scale);
+        let texture = ctx.load_texture(format!("fac2-test-{scale}"), ColorImage::filled([1, 1], Color32::WHITE), TextureOptions::NEAREST);
+        pane.textures.insert(key, texture);
+        pane.texture_order.push_back(key);
+    }
+    assert_eq!(pane.textures.len(), MAX_PAGE_TEXTURES);
+    assert_eq!(pane.texture_order.front(), Some(&reading_key));
+    pane.begin_render_frame();
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(700.0, 360.0))),
+            max_texture_side: Some(4096),
+            ..Default::default()
+        },
+        |ui| {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui(vec2(300.0, 320.0), |ui| pane.body(ui, false));
+                ui.allocate_ui(vec2(300.0, 320.0), |ui| pane.present(ui, None, None));
+            });
+        },
+    );
+    output.textures_delta.clear();
+    pane.finish_render_frame(&ctx);
+    assert!(pane.protected_pages.contains(&reading_key));
+    let reply = pane.rx.recv_timeout(WAIT).expect("actual second-surface raster");
+    let Message::Rendered { ticket, error, .. } = &reply else { panic!("expected second-surface raster") };
+    assert!(error.is_none());
+    let presenter_key = key_of(ticket);
+    assert_ne!(presenter_key, reading_key);
+    assert!(pane.protected_pages.contains(&presenter_key));
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_eq!(pane.textures.len(), MAX_PAGE_TEXTURES);
+    assert!(pane.textures.contains_key(&reading_key) && pane.textures.contains_key(&presenter_key));
+    assert!(!pane.textures.contains_key(&(0, 1001)), "oldest non-wanted cached page is evicted instead");
+}
+
+#[test]
+fn fac2a_load_control_wins_even_while_prior_accepted_wants_remain_eligible() {
+    let mut pane = accepted_pane(4, 300);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    pane.show_thumbnails = true;
+    let gate = Probe::install(&pane, RenderProbePoint::After);
+    body_frame(&mut pane, &ctx, vec2(800.0, 420.0), 4096);
+    let active = gate.ticket();
+    assert!(tickets(&pane).len() > 1);
+    // Direct load control retains the old accepted decoder until the new
+    // candidate is checked/accepted. Other old wants still exist here.
+    pane.load(synthetic_pdf(1, 72));
+    assert!(tickets(&pane).len() > 1 && pane.mailbox.demand().rendering(&active));
+    drop(gate);
+    let prior = pane.rx.recv_timeout(WAIT).expect("one already-active prior raster may finish");
+    assert!(matches!(&prior, Message::Rendered { ticket, error: None, .. } if Arc::ptr_eq(ticket, &active)));
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("load control before remaining eligible old rasters") else {
+        panic!("another old raster ran ahead of load control")
+    };
+    assert!(result.error.is_none() && result.generation != active.key.generation);
+    pane.accept_load(result);
+    drain_replies(&mut pane, &ctx, vec![prior]);
+    assert!(pane.textures.is_empty() && pane.page_count() == 1 && tickets(&pane).is_empty());
+    // Other previous rasters may have been in transport before acceptance;
+    // current-generation positive rendering is covered by the separate
+    // control/retired-demand fixture.
+    pane.clear();
 }

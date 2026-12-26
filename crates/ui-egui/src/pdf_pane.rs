@@ -284,6 +284,17 @@ impl PhoTypesetApp {
                 return;
             }
         }
+        // A fatal raster backend result retires only the accepted decoder.
+        // Retry is the existing explicit checked PDF load, never an automatic
+        // fallback and never available for uncertain artifact publication.
+        if !loading
+            && !publication_tainted
+            && self.pdf_load_notice.is_none()
+            && self.pdf.renderer_retired().is_some()
+            && components::button(ui, i18n::t("Retry PDF preview"), components::Kind::Secondary).clicked()
+        {
+            self.load_pdf();
+        }
         if self.loaded_pdf.is_none() && self.session.project().is_some() && self.pdf.page_count() == 0 {
             let status = self.session.status();
             let failed = status == BuildStatus::Failed;
