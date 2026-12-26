@@ -79,13 +79,15 @@ một edit chưa lưu qua Undo/refresh và manual-save exclusion chung cho
 đúng tài liệu đích. Kể cả khi autosave/build-on-save bình thường đang bật,
 giữ đích ngoài luồng tự động cho đến Save tường minh. Undo tường minh
 qua giao dịch chung đã kiểm khôi phục đúng byte, dirty state và exclusion
-trước đó. Cancel/no-op/reject không dirty hay tiêu Undo. Không có đường
-tự động Save/compile/preview mới, tự cấp quyền, IO tệp hay mạng. Tài liệu
-khác giữ hành vi đã thiết lập; không ngầm bật autosave hay preview đã trust.
-Không thêm renderer,
-dependency, schema, quyền, API, UI hay lưu trạng thái trong lát cắt này.
+trước đó. Cancel/no-op/reject không dirty hay tiêu Undo. Không tự ghi
+nguồn/PDF, compile/preview, cấp quyền hay gửi mạng mới. Pin nguồn kiểm
+tra tường minh đọc file active; relocation neo comment và checkpoint
+draft recovery sẵn có vẫn giữ cơ chế an toàn. Tài liệu khác giữ hành vi
+đã thiết lập; không ngầm bật autosave hay preview đã trust. Không thêm
+renderer, dependency, schema, quyền, API ngoài hay lưu trạng thái; chỉ
+thêm action Visual phạm vi hẹp và hold đã nêu.
 
-Nghiệm thu UI sau tích hợp: thao tác chỉnh fold có tên thật qua chuột,
+Nghiệm thu UI synthetic: thao tác chỉnh fold có tên thật qua chuột,
 Enter, AccessKit, EN/VI compact/wide sáng/tối; byte và disk giữ nguyên
 khi autosave tắt; Cancel/Escape/Undo, stale/no-op và quyền sở hữu;
 Code fallback và Insert Equation hiện có không đổi, vòng đời PDF bình
