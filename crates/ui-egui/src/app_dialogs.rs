@@ -275,34 +275,6 @@ impl PhoTypesetApp {
         }
     }
 
-    fn change_table_format(&mut self, ctx: &egui::Context, command: &str, params: serde_json::Value) {
-        match self.session.execute(command, &params) {
-            Ok(_) => {
-                if let Some(path) = self.session.active_document().map(|document| document.path.clone()) {
-                    self.reset_editor_after_disk_change(ctx, path.clone());
-                    self.relocate_comment_anchors(&[path]);
-                }
-                self.open_table_cells();
-                self.notify(i18n::t("Updated table format"));
-            }
-            Err(error) => self.notify_error(error.to_string()),
-        }
-    }
-
-    fn change_table(&mut self, ctx: &egui::Context, command: &str, start: usize) {
-        match self.session.execute(command, &serde_json::json!({ "start": start })) {
-            Ok(_) => {
-                if let Some(path) = self.session.active_document().map(|document| document.path.clone()) {
-                    self.reset_editor_after_disk_change(ctx, path.clone());
-                    self.relocate_comment_anchors(&[path]);
-                }
-                self.open_table_cells();
-                self.notify(i18n::t("Updated table rows"));
-            }
-            Err(error) => self.notify_error(error.to_string()),
-        }
-    }
-
     fn preview_replace_in_project(&mut self, _ctx: &egui::Context, query: &str, replacement: &str, regex: bool) {
         match self.session.execute("project.replace_preview", &serde_json::json!({ "query": query, "replacement": replacement, "regex": regex })) {
             Ok(value) => {
@@ -1181,35 +1153,51 @@ impl PhoTypesetApp {
                     self.insert_text_at_cursor(&crate::snippets_store::expand(&body));
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableCell { start, end, original, text }) => {
-                match self.session.execute("tables.set_cell", &serde_json::json!({ "start": start, "end": end, "original": original, "text": text }))
-                {
-                    Ok(_) => {
-                        if let Some(path) = self.session.active_document().map(|document| document.path.clone()) {
-                            self.reset_editor_after_disk_change(ctx, path.clone());
-                            self.relocate_comment_anchors(&[path]);
-                        }
-                        self.notify(i18n::t("Updated table cell"));
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::TableEdit { stamp, target, operation }) => {
+                if self.review_acceptance.is_some() {
+                    self.notify_error(i18n::t("Resolve the pending review decision first."));
+                    return;
+                }
+                match self.session.apply_table_edit(&stamp, &target, operation) {
+                    Ok(Some(receipt)) => {
+                        let path = receipt.path().to_owned();
+                        let was_excluded = !self.recovery_autosave.insert(path.clone());
+                        self.table_undo = Some((receipt, was_excluded));
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_table_cells();
+                        self.notify(i18n::t("Table updated. Save explicitly."));
                     }
-                    Err(error) => self.notify_error(error.to_string()),
+                    Ok(None) => {
+                        self.open_table_cells();
+                        self.notify(i18n::t("Table is unchanged."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())])),
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::InsertTableRow(start)) => self.change_table(ctx, "tables.insert_row", start),
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DeleteTableRow(start)) => self.change_table(ctx, "tables.delete_row", start),
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::InsertTableColumn(start)) => {
-                self.change_table(ctx, "tables.insert_column", start)
-            }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::DeleteTableColumn(start)) => {
-                self.change_table(ctx, "tables.delete_column", start)
-            }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableAlignment { start, column, alignment }) => {
-                self.change_table_format(ctx, "tables.set_alignment", serde_json::json!({ "start": start, "column": column, "alignment": alignment }))
-            }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableRules { start, booktabs }) => {
-                self.change_table_format(ctx, "tables.set_rules", serde_json::json!({ "start": start, "booktabs": booktabs }))
-            }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PasteTableCells { start, rows }) => {
-                self.change_table_format(ctx, "tables.paste_cells", serde_json::json!({ "start": start, "rows": rows }))
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)) => {
+                let Some((receipt, was_excluded)) = self.table_undo.clone() else {
+                    self.notify_error(i18n::t("The table edit can no longer be undone."));
+                    return;
+                };
+                if self.review_acceptance.is_some() {
+                    self.notify_error(i18n::t("Resolve the pending review decision first."));
+                    return;
+                }
+                match self.session.undo_table_edit(&stamp, &receipt) {
+                    Ok(()) => {
+                        let path = receipt.path().to_owned();
+                        if !was_excluded || self.session.active_document().is_some_and(|doc| !doc.dirty) {
+                            self.recovery_autosave.remove(&path);
+                        }
+                        self.table_undo = None;
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_table_cells();
+                        self.notify(i18n::t("Undid table edit."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())])),
+                }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameHeading { start, end, original, title }) => {
                 match self

@@ -861,6 +861,7 @@ pub struct PhoTypesetApp {
     recovery_tabs: std::collections::HashMap<PathBuf, workspace::Tab>,
     /// Restored drafts wait for an explicit Save; autosave must not publish them.
     recovery_autosave: std::collections::HashSet<PathBuf>,
+    table_undo: Option<(pho_typeset_engine::table_boundary::TableEditReceipt, bool)>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.
@@ -1124,6 +1125,7 @@ impl PhoTypesetApp {
             workspace_restore_pending: false,
             recovery_tabs: Default::default(),
             recovery_autosave: Default::default(),
+            table_undo: None,
             workspace_error: None,
             external_check_due: None,
             external_notified: std::collections::HashSet::new(),
@@ -1361,6 +1363,7 @@ impl PhoTypesetApp {
         self.workspace_tabs.clear();
         self.recovery_tabs.clear();
         self.recovery_autosave.clear();
+        self.table_undo = None;
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
         self.workspace_pdf_pending = None;
@@ -1993,7 +1996,7 @@ impl PhoTypesetApp {
         }
         self.autosave_deadline = None;
         if self.session.documents().iter().any(|document| document.dirty) {
-            // A restored draft waits for explicit Save; ordinary dirty buffers still autosave.
+            // Restored drafts and checked structured edits wait for explicit Save; ordinary buffers still autosave.
             let dirty: Vec<PathBuf> =
                 self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
             self.recovery_autosave.retain(|path| dirty.contains(path));

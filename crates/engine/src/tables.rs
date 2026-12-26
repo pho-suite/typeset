@@ -107,6 +107,7 @@ pub fn delete_row(text: &str, table: &Table, row: usize) -> Option<String> {
 
 /// Adds an empty cell after `column` in every row and one `l` to the spec.
 pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String> {
+    checked_row_header(text, table)?;
     if table.complex() {
         return None;
     }
@@ -125,6 +126,7 @@ pub fn insert_column(text: &str, table: &Table, column: usize) -> Option<String>
 
 /// Removes `column` from every row and from the spec, keeping surrounding rules tidy.
 pub fn delete_column(text: &str, table: &Table, column: usize) -> Option<String> {
+    checked_row_header(text, table)?;
     if table.complex() {
         return None;
     }
@@ -164,23 +166,187 @@ pub fn fill_cells(text: &str, table: &Table, row: usize, column: usize, rows: &[
         return None;
     }
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-    if rows.is_empty() || width == 0 || row + rows.len() > table.rows() || column + width > table.columns() {
+    if rows.is_empty() || width == 0 || rows.len() > table.rows().saturating_sub(row) || width > table.columns().saturating_sub(column) {
+        return None;
+    }
+    let mut pending = std::collections::BTreeMap::new();
+    for (offset_row, values) in rows.iter().enumerate() {
+        for (offset_column, value) in values.iter().enumerate() {
+            pending.insert((row + offset_row, column + offset_column), value.as_str());
+        }
+    }
+    let mut replacements = Vec::with_capacity(pending.len());
+    for cell in &table.cells {
+        if let Some(value) = pending.remove(&(cell.row, cell.column)) {
+            replacements.push((cell, value));
+        }
+    }
+    if !pending.is_empty() {
+        return None;
+    }
+    replace_cells(text, table, &replacements)
+}
+
+/// Only a unique scanner-issued cell anchor can address a raw structured action.
+pub fn unique_cell_start(scanned: &[Table], start: usize) -> Option<(&Table, &Cell)> {
+    let mut matches = scanned.iter().flat_map(|table| table.cells.iter().filter(move |cell| cell.start == start).map(move |cell| (table, cell)));
+    let chosen = matches.next()?;
+    matches.next().is_none().then_some(chosen)
+}
+
+/// Splice exactly the selected cell bytes. The shared scanner must recover the
+/// same table and all other cells with byte-identical text. Unsupported syntax
+/// stays in Code rather than guessing about TeX macro expansion.
+pub fn replace_cells(text: &str, table: &Table, replacements: &[(&Cell, &str)]) -> Option<String> {
+    checked_row_header(text, table)?;
+    if table.complex() || text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES {
         return None;
     }
     let mut edits = Vec::new();
-    for (offset_row, values) in rows.iter().enumerate() {
-        for (offset_column, value) in values.iter().enumerate() {
-            let cell = table.cells.iter().find(|cell| cell.row == row + offset_row && cell.column == column + offset_column)?;
-            let value = value.trim();
-            if !valid_cell(value) {
+    let mut expected_values = std::collections::BTreeMap::new();
+    let mut anchor_counts = std::collections::BTreeMap::new();
+    for (cell, value) in replacements {
+        if !valid_cell_replacement(value) {
+            return None;
+        }
+        let value = value.trim();
+        if expected_values.insert((cell.row, cell.column), value).is_some() {
+            return None;
+        }
+        if value == cell.text {
+            continue;
+        }
+        if !valid_cell_replacement(&cell.text) || text.get(cell.start..cell.end)? != cell.text {
+            return None;
+        }
+        if anchor_counts.insert(cell.start, 0u8).is_some() {
+            return None;
+        }
+        edits.push((cell.start, cell.end, value.to_owned()));
+    }
+    for other in &table.cells {
+        if let Some(count) = anchor_counts.get_mut(&other.start) {
+            *count = count.checked_add(1)?;
+        }
+    }
+    if anchor_counts.values().any(|count| *count != 1) {
+        return None;
+    }
+    let output_len =
+        edits.iter().try_fold(text.len(), |len, (start, end, value)| len.checked_sub(end.checked_sub(*start)?)?.checked_add(value.len()))?;
+    if output_len as u64 > pho_typeset_project::MAX_FILE_BYTES {
+        return None;
+    }
+    let after = apply_edits(text, edits)?;
+    if after.len() as u64 > pho_typeset_project::MAX_FILE_BYTES {
+        return None;
+    }
+    if after == text {
+        return Some(after);
+    }
+    let before_tables = scan(text);
+    let after_tables = scan(&after);
+    if before_tables.len() != after_tables.len() {
+        return None;
+    }
+    let delta = after.len() as isize - text.len() as isize;
+    let shifted = |offset: usize| offset.checked_add_signed(delta);
+    for (before, current) in before_tables.iter().zip(&after_tables) {
+        if before.start == table.start && before.end == table.end {
+            if current.start != before.start
+                || current.body_start != before.body_start
+                || Some(current.end) != shifted(before.end)
+                || Some(current.body_end) != shifted(before.body_end)
+                || current.complex()
+                || current.rows() != before.rows()
+                || current.columns() != before.columns()
+                || current.cells.len() != before.cells.len()
+            {
                 return None;
             }
-            if cell.text != value {
-                edits.push((cell.start, cell.end, value.to_owned()));
+            for (old, new) in before.cells.iter().zip(&current.cells) {
+                let expected = expected_values.get(&(old.row, old.column)).copied().unwrap_or(old.text.as_str());
+                if (new.row, new.column, new.text.as_str()) != (old.row, old.column, expected) {
+                    return None;
+                }
+            }
+        } else {
+            let (start, end) = if before.start >= table.end { (shifted(before.start)?, shifted(before.end)?) } else { (before.start, before.end) };
+            if current.start != start || current.end != end || text.get(before.start..before.end)? != after.get(start..end)? {
+                return None;
             }
         }
     }
-    apply_edits(text, edits)
+    Some(after)
+}
+
+fn valid_cell_replacement(text: &str) -> bool {
+    if text.len() > 64 * 1024 || text.contains("^^") {
+        return false;
+    }
+    let mut chars = text.chars().peekable();
+    let mut depth = 0usize;
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => {
+                let Some(next) = chars.next() else { return false };
+                if next == '\\' || next.is_control() {
+                    return false;
+                }
+                if next.is_ascii_alphabetic() {
+                    let mut command = String::from(next);
+                    while chars.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                        let Some(letter) = chars.next() else { return false };
+                        command.push(letter);
+                    }
+                    if matches!(
+                        command.as_str(),
+                        "begin"
+                            | "end"
+                            | "hline"
+                            | "toprule"
+                            | "midrule"
+                            | "bottomrule"
+                            | "cline"
+                            | "multicolumn"
+                            | "multirow"
+                            | "tabularnewline"
+                            | "cr"
+                            | "crcr"
+                            | "omit"
+                            | "span"
+                            | "noalign"
+                            | "intertext"
+                            | "halign"
+                            | "bgroup"
+                            | "egroup"
+                            | "begingroup"
+                            | "endgroup"
+                            | "endinput"
+                            | "catcode"
+                            | "verb"
+                            | "verbout"
+                            | "csname"
+                            | "endcsname"
+                            | "def"
+                            | "gdef"
+                            | "let"
+                    ) {
+                        return false;
+                    }
+                }
+            }
+            '{' => depth += 1,
+            '}' => {
+                let Some(value) = depth.checked_sub(1) else { return false };
+                depth = value;
+            }
+            '&' | '%' => return false,
+            c if c.is_control() && c != '\t' => return false,
+            _ => {}
+        }
+    }
+    depth == 0
 }
 
 /// A cell value that cannot end the row, add a column or unbalance braces.
@@ -220,6 +386,7 @@ fn valid_cell(text: &str) -> bool {
 /// The table's column letters, when every column is a single letter (bars and decorations are
 /// ignored, repeated `*{n}{…}` specs are expanded for reading).
 pub fn alignment(text: &str, table: &Table) -> Option<String> {
+    checked_row_header(text, table)?;
     if table.complex() {
         return None;
     }
@@ -232,12 +399,13 @@ pub fn alignment(text: &str, table: &Table) -> Option<String> {
 
 /// Whether the table uses booktabs rules rather than `\hline`.
 pub fn booktabs(text: &str, table: &Table) -> bool {
-    rules(text, table).iter().any(|(_, rule)| *rule != Rule::Hline)
+    rules(text, table).is_some_and(|rules| rules.iter().any(|(_, rule)| *rule != Rule::Hline))
 }
 
 /// Changes one column's alignment letter (`l`, `c` or `r`) in a spec, keeping decorations and
 /// rewriting a repeated `*{n}{…}` group only when the changed column is inside it.
 pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) -> Option<String> {
+    checked_row_header(text, table)?;
     if table.complex() {
         return None;
     }
@@ -260,10 +428,11 @@ pub fn set_alignment(text: &str, table: &Table, column: usize, alignment: char) 
 /// Converts the table's own-line rules between `\hline` and booktabs, adding top and bottom
 /// rules when the table has none. Mixed styles and inline tables stay in the source.
 pub fn set_rules(text: &str, table: &Table, to_booktabs: bool) -> Option<String> {
+    checked_row_header(text, table)?;
     if table.complex() {
         return None;
     }
-    let found = rules(text, table);
+    let found = rules(text, table)?;
     let has_hline = found.iter().any(|(_, rule)| *rule == Rule::Hline);
     let has_booktabs = found.iter().any(|(_, rule)| *rule != Rule::Hline);
     if has_hline && has_booktabs {
@@ -309,25 +478,48 @@ pub fn set_rules(text: &str, table: &Table, to_booktabs: bool) -> Option<String>
 }
 
 /// Rule commands that sit on a line of their own, with their byte offset.
-fn rules(text: &str, table: &Table) -> Vec<(usize, Rule)> {
+fn rules(text: &str, table: &Table) -> Option<Vec<(usize, Rule)>> {
+    checked_row_header(text, table)?;
+    let body = text.get(table.body_start..table.body_end)?;
+    let rule_for = |word: &str| match word {
+        "\\hline" => Some(Rule::Hline),
+        "\\toprule" => Some(Rule::Top),
+        "\\midrule" => Some(Rule::Mid),
+        "\\bottomrule" => Some(Rule::Bottom),
+        _ => None,
+    };
+    let lexed = crate::tex_lexer::lex(body);
+    let mut commands = std::collections::BTreeMap::new();
+    for token in &lexed.tokens {
+        if token.kind == crate::tex_lexer::TokenKind::Command
+            && let Some(rule) = rule_for(&body[token.start..token.end])
+        {
+            if token.depth != 0 {
+                return None;
+            }
+            commands.insert(token.start, rule);
+        }
+    }
     let mut found = Vec::new();
-    let body = &text[table.body_start..table.body_end];
-    let mut offset = table.body_start;
+    let mut offset = 0usize;
     for line in body.split_inclusive('\n') {
-        let trimmed = line.trim();
-        let rule = match trimmed {
-            "\\hline" => Some(Rule::Hline),
-            "\\toprule" => Some(Rule::Top),
-            "\\midrule" => Some(Rule::Mid),
-            "\\bottomrule" => Some(Rule::Bottom),
-            _ => None,
-        };
-        if let Some(rule) = rule {
-            found.push((offset + (line.len() - line.trim_start().len()), rule));
+        if let Some(rule) = rule_for(line.trim()) {
+            let at = offset + line.len() - line.trim_start().len();
+            // Raw own-line matches inside verbatim/math/comments/nested groups
+            // are not outer rule commands. Never convert them or insert new
+            // rules on the assumption that they are absent.
+            if commands.remove(&at) != Some(rule) {
+                return None;
+            }
+            found.push((table.body_start + at, rule));
         }
         offset += line.len();
     }
-    found
+    // Inline or otherwise ambiguous outer rules are not a supported style.
+    if !commands.is_empty() {
+        return None;
+    }
+    Some(found)
 }
 
 /// The bytes of a `{…}` group holding the column spec. Parsing of rules, decorations and repeats
@@ -556,7 +748,13 @@ fn spec_edit(text: &str, spec_start: usize, spec_end: usize, expanded: &str, fro
 /// Applies disjoint `(start, end, replacement)` edits, refusing overlaps and invalid ranges.
 fn apply_edits(text: &str, mut edits: Vec<(usize, usize, String)>) -> Option<String> {
     edits.sort_by_key(|(start, end, _)| (*start, *end));
-    let mut out = String::with_capacity(text.len());
+    let output_len = edits
+        .iter()
+        .try_fold(text.len(), |size, (start, end, replacement)| size.checked_sub(end.checked_sub(*start)?)?.checked_add(replacement.len()))?;
+    if output_len as u64 > pho_typeset_project::MAX_FILE_BYTES {
+        return None;
+    }
+    let mut out = String::with_capacity(output_len);
     let mut cursor = 0;
     for (start, end, replacement) in edits {
         if start < cursor || end < start || end > text.len() || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
@@ -806,15 +1004,24 @@ fn is_rule(text: &str) -> bool {
 
 /// Length of a leading rule command, including `\cline{...}`'s argument.
 fn rule_prefix(text: &str) -> Option<usize> {
+    let command_end = |rest: &str| !rest.as_bytes().first().is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'@');
     for rule in ["\\hline", "\\toprule", "\\midrule", "\\bottomrule"] {
-        if text.starts_with(rule) {
+        if text.strip_prefix(rule).is_some_and(command_end) {
             return Some(rule.len());
         }
     }
     let rest = text.strip_prefix("\\cline")?;
-    let open = rest.find('{')?;
-    let close = rest.find('}')?;
-    (open < close).then_some("\\cline".len() + close + 1)
+    if !command_end(rest) {
+        return None;
+    }
+    let argument = rest.trim_start_matches([' ', '\t']);
+    let argument = argument.strip_prefix('{')?;
+    let close = argument.find('}')?;
+    let (left, right) = argument[..close].split_once('-')?;
+    if left.is_empty() || right.is_empty() || !left.bytes().all(|byte| byte.is_ascii_digit()) || !right.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(text.len() - argument.len() + close + 1)
 }
 
 #[cfg(test)]

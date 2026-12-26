@@ -247,6 +247,25 @@ fn new_project_conflicts_and_invalid_config_leave_files_untouched() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
+fn table_action(app: &mut PhoTypesetApp, operation: pho_typeset_engine::table_boundary::TableEditOperation) -> dialogs::AppDialogResult {
+    use pho_typeset_engine::table_boundary::TableCellTarget;
+    let stamp = app.session.table_edit_stamp().unwrap();
+    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
+    let cell = &value["tables"][0]["cells"][0];
+    dialogs::AppDialogResult::TableEdit {
+        stamp,
+        target: TableCellTarget {
+            table: 1,
+            row: 1,
+            column: 1,
+            start: cell["start"].as_u64().unwrap() as usize,
+            end: cell["end"].as_u64().unwrap() as usize,
+            original: cell["text"].as_str().unwrap().to_owned(),
+        },
+        operation,
+    }
+}
+
 #[test]
 fn table_cell_edit_from_the_dialog_changes_only_that_cell() {
     let root = tempfile::tempdir().unwrap();
@@ -254,18 +273,8 @@ fn table_cell_edit_from_the_dialog_changes_only_that_cell() {
     std::fs::write(root.path().join("main.tex"), source).unwrap();
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), None, false));
-    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
-    let cell = &value["tables"][0]["cells"][0];
-    app.apply_dialog(
-        &host_context(),
-        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableCell {
-            start: cell["start"].as_u64().unwrap() as usize,
-            end: cell["end"].as_u64().unwrap() as usize,
-            original: "Name".into(),
-            text: "Title".into(),
-        }),
-        None,
-    );
+    let result = table_action(&mut app, pho_typeset_engine::table_boundary::TableEditOperation::SetCell("Title".into()));
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(result), None);
     assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{ll}\nTitle & A \\& B \\\\\n\\end{tabular}\n");
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
 }
@@ -1230,20 +1239,23 @@ fn pasting_cells_fills_the_existing_table_as_one_transaction() {
     std::fs::write(root.path().join("main.tex"), source).unwrap();
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), None, false));
-    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
-    let start = value["tables"][0]["cells"][0]["start"].as_u64().unwrap() as usize;
-    app.apply_dialog(
-        &host_context(),
-        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::PasteTableCells {
-            start,
-            rows: vec![vec!["1".into(), "2".into()], vec!["3".into(), "4".into()]],
-        }),
-        None,
+    let result = table_action(
+        &mut app,
+        pho_typeset_engine::table_boundary::TableEditOperation::Paste(vec![vec!["1".into(), "2".into()], vec!["3".into(), "4".into()]]),
     );
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(result), None);
     assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{ll}\n1 & 2 \\\\\n3 & 4 \\\\\n\\end{tabular}\n");
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
-    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
+    let revision = app.session.revision();
+    assert!(app.session.execute("edit.undo_transaction", &serde_json::json!({})).is_err());
+    assert_eq!(app.session.revision(), revision);
+    assert!(app.table_undo.as_ref().is_some_and(|(receipt, _)| app.session.can_undo_table_edit(receipt)));
+    let stamp = app.session.table_edit_stamp().unwrap();
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
     assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.table_undo.is_none());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), source);
 }
 
 #[test]
@@ -1252,17 +1264,15 @@ fn table_format_from_the_dialog_changes_alignment_and_rules() {
     std::fs::write(root.path().join("main.tex"), "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n").unwrap();
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), None, false));
-    let value = app.session.execute("tables.cells", &serde_json::json!({})).unwrap();
-    let start = value["tables"][0]["cells"][0]["start"].as_u64().unwrap() as usize;
+    use pho_typeset_engine::table_boundary::TableEditOperation;
     let ctx = host_context();
-    app.apply_dialog(
-        &ctx,
-        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableAlignment { start, column: 1, alignment: "c".into() }),
-        None,
-    );
+    let result = table_action(&mut app, TableEditOperation::Alignment { column: 1, alignment: "c".into() });
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
     assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{lc}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n");
-    app.session.execute("edit.undo_transaction", &serde_json::json!({})).unwrap();
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::SetTableRules { start, booktabs: true }), None);
+    let stamp = app.session.table_edit_stamp().unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
+    let result = table_action(&mut app, TableEditOperation::Rules(true));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
     let text = app.session.active_document().unwrap().text.clone();
     assert!(text.contains("\\toprule") && text.contains("\\bottomrule"), "{text}");
 }
@@ -9763,4 +9773,134 @@ fn project_copy_dialog_confirm_uses_worker_and_keeps_active_project() {
     assert_eq!(app.session.project().unwrap().root(), source);
     assert!(!app.build_trusted);
     assert_eq!(app.session.status(), pho_typeset_engine::BuildStatus::Idle);
+}
+
+#[test]
+fn table_modal_stale_actions_refuse_after_a_b_a_and_preserve_state() {
+    use pho_typeset_engine::table_boundary::TableEditOperation;
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&other, source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some("main.tex".into()), false));
+    let result = table_action(&mut app, TableEditOperation::SetCell("Wrong".into()));
+    let active = app.session.active_document().unwrap().path.clone();
+    app.session.open_file(&other).unwrap();
+    let revision = app.session.revision();
+    let dialogs::AppDialogResult::TableEdit { stamp, target, operation } = &result else {
+        panic!("table action required");
+    };
+    let replay = dialogs::AppDialogResult::TableEdit { stamp: stamp.clone(), target: target.clone(), operation: operation.clone() };
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(replay), None);
+    assert!(app.toast.as_ref().unwrap().error);
+    app.session.open_file(&active).unwrap();
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(result), None);
+    assert!(app.toast.as_ref().unwrap().error);
+    assert_eq!(app.session.revision(), revision);
+    assert!(app.session.documents().iter().all(|doc| doc.text == source && !doc.dirty));
+    assert!(app.table_undo.is_none() && app.recovery_autosave.is_empty());
+    assert_eq!(std::fs::read_to_string(main).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(other).unwrap(), source);
+}
+
+#[test]
+fn table_modal_noop_rejected_paste_and_explicit_save_undo() {
+    use pho_typeset_engine::table_boundary::TableEditOperation;
+    let root = tempfile::tempdir().unwrap();
+    let source = "\\begin{tabular}{ll}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n";
+    let main = root.path().join("main.tex");
+    std::fs::write(&main, source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = host_context();
+    let revision = app.session.revision();
+    let result = table_action(&mut app, TableEditOperation::SetCell("A".into()));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
+    assert_eq!(app.session.revision(), revision);
+    assert!(!app.session.active_document().unwrap().dirty && app.table_undo.is_none());
+    let result = table_action(&mut app, TableEditOperation::Paste(vec![vec!["X".into(), "bad%".into()]]));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
+    assert!(app.toast.as_ref().unwrap().error);
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    let result = table_action(&mut app, TableEditOperation::SetCell("Tiếng Việt \\textbf{x} \\&".into()));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
+    let path = app.session.active_document().unwrap().path.clone();
+    assert!(app.session.active_document().unwrap().dirty && app.recovery_autosave.contains(&path));
+    app.autosave = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    app.autosave_tick(&ctx);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    let stamp = app.session.table_edit_stamp().unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(!app.recovery_autosave.contains(&path));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), source);
+}
+
+#[test]
+fn table_modal_accesskit_cancel_apply_and_undo() {
+    use egui::accesskit::{Action, ActionRequest, TreeId, TreeUpdate};
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let private = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\begin{tabular}{ll}\nA & B \\\\\n\\end{tabular}\n";
+    std::fs::write(&main, source).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(private.path().join("recovery"));
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.screen = Screen::Editor;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let node = |tree: &TreeUpdate, role, label: &str| {
+        tree.nodes.iter().find(|(_, n)| n.role() == role && n.label() == Some(label)).unwrap_or_else(|| panic!("no {label:?}")).0
+    };
+    let action =
+        |action, target_node| vec![egui::Event::AccessKitActionRequest(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data: None })];
+    let revision = app.session.revision();
+    for cancel in [true, false] {
+        app.open_table_cells();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let row = node(&tree, egui::Role::ListItem, "Table 1, row 1, column 1: A");
+        frames.step(&mut app, action(Action::Click, row));
+        let tree = frames.step(&mut app, vec![]);
+        let field = node(&tree, egui::Role::TextInput, "Cell text");
+        frames.step(&mut app, action(Action::Focus, field));
+        frames.step(&mut app, vec![egui::Event::Text("!".into())]);
+        let tree = frames.step(&mut app, vec![]);
+        let draft = match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::TableCells { text, .. }) => text.clone(),
+            _ => panic!("table modal closed"),
+        };
+        assert!(draft.contains('!') && draft.contains('A'));
+        let button = node(&tree, egui::Role::Button, if cancel { "Cancel" } else { "Apply" });
+        frames.step(&mut app, action(Action::Click, button));
+        frames.step(&mut app, vec![]);
+        if cancel {
+            assert_eq!(app.session.revision(), revision);
+            assert!(!app.host_has_dialog("table-cells") && !app.session.active_document().unwrap().dirty);
+            assert!(app.table_undo.is_none());
+        } else {
+            assert_eq!(app.session.active_document().unwrap().text, source.replacen("A &", &format!("{draft} &"), 1));
+            assert!(app.session.active_document().unwrap().dirty);
+            assert!(app.session.needs_recovery_checkpoint());
+        }
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    let tree = frames.step(&mut app, vec![]);
+    let undo = node(&tree, egui::Role::Button, "Undo table edit");
+    frames.step(&mut app, action(Action::Click, undo));
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty && app.table_undo.is_none());
+    assert_eq!(std::fs::read_to_string(main).unwrap(), source);
 }

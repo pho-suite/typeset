@@ -914,6 +914,14 @@ impl PhoTypesetApp {
 
     /// Structured table-cell editor: only the chosen cell's bytes change.
     pub(crate) fn open_table_cells(&mut self) {
+        let stamp = match self.session.table_edit_stamp() {
+            Ok(stamp) => stamp,
+            Err(error) => {
+                self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())]));
+                return;
+            }
+        };
+        let undo_available = self.table_undo.as_ref().is_some_and(|(receipt, _)| self.session.can_undo_table_edit(receipt));
         let value = match self.session.execute("tables.cells", &serde_json::json!({})) {
             Ok(value) => value,
             Err(error) => {
@@ -928,7 +936,6 @@ impl PhoTypesetApp {
             let number = table["index"].as_u64().unwrap_or(1) as usize;
             formats.push(dialogs::TableFormatRow {
                 table: number,
-                start: table["start"].as_u64().unwrap_or(0) as usize,
                 columns: table["columns"].as_u64().unwrap_or(0) as usize,
                 alignment: table["alignment"].as_str().map(str::to_owned),
                 booktabs: table["booktabs"] == true,
@@ -950,6 +957,8 @@ impl PhoTypesetApp {
             return;
         }
         self.dialogs.open(dialogs::AppDialog::TableCells {
+            stamp,
+            undo_available,
             file,
             cells,
             formats,

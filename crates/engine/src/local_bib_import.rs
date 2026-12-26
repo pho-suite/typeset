@@ -392,13 +392,13 @@ impl Session {
             });
             (self.documents.len() - 1, true)
         };
-        self.active = Some(index);
+        self.set_active_with_epoch(Some(index));
         let edit = BufferEdit { path: plan.destination.clone(), before: plan.before.clone(), after: plan.after.clone() };
         if let Err(error) = self.apply_transaction_inner(vec![edit], false) {
             if opened {
                 self.documents.pop();
             }
-            self.active = active_before;
+            self.set_active_with_epoch(active_before);
             let cleanup = self.checkpoint_reference_candidate(&plan.destination, &plan.disk, &plan.before, plan.was_dirty, false);
             if cleanup.is_ok()
                 && let Some(recovery) = &mut self.recovery
@@ -521,7 +521,7 @@ impl Session {
         }
         let index = self.documents.iter().position(|doc| doc.path == path).ok_or_else(|| error("reference destination closed"))?;
         self.documents[index].dirty = dirty || self.documents[index].text != self.documents[index].original;
-        self.active = Some(index);
+        self.set_active_with_epoch(Some(index));
         self.refresh_discarded_reference_projection();
         if let Some(recovery) = &mut self.recovery {
             recovery.finish_reference_checkpoint();
@@ -669,6 +669,7 @@ impl Session {
         self.local_reference = None;
         self.bibliography = bibliography;
         self.last_transaction = None;
+        self.last_table_transaction = None;
         self.revision = self.revision.wrapping_add(1);
         self.checked_reference_bibliography = Some(self.revision);
         self.recovery_dirty = true;

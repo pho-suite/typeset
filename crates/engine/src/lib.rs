@@ -56,6 +56,7 @@ mod setup;
 mod slides;
 mod spell;
 mod structures;
+pub mod table_boundary;
 mod tables;
 mod tex_lexer;
 mod zipread;
@@ -124,6 +125,14 @@ pub struct BufferEdit {
 pub struct Transaction {
     pub edits: Vec<BufferEdit>,
     pub revision: u64,
+}
+
+/// Raw table commands keep their legacy generic Undo. Checked table dialogs
+/// mint a receipt and can only undo through the receipt-bound context checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableTransactionKind {
+    Raw(u64),
+    Checked(u64),
 }
 
 /// Which compiler a build asks for; `Retex` is opt-in and has no fallback.
@@ -240,6 +249,7 @@ pub struct Session {
     recovery: Option<Recovery>,
     recovery_dirty: bool,
     last_transaction: Option<Transaction>,
+    last_table_transaction: Option<TableTransactionKind>,
     last_review_receipt: Option<u64>,
     local_reference: Option<local_bib_import::LocalReferencePending>,
     /// A verified source Save must never be retried as a recovery-state write after an
@@ -249,6 +259,7 @@ pub struct Session {
     /// boundary for this project session, including subsequent live .bib edits.
     checked_reference_bibliography: Option<u64>,
     review_root_pin: Option<fs::File>,
+    table_epoch: Arc<()>,
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
@@ -312,11 +323,13 @@ impl Default for Session {
             recovery: None,
             recovery_dirty: false,
             last_transaction: None,
+            last_table_transaction: None,
             last_review_receipt: None,
             local_reference: None,
             reference_cleanup_unverified: None,
             checked_reference_bibliography: None,
             review_root_pin: None,
+            table_epoch: Arc::new(()),
             last_delta: None,
             search_job: None,
             search_worker: None,
@@ -461,10 +474,10 @@ impl Session {
         for (_, doc) in docs {
             if let Some(index) = self.documents.iter().position(|open| open.path == doc.path) {
                 self.documents[index] = doc;
-                self.active = Some(index);
+                self.set_active_with_epoch(Some(index));
             } else {
                 self.documents.push(doc);
-                self.active = Some(self.documents.len() - 1);
+                self.set_active_with_epoch(Some(self.documents.len() - 1));
             }
         }
         if changed {
@@ -994,7 +1007,7 @@ impl Session {
         }
         let applied = parsed.len();
         self.apply_transaction(buffer_edits)?;
-        self.active = previous_active;
+        self.set_active_with_epoch(previous_active);
         let paths: Vec<String> = relative_files
             .iter()
             .filter_map(|relative| self.project.as_ref().map(|project| project.root().join(relative).to_string_lossy().into_owned()))
@@ -1769,9 +1782,16 @@ impl Session {
         self.active.and_then(|index| self.documents.get_mut(index))
     }
 
+    fn set_active_with_epoch(&mut self, active: Option<usize>) {
+        if self.active != active {
+            self.table_epoch = Arc::new(());
+        }
+        self.active = active;
+    }
+
     pub fn set_active(&mut self, index: usize) -> bool {
         if index < self.documents.len() {
-            self.active = Some(index);
+            self.set_active_with_epoch(Some(index));
             true
         } else {
             false
@@ -1797,6 +1817,7 @@ impl Session {
         {
             self.last_review_receipt = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
         }
         let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
         let refresh_checked_bib = removed_reference
@@ -1805,10 +1826,12 @@ impl Session {
         if removed_reference {
             self.local_reference = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
             if let Some(recovery) = &mut self.recovery {
                 recovery.finish_reference_checkpoint();
             }
         }
+        self.table_epoch = Arc::new(());
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -1880,6 +1903,7 @@ impl Session {
         self.review_root_pin = review_root_pin;
         self.project = Some(project);
         self.documents = vec![Document { path, relative, original: text.clone(), text, dirty: false }];
+        self.table_epoch = Arc::new(());
         self.active = Some(0);
         self.toolchain = None;
         self.engine = None;
@@ -1899,6 +1923,7 @@ impl Session {
         self.last_error = None;
         self.last_delta = None;
         self.last_transaction = None;
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         self.local_reference = None;
         self.checked_reference_bibliography = None;
@@ -1913,7 +1938,7 @@ impl Session {
         let path = path.as_ref();
         let canonical = path.canonicalize().map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         if let Some(index) = self.documents.iter().position(|document| document.path == canonical) {
-            self.active = Some(index);
+            self.set_active_with_epoch(Some(index));
             return Ok(index);
         }
         let Some(project) = self.project.as_ref() else { return Err(EngineError::NoProject) };
@@ -1924,7 +1949,7 @@ impl Session {
         let relative = project.relative(&canonical);
         self.documents.push(Document { path: canonical, relative, original: text.clone(), text, dirty: false });
         let index = self.documents.len() - 1;
-        self.active = Some(index);
+        self.set_active_with_epoch(Some(index));
         Ok(index)
     }
 
@@ -1974,6 +1999,7 @@ impl Session {
         let count = edits.len();
         self.last_delta = Some(Transaction { edits: edits.clone(), revision: self.revision });
         self.last_transaction = Some(Transaction { edits, revision: self.revision });
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         if refresh_indexes {
             self.refresh_labels();
@@ -1982,9 +2008,15 @@ impl Session {
         Ok(count)
     }
 
-    /// Revert the last transaction when no later edit has happened; buffers stay dirty.
+    /// Revert the last generic transaction when no later edit has happened; buffers stay dirty.
+    /// Checked table edits require their original receipt, even after a context or revision change.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
-        self.undo_last_transaction_inner(true)
+        if matches!(self.last_table_transaction, Some(TableTransactionKind::Checked(revision))
+            if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
+        {
+            return Err(EngineError::Io("use Undo table edit for the checked table transaction".into()));
+        }
+        self.undo_last_transaction_inner(self.last_table_transaction != Some(TableTransactionKind::Raw(self.revision)))
     }
 
     fn undo_last_transaction_inner(&mut self, refresh_indexes: bool) -> Result<usize> {
@@ -2009,6 +2041,7 @@ impl Session {
             }
         }
         let Some(transaction) = self.last_transaction.take() else { return Err(EngineError::Io("no transaction to undo".into())) };
+        self.last_table_transaction = None;
         self.last_review_receipt = None;
         for edit in &transaction.edits {
             if let Some(document) = self.documents.iter_mut().find(|document| document.path == edit.path) {
@@ -2342,6 +2375,7 @@ impl Session {
             self.last_good_pdf = None;
             self.synctex = None;
             self.last_transaction = None;
+            self.last_table_transaction = None;
             self.last_review_receipt = None;
             self.last_delta = None;
             self.bib_usage_files.clear();
@@ -2938,10 +2972,11 @@ impl Session {
                 // Like `file.close`: keep dirty buffers as drafts unless the caller discards them.
                 self.write_recovery(None, !discard)?;
                 self.documents.clear();
-                self.active = None;
+                self.set_active_with_epoch(None);
                 let removed_reference = self.local_reference.take().is_some();
                 if removed_reference {
                     self.last_transaction = None;
+                    self.last_table_transaction = None;
                     if let Some(recovery) = &mut self.recovery {
                         recovery.finish_reference_checkpoint();
                     }
@@ -3274,6 +3309,7 @@ impl Session {
                 Ok(json!({ "tables": tables, "file": document.relative }))
             }
             "tables.set_cell" => {
+                let _guard = self.table_edit_stamp()?;
                 let start = params
                     .get("start")
                     .and_then(Value::as_u64)
@@ -3286,38 +3322,25 @@ impl Session {
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing cell range".into() })?;
                 let original = string_param(params, "original")?;
                 let text = string_param(params, "text")?;
-                if text.contains(['\n', '\r']) || text.contains('&') {
-                    return Err(EngineError::BadParams { cmd: id.into(), message: "a cell cannot contain a newline or an unescaped &".into() });
-                }
-                let mut depth = 0i32;
-                for ch in text.chars() {
-                    match ch {
-                        '{' => depth += 1,
-                        '}' => depth -= 1,
-                        _ => {}
-                    }
-                    if depth < 0 {
-                        break;
-                    }
-                }
-                if depth != 0 {
-                    return Err(EngineError::BadParams { cmd: id.into(), message: "the cell has unbalanced braces".into() });
-                }
                 let (path, before) = {
                     let document = self.active_document().ok_or(EngineError::NoProject)?;
                     (document.path.clone(), document.text.clone())
                 };
-                if tables::scan(&before).iter().any(|table| table.complex() && table.cells.iter().any(|cell| cell.start == start)) {
-                    return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
+                let scanned = tables::scan(&before);
+                let (table, cell) = tables::unique_cell_start(&scanned, start)
+                    .filter(|(_, cell)| cell.end == end && cell.text == original)
+                    .ok_or_else(|| EngineError::SourceChanged(path.clone()))?;
+                let after = tables::replace_cells(&before, table, &[(cell, &text)]).ok_or(EngineError::BadParams {
+                    cmd: id.into(),
+                    message: "unsupported or structurally unsafe cell text; edit the source".into(),
+                })?;
+                if before != after {
+                    self.apply_table_transaction(path, before, after)?;
                 }
-                if before.get(start..end) != Some(original.as_str()) {
-                    return Err(EngineError::SourceChanged(path));
-                }
-                let after = format!("{}{}{}", &before[..start], text.trim(), &before[end..]);
-                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
                 Ok(json!({ "text": text.trim() }))
             }
             "tables.insert_row" | "tables.delete_row" | "tables.insert_column" | "tables.delete_column" => {
+                let _guard = self.table_edit_stamp()?;
                 let start = params
                     .get("start")
                     .and_then(Value::as_u64)
@@ -3328,9 +3351,7 @@ impl Session {
                     (document.path.clone(), document.text.clone())
                 };
                 let scanned = tables::scan(&before);
-                let (table, cell) = scanned
-                    .iter()
-                    .find_map(|table| table.cells.iter().find(|cell| cell.start == start).map(|cell| (table, cell)))
+                let (table, cell) = tables::unique_cell_start(&scanned, start)
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
                 if table.complex() {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
@@ -3345,10 +3366,14 @@ impl Session {
                     cmd: id.into(),
                     message: "the table is not line-formatted, has only one row or column, or its column spec is too complex".into(),
                 })?;
-                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
+                let changed = before != after;
+                if changed {
+                    self.apply_table_transaction(path, before, after)?;
+                }
                 Ok(json!({ "row": cell.row + 1, "column": cell.column + 1 }))
             }
             "tables.set_alignment" | "tables.set_rules" => {
+                let _guard = self.table_edit_stamp()?;
                 let start = params
                     .get("start")
                     .and_then(Value::as_u64)
@@ -3359,9 +3384,7 @@ impl Session {
                     (document.path.clone(), document.text.clone())
                 };
                 let scanned = tables::scan(&before);
-                let table = scanned
-                    .iter()
-                    .find(|table| table.cells.iter().any(|cell| cell.start == start))
+                let (table, _) = tables::unique_cell_start(&scanned, start)
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
                 if table.complex() {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
@@ -3389,28 +3412,21 @@ impl Session {
                     cmd: id.into(),
                     message: "this table's column spec or rules cannot be edited here; use the source".into(),
                 })?;
-                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
-                Ok(json!({ "changed": true }))
+                let changed = before != after;
+                if changed {
+                    self.apply_table_transaction(path, before, after)?;
+                }
+                Ok(json!({ "changed": changed }))
             }
             "tables.paste_cells" => {
+                let _guard = self.table_edit_stamp()?;
                 let start = params
                     .get("start")
                     .and_then(Value::as_u64)
                     .and_then(|value| usize::try_from(value).ok())
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing cell offset".into() })?;
-                let rows: Vec<Vec<String>> = params
-                    .get("rows")
-                    .and_then(Value::as_array)
-                    .map(|rows| {
-                        rows.iter()
-                            .map(|row| {
-                                row.as_array()
-                                    .map(|cells| cells.iter().map(|cell| cell.as_str().unwrap_or_default().to_owned()).collect())
-                                    .unwrap_or_default()
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let rows: Vec<Vec<String>> = serde_json::from_value(params.get("rows").cloned().unwrap_or(Value::Null))
+                    .map_err(|_| EngineError::BadParams { cmd: id.into(), message: "expected lists of cell strings".into() })?;
                 if rows.is_empty() {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "paste at least one row".into() });
                 }
@@ -3419,9 +3435,7 @@ impl Session {
                     (document.path.clone(), document.text.clone())
                 };
                 let scanned = tables::scan(&before);
-                let (table, cell) = scanned
-                    .iter()
-                    .find_map(|table| table.cells.iter().find(|cell| cell.start == start).map(|cell| (table, cell)))
+                let (table, cell) = tables::unique_cell_start(&scanned, start)
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "the cell is no longer in a table".into() })?;
                 if table.complex() {
                     return Err(EngineError::BadParams { cmd: id.into(), message: "this table has merged cells; edit the source".into() });
@@ -3430,8 +3444,11 @@ impl Session {
                     cmd: id.into(),
                     message: "the pasted cells do not fit the table or contain unescaped &, \\\\, newlines or unbalanced braces".into(),
                 })?;
-                self.apply_transaction(vec![BufferEdit { path, before, after }])?;
-                Ok(json!({ "changed": true }))
+                let changed = before != after;
+                if changed {
+                    self.apply_table_transaction(path, before, after)?;
+                }
+                Ok(json!({ "changed": changed }))
             }
             "slides.notes" => {
                 let page = params.get("page").and_then(Value::as_u64).and_then(|value| u32::try_from(value).ok()).unwrap_or(1);
@@ -3911,7 +3928,7 @@ impl Session {
                 if id == "bib.rename.apply" {
                     self.apply_transaction(planned)?;
                     if previous_active.is_some() {
-                        self.active = previous_active;
+                        self.set_active_with_epoch(previous_active);
                     }
                 }
                 Ok(json!({ "files": files, "total": total }))

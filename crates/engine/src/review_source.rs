@@ -353,7 +353,7 @@ impl Session {
             self.documents.push(Document { path, relative: relative.to_owned(), original: text.clone(), text, dirty: false });
             self.documents.len() - 1
         };
-        self.active = Some(index);
+        self.set_active_with_epoch(Some(index));
         Ok(index)
     }
 
