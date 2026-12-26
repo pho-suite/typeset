@@ -60,6 +60,7 @@ Chỉ số chính **từ sửa cuối đến PDF toàn tài liệu đúng đầu
 
 Phạm vi FAC-1a và baseline chẩn đoán đã đo: [Session sở hữu công bố kết quả biên dịch](FAC1A-BUILD-PUBLICATION.vi.md). FAC-1b1 [sự kiện Save đã xác minh và phạm vi luồng](FAC1B1-SAVE-EVENT.vi.md); FAC-1b2a [ghi nguồn thông thường có kiểm tra thay thế build cũ](FAC1B2A-SAVED-AUTHORITY.vi.md); mở rộng phạm vi mutation FAC-1b2 và bằng chứng F01 theo request FAC-1b3 vẫn là phần riêng.
 Phạm vi FAC-2a và baseline chẩn đoán đã đo: [Ưu tiên kết xuất trang đang xem](FAC2A-VISIBLE-RASTER.vi.md). Giữ cache đúng scale cùng thế hệ và mọi bằng chứng tái sử dụng mạnh hơn vẫn riêng.
+Bằng chứng logic synthetic và fallback build mới FAC-3 R0: [Đánh giá cache biên dịch](FAC3-R0-CACHE-EVALUATION.vi.md). Chưa xác lập tương đương engine thật và runtime cache.
 
 FAC-0 → FAC-1 → FAC-2 → FAC-3 → FAC-4 (FAC-5 là quyết định nghiên cứu tùy chọn riêng, sau baseline output đầy đủ đúng), mỗi phần duyệt một PR và reviewer độc lập. FAC-1 và FAC-2 có thể đánh giá riêng sau baseline; không phát hành cache trước khi chứng minh đúng. Output có thẩm quyền luôn cần compile toàn tài liệu đúng (TeX có thể nhiều pass): sửa chương/đánh số/bibliography có thể ảnh hưởng mọi trang. FAC-5 chỉ ưu tiên compile partial thật với backend được xác minh hỗ trợ và giao ước preview giới hạn rõ; nếu không thì ưu tiên render trang từ output đầy đủ đã kiểm.
 

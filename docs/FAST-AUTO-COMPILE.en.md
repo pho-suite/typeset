@@ -60,6 +60,7 @@ The primary metric is **last edit to first correct displayed full-document previ
 
 FAC-1a scope and measured diagnostic baseline: [Session-owned build publication](FAC1A-BUILD-PUBLICATION.en.md). FAC-1b1 [verified Save event and route scope](FAC1B1-SAVE-EVENT.en.md); FAC-1b2a [ordinary checked source-write supersession](FAC1B2A-SAVED-AUTHORITY.en.md); broader FAC-1b2 known mutation coverage and FAC-1b3 request-specific F01 evidence remain separate.
 FAC-2a scope and measured diagnostic baseline: [Visible-first raster demand](FAC2A-VISIBLE-RASTER.en.md). Same-generation retained exact-scale cache and any stronger reuse proof remain separate.
+FAC-3 R0 synthetic logical evidence and fresh fallback: [Build cache evaluation](FAC3-R0-CACHE-EVALUATION.en.md). Real same-engine equivalence and runtime cache remain unestablished.
 
 FAC-0 → FAC-1 → FAC-2 → FAC-3 → FAC-4 (FAC-5 is a separate optional feasibility decision after a correct full-output baseline), one PR per approved slice with independent reviewer. FAC-1 and FAC-2 can be evaluated separately after baseline; do not ship caching before correctness. Authoritative output always uses correct full-document compilation (TeX may require multiple passes): chapter, numbering or bibliography changes can affect every page. FAC-5 may prioritize actual partial compilation only on a verified backend with a deliberately limited preview contract; otherwise prioritize renderer work on validated full output.
 
