@@ -43,7 +43,7 @@ fn action(id: NodeId, action: Action) -> Vec<egui::Event> {
 fn node(tree: &TreeUpdate, role: egui::Role, label: &str) -> NodeId {
     tree.nodes.iter().find(|(_, n)| n.role() == role && n.label() == Some(label)).unwrap_or_else(|| panic!("missing {label:?}")).0
 }
-fn buttons(tree: &TreeUpdate, label: &str) -> Vec<(NodeId, egui::Rect)> {
+fn buttons(tree: &TreeUpdate, label: &'static str) -> Vec<(NodeId, egui::Rect)> {
     let mut found: Vec<_> = tree
         .nodes
         .iter()
