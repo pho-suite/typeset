@@ -6,7 +6,7 @@
 
 use egui::Ui;
 use pho_typeset_engine::table_boundary::{
-    AssetEditStamp, AssetSelectionToken, CaptionEditStamp, TableCellTarget, TableEditOperation, TableEditStamp,
+    AssetEditStamp, AssetSelectionToken, CaptionEditStamp, FormulaEditStamp, TableCellTarget, TableEditOperation, TableEditStamp,
 };
 use pho_ui::contract::{Bind, Entry, ShowContainer as _};
 use pho_ui::dialog::{Dialog, DialogId, DialogResult, StackDialog, dialog_id};
@@ -21,6 +21,7 @@ use crate::{
 pub(crate) const TEMPLATE: &str = "template";
 pub(crate) const VISUAL_CAPTION: &str = "visual-caption";
 pub(crate) const VISUAL_ASSET: &str = "visual-asset";
+pub(crate) const VISUAL_FORMULA: &str = "visual-formula";
 
 pub(crate) fn suggestion_diff(original: &str, replacement: &str) -> String {
     crate::diff::lines(original, replacement)
@@ -179,6 +180,13 @@ pub(crate) enum AppDialog {
     VisualCaption {
         stamp: CaptionEditStamp,
         text: String,
+        focus: bool,
+        undo_available: bool,
+    },
+    VisualFormula {
+        stamp: FormulaEditStamp,
+        expression: String,
+        draft_epoch: Option<u64>,
         focus: bool,
         undo_available: bool,
     },
@@ -409,6 +417,7 @@ impl AppDialog {
             AppDialog::TableCells { .. } => "table-cells",
             AppDialog::VisualCaption { .. } => VISUAL_CAPTION,
             AppDialog::VisualAsset { .. } => VISUAL_ASSET,
+            AppDialog::VisualFormula { .. } => VISUAL_FORMULA,
             AppDialog::Snippets { .. } => "snippets",
             AppDialog::Comments { .. } => "comments",
             AppDialog::VersionedComments { .. }
@@ -467,6 +476,7 @@ impl AppDialog {
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
             AppDialog::TableCells { .. } => t("Table cells").to_owned(),
             AppDialog::VisualCaption { .. } => t("Edit caption").to_owned(),
+            AppDialog::VisualFormula { .. } => t("Edit equation").to_owned(),
             AppDialog::VisualAsset { .. } => t("Change image").to_owned(),
             AppDialog::Snippets { .. } => t("Snippets").to_owned(),
             AppDialog::Comments { copy_only: true, .. } => t("Comment copy (read only)").to_owned(),
@@ -675,6 +685,8 @@ pub(crate) enum AppDialogResult {
     UndoTableEdit(TableEditStamp, Option<std::ops::Range<usize>>),
     VisualCaptionApply(CaptionEditStamp, String),
     UndoVisualCaption(CaptionEditStamp),
+    VisualFormulaApply(FormulaEditStamp, String),
+    UndoVisualFormula(FormulaEditStamp),
     VisualAssetSelect(AssetEditStamp, String, String),
     VisualAssetClear(AssetEditStamp, AssetSelectionToken, String),
     VisualAssetApply(AssetEditStamp, AssetSelectionToken),
@@ -773,6 +785,7 @@ impl AppDialogResult {
             AppDialogResult::RenameHeading { .. } => "headings",
             AppDialogResult::TableEdit { .. } | AppDialogResult::UndoTableEdit(..) => "table-cells",
             AppDialogResult::VisualCaptionApply(..) | AppDialogResult::UndoVisualCaption(..) => VISUAL_CAPTION,
+            AppDialogResult::VisualFormulaApply(..) | AppDialogResult::UndoVisualFormula(..) => VISUAL_FORMULA,
             AppDialogResult::VisualAssetSelect(..)
             | AppDialogResult::VisualAssetClear(..)
             | AppDialogResult::VisualAssetApply(..)
@@ -3157,6 +3170,43 @@ impl AppDialog {
                         result = Some(AppDialogResult::VisualCaptionApply(stamp.clone(), text.clone()));
                     }
                 }
+            }
+            AppDialog::VisualFormula { stamp, expression, draft_epoch, focus, undo_available } => {
+                // Scope all real modal controls to a nonrecycled view.
+                ui.push_id(("formula-modal-view", stamp.view_identity()), |ui| {
+                    ui.label(egui::RichText::new(t("Edit one simple LaTeX expression. Source and preview wait for explicit Save.")).small().weak());
+                    ui.label(t("Expression"));
+                    let field = crate::components::field(
+                        ui,
+                        t("Expression"),
+                        expression,
+                        crate::components::FieldOptions { fill: true, focus: std::mem::take(focus), mono: true, ..Default::default() },
+                    );
+                    // Retire action identities on every real draft change,
+                    // even A→B→A. Input identity stays stable. Exhaustion
+                    // disables Apply/Undo instead of recycling authority.
+                    if field.changed {
+                        *draft_epoch = draft_epoch.and_then(|value| value.checked_add(1));
+                    }
+                    ui.push_id(("formula-draft", *draft_epoch), |ui| {
+                        if draft_epoch.is_some()
+                            && *undo_available
+                            && crate::components::button(ui, t("Undo equation edit"), crate::components::Kind::Secondary).clicked()
+                        {
+                            result = Some(AppDialogResult::UndoVisualFormula(stamp.clone()));
+                        }
+                        let ready =
+                            draft_epoch.is_some() && !expression.is_empty() && expression.len() <= 4096 && *expression != stamp.scope().expression;
+                        let (cancel, apply) =
+                            crate::components::dialog_footer(ui, t("Cancel"), t("Apply"), crate::components::Confirm::Primary, ready);
+                        if cancel.clicked() {
+                            cancelled = true;
+                        }
+                        if result.is_none() && apply.clicked() && ready {
+                            result = Some(AppDialogResult::VisualFormulaApply(stamp.clone(), expression.clone()));
+                        }
+                    });
+                });
             }
             AppDialog::VisualAsset { stamp, candidates, filter, selected, focus, undo_available } => {
                 // Each re-opened selection view owns distinct actual controls;

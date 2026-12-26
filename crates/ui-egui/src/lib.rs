@@ -712,6 +712,12 @@ struct CaptionUndo {
 }
 
 #[derive(Clone)]
+struct FormulaUndo {
+    receipt: pho_typeset_engine::table_boundary::FormulaEditReceipt,
+    was_excluded: bool,
+}
+
+#[derive(Clone)]
 struct AssetUndo {
     receipt: pho_typeset_engine::table_boundary::AssetEditReceipt,
     was_excluded: bool,
@@ -888,6 +894,10 @@ pub struct PhoTypesetApp {
     recovery_autosave: std::collections::HashSet<PathBuf>,
     table_undo: Option<TableUndo>,
     caption_undo: Option<CaptionUndo>,
+    formula_undo: Option<FormulaUndo>,
+    /// Separate from dirty/manual-save hold: even a clean checked Undo may
+    /// not trigger a new formula preview before a verified Save or reopen.
+    formula_preview_hold: std::collections::HashSet<PathBuf>,
     asset_undo: Option<AssetUndo>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
@@ -1154,6 +1164,8 @@ impl PhoTypesetApp {
             recovery_autosave: Default::default(),
             table_undo: None,
             caption_undo: None,
+            formula_undo: None,
+            formula_preview_hold: Default::default(),
             asset_undo: None,
             workspace_error: None,
             external_check_due: None,
@@ -1394,6 +1406,8 @@ impl PhoTypesetApp {
         self.recovery_autosave.clear();
         self.table_undo = None;
         self.caption_undo = None;
+        self.formula_undo = None;
+        self.formula_preview_hold.clear();
         self.asset_undo = None;
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
@@ -2093,6 +2107,20 @@ impl PhoTypesetApp {
     }
 
     fn write_files(&mut self, all: bool) -> bool {
+        // Only a dirty, explicitly requested held source whose Save is
+        // successfully verified can release this extra preview hold.
+        // A clean Undo is deliberately not released by an unrelated/no-op Save.
+        let formula_saved: Vec<_> = self
+            .session
+            .documents()
+            .iter()
+            .filter(|doc| {
+                doc.dirty
+                    && self.formula_preview_hold.contains(&doc.path)
+                    && (all || self.session.active_document().is_some_and(|active| active.path == doc.path))
+            })
+            .map(|doc| doc.path.clone())
+            .collect();
         let review_requested = self.review_requested_save(all);
         let _review_guard = if review_requested {
             match self.session.review_project_guard() {
@@ -2112,6 +2140,11 @@ impl PhoTypesetApp {
                 let dirty: std::collections::HashSet<PathBuf> =
                     self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
                 self.recovery_autosave.retain(|path| dirty.contains(path));
+                for path in formula_saved {
+                    if !dirty.contains(&path) {
+                        self.formula_preview_hold.remove(&path);
+                    }
+                }
                 self.notify(message);
                 if review_requested {
                     self.finish_review_save();

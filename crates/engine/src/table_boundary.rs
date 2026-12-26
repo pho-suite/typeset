@@ -143,6 +143,67 @@ impl CaptionEditReceipt {
     }
 }
 
+/// Exact lexical source witness for a supported simple display formula.
+/// The physical extent includes indent/trailing comment/CR but not final LF.
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisualFormulaScope {
+    pub physical: std::ops::Range<usize>,
+    pub whole: std::ops::Range<usize>,
+    pub body: std::ops::Range<usize>,
+    pub expression: String,
+}
+
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct FormulaEditStamp {
+    base: TableEditStamp,
+    scope: VisualFormulaScope,
+    grant: Arc<()>,
+    view: u64,
+}
+
+impl FormulaEditStamp {
+    pub fn scope(&self) -> &VisualFormulaScope {
+        &self.scope
+    }
+    pub fn view_identity(&self) -> u64 {
+        self.view
+    }
+}
+
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct FormulaEditReceipt {
+    checked: CheckedEditReceipt,
+    before: VisualFormulaScope,
+    after: VisualFormulaScope,
+}
+
+impl FormulaEditReceipt {
+    pub fn path(&self) -> &Path {
+        &self.checked.stamp.0.path
+    }
+    pub fn before_scope(&self) -> &VisualFormulaScope {
+        &self.before
+    }
+    pub fn after_scope(&self) -> &VisualFormulaScope {
+        &self.after
+    }
+}
+
+fn formula_stale() -> EngineError {
+    EngineError::Io("The equation or its source changed. Reopen the equation and try again.".into())
+}
+fn formula_unsupported() -> EngineError {
+    EngineError::Io("This equation edit is not supported in Visual. Edit the source in Code.".into())
+}
+
+#[doc(hidden)]
+pub fn visual_formula_scopes(source: &str) -> Vec<VisualFormulaScope> {
+    crate::structures::simple_formula::runtime_formulas(source)
+}
+
 /// One open asset dialog, with at most one held metadata selection. Tokens
 /// cloned by old UI events never retain the selected asset descriptors.
 pub(crate) struct AssetModalAuthority {
@@ -183,7 +244,7 @@ impl AssetEditStamp {
 
 // Numeric AccessKit event IDs can outlive the old Arc/view allocation.
 // Never recycle a view identity across sessions or selection attempts.
-fn next_asset_view() -> Result<u64> {
+fn next_structured_view() -> Result<u64> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let mut observed = NEXT.load(Ordering::Relaxed);
@@ -276,10 +337,11 @@ pub fn visual_table_after_cell(
 }
 
 impl Session {
-    /// Source/session invalidation revokes both checked visual modal kinds.
+    /// Source/session invalidation revokes all checked visual modal kinds.
     /// Specific dialog cancellation only clears its own authority.
     pub(crate) fn invalidate_structured_modal_grants(&mut self) {
         self.caption_grant = None;
+        self.formula_grant = None;
         self.asset_modal = None;
     }
 
@@ -516,6 +578,66 @@ impl Session {
     }
 
     #[doc(hidden)]
+    pub fn formula_edit_stamp(&mut self, expected: &VisualFormulaScope) -> Result<FormulaEditStamp> {
+        self.invalidate_structured_modal_grants();
+        let base = self.table_edit_stamp().map_err(|_| formula_stale())?;
+        let doc = self.active_document().ok_or_else(formula_stale)?;
+        let scope = visual_formula_scopes(&doc.text).into_iter().find(|scope| scope == expected).ok_or_else(formula_stale)?;
+        let view = next_structured_view().map_err(|_| formula_stale())?;
+        let grant = Arc::new(());
+        self.formula_grant = Some(grant.clone());
+        Ok(FormulaEditStamp { base, scope, grant, view })
+    }
+
+    #[doc(hidden)]
+    pub fn cancel_formula_edit(&mut self) {
+        self.formula_grant = None;
+    }
+
+    fn consume_formula_grant(&mut self, stamp: &FormulaEditStamp) -> Result<()> {
+        if !self.formula_grant.as_ref().is_some_and(|grant| Arc::ptr_eq(grant, &stamp.grant)) {
+            return Err(formula_stale());
+        }
+        self.formula_grant = None;
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn apply_formula_edit(&mut self, stamp: &FormulaEditStamp, expression: &str) -> Result<Option<FormulaEditReceipt>> {
+        self.consume_formula_grant(stamp)?;
+        let pin = &stamp.base.0;
+        self.verify_table_context(pin, pin.revision, &pin.text_digest).map_err(|_| formula_stale())?;
+        let doc = self.active_document().ok_or_else(formula_stale)?;
+        let path = doc.path.clone();
+        let before_dirty = doc.dirty;
+        let before = doc.text.clone();
+        let Some((after, scope)) =
+            crate::structures::simple_formula::runtime_plan(&before, &stamp.scope, expression).map_err(|_| formula_unsupported())?
+        else {
+            return Ok(None);
+        };
+        let after_digest = source_digest(after.as_bytes());
+        self.apply_structured_buffer(path, before, after, StructuredTransactionKind::CheckedFormula)?;
+        let checked = CheckedEditReceipt { stamp: stamp.base.clone(), after_revision: self.revision, after_digest, before_dirty };
+        Ok(Some(FormulaEditReceipt { checked, before: stamp.scope.clone(), after: scope }))
+    }
+
+    #[doc(hidden)]
+    pub fn can_undo_formula_edit(&self, receipt: &FormulaEditReceipt) -> bool {
+        self.can_undo_checked_edit(&receipt.checked, StructuredTransactionKind::CheckedFormula(receipt.checked.after_revision))
+    }
+
+    #[doc(hidden)]
+    pub fn undo_formula_edit(&mut self, view: &FormulaEditStamp, receipt: &FormulaEditReceipt) -> Result<()> {
+        self.consume_formula_grant(view)?;
+        if view.scope != receipt.after {
+            return Err(formula_stale());
+        }
+        self.undo_checked_edit(&view.base, &receipt.checked, StructuredTransactionKind::CheckedFormula(receipt.checked.after_revision))
+            .map_err(|_| formula_stale())
+    }
+
+    #[doc(hidden)]
     pub fn asset_edit_stamp(&mut self, expected: &VisualAssetScope) -> Result<AssetEditStamp> {
         self.invalidate_structured_modal_grants();
         if !self.exact_graphic_context_enabled() {
@@ -525,7 +647,7 @@ impl Session {
         let doc = self.active_document().ok_or_else(asset_stale)?;
         let scope = visual_asset_scopes(&doc.text).into_iter().find(|scope| scope == expected).ok_or_else(asset_stale)?;
         let grant = Arc::new(());
-        let view = next_asset_view()?;
+        let view = next_structured_view()?;
         self.asset_modal = Some(AssetModalAuthority { grant: grant.clone(), view, chosen: None });
         Ok(AssetEditStamp { base, scope, grant, view })
     }
@@ -587,7 +709,7 @@ impl Session {
         modal.chosen = None;
         // Exhaustion must refuse, not recycle: stale view cannot keep
         // authority if a fresh unique view is unavailable.
-        let Ok(view) = next_asset_view() else {
+        let Ok(view) = next_structured_view() else {
             self.asset_modal = None;
             return Err(asset_stale());
         };
@@ -619,7 +741,7 @@ impl Session {
         modal.chosen = None;
         // Exhaustion must refuse, not recycle: stale view cannot keep
         // authority if a fresh unique view is unavailable.
-        let Ok(view) = next_asset_view() else {
+        let Ok(view) = next_structured_view() else {
             self.asset_modal = None;
             return Err(asset_stale());
         };
@@ -697,6 +819,10 @@ impl TableEditReceipt {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "asset_edit_tests.rs"]
 mod asset_edit_tests;
+
+#[cfg(test)]
+#[path = "formula_edit_tests.rs"]
+mod formula_edit_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,14 +1,15 @@
-# FP4c — chuẩn bị chỉnh công thức hiển thị đơn giản đã kiểm tra (R2)
+# FP4c — chỉnh công thức hiển thị đơn giản đã kiểm tra (R2)
 
 [English](FP4C-SIMPLE-FORMULA.en.md) · [Roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md) · [SDLC an toàn](SECURE-SDLC.vi.md)
 
-**Phạm vi đã duyệt ngày 26/12/2026; chỉ chuẩn bị.** Main gốc
+**Phạm vi đã duyệt ngày 26/12/2026.** Main chuẩn bị thuần gốc
 6527292ecea2e888c7c42ebf1adc8ab0ad4b359c. Equation Designer hiện chèn công
 thức mới; helper structures cũ nhận nhiều loại math, chỉ kiểm cân bằng
 ngoặc/một số dấu phân cách, trim nội dung sửa và so thân công thức cũ thay
 vì toàn bộ tài liệu. Không dùng các đường đó làm quyền sửa fold Visual có
-sẵn. Lát cắt này chỉ thêm module thuần riêng simple_formula.rs dưới
-#[cfg(test)], không đổi đường cũ hay thêm lệnh runtime/UI/JSON/MCP.
+sẵn. Planner thuần test-only ban đầu được giữ và nay đi qua boundary Visual
+chỉ sửa nguồn có kiểm tra. Đường chèn/structures cũ không đổi; không thêm
+lệnh JSON/CLI/MCP hay compiler mới.
 
 ## Grammar chỉnh sửa hẹp
 
@@ -48,8 +49,8 @@ sẵn. Lát cắt này chỉ thêm module thuần riêng simple_formula.rs dư�
   comment), CR đơn/ký tự control, context mơ hồ/mất cân bằng. Khi có
   document wrapper, phải là một wrapper duy nhất ở mức gốc, chỉ xét
   thân document; fragment top-level không wrapper vẫn được. Bỏ qua
-  comment/literal được phân cách rõ; listing không nhận option có thể
-  chạy TeX (minted chỉ cho argument ngôn ngữ đơn giản), từ chối alltt.
+  comment/literal rõ; runtime chỉ nhận verb đủ delimiter và
+  verbatim/verbatim* riêng dòng, từ chối minted/lstlisting/alltt.
   So control word trong math ẩn với danh sách kiểm tra rộng hơn nhưng
   không cấp quyền chỉnh; từ chối lệnh chủ động tùy ý. Bỏ wrapper chính
   xác của math ẩn trước khi kiểm argument: frac/sqrt, label/text/style/
@@ -68,7 +69,7 @@ sẵn. Lát cắt này chỉ thêm module thuần riêng simple_formula.rs dư�
 
 ## Gate giao dịch và nghiệm thu
 
-Trước runtime, dùng guard tài liệu/giao dịch kiểu dữ liệu chung FP4a đã
+Runtime dùng guard tài liệu/giao dịch kiểu dữ liệu chung FP4a đã
 được chấp nhận, không tạo quyền riêng dựa vào parser. Xác minh root dự
 án, phiên/epoch mở, identity/path tài liệu LaTeX active, revision,
 source/range chính xác đã review, grant dùng một lần, không draft hay
@@ -90,7 +91,45 @@ khi autosave tắt; Cancel/Escape/Undo, stale/no-op và quyền sở hữu;
 Code fallback và Insert Equation hiện có không đổi, vòng đời PDF bình
 thường. IME/AT native, nghiệm thu ba hệ điều hành riêng.
 
-## Bằng chứng thuần, chưa hoàn thiện runtime
+## Runtime Visual phạm vi hẹp
+
+- Chỉ fold công thức hiển thị trực tiếp đủ điều kiện có **byte range dòng
+  vật lý gốc** trùng duy nhất với ứng viên engine mới có nút Sửa phương trình.
+  Range giữ indent/comment cuối/CR, không gồm LF cuối; toàn công thức và
+  biểu thức có range riêng đúng. Không dùng nội dung hiển thị, thứ tự hay
+  bản bỏ comment làm quyền. Dấu dollar/hash hoạt động, literal/control mơ
+  hồ, wrapper document không riêng dòng, độ sâu sai đều fail closed. Runtime
+  chỉ nhận verb đóng đủ delimiter hoặc verbatim/verbatim* riêng dòng theo
+  guard dùng chung; từ chối minted/lstlisting/alltt và literal package mơ hồ.
+  Grammar math lân cận giới hạn, không chứng nhận ngữ nghĩa TeX.
+- Adapter Rust nội bộ dùng pin nguồn/đĩa, revision/activation và grant formula
+  một lần; từ chối stale/cancel/replay. Modal có view không tái sử dụng và
+  epoch action draft không wrap, cả A→B→A; pointer/AccessKit cũ không thể áp
+  dụng draft khác. Không live preview hoặc route ngoài. Apply kiểm toàn
+  source sau splice trước một giao dịch buffer; no-op/từ chối giữ Undo cũ.
+  Undo riêng kiểm receipt đúng công thức, phục hồi byte, dirty và trạng thái
+  loại khỏi autosave trước đó; generic Undo không bypass.
+- Cả Apply và Undo (kể cả Undo về sạch) giữ riêng preview phương trình của
+  tài liệu tác động, tách khỏi dirty/hold Save. Hủy tác vụ caret/Visual Math,
+  bỏ wanted/queue Math, invalid cache layout trước paint tiếp theo; không
+  đọc macro/math inputs hay khởi động Math worker mới trong lúc giữ. Hiển
+  thị chú giải chữ. Code/Visual, ẩn/hiện, đổi tab/sửa source không bỏ hold;
+  rename theo path, xoá/mở lại dự án thực sự xóa hold. Chỉ Save tường minh
+  **nguồn dirty đúng path yêu cầu đã xác minh thành công** bỏ hold. Save
+  sạch/no-op/một phần/khác path không bỏ hold. Undo về sạch vì vậy giữ
+  preview tới lần mở lại dự án thực sự hoặc Save dirty đã xác minh sau đó.
+  Recovery checkpoint an toàn sẵn có vẫn giữ draft nhưng không ghi nguồn
+  hoặc PDF. Preview trusted của tài liệu khác, hình, Insert Equation Designer
+  cũ, preference và quyền Compile tường minh không đổi.
+- Nghiệm thu synthetic chọn đúng fold trùng với CRLF/Unicode, pointer/
+  AccessKit/bàn phím và epoch draft, 8 profile EN/VI compact/wide sáng/tối,
+  Cancel/Escape, một Apply/Undo, đĩa/PDF không đổi trước Save, stale/context
+  không hỗ trợ, dirty/hold cũ và receipt hết sau Save. Dùng texture/worker
+  Math giả để test frame đầu held khi trusted; guard chặn trước khi đọc
+  macro/chạy TeX thật trong test. Nghiệm thu native/IME/AT và ngữ nghĩa TeX
+  tùy ý riêng. Rollback revert code/docs, không migration trạng thái/schema.
+
+## Bằng chứng thuần lịch sử (trước tích hợp runtime)
 
 Mã/test cuối 94d8b911648c3c76f87babf4d995f934a330676f kiểm đúng
 simple_formula.rs và tex_lexer.rs hiện có bằng Rust harness độc lập
@@ -112,6 +151,5 @@ Error bảo thủ với argument ngoài nhiều dòng). Test cuối đòi từ c
 những ca đó, vẫn đòi scan thành công rỗng với literal/comment inert và
 cấu trúc lồng thông thường. Cảnh báo lexer chưa dùng trong harness
 độc lập là dự kiến, không phải kết quả Clippy workspace. Vẫn cần test
-workspace, Clippy nghiêm ngặt, full gate bảo mật, review độc lập, CI và
-tích hợp FP4a/runtime. Hoàn tác bằng revert lát cắt test/tài liệu,
-không chuyển đổi trạng thái.
+workspace, Clippy nghiêm ngặt, full gate bảo mật, review độc lập và CI cho
+exact runtime mới. Số test thuần lịch sử không phải kết quả runtime.

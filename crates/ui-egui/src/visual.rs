@@ -657,6 +657,8 @@ pub(crate) struct Scan {
     /// context enables R2b. Detokenize lines remain pathless unless an
     /// explicit selected renderer binding is installed.
     pub asset_actions: std::collections::BTreeMap<usize, pho_typeset_engine::asset_boundary::VisualAssetScope>,
+    /// Exact raw physical extent of a supported display formula.
+    pub formula_actions: std::collections::BTreeMap<usize, pho_typeset_engine::table_boundary::VisualFormulaScope>,
     pub edit_source_digest: Option<String>,
     pub lines: Vec<LineInfo>,
     pub title: Option<String>,
@@ -679,6 +681,7 @@ impl Scan {
         usize::from(self.table_actions.contains_key(&line))
             + usize::from(self.caption_actions.contains_key(&line))
             + usize::from(self.asset_actions.contains_key(&line))
+            + usize::from(self.formula_actions.contains_key(&line))
     }
 
     pub(crate) fn info(&self, line: usize) -> LineInfo {
@@ -1048,7 +1051,8 @@ pub(crate) fn scan_latex_asset_actions(text: &str, asset_actions: bool) -> Scan 
     let eligible = pho_typeset_engine::table_boundary::visual_table_extents(text);
     let captions = pho_typeset_engine::table_boundary::visual_caption_scopes(text);
     let assets = pho_typeset_engine::asset_boundary::visual_asset_scopes(text);
-    if !eligible.is_empty() || !captions.is_empty() || !assets.is_empty() {
+    let formulas = pho_typeset_engine::table_boundary::visual_formula_scopes(text);
+    if !eligible.is_empty() || !captions.is_empty() || !assets.is_empty() || !formulas.is_empty() {
         let mut offsets = Vec::with_capacity(lines.len());
         let mut offset = 0;
         for raw in &lines {
@@ -1056,6 +1060,19 @@ pub(crate) fn scan_latex_asset_actions(text: &str, asset_actions: bool) -> Scan 
             offset += raw.len() + 1;
         }
         for fold in &scan.folds {
+            if matches!(fold.kind, FoldKind::Math { .. }) {
+                let first = fold.lines.start;
+                let last = fold.lines.end - 1;
+                // Join only the complete raw physical range, even when the
+                // folded projection stripped comments/CR or identical text.
+                let physical = offsets[first]..offsets[last] + lines[last].len();
+                let mut matches = formulas.iter().filter(|scope| scope.physical == physical);
+                if let Some(scope) = matches.next()
+                    && matches.next().is_none()
+                {
+                    scan.formula_actions.insert(first, scope.clone());
+                }
+            }
             if let FoldKind::Graphic { path } = &fold.kind
                 && fold.lines.len() == 1
             {
@@ -1128,7 +1145,12 @@ pub(crate) fn scan_latex_asset_actions(text: &str, asset_actions: bool) -> Scan 
             scan.folds.extend(pathless);
             scan.folds.sort_by_key(|fold| fold.lines.start);
         }
-        if !scan.table_actions.is_empty() || !scan.caption_actions.is_empty() || !scan.exact_assets.is_empty() || !scan.asset_actions.is_empty() {
+        if !scan.table_actions.is_empty()
+            || !scan.caption_actions.is_empty()
+            || !scan.exact_assets.is_empty()
+            || !scan.asset_actions.is_empty()
+            || !scan.formula_actions.is_empty()
+        {
             scan.edit_source_digest = Some(pho_typeset_engine::review_exchange::source_digest(text.as_bytes()));
         }
     }

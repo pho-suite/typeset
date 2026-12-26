@@ -112,6 +112,8 @@ pub(crate) struct Options<'a> {
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
     pub math_note: Option<&'a str>,
+    /// Held source: never paint a cached Math image or request its worker.
+    pub math_held: bool,
     /// Vim keys: Normal mode swallows typing and interprets a small command set.
     pub vim: bool,
 }
@@ -172,6 +174,7 @@ pub(crate) enum VisualEditTarget {
     Table(Range<usize>),
     Caption(pho_typeset_engine::table_boundary::VisualCaptionScope),
     Asset(pho_typeset_engine::asset_boundary::VisualAssetScope),
+    Formula(pho_typeset_engine::table_boundary::VisualFormulaScope),
 }
 
 impl VisualEditTarget {
@@ -180,6 +183,7 @@ impl VisualEditTarget {
             Self::Table(_) => crate::i18n::t("Edit table cells"),
             Self::Caption(_) => crate::i18n::t("Edit caption"),
             Self::Asset(_) => crate::i18n::t("Change image"),
+            Self::Formula(_) => crate::i18n::t("Edit equation"),
         }
     }
 
@@ -188,6 +192,7 @@ impl VisualEditTarget {
             Self::Table(extent) => ("table", extent),
             Self::Caption(scope) => ("caption", &scope.graphic_line),
             Self::Asset(scope) => ("asset", &scope.graphic_line),
+            Self::Formula(scope) => ("formula", &scope.physical),
         }
     }
 }
@@ -542,6 +547,7 @@ impl LineEditor {
             opts.typst,
             opts.visual,
             opts.wysiwyg,
+            opts.math_held,
             wrap_width.map(f32::to_bits),
             atlas,
             ctx.pixels_per_point().to_bits(),
@@ -625,6 +631,7 @@ impl LineEditor {
             || scan.caption_actions != self.scan.caption_actions
             || scan.exact_assets != self.scan.exact_assets
             || scan.asset_actions != self.scan.asset_actions
+            || scan.formula_actions != self.scan.formula_actions
             || ((!scan.exact_assets.is_empty() || !scan.asset_actions.is_empty()) && scan.edit_source_digest != self.scan.edit_source_digest)
             || (&scan.title, &scan.author, &scan.date) != (&self.scan.title, &self.scan.author, &self.scan.date)
         {
@@ -663,6 +670,16 @@ impl LineEditor {
             .any(|line| self.galleys.get(*line).and_then(Option::as_ref).is_some_and(|slot| matches!(slot.block, Some(Block::Picture { .. }))))
     }
 
+    #[cfg(test)]
+    pub(crate) fn math_picture_block_for_test(&self) -> bool {
+        self.scan.folds.iter().filter(|fold| matches!(fold.kind, crate::visual::FoldKind::Math { .. })).any(|fold| {
+            self.galleys
+                .get(fold.lines.start)
+                .and_then(Option::as_ref)
+                .is_some_and(|slot| matches!(slot.block, Some(Block::Picture { formula: true, .. })))
+        })
+    }
+
     fn exact_context(&self, opts: &Options) -> Option<pho_typeset_engine::asset_boundary::ExactAssetContext> {
         let (revision, activation) = opts.exact_graphics.as_ref()?;
         (!self.scan.exact_assets.is_empty() || !self.scan.asset_actions.is_empty()).then_some(pho_typeset_engine::asset_boundary::ExactAssetContext {
@@ -677,7 +694,7 @@ impl LineEditor {
     fn fold_asset(&self, fold: &crate::visual::Fold, opts: &Options) -> Option<crate::visual_assets::Asset> {
         use crate::visual_assets::Asset;
         match &fold.kind {
-            crate::visual::FoldKind::Math { formula } => Some(Asset::Math(formula.clone())),
+            crate::visual::FoldKind::Math { formula } => (!opts.math_held).then(|| Asset::Math(formula.clone())),
             crate::visual::FoldKind::Graphic { path } => {
                 if opts.exact_graphics.is_some()
                     && let Some(scope) = self.scan.exact_assets.get(&fold.lines.start)
@@ -724,6 +741,7 @@ impl LineEditor {
         let asset = self.fold_asset(&fold, opts);
         let picture = asset.as_ref().and_then(|asset| opts.pictures.and_then(|pictures| pictures.get(asset)));
         let note = match &asset {
+            _ if opts.math_held && matches!(fold.kind, crate::visual::FoldKind::Math { .. }) => opts.math_note,
             Some(crate::visual_assets::Asset::Math(_)) if picture.is_none() => opts.math_note,
             Some(crate::visual_assets::Asset::ExactGraphic(_)) if picture.is_none() => Some(crate::i18n::t("Exact preview unavailable")),
             _ => None,
@@ -2841,6 +2859,9 @@ impl LineEditor {
                     if let Some(scope) = self.scan.asset_actions.get(&line) {
                         edit_targets.push(VisualEditTarget::Asset(scope.clone()));
                     }
+                    if let Some(scope) = self.scan.formula_actions.get(&line) {
+                        edit_targets.push(VisualEditTarget::Formula(scope.clone()));
+                    }
                 }
             }
             block_at.y += STRUCTURED_ACTION_HEIGHT * edit_targets.len() as f32;
@@ -3310,6 +3331,7 @@ mod tests {
                 selected_asset: None,
                 pictures: None,
                 math_note: None,
+                math_held: false,
                 vim: self.vim,
             };
             let mut changed = false;

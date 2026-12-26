@@ -715,6 +715,9 @@ impl PhoTypesetApp {
         if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_ASSET) {
             self.session.cancel_asset_edit();
         }
+        if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_FORMULA) {
+            self.session.cancel_formula_edit();
+        }
     }
 
     pub(crate) fn apply_file_action(&mut self, mut state: FileActionState) {
@@ -774,6 +777,7 @@ impl PhoTypesetApp {
                 }
                 if let Some(old) = delete_old {
                     self.recovery_autosave.remove(&old);
+                    self.formula_preview_hold.remove(&old);
                     self.recovery_tabs.remove(&old);
                     self.workspace_tabs.remove(&old);
                 }
@@ -783,6 +787,9 @@ impl PhoTypesetApp {
                     // The autosave exclusion and saved position follow the document's new path.
                     if self.recovery_autosave.remove(&old) {
                         self.recovery_autosave.insert(new.clone());
+                    }
+                    if self.formula_preview_hold.remove(&old) {
+                        self.formula_preview_hold.insert(new.clone());
                     }
                     if let Some(tab) = self.recovery_tabs.remove(&old) {
                         self.recovery_tabs.insert(new.clone(), tab);
@@ -1284,6 +1291,62 @@ impl PhoTypesetApp {
                         self.notify(i18n::t("Undid caption edit."));
                     }
                     Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualFormulaApply(stamp, expression)) => {
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_formula_edit();
+                    self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+                    return;
+                }
+                match self.session.apply_formula_edit(&stamp, &expression) {
+                    Ok(Some(receipt)) => {
+                        let path = receipt.path().to_owned();
+                        let was_excluded = !self.recovery_autosave.insert(path.clone());
+                        let scope = receipt.after_scope().clone();
+                        self.formula_undo = Some(FormulaUndo { receipt, was_excluded });
+                        self.hold_formula_preview(path.clone());
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_formula_scope(&scope);
+                        self.notify(i18n::t("Equation updated. Save explicitly."));
+                    }
+                    Ok(None) => {
+                        self.open_visual_formula_scope(stamp.scope());
+                        self.notify(i18n::t("Equation is unchanged."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Equation edit refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoVisualFormula(stamp)) => {
+                let Some(FormulaUndo { receipt, was_excluded }) = self.formula_undo.clone() else {
+                    self.session.cancel_formula_edit();
+                    self.notify_error(i18n::t("The equation edit can no longer be undone."));
+                    return;
+                };
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_formula_edit();
+                    self.notify_error(i18n::t("The equation edit can no longer be undone."));
+                    return;
+                }
+                match self.session.undo_formula_edit(&stamp, &receipt) {
+                    Ok(()) => {
+                        let path = receipt.path().to_owned();
+                        if was_excluded {
+                            self.recovery_autosave.insert(path.clone());
+                        } else {
+                            self.recovery_autosave.remove(&path);
+                        }
+                        // Even a clean Undo must not create a new preview.
+                        self.hold_formula_preview(path.clone());
+                        let scope = receipt.before_scope().clone();
+                        self.formula_undo = None;
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_formula_scope(&scope);
+                        self.notify(i18n::t("Undid equation edit."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Equation edit refused: {error}", &[("error", &error.to_string())])),
                 }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualAssetSelect(mut stamp, path, filter)) => {
@@ -1816,6 +1879,7 @@ impl PhoTypesetApp {
                 }
                 Some(dialogs::VISUAL_CAPTION) => self.session.cancel_caption_edit(),
                 Some(dialogs::VISUAL_ASSET) => self.session.cancel_asset_edit(),
+                Some(dialogs::VISUAL_FORMULA) => self.session.cancel_formula_edit(),
                 Some(dialogs::TEMPLATE) => self.template_open = false,
                 Some(dialogs::SYMBOL) => self.symbol_open = false,
                 Some(dialogs::ABOUT) => self.about_open = false,

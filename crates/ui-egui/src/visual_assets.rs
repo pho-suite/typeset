@@ -49,6 +49,9 @@ impl Ready {
     }
 }
 
+#[cfg(test)]
+type FakeMathSender = std::sync::mpsc::Sender<Result<ColorImage, String>>;
+
 struct Job {
     asset: Asset,
     cancel: Arc<AtomicBool>,
@@ -100,6 +103,22 @@ impl Assets {
         &self.ready
     }
 
+    /// Retire only live math work for a held source, before its next paint.
+    /// Ready math textures can still serve unrelated sources; the active
+    /// held editor excludes their lookup. The canceled job drains normally.
+    pub(crate) fn suspend_math_view(&mut self) {
+        let math = |asset: &Asset| matches!(asset, Asset::Math(_));
+        self.wanted.retain(|asset| !math(asset));
+        self.queue.retain(|asset| !math(asset));
+        if let Some(job) = &self.job
+            && math(&job.asset)
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        self.known.retain(|asset| !math(asset) || self.ready.pictures.contains_key(asset));
+        self.errors.retain(|asset, _| !math(asset));
+    }
+
     /// Infallible installation of a successful checked edit's sealed
     /// descriptor, before the next layout or worker can request its scope.
     pub(crate) fn install_selected_pin(&mut self, binding: AssetPreviewBinding) {
@@ -145,6 +164,31 @@ impl Assets {
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn legacy_graphic_for_test(&self) -> bool {
         self.wanted.iter().any(|asset| matches!(asset, Asset::Graphic(_)))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_math_cache_for_test(&mut self, ctx: &egui::Context, formula: &str) {
+        let asset = Asset::Math(formula.to_owned());
+        self.known.insert(asset.clone());
+        self.cache_image(ctx, asset, ColorImage::new([4, 4], vec![crate::theme::ink(255); 16]), MAX_TEXTURE_BYTES);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_math_job_for_test(&mut self, formula: &str) -> (Arc<AtomicBool>, FakeMathSender) {
+        assert!(self.job.is_none(), "synthetic job must not replace real work");
+        let asset = Asset::Math(formula.to_owned());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = channel();
+        self.wanted.insert(asset.clone());
+        self.known.insert(asset.clone());
+        self.queue.push_back(asset.clone());
+        self.job = Some(Job { asset, cancel: cancel.clone(), rx });
+        (cancel, tx)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn math_wanted_for_test(&self) -> bool {
+        self.wanted.iter().chain(self.queue.iter()).any(|asset| matches!(asset, Asset::Math(_)))
     }
 
     pub(crate) fn errors(&self) -> impl Iterator<Item = &str> {

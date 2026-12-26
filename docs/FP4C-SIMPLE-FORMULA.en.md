@@ -1,15 +1,15 @@
-# FP4c — checked simple display-formula preparation (R2)
+# FP4c — checked simple display-formula edit (R2)
 
 [Tiếng Việt](FP4C-SIMPLE-FORMULA.vi.md) · [Feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) · [Secure SDLC](SECURE-SDLC.en.md)
 
-**Scope approved 26 December 2026; preparation only.** Base main
+**Scope approved 26 December 2026.** Historical pure preparation base
 6527292ecea2e888c7c42ebf1adc8ab0ad4b359c. Existing Equation Designer inserts a
 new equation; the older structures helper enumerates multiple math kinds,
 checks balanced braces/some delimiters, trims edits and compares one old
 body, not the exact document. Neither is a safe authority for editing an
-existing Visual fold. This slice adds only a pure private test module,
-simple_formula.rs, under #[cfg(test)]. It does not change either legacy
-path or enable a runtime/UI/JSON/MCP command.
+existing Visual fold. The original pure test-only planner is retained and now consumed by the
+checked source-only Visual boundary. Neither legacy insertion/structures
+route changes. No new JSON/CLI/MCP command or compiler is introduced.
 
 ## Narrow editable grammar
 
@@ -53,9 +53,9 @@ path or enable a runtime/UI/JSON/MCP command.
   and ambiguous/unbalanced contexts fail closed. An explicit document
   wrapper must be unique and top-level; only its body is eligible. A
   top-level included fragment with no wrapper is allowed. Comments and
-  well-delimited literal spans are not candidates; literal listings cannot
-  carry options (minted may carry a simple language argument), alltt is
-  refused. Inspect skipped math control words against a broader read-only
+  well-delimited literal spans are not candidates; the runtime narrows literal handling to the shared checked complete
+  inline verb or ordinary own-line verbatim/verbatim* only. Minted,
+  lstlisting, alltt and other opaque/package forms are refused. Inspect skipped math control words against a broader read-only
   list, rejecting arbitrary active commands instead of relying on a hidden
   token. Strip its exact outer wrapper before inspecting arguments: known
   frac/sqrt, label/text/style/tag/brace commands require bounded braced
@@ -75,7 +75,7 @@ path or enable a runtime/UI/JSON/MCP command.
 
 ## Transaction gate and acceptance
 
-Before runtime, reuse the accepted FP4a shared typed document/transaction
+The runtime reuses the accepted FP4a shared typed document/transaction
 guard, not an independent authority based on this parser. Confirm trusted
 project root/session and open epoch, active LaTeX document identity/path,
 revision, exact reviewed source and range, one-use grant, no pending drafts
@@ -89,15 +89,61 @@ validated transaction. Cancel/no-op/reject does not dirty or consume Undo.
 No new automatic save, compile, preview, permission, file IO or network
 request. Unrelated documents retain their normal configured behavior; do
 not enable autosave or trusted preview implicitly. No renderer, dependency,
-schema, privilege, API, UI or persistence change in this preparation.
+schema, privilege, external API or persistence change; the scoped Visual
+action and hold are the only new user-facing routes.
 
-Future actual UI acceptance: one supported fold edit with named pointer,
+Synthetic UI acceptance: one supported fold edit with named pointer,
 Enter and AccessKit route, EN/VI compact/wide light/dark; exact bytes and
 unchanged disk with autosave disabled; cancel/Escape/Undo, stale/no-op and
 ownership rejection; Code fallback and unchanged existing Insert Equation
 route, normal PDF lifecycle. Native IME/AT and three-OS acceptance separate.
 
-## Pure evidence, not runtime completion
+## Scoped Visual runtime
+
+- Only a current direct supported display fold whose **raw physical line
+  extent** exactly matches a unique engine candidate receives Edit equation.
+  The extent includes indentation/trailing comment/CR and excludes final LF;
+  the whole formula and payload byte ranges remain independently exact.
+  Rendered formula text, ordinal and comment-stripped projection never
+  authorize a target. Raw active dollar/hash, malformed literal/unknown
+  controls, non-own-line document wrappers and depth mismatches fail closed.
+  A bounded reviewed math-neighbor grammar is checked, not TeX semantics.
+- The internal Rust adapter uses the shared source/disk pin, revision and
+  activation, and one-use formula grant; stale/canceled/replayed input is
+  refused. The modal has a non-recycled view identity and a per-draft
+  nonwrapping action epoch (including A→B→A) so old pointer/accessibility
+  actions cannot apply a different draft. It has no live render or external
+  route. Apply validates the entire prospective exact source replacement
+  before one buffer-only checked transaction; no-op/rejection preserves
+  prior Undo. Dedicated Undo checks its exact formula receipt and restores
+  prior dirty state/bytes and the prior app autosave exclusion; generic Undo
+  cannot bypass it.
+- Apply **and Undo**, including clean Undo, synchronously hold the affected
+  document's equation preview separately from dirty/autosave state. Existing
+  caret/Visual Math work is canceled, unwanted/queued Math is suppressed,
+  cached formula galleys are invalidated before the next paint, and no new
+  math inputs/macros are read or Math worker requested while held. A text
+  placeholder explains the hold. Same-source Code/Visual, hide/show, tab
+  changes and edits do not release it; rename follows the path, deletion and
+  genuine project reopen clear it. Only a successful verified **dirty
+  explicit Save of that requested path** releases the hold; clean/no-op,
+  partial/unrelated Save does not. Clean Undo therefore remains preview-held
+  until genuine project reopen or a later verified dirty explicit Save.
+  The separate existing recovery checkpoint may still retain a safe draft;
+  it does not publish the document/PDF. Unrelated documents' normal trusted
+  previews, graphics, pre-existing Insert Equation Designer, global
+  preferences and explicit Compile trust stay unchanged.
+- Synthetic acceptance covers exact duplicate raw fold selection with CRLF
+  and Unicode before it, named pointer/AccessKit/keyboard and draft epochs
+  in eight EN/VI, compact/wide, light/dark profiles, Cancel/Escape, one exact
+  Apply and Undo, source disk/PDF unchanged before Save, stale and unsupported
+  source/context, prior dirty/hold, explicit Save retirement. A fake cached
+  math image/worker tests first held paint under trusted settings; a guard
+  refuses any actual macro-input/TeX start in that synthetic test. Native
+  platform/IME/AT and arbitrary installed TeX semantics remain separate.
+  Revert code/docs for rollback; no persistence or schema migration.
+
+## Historical pure evidence (before runtime integration)
 
 Final source/test 94d8b911648c3c76f87babf4d995f934a330676f tested with exact
 simple_formula.rs and existing tex_lexer.rs in a standalone Rust test
@@ -119,6 +165,6 @@ an empty result instead of a conservative error for multiline outer
 arguments); the final oracle requires rejection for those cases and still
 requires empty successful scans for inert literals, comments and ordinary
 nested syntax. Unused lexer items in the standalone harness are expected
-warnings, not a workspace Clippy result. Workspace test, strict Clippy, full
-security gate, independent review, CI and FP4a/runtime integration remain
-required. Rollback is reverting this test/docs slice, with no state migration.
+warnings, not a workspace Clippy result. These historical pure counts are not a verdict on the new runtime; exact
+workspace tests, strict Clippy, security gate, independent review and CI
+are required for this slice.

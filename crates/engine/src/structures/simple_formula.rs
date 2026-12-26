@@ -1,8 +1,12 @@
 //! FP4c: narrow lexical planner for one existing display formula.
-//! No Session, authority, IO, compiler, renderer or public API. FP4a must
-//! independently authorize the active LaTeX document and reviewed transaction.
+//! No Session, authority, IO, compiler or renderer. The shared FP4a Session
+//! boundary authorizes the active LaTeX document and reviewed transaction.
 
-use crate::tex_lexer::{self, MathKind, TokenKind};
+use crate::{
+    table_boundary::VisualFormulaScope,
+    tables::visual_context::{safe_direct_wrapper, safe_literal},
+    tex_lexer::{self, MathKind, TokenKind},
+};
 use std::ops::Range;
 
 const MAX_SOURCE: usize = 256 * 1024;
@@ -16,7 +20,7 @@ const MAX_TOKENS: usize = 1024;
 const MAX_DEPTH: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Error {
+pub(crate) enum Error {
     UnsupportedMode,
     TooLarge,
     AmbiguousSource,
@@ -26,6 +30,7 @@ enum Error {
 #[derive(Clone, Copy)]
 enum InputMode {
     Latex,
+    #[cfg(test)]
     Typst,
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -79,6 +84,42 @@ impl Plan {
         }
         Ok(self.after)
     }
+}
+
+fn scope(source: &str, formula: &Formula) -> VisualFormulaScope {
+    VisualFormulaScope {
+        physical: line_start(source, formula.whole.start)..line_end(source, formula.whole.end),
+        whole: formula.whole.clone(),
+        body: formula.body.clone(),
+        expression: source[formula.body.clone()].to_owned(),
+    }
+}
+
+/// Cheap read-free eligibility query for Visual folds. Never mint a target
+/// from the lossy folded display or a matched expression string.
+pub(crate) fn runtime_formulas(source: &str) -> Vec<VisualFormulaScope> {
+    if !source.contains("\\[") && !source.contains("\\begin{equation}") {
+        return Vec::new();
+    }
+    scan(source).map(|formulas| formulas.iter().map(|formula| scope(source, formula)).collect()).unwrap_or_default()
+}
+
+pub(crate) fn runtime_plan(source: &str, expected: &VisualFormulaScope, expression: &str) -> Result<Option<(String, VisualFormulaScope)>, Error> {
+    let reviewed = Review::new(InputMode::Latex, source)?;
+    let old = reviewed.formulas().iter().find(|formula| scope(source, formula) == *expected).ok_or(Error::UnsupportedFormula)?;
+    let Some(after) = reviewed.plan(old.whole.start, expression)?.apply(source)? else { return Ok(None) };
+    let next = scan(&after)?.into_iter().find(|formula| formula.whole.start == old.whole.start).ok_or(Error::UnsupportedFormula)?;
+    let next = scope(&after, &next);
+    if next.physical.start != expected.physical.start
+        || next.physical.end != expected.physical.end - expected.body.len() + expression.len()
+        || next.whole.start != expected.whole.start
+        || next.whole.end != expected.whole.end - expected.body.len() + expression.len()
+        || next.body != (expected.body.start..expected.body.start + expression.len())
+        || next.expression != expression
+    {
+        return Err(Error::UnsupportedFormula);
+    }
+    Ok(Some((after, next)))
 }
 
 fn horizontal(ch: char) -> bool {
@@ -654,44 +695,6 @@ fn inert_tail(tail: &str) -> bool {
     tail.is_empty() || tail.starts_with('%')
 }
 
-// Require an actual closed literal; an ambiguous marker must not make the
-// following math visible. alltt is not inert because its controls can run.
-fn safe_literal(source: &str, start: usize, end: usize) -> bool {
-    let raw = &source[start..end];
-    if let Some(rest) = raw.strip_prefix("\\verb") {
-        let rest = rest.strip_prefix('*').unwrap_or(rest);
-        let Some(delimiter) = rest.chars().next() else { return false };
-        let inner = &rest[delimiter.len_utf8()..];
-        return !delimiter.is_whitespace() && inner.ends_with(delimiter) && !inner.contains(['\n', '\r']);
-    }
-    let Some((name, _)) = raw.strip_prefix("\\begin{").and_then(|r| r.split_once('}')) else { return false };
-    if name == "alltt" {
-        return false;
-    }
-    let opening = format!("\\begin{{{name}}}");
-    let options = &source[start + opening.len()..line_end(source, start)];
-    if name == "minted" {
-        let Some((language, tail)) = options.trim_start_matches(horizontal).strip_prefix('{').and_then(|r| r.split_once('}')) else {
-            return false;
-        };
-        if language.is_empty() || !language.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'+')) || !inert_tail(tail) {
-            return false;
-        }
-    } else if !inert_tail(options) {
-        // In particular, no listing options that could execute hidden TeX.
-        return false;
-    }
-    let marker = format!("\\end{{{name}}}");
-    if !raw.ends_with(&marker) {
-        return false;
-    }
-    let close = end - marker.len();
-    line_start(source, start) < line_start(source, close)
-        && trim(&source[line_start(source, start)..start]).is_empty()
-        && trim(&source[line_start(source, close)..close]).is_empty()
-        && inert_tail(&source[end..line_end(source, end)])
-}
-
 fn scan(source: &str) -> Result<Vec<Formula>, Error> {
     screen(source)?;
     let lexed = tex_lexer::lex(source);
@@ -702,12 +705,15 @@ fn scan(source: &str) -> Result<Vec<Formula>, Error> {
     let (mut contexts, mut formulas) = (Vec::new(), Vec::new());
     let (mut braces, mut brackets) = (0usize, 0usize);
     for t in lexed.tokens {
+        if usize::try_from(t.depth).ok() != Some(braces) {
+            return Err(Error::AmbiguousSource);
+        }
         let raw = &source[t.start..t.end];
         match t.kind {
             TokenKind::OpenBrace => braces += 1,
             TokenKind::CloseBrace => braces = braces.checked_sub(1).ok_or(Error::AmbiguousSource)?,
             TokenKind::Text => {
-                if raw == "$" || raw == "$$" || raw.contains('#') {
+                if raw.contains(['$', '#']) {
                     return Err(Error::AmbiguousSource);
                 }
                 if braces == 0 {
@@ -723,12 +729,12 @@ fn scan(source: &str) -> Result<Vec<Formula>, Error> {
             TokenKind::Command if !outer_command(raw, &source[t.end..line_end(source, t.end)], braces > 0 || brackets > 0) => {
                 return Err(Error::AmbiguousSource);
             }
-            TokenKind::Verbatim if !safe_literal(source, t.start, t.end) => return Err(Error::AmbiguousSource),
+            TokenKind::Verbatim if !safe_literal(source, &t) => return Err(Error::AmbiguousSource),
             TokenKind::EnvironmentBegin => {
                 let name = environment(raw, "\\begin{").ok_or(Error::AmbiguousSource)?;
                 if !outer_environment(name)
                     || !environment_arguments(name, &source[t.end..line_end(source, t.end)])
-                    || (name == "document" && (!contexts.is_empty() || braces != 0 || brackets != 0))
+                    || (name == "document" && (!contexts.is_empty() || braces != 0 || brackets != 0 || !safe_direct_wrapper(source, &t, name)))
                 {
                     return Err(Error::AmbiguousSource);
                 }
@@ -736,7 +742,7 @@ fn scan(source: &str) -> Result<Vec<Formula>, Error> {
             }
             TokenKind::EnvironmentEnd => {
                 let name = environment(raw, "\\end{").ok_or(Error::AmbiguousSource)?;
-                if contexts.pop() != Some((name, braces, brackets)) {
+                if contexts.pop() != Some((name, braces, brackets)) || (name == "document" && !safe_direct_wrapper(source, &t, name)) {
                     return Err(Error::AmbiguousSource);
                 }
             }
@@ -836,7 +842,7 @@ mod tests {
     const EQ: &str = "\\begin{equation}\n  E = mc^2  % keep expression comment\n  \\label{eq:energy} % keep label\n\\end{equation}\n";
     const DISPLAY: &str = "\\[\n  x_1 + \\frac{a}{b}\n\\]\n";
     fn one(source: &str) -> Review {
-        let r = Review::new(InputMode::Latex, source).unwrap();
+        let r = Review::new(InputMode::Latex, source).unwrap_or_else(|e| panic!("review formula fixture: {e:?}"));
         assert_eq!(r.formulas().len(), 1, "{source:?}");
         r
     }
@@ -963,7 +969,6 @@ mod tests {
         for source in [
             DISPLAY.lines().map(|line| format!("% {line}\n")).collect(),
             format!("\\begin{{verbatim}}\n{DISPLAY}\\end{{verbatim}}\n"),
-            format!("\\begin{{minted}}{{tex}}\n{DISPLAY}\\end{{minted}}\n"),
             format!("\\begin{{quote}}\n{DISPLAY}\\end{{quote}}\n"),
             "\\section[\\[x\\]]{Title}\n".into(),
             "\\emph{\\[x\\]}\n".into(),
@@ -1001,6 +1006,11 @@ mod tests {
             "{\n",
             "\\begin{quote}\n",
             "\\begin{alltt}\n\\end{alltt}\n",
+            "\\begin{minted}{tex}\ntext\n\\end{minted}\n",
+            "\\begin{lstlisting}\ntext\n\\end{lstlisting}\n",
+            "\\verbfoofoo\n",
+            "plain $unterminated\n",
+            "text \\begin{document}\n\\end{document}\n",
             "plain\rnot CRLF\n",
         ] {
             let source = format!("{prefix}{EQ}");
@@ -1093,6 +1103,36 @@ mod tests {
                 format!("{prefix}\n{}", EQ.replacen("E = mc^2", "x + y", 1))
             );
         }
+    }
+
+    #[test]
+    fn runtime_formula_scope_exact_raw_extent_and_conservative_literal_context() {
+        let source = format!("Tiếng Việt\r\n  \\[ x + y \\] % keep\r\n{} suffix\r\n", DISPLAY.replace('\n', "\r\n"));
+        let scopes = runtime_formulas(&source);
+        assert_eq!(scopes.len(), 2);
+        let old = &scopes[0];
+        assert_eq!(&source[old.physical.clone()], "  \\[ x + y \\] % keep\r");
+        assert_eq!(old.expression, "x + y");
+        let (after, next) = runtime_plan(&source, old, "x^2 + y").unwrap().unwrap();
+        assert_eq!(after, source.replacen("x + y", "x^2 + y", 1));
+        assert_eq!(next.physical.end, old.physical.end + 2);
+        assert_eq!(runtime_plan(&source, old, &old.expression), Ok(None));
+        let mut forged = old.clone();
+        forged.physical.start += 1;
+        assert!(runtime_plan(&source, &forged, "x").is_err());
+        for prefix in [
+            "\\verbfoofoo\n",
+            "\\verb|unclosed\n",
+            "\\begin{verbatim}\ntext \\end{verbatim}\n",
+            "\\begin{minted}{tex}\ntext\n\\end{minted}\n",
+            "text $unterminated\n",
+            "text #hidden\n",
+            "\\begin{document} text\n\\end{document}\n",
+        ] {
+            assert!(runtime_formulas(&format!("{prefix}{DISPLAY}")).is_empty(), "{prefix:?}");
+        }
+        let safe = format!("\\verb|literal|\n\\begin{{verbatim}}\nnot math\n\\end{{verbatim}}\n{DISPLAY}");
+        assert_eq!(runtime_formulas(&safe).len(), 1);
     }
 
     #[test]
