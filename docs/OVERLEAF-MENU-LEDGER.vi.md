@@ -341,10 +341,13 @@ Không thêm "shared projects", upload hay tài khoản từ xa.
 Không đưa control trống/giả. New folder (tạo thư mục có kiểm tra, quyết định R2 riêng còn hoãn);
 Make a copy (FP3a R2); regex Find (FP2 R2, thay thế đã hỗ trợ regex); xóa cache sinh ra rồi
 build lại (FP3b R2); Visual sửa cấu trúc bảng/hình/phương trình (FP4); viewer PDF phụ không
-toàn màn hình hoặc export DOCX/HTML/Markdown (FP7 R3); Upload/Submit cloud, tài khoản, sửa chung,
+toàn màn hình (FP7 R3); Upload/Submit cloud, tài khoản, sửa chung,
 history/chat/sync/Premium; nút AI Abstract/Keywords/Title hay provider mới; toggle hiển thị tab
 editor (chưa có). Giữ đúng chức năng local thực tế và hai mode Code + Visual.
 Không suy ra phê duyệt R2/R3 từ bản kiểm kê.
+Đề xuất FP7b xuất Markdown, HTML và DOCX đã được loại khỏi roadmap Typeset đang triển
+khai ngày 26/12/2026, không phải hoãn. Giữ các đường xuất PDF/ZIP source và Presenter
+hiện có. Xem [roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md).
 
 ## 7. Sổ triển khai và test M1/M2 (kế hoạch lịch sử; kết quả hiện tại liên kết ở trên)
 

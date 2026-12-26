@@ -76,10 +76,15 @@ The gate column is the actual final local gate's **passed/failed/ignored Rust te
   preflight analyzer scheduling and destination CAS remain separate limits.
 - **Feature proposals:** FP2 bounded regex Find, FP3a safe Copy, FP3b generated-cache cleanup
   and recompile, FP4 richer structured Visual, FP5/6 new local workflow/AI routes and
-  optional A3/A4, FP7 secondary native viewer and rich exports. Existing literal search,
+  optional A3/A4, FP7 secondary native viewer. Existing literal search,
   source ZIP, Presenter, PDF export, references, local Git and AI are real; the proposed
   extensions are not. No accounts, remote collaboration, shared cloud storage, billing,
   GPU/parser/backend swaps or automatic sends in this plan.
+- **Scope update (26 December 2026, not a new main audit):** the former FP7b Markdown,
+  HTML and DOCX export proposal is removed from the active Typeset roadmap, not deferred.
+  Existing PDF export, source ZIP and Presenter are retained; the optional secondary
+  native PDF viewer remains a distinct R3 decision. See [feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md).
+  The audited SHA, delivered evidence and other historical results above remain unchanged.
 
 ## 4. Remaining reviewable slices (not authorization)
 

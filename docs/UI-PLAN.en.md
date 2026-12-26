@@ -1298,7 +1298,9 @@ marked complete and do not block the current reliability gate.
    anchors need transaction tracking, not Git.
 4. **Optional tracks:** TC15/16/17/18; TC14 separate presentation. TC19 can be independent after
    F01/diagnostics, does not wait for Git/collaboration. Web/WASM, live collaboration, remote
-   forge OAuth, mobile and rich export are not in scope.
+   forge OAuth and mobile are not in scope. The former FP7b Markdown, HTML and DOCX export
+   proposal was removed from the active Typeset roadmap on 26 December 2026; retain existing
+   PDF/source ZIP export and fullscreen Presenter (see the [scope decision](OVERLEAF-FEATURE-ROADMAP.en.md)).
 
 Every implementation must have data/undo/IME regression and rollback; source hot path measured on
 release build, same fixture/machine/cache, median/p95 and memory for 5k/50k/100k lines.

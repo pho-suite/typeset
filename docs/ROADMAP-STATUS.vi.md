@@ -75,10 +75,15 @@ Cột gate là số **test Rust pass/fail/ignored** thực của full gate local
   là giới hạn riêng.
 - **Tính năng đề xuất:** FP2 Find regex giới hạn, FP3a Copy an toàn, FP3b dọn cache sinh ra
   rồi biên dịch, FP4 Visual có cấu trúc phong phú hơn, FP5/6 đường vào local/AI mới và A3/A4
-  tùy chọn, FP7 viewer native phụ và export format phong phú. Literal search, source ZIP,
+  tùy chọn, FP7 viewer native phụ. Literal search, source ZIP,
   Presenter, export PDF, references, Git local và AI đã có thật; các phần mở rộng chưa có.
   Không triển khai account, cộng tác từ xa, cloud storage chia sẻ, billing, đổi GPU/parser/
   backend hay tự gửi trong kế hoạch này.
+- **Cập nhật phạm vi (26/12/2026, không phải audit main mới):** đề xuất FP7b xuất Markdown,
+  HTML và DOCX bị loại khỏi roadmap Typeset đang triển khai, không phải hoãn. Giữ xuất PDF,
+  ZIP source và Presenter hiện có; viewer PDF native phụ tùy chọn vẫn là quyết định R3 riêng.
+  Xem [roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md). SHA đã audit, bằng chứng đã giao
+  và các kết quả lịch sử phía trên không đổi.
 
 ## 4. Các phần còn lại cần review (không cấp quyền triển khai)
 

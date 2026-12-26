@@ -345,11 +345,14 @@ No "shared projects", upload or remote account entry.
 Do not ship blank or simulated controls. New folder (checked directory creation, separate
 deferred R2); Make a copy (FP3a R2); regex Find (FP2 R2, replacement is already supported);
 clear generated cache then rebuild (FP3b R2); structured Visual table/figure/equation editing
-(FP4); non-fullscreen extra PDF viewer or rich DOCX/HTML/Markdown export (FP7 R3);
+(FP4); non-fullscreen extra PDF viewer (FP7 R3);
 cloud Upload/Submit/account/shared editing/history/chat/sync/Premium; AI-labeled
 Abstract/Keywords/Title generators or new providers; editor-tab visibility control (not an
 existing toggle). Keep current local functionality truthful and exactly Code + Visual.
 No R2/R3 approval is inferred from this inventory.
+The former FP7b Markdown, HTML and DOCX export proposal was removed from the active
+Typeset roadmap on 26 December 2026, not deferred. Existing PDF/source ZIP export
+and Presenter routes remain unchanged. See the [feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md).
 
 ## 7. M1/M2 implementation and test ledger (historical plan; current results linked above)
 

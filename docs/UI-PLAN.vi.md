@@ -1292,7 +1292,9 @@ Các mục “chưa làm” ở trên là việc lớn hoặc phụ thuộc quy�
    anchors cần transaction tracking, không cần Git.
 4. **Optional tracks:** TC15/16/17/18; TC14 presentation riêng. TC19 có thể làm độc lập sau
    F01/diagnostics, không phải chờ Git/collaboration. Web/WASM, live collaboration, remote
-   forge OAuth, mobile và rich export chưa vào scope.
+   forge OAuth và mobile không trong phạm vi. Đề xuất FP7b xuất Markdown, HTML và DOCX
+   đã bị loại khỏi roadmap Typeset đang triển khai ngày 26/12/2026; giữ xuất PDF/ZIP source
+   và Presenter toàn màn hình hiện có (xem [quyết định phạm vi](OVERLEAF-FEATURE-ROADMAP.vi.md)).
 
 Mỗi implementation phải có regression dữ liệu/undo/IME và rollback; source hot path đo
 release build, cùng fixture/máy/cache, median/p95 và memory cho 5k/50k/100k dòng.
