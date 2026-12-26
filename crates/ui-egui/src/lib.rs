@@ -875,8 +875,11 @@ pub struct PhoTypesetApp {
     pane_layout: PaneLayout,
     // Transient: never replace the saved layout when entering focus mode.
     focus_mode: bool,
-    /// A separate fullscreen presenter window is open; Escape or closing it stops presenting.
-    presenting: bool,
+    /// One explicitly opened fullscreen presenter, bound to accepted PDF provenance.
+    presenter: Option<pdf_pane::PresenterRun>,
+    presenter_serial: u64,
+    /// Only a submitted owned viewport needs a Close command on a context-free transition.
+    presenter_close_pending: Option<egui::ViewportId>,
     /// Presenter notes for the frame mapped to the visible PDF page, when available.
     slide_notes: Option<String>,
     /// `(index, count)` of the current page among the overlays of its frame.
@@ -1168,7 +1171,9 @@ impl PhoTypesetApp {
             hover_semantic: None,
             pane_layout: PaneLayout::Split,
             focus_mode: false,
-            presenting: false,
+            presenter: None,
+            presenter_serial: 0,
+            presenter_close_pending: None,
             slide_notes: None,
             slide_overlay: None,
             editor_font_size: 13.0,
@@ -1995,6 +2000,7 @@ impl PhoTypesetApp {
         self.review_runtime.abandon();
         self.review.invalidate();
         self.checkpoint_workspace(true);
+        self.invalidate_presenter();
         self.screen = Screen::Dashboard;
         self.dashboard.enter();
     }
@@ -2037,6 +2043,7 @@ impl PhoTypesetApp {
         if self.open_projects.len() <= 1 {
             self.open_projects.remove(index);
             self.enter_dashboard();
+            self.flush_presenter_close(ctx);
             return;
         }
         let target_index = if index + 1 < self.open_projects.len() { index + 1 } else { index - 1 };
@@ -2603,6 +2610,7 @@ impl PhoTypesetApp {
         match self.session.execute("history.list", &serde_json::json!({})) {
             Ok(value) => {
                 let entries: Vec<HistoryEntry> = serde_json::from_value(value["entries"].clone()).unwrap_or_default();
+                self.invalidate_presenter();
                 self.history_view = Some(history_view::HistoryView::new(entries));
                 // An editor message such as "Opened main.tex" does not belong over History.
                 self.toast = None;
@@ -2694,6 +2702,7 @@ impl eframe::App for PhoTypesetApp {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let start = Instant::now();
+        let presenter_escape_owner = self.presenter_root_escape_owner(ui.ctx());
         self.visual_assets.begin_exact_frame();
         window_chrome::sync(ui.ctx());
         let outer = ui.max_rect();
@@ -2711,6 +2720,8 @@ impl eframe::App for PhoTypesetApp {
             self.frame(ui, frame);
         }
         self.visual_assets.finish_exact_frame(&self.session);
+        self.finish_presenter_root_escape(ui.ctx(), presenter_escape_owner);
+        self.remember_presenter_root_text_candidates(ui.ctx());
         self.show_presenter_window(ui.ctx());
         self.perf.show(ui.ctx());
         self.perf.record(start);

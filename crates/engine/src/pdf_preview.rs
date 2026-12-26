@@ -115,15 +115,25 @@ impl PreviewFile {
         self.checked_handle().map(|_| ())
     }
 
-    /// Recheck session provenance as well as the current checked file. A
-    /// previously rendered last-good file may be older than the current intended
-    /// artifact; it still belongs to this same pinned project/main.
-    pub fn verify_session(&self, session: &Session) -> io::Result<()> {
+    /// Verify the pinned project/main independently of the artifact name.
+    /// An already accepted same-project PDF may still be painted as *previous*
+    /// while a replacement is loading. This check grants no file-read, export,
+    /// SyncTeX, or current-artifact authority.
+    pub fn verify_project_session(&self, session: &Session) -> io::Result<()> {
         let project = session.project().ok_or_else(invalid)?;
         if project.root() != self.root || project.main() != self.main {
             return Err(invalid());
         }
-        Directory::open(&self.root)?.verify_file_identity(session.review_root_pin.as_ref().ok_or_else(invalid)?)?;
+        let root = Directory::open(&self.root)?;
+        root.verify_file_identity(&self.root_pin)?;
+        root.verify_file_identity(session.review_root_pin.as_ref().ok_or_else(invalid)?)
+    }
+
+    /// Recheck session provenance as well as the current checked file. A
+    /// previously rendered last-good file may be older than the current intended
+    /// artifact; it still belongs to this same pinned project/main.
+    pub fn verify_session(&self, session: &Session) -> io::Result<()> {
+        self.verify_project_session(session)?;
         self.verify()
     }
 
@@ -263,6 +273,52 @@ mod tests {
         fs::write(&path, b"replacement").unwrap();
         assert!(pin.read(|| false).is_err());
         assert!(pin.verify_intended(&session).is_err());
+    }
+
+    #[test]
+    fn presenter_project_scope_is_not_current_file_authority() {
+        let (root, session, path) = project();
+        fs::write(&path, b"accepted A").unwrap();
+        let pin = session.pin_preview_pdf().unwrap().unwrap();
+        assert!(pin.verify_project_session(&session).is_ok());
+        fs::write(&path, b"accepted B replacement").unwrap();
+        // Same-project previous pixels are allowed, but this narrower scope
+        // check cannot make the replaced file readable or current.
+        assert!(pin.verify_project_session(&session).is_ok());
+        assert!(pin.verify_session(&session).is_err());
+        assert!(pin.read(|| false).is_err());
+        assert!(pin.verify_intended(&session).is_err());
+
+        let alternative = root.path().join("different.tex");
+        fs::write(&alternative, b"another main").unwrap();
+        let mut another_main = Session::new();
+        another_main.open_project_with_main(root.path(), Some(&alternative)).unwrap();
+        assert!(pin.verify_project_session(&another_main).is_err());
+
+        let (_new_root, new_session, _) = project();
+        assert!(pin.verify_project_session(&new_session).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn presenter_project_scope_refuses_same_name_replacement_root() {
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path().canonicalize().unwrap();
+        let root = base.join("project");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("main.tex"), b"source").unwrap();
+        fs::write(root.join("main.pdf"), b"accepted").unwrap();
+        let mut session = Session::new();
+        session.open_project(&root).unwrap();
+        let pin = session.pin_preview_pdf().unwrap().unwrap();
+        fs::rename(&root, base.join("old-project")).unwrap();
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("main.tex"), b"source").unwrap();
+        fs::write(root.join("main.pdf"), b"accepted").unwrap();
+        assert!(pin.verify_project_session(&session).is_err());
+        let mut replacement = Session::new();
+        replacement.open_project(&root).unwrap();
+        assert!(pin.verify_project_session(&replacement).is_err());
     }
 
     #[cfg(unix)]

@@ -1494,8 +1494,12 @@ impl PhoTypesetApp {
             self.show_history_screen(ui);
             return;
         }
-        if self.presenting {
-            self.presenter_keys(ui.ctx());
+        if self.presenter.is_some() {
+            // Preserve the existing page navigation. Root Escape is arbitrated
+            // once, after the root controls, by the captured Presenter owner.
+            if !self.lifecycle_blocked() {
+                self.presenter_page_keys(ui.ctx());
+            }
         } else if !self.lifecycle_blocked() && self.dialogs.open_dialogs().is_empty() {
             let command = ui.ctx().input(|input| input.modifiers.command);
             if !self.dialog_open()

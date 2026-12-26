@@ -361,6 +361,11 @@ impl PdfPane {
 
     /// The current accepted reading page has an actual texture at its current scale.
     #[cfg(test)]
+    pub(crate) fn accepted_text_for_test(&self) -> String {
+        self.texts.iter().map(|page| page.text.as_str()).collect::<Vec<_>>().join("\n")
+    }
+
+    #[cfg(test)]
     pub(crate) fn reading_texture_ready_for_test(&self) -> bool {
         self.current_page > 0
             && self.view_anchor.is_some_and(|(page, ..)| page as usize == self.current_page)

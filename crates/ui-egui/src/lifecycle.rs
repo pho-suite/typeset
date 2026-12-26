@@ -83,8 +83,11 @@ impl PhoTypesetApp {
     pub(crate) fn finish_release(&mut self, ctx: &egui::Context, release: Release, discard: bool) {
         match release {
             Release::Open { root, main } => {
-                if self.open_project(root, main, discard) && self.session.pending_recovery_count() > 0 {
-                    self.confirm(ctx, Confirmation::RecoverDrafts);
+                if self.open_project(root, main, discard) {
+                    self.flush_presenter_close(ctx);
+                    if self.session.pending_recovery_count() > 0 {
+                        self.confirm(ctx, Confirmation::RecoverDrafts);
+                    }
                 }
             }
             Release::NewProject(root, template_kind) => {
@@ -156,6 +159,7 @@ impl PhoTypesetApp {
                             workspace::forget(dir, &canonical, Path::new(name));
                         }
                         if self.open_project(root, Some(PathBuf::from(name)), discard) {
+                            self.flush_presenter_close(ctx);
                             self.new_project_draft = None;
                             if self.session.pending_recovery_count() > 0 {
                                 self.confirm(ctx, Confirmation::RecoverDrafts);
@@ -195,7 +199,10 @@ impl PhoTypesetApp {
                     }
                 }
             }
-            Release::Dashboard => self.enter_dashboard(),
+            Release::Dashboard => {
+                self.enter_dashboard();
+                self.flush_presenter_close(ctx);
+            }
             Release::Quit => {
                 self.checkpoint_workspace(true);
                 if let Err(error) = self.session.execute("recovery.finish", &serde_json::json!({ "discard": discard })) {
@@ -203,8 +210,8 @@ impl PhoTypesetApp {
                     return;
                 }
                 self.quit_approved = true;
+                self.stop_presenting(ctx);
                 self.cancel_pending_pdf_load();
-                self.clear_slide_notes();
                 self.cancel_pdf_worker();
                 if self.session.has_build_worker() {
                     self.cancel_build();

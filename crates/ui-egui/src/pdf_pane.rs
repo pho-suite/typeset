@@ -93,8 +93,20 @@ fn pdf_export_name_matches(target: &Path, destination: &std::fs::File) -> std::i
     Ok(false)
 }
 
-pub(crate) fn presenter_viewport_id() -> egui::ViewportId {
-    egui::ViewportId::from_hash_of("pho-typeset-presenter")
+/// The explicitly opened auxiliary view, not a new PDF reader or project.
+pub(crate) struct PresenterRun {
+    viewport: egui::ViewportId,
+    /// The pinned project/main and accepted displayed-artifact identity.
+    file: Arc<pho_typeset_engine::pdf_preview::PreviewFile>,
+    fingerprint: String,
+    generation: u64,
+    submitted: bool,
+    /// Root text widget IDs painted on the preceding pass of this open.
+    root_text_candidates: Vec<egui::Id>,
+}
+
+pub(crate) fn presenter_viewport_id(serial: u64) -> egui::ViewportId {
+    egui::ViewportId::from_hash_of(("pho-typeset-presenter", serial))
 }
 
 impl PhoTypesetApp {
@@ -498,7 +510,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn clear_pdf_preview(&mut self) {
-        self.clear_slide_notes();
+        self.invalidate_presenter();
         self.cancel_pdf_worker();
         self.pending_pdf_load = None;
         self.pdf_load_notice = None;
@@ -568,6 +580,10 @@ impl PhoTypesetApp {
     /// Poll even when the preview pane is hidden; only the exact pending candidate
     /// can publish the loaded-file authority and accepted raster generation.
     pub(crate) fn poll_pdf_load(&mut self, ctx: &egui::Context) {
+        // A successful project switch may have invalidated the auxiliary
+        // window without an egui context; request its Close before adopting
+        // any new render generation.
+        self.flush_presenter_close(ctx);
         let result = self.pdf.take_file_result(ctx);
         if let Some(result) = result
             && let Some(pending) = self.pending_pdf_load.take()
@@ -582,6 +598,13 @@ impl PhoTypesetApp {
                 self.pdf.cancel_load();
                 self.pdf_load_notice = Some(i18n::tf("Could not load PDF: {error}", &[("error", &error)]));
             } else {
+                let follow_presenter = self.presenter_matches_accepted();
+                // Even a defensive mismatch outside the normal successful
+                // release path must revoke the old window before adoption.
+                if self.presenter.is_some() && !follow_presenter {
+                    self.stop_presenting(ctx);
+                }
+                let accepted_generation = result.generation;
                 self.loaded_pdf = Some(pending.file.path().to_owned());
                 self.loaded_pdf_fingerprint = Some(result.fingerprint.clone());
                 self.loaded_pdf_file = Some(pending.file);
@@ -590,6 +613,7 @@ impl PhoTypesetApp {
                 self.pdf_load_notice = None;
                 self.clear_slide_notes();
                 self.pdf.accept_load(result);
+                self.follow_presenter_acceptance(follow_presenter, accepted_generation);
                 self.pdf_freshness_revision = self.session.revision();
             }
             self.refresh_pdf_freshness();
@@ -828,61 +852,327 @@ impl PhoTypesetApp {
         false
     }
 
-    /// Opens a separate fullscreen presenter window for the current PDF; the editor stays in
-    /// the main window. Escape or closing the presenter window stops presenting.
-    pub(crate) fn start_presenting(&mut self, _ctx: &egui::Context) {
-        if self.loaded_pdf.is_none() || self.pdf.page_count() == 0 {
+    /// An auxiliary view may follow accepted replacement bytes only within
+    /// its already authorized project/main. It cannot invent file authority.
+    fn presenter_matches_accepted(&self) -> bool {
+        self.presenter.as_ref().is_some_and(|run| {
+            !self.quit_approved
+                && self.screen == Screen::Editor
+                && self.history_view.is_none()
+                && run.file.verify_project_session(&self.session).is_ok()
+                && self.loaded_pdf_file.as_ref().is_some_and(|file| Arc::ptr_eq(file, &run.file))
+                && self.loaded_pdf.as_deref() == Some(run.file.path())
+                && self.loaded_pdf_fingerprint.as_ref() == Some(&run.fingerprint)
+                && self.pdf.display_generation() == run.generation
+                && self.pdf.page_count() > 0
+        })
+    }
+
+    fn follow_presenter_acceptance(&mut self, was_authorized: bool, generation: u64) {
+        if self.presenter.is_none() {
+            return;
+        }
+        if was_authorized
+            && self.pdf.display_generation() == generation
+            && let (Some(file), Some(fingerprint), Some(run)) =
+                (self.loaded_pdf_file.as_ref(), self.loaded_pdf_fingerprint.as_ref(), self.presenter.as_mut())
+            && file.verify_project_session(&self.session).is_ok()
+        {
+            run.file = file.clone();
+            run.fingerprint.clone_from(fingerprint);
+            run.generation = generation;
+        } else {
+            self.invalidate_presenter();
+        }
+    }
+
+    /// Opens the existing fullscreen presenter only on an explicit action and
+    /// an actually checked accepted PDF. A checked adopted/stale source PDF
+    /// remains eligible with its visible freshness warning.
+    pub(crate) fn start_presenting(&mut self, ctx: &egui::Context) {
+        if self.presenter.is_some() {
+            if self.presenter_matches_accepted() {
+                return;
+            }
+            self.stop_presenting(ctx);
+        }
+        if self.screen != Screen::Editor || self.history_view.is_some() || self.lifecycle_blocked() {
+            return;
+        }
+        if self.pdf.page_count() == 0 || self.loaded_pdf.is_none() {
             self.notify_error(i18n::t("Compile the project before presenting"));
             return;
         }
-        if self.presenting {
+        // Use the existing freshness check at explicit open, rather than the
+        // previous frame's status when deciding the first presented notice.
+        self.refresh_pdf_freshness();
+        if self.pdf_load_notice.is_some() || self.current_pdf_key().is_none() {
+            self.notify_error(i18n::t("The PDF preview changed; load it again."));
             return;
         }
-        self.presenting = true;
+        let (Some(file), Some(fingerprint), Some(serial)) =
+            (self.loaded_pdf_file.clone(), self.loaded_pdf_fingerprint.clone(), self.presenter_serial.checked_add(1))
+        else {
+            return;
+        };
+        let viewport = presenter_viewport_id(serial);
+        if viewport == egui::ViewportId::ROOT {
+            return;
+        }
+        self.presenter_serial = serial;
+        self.presenter = Some(PresenterRun {
+            viewport,
+            file,
+            fingerprint,
+            generation: self.pdf.display_generation(),
+            submitted: false,
+            root_text_candidates: Vec::new(),
+        });
         self.refresh_slide_notes();
     }
 
-    pub(crate) fn stop_presenting(&mut self, ctx: &egui::Context) {
-        if !self.presenting {
-            return;
+    /// Invalidate authority synchronously, even on transitions that do not
+    /// have a UI context. A submitted run was preceded by a flush, so at most
+    /// one submitted viewport can ever be waiting for its Close command.
+    pub(crate) fn invalidate_presenter(&mut self) {
+        if let Some(run) = self.presenter.take()
+            && run.submitted
+        {
+            self.presenter_close_pending = Some(run.viewport);
         }
-        self.presenting = false;
-        self.slide_notes = None;
-        self.slide_overlay = None;
-        ctx.send_viewport_cmd_to(presenter_viewport_id(), egui::ViewportCommand::Close);
+        self.clear_slide_notes();
     }
 
-    /// The separate presenter window: fullscreen slide, optional notes strip and overlay count.
+    pub(crate) fn flush_presenter_close(&mut self, ctx: &egui::Context) {
+        if let Some(viewport) = self.presenter_close_pending.take() {
+            ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Close);
+        }
+    }
+
+    pub(crate) fn stop_presenting(&mut self, ctx: &egui::Context) {
+        self.invalidate_presenter();
+        self.flush_presenter_close(ctx);
+    }
+
+    /// Close only the captured open, never an unrelated later Presenter.
+    pub(crate) fn close_presenter_viewport(&mut self, ctx: &egui::Context, viewport: egui::ViewportId) {
+        if self.presenter.as_ref().is_some_and(|run| run.viewport == viewport) {
+            self.stop_presenting(ctx);
+        }
+    }
+
+    /// Old accepted bytes may remain on the display within the same project,
+    /// but are never labelled current while a replacement is pending/failed.
+    fn presenter_warning(&self) -> Option<&'static str> {
+        if self.pending_pdf_load.is_some()
+            || self.pdf_load_notice.is_some()
+            || self.loaded_pdf_file.as_ref().is_none_or(|file| file.verify_session(&self.session).is_err())
+        {
+            return Some(i18n::t("Showing the previous PDF preview."));
+        }
+        match self.pdf_freshness {
+            PdfFreshness::Unverified => Some(i18n::t("This PDF was found on disk; compile to verify it matches the sources.")),
+            PdfFreshness::InputsUnavailable | PdfFreshness::Unknown => {
+                Some(i18n::t("Could not verify all PDF source inputs. Resolve scan or read errors and compile again if needed."))
+            }
+            PdfFreshness::Outdated => Some(i18n::t("The sources changed after this PDF was built. Compile again.")),
+            PdfFreshness::UpToDate
+                if self.pdf_freshness_due.is_some()
+                    || self.pdf_freshness_revision != self.session.revision()
+                    || self.session.documents().iter().any(|document| document.dirty) =>
+            {
+                Some(i18n::t("The sources changed after this PDF was built. Compile again."))
+            }
+            PdfFreshness::UpToDate => None,
+        }
+    }
+
+    /// The separate presenter window: same existing fullscreen renderer and
+    /// navigation. Bind each callback to the exact owned open.
     pub(crate) fn show_presenter_window(&mut self, ctx: &egui::Context) {
-        if !self.presenting {
+        self.flush_presenter_close(ctx);
+        if self.presenter.is_none() {
             return;
         }
+        if !self.presenter_matches_accepted() {
+            self.stop_presenting(ctx);
+            return;
+        }
+        let Some(run) = self.presenter.as_mut() else { return };
+        run.submitted = true;
+        let viewport = run.viewport;
         let builder = egui::ViewportBuilder::default().with_title(i18n::t("Presenter")).with_fullscreen(true);
-        ctx.show_viewport_immediate(presenter_viewport_id(), builder, |ui, _class| {
-            if ui.input(|input| input.viewport().close_requested()) {
-                self.stop_presenting(ui.ctx());
+        ctx.show_viewport_immediate(viewport, builder, |ui, _class| {
+            if self.presenter.as_ref().is_none_or(|run| run.viewport != viewport) {
                 return;
             }
-            self.presenter_keys(ui.ctx());
-            if !self.presenting {
+            // Embedded/headless fallback runs in the root input context:
+            // a root native Close or key must not be mistaken for child input.
+            let owns_input = ui.ctx().viewport_id() == viewport;
+            if owns_input && ui.input(|input| input.viewport().close_requested()) {
+                self.close_presenter_viewport(ui.ctx(), viewport);
                 return;
             }
-            if self.loaded_pdf.is_some() && (self.pending_pdf_load.is_some() || self.pdf_load_notice.is_some()) {
-                ui.label(i18n::t("Showing the previous PDF preview."));
+            if !self.presenter_matches_accepted() {
+                self.close_presenter_viewport(ui.ctx(), viewport);
+                return;
             }
-            // presenter_keys refreshed notes/overlay after processing keys,
-            // and only from the same accepted current PDF provenance.
-            self.pdf.present(ui, self.slide_notes.as_deref(), self.slide_overlay);
+            if owns_input {
+                self.presenter_child_keys(ui.ctx(), viewport);
+            } else {
+                self.refresh_slide_notes();
+            }
+            if self.presenter.as_ref().is_none_or(|run| run.viewport != viewport) {
+                return;
+            }
+            // Keep the notice outside the page painter's own fill. The clean
+            // current-PDF path retains the exact existing full-screen layout.
+            if let Some(warning) = self.presenter_warning() {
+                let response = ui.label(RichText::new(warning).color(theme::warning(ui)));
+                ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                let remaining = ui.available_rect_before_wrap();
+                ui.scope_builder(egui::UiBuilder::new().max_rect(remaining), |ui| {
+                    ui.set_clip_rect(ui.clip_rect().intersect(remaining));
+                    self.pdf.present(ui, self.slide_notes.as_deref(), self.slide_overlay);
+                });
+            } else {
+                self.pdf.present(ui, self.slide_notes.as_deref(), self.slide_overlay);
+            }
         });
     }
 
-    /// Slide keys while presenting: arrows/Page keys/Space move, Home/End jump, Escape exits.
-    pub(crate) fn presenter_keys(&mut self, ctx: &egui::Context) {
-        let key = |key: egui::Key| ctx.input(|input| input.key_pressed(key));
-        if key(egui::Key::Escape) {
+    #[cfg(test)]
+    pub(crate) fn presenter_open_id(&self) -> Option<egui::ViewportId> {
+        self.presenter.as_ref().map(|run| run.viewport)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn presenter_accepted_generation(&self) -> Option<u64> {
+        self.presenter.as_ref().map(|run| run.generation)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn presenter_status_for_test(&self) -> Option<&'static str> {
+        self.presenter_warning()
+    }
+
+    /// A root text field or higher-priority control owns its own Escape,
+    /// including plain egui TextEdit fields that leave the raw key available.
+    fn presenter_root_cancel_blocked(&self, ctx: &egui::Context) -> bool {
+        self.lifecycle_blocked()
+            || self.dialog_open()
+            || self.palette.is_open()
+            || egui::Popup::is_any_open(ctx)
+            || ctx.text_edit_focused()
+            || self.presenter.as_ref().is_some_and(|run| {
+                // Egui's begin-pass clears focus on unfiltered Escape before
+                // App::ui. had_focus_last_frame identifies the actual widget
+                // that owned the input, even if it has already lost focus.
+                ctx.memory(|memory| run.root_text_candidates.iter().any(|id| memory.had_focus_last_frame(*id)))
+            })
+            || pho_ui::runtime::focus::focused_rec(ctx).is_some_and(|rec| {
+                rec.stop.text
+                    || matches!(
+                        rec.stop.keys.owner,
+                        pho_behavior::OwnerClass::Text
+                            | pho_behavior::OwnerClass::Recorder
+                            | pho_behavior::OwnerClass::Popup
+                            | pho_behavior::OwnerClass::PassivePopup
+                            | pho_behavior::OwnerClass::Menu
+                            | pho_behavior::OwnerClass::Dialog
+                    )
+            })
+    }
+
+    /// Capture the root's eligible open before controls run. A Cancel that
+    /// dismisses a modal, palette, popup or text field must not spill into
+    /// Presenter merely because those controls are gone at the end of the pass.
+    pub(crate) fn presenter_root_escape_owner(&self, ctx: &egui::Context) -> Option<egui::ViewportId> {
+        if ctx.viewport_id() != egui::ViewportId::ROOT || self.presenter_root_cancel_blocked(ctx) {
+            return None;
+        }
+        self.presenter.as_ref().map(|run| run.viewport)
+    }
+
+    /// Consume precisely a fresh modifier-free Escape, whether the toolkit
+    /// routed it as Cancel or egui retained the raw event. Drain both forms
+    /// without acting twice. Do not consume another widget's key early.
+    fn take_presenter_cancel(ctx: &egui::Context) -> bool {
+        let raw = ctx.input_mut(|input| {
+            let Some(index) = input.events.iter().position(|event| {
+                matches!(event, egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none())
+            }) else { return false };
+            input.events.remove(index);
+            true
+        });
+        let intent = pho_ui::runtime::keys::escape_mods(ctx).is_some_and(|mods| mods.is_none())
+            && pho_ui::runtime::keys::with_window_intents(ctx, false, |intents| intents.take(pho_behavior::Intent::Cancel));
+        raw || intent
+    }
+
+    pub(crate) fn finish_presenter_root_escape(&mut self, ctx: &egui::Context, owner: Option<egui::ViewportId>) {
+        if let Some(viewport) = owner
+            && self.presenter_root_escape_owner(ctx) == Some(viewport)
+            && Self::take_presenter_cancel(ctx)
+        {
+            self.close_presenter_viewport(ctx, viewport);
+        }
+    }
+
+    /// Record only root-pass text candidate IDs, never text or focus state.
+    /// Egui may assign focus during end-pass navigation; retaining the
+    /// painted candidate IDs lets the next pass identify that actual owner.
+    /// Replace on each root pass and discard with the Presenter open.
+    pub(crate) fn remember_presenter_root_text_candidates(&mut self, ctx: &egui::Context) {
+        if ctx.viewport_id() == egui::ViewportId::ROOT
+            && let Some(run) = &mut self.presenter
+        {
+            // Code and Visual use the custom LineEditor, whose interactive
+            // widget has TextEditState but does not set egui's text flag.
+            // Admit only the exact active source ID if painted as a live
+            // candidate this pass; a cached or hidden editor cannot own it.
+            let source_id =
+                self.editor_id.as_ref().and_then(|(path, id)| self.session.active_document().filter(|doc| &doc.path == path).map(|_| *id));
+            run.root_text_candidates.clear();
+            ctx.memory(|memory| {
+                run.root_text_candidates.extend(
+                    memory
+                        .focus_candidates()
+                        .iter()
+                        .filter(|candidate| candidate.text || Some(candidate.id) == source_id)
+                        .map(|candidate| candidate.id),
+                )
+            });
+        }
+    }
+
+    /// A focused owned child has separate input authority. Its explicit
+    /// Escape may close only that Presenter even while root is confirming a
+    /// dirty release. It cannot answer or cancel the root confirmation.
+    pub(crate) fn presenter_child_keys(&mut self, ctx: &egui::Context, viewport: egui::ViewportId) {
+        if ctx.viewport_id() != viewport || self.presenter.as_ref().is_none_or(|run| run.viewport != viewport) {
+            return;
+        }
+        if !self.presenter_matches_accepted() || Self::take_presenter_cancel(ctx) {
+            self.close_presenter_viewport(ctx, viewport);
+            return;
+        }
+        self.presenter_page_keys(ctx);
+    }
+
+    /// Existing page keys: arrows/Page keys/Space move, Home/End jump.
+    /// Root Escape is handled exclusively in the post-controls arbiter.
+    pub(crate) fn presenter_page_keys(&mut self, ctx: &egui::Context) {
+        if !self.presenter_matches_accepted() {
             self.stop_presenting(ctx);
             return;
-        } else if key(egui::Key::ArrowRight) || key(egui::Key::PageDown) || key(egui::Key::Space) {
+        }
+        if self.lifecycle_blocked() {
+            self.refresh_slide_notes();
+            return;
+        }
+        let key = |key: egui::Key| ctx.input(|input| input.key_pressed(key));
+        if key(egui::Key::ArrowRight) || key(egui::Key::PageDown) || key(egui::Key::Space) {
             self.pdf.next_page();
         } else if key(egui::Key::ArrowLeft) || key(egui::Key::PageUp) {
             self.pdf.previous_page();
@@ -905,7 +1195,7 @@ impl PhoTypesetApp {
     /// pending/failed load, or an edit waiting for that check through the
     /// session's current SyncTeX index.
     fn presenter_notes_allowed(&self) -> bool {
-        self.presenting
+        self.presenter_matches_accepted()
             && self.pending_pdf_load.is_none()
             && self.pdf_load_notice.is_none()
             && self.pdf_session_built

@@ -1633,7 +1633,7 @@ fn pdf_validator_reports_rule_counts_and_input_errors() {
 
 #[test]
 fn presenter_uses_a_separate_viewport_and_renders_without_a_pdf() {
-    assert_ne!(crate::pdf_pane::presenter_viewport_id(), egui::ViewportId::ROOT);
+    assert_ne!(crate::pdf_pane::presenter_viewport_id(1), egui::ViewportId::ROOT);
     let ctx = crate::fonts::test_context();
     let mut pane = crate::pdf::PdfPane::new();
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| pane.present(ui, Some("Notes"), Some((1, 2))));
@@ -10296,7 +10296,8 @@ fn pdf_preview_presenter_notes_require_the_accepted_built_generation() {
     wait_build(&mut app);
     wait_pdf_preview(&mut app);
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
-    app.presenting = true; // only the local notes controller, no native viewport.
+    app.start_presenting(&ctx); // actual accepted Presenter controller, no native viewport.
+    assert!(app.presenter_open_id().is_some());
     let a = anchor(&app);
     app.pdf.set_view_anchor_for_test(a);
     app.refresh_slide_notes();
@@ -10668,3 +10669,619 @@ mod visual_asset;
 #[cfg(target_os = "linux")]
 #[path = "tests_visual_asset_edit.rs"]
 mod visual_asset_edit;
+
+/// Actual local test PDF bytes, no compiler or native display required.
+fn presenter_fixture(label: &str) -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), label).unwrap();
+    std::fs::write(root.path().join("main.pdf"), synthetic_text_preview_pdf(label)).unwrap();
+    root
+}
+
+fn presenter_test_app(root: &std::path::Path) -> (tempfile::TempDir, PhoTypesetApp) {
+    let state = tempfile::tempdir().unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(state.path().join("recovery"));
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.into(), None, false));
+    app.pane_layout = PaneLayout::EditorOnly;
+    wait_pdf_preview(&mut app);
+    assert!(app.current_pdf_key().is_some() && !app.build_trusted);
+    (state, app)
+}
+
+#[test]
+fn presenter_dirty_cancel_and_approved_project_switch_discard_late_pdf() {
+    assert!(i18n::set_language("en"));
+    let a = presenter_fixture("PROJECTA");
+    let b = presenter_fixture("PROJECTB");
+    let (_state, mut app) = presenter_test_app(a.path());
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PROJECTA");
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let old = app.presenter_open_id().unwrap();
+    let old_generation = app.presenter_accepted_generation().unwrap();
+    let old_fingerprint = app.loaded_pdf_fingerprint.clone();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "This PDF was found on disk"));
+    assert!(app.presenter_open_id() == Some(old));
+
+    app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"dirty "})).unwrap();
+    let dirty = app.session.active_document().unwrap().text.clone();
+    let revision = app.session.revision();
+    let release = Release::Open { root: b.path().into(), main: None };
+    app.request_release(&ctx, release.clone());
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+    frames.step(&mut app, vec![]);
+    assert!(app.pending.is_none());
+    assert_eq!(app.presenter_open_id(), Some(old));
+    assert_eq!(app.presenter_accepted_generation(), Some(old_generation));
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, dirty);
+    assert!(app.session.active_document().unwrap().dirty);
+
+    // Escape belongs to the dirty-release modal, not also to Presenter.
+    app.request_release(&ctx, release.clone());
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![]);
+    let escape = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    frames.step(&mut app, vec![]);
+    assert!(app.pending.is_none());
+    assert_eq!(app.presenter_open_id(), Some(old));
+    assert_eq!(app.session.active_document().unwrap().text, dirty);
+
+    // Queue a different accepted candidate under A but do not allow it to
+    // publish; approving the actual switch must end ownership before B loads.
+    app.pdf.pause_load_for_test(true);
+    let late = synthetic_text_preview_pdf("LATEPROJECTA");
+    let a_pdf = a.path().join("main.pdf");
+    std::fs::write(&a_pdf, &late).unwrap();
+    app.load_pdf();
+    assert!(app.pending_pdf_load.is_some());
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Showing the previous PDF preview."));
+    assert_eq!(app.presenter_accepted_generation(), Some(old_generation));
+    assert_eq!(app.loaded_pdf_fingerprint, old_fingerprint);
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PROJECTA");
+    app.request_release(&ctx, release);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Discard"));
+    assert!(app.presenter_open_id().is_none());
+    assert!(app.slide_notes.is_none() && app.slide_overlay.is_none());
+    assert!(app.pending_pdf_load.is_some());
+    assert!(app.pdf.page_count() == 0);
+    app.pdf.pause_load_for_test(false);
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PROJECTB");
+    assert!(app.presenter_open_id().is_none());
+    app.start_presenting(&ctx);
+    let new = app.presenter_open_id().unwrap();
+    assert_ne!(old, new);
+    frames.step(&mut app, vec![]);
+    app.close_presenter_viewport(&ctx, old);
+    assert_eq!(app.presenter_open_id(), Some(new), "delayed old close cannot close B");
+    assert!(!app.session.active_document().unwrap().dirty && !app.build_trusted);
+    assert_eq!(std::fs::read(&a_pdf).unwrap(), late);
+    assert_eq!(std::fs::read_to_string(a.path().join("main.tex")).unwrap(), "PROJECTA");
+    assert_eq!(std::fs::read_to_string(b.path().join("main.tex")).unwrap(), "PROJECTB");
+}
+
+#[test]
+fn presenter_accepted_replacement_same_project_and_failed_or_cancelled_load() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("FIRSTPDF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    let path = root.path().join("main.pdf");
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let id = app.presenter_open_id().unwrap();
+    let generation = app.presenter_accepted_generation().unwrap();
+    frames.step(&mut app, vec![]);
+
+    app.pdf.pause_load_for_test(true);
+    let second = synthetic_text_preview_pdf("SECONDPDF");
+    std::fs::write(&path, &second).unwrap();
+    app.load_pdf();
+    assert_eq!(app.presenter_accepted_generation(), Some(generation));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Showing the previous PDF preview."));
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "FIRSTPDF");
+    assert_eq!(app.presenter_status_for_test(), Some("Showing the previous PDF preview."));
+    app.cancel_pending_pdf_load();
+    assert_eq!(app.presenter_open_id(), Some(id));
+    assert_eq!(app.presenter_status_for_test(), Some("Showing the previous PDF preview."));
+    app.stop_presenting(&ctx);
+    app.start_presenting(&ctx);
+    assert!(app.presenter_open_id().is_none(), "no fresh open after cancelled replacement");
+    app.pdf.pause_load_for_test(false);
+    app.load_pdf();
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "SECONDPDF");
+    app.start_presenting(&ctx);
+    let current = app.presenter_open_id().unwrap();
+    let generation = app.presenter_accepted_generation().unwrap();
+    assert_ne!(current, id);
+    frames.step(&mut app, vec![]);
+
+    std::fs::write(&path, b"invalid PDF").unwrap();
+    app.load_pdf();
+    wait_pdf_preview(&mut app);
+    assert!(app.pdf_load_notice.is_some());
+    assert_eq!(app.presenter_open_id(), Some(current));
+    assert_eq!(app.presenter_accepted_generation(), Some(generation));
+    assert_eq!(app.presenter_status_for_test(), Some("Showing the previous PDF preview."));
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "SECONDPDF");
+
+    let third = synthetic_text_preview_pdf("THIRDPDF");
+    std::fs::write(&path, &third).unwrap();
+    app.load_pdf();
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.presenter_open_id(), Some(current), "same verified project may follow accepted replacement");
+    assert_ne!(app.presenter_accepted_generation(), Some(generation));
+    assert_eq!(app.presenter_accepted_generation(), Some(app.pdf.display_generation()));
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "THIRDPDF");
+    assert!(app.presenter_status_for_test().is_some_and(|warning| warning.contains("found on disk")));
+    assert!(!app.build_trusted && !app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read(&path).unwrap(), third);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "FIRSTPDF");
+}
+
+#[test]
+fn presenter_dashboard_main_change_history_and_owned_close() {
+    let root = presenter_fixture("ONE");
+    let alt = root.path().join("alt.tex");
+    std::fs::write(&alt, "TWO").unwrap();
+    std::fs::write(root.path().join("alt.pdf"), synthetic_text_preview_pdf("TWO")).unwrap();
+    let (_state, mut app) = presenter_test_app(root.path());
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let first = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    // A failed open does not revoke healthy current context.
+    let invalid = tempfile::tempdir().unwrap();
+    assert!(!app.open_project(invalid.path().into(), None, false));
+    assert_eq!(app.presenter_open_id(), Some(first));
+
+    // Verify actual context-free invalidation queues only the owned submitted
+    // viewport; a new explicit open and a late old close cannot alias it.
+    app.invalidate_presenter();
+    assert_eq!(app.presenter_close_pending, Some(first));
+    app.start_presenting(&ctx);
+    let second = app.presenter_open_id().unwrap();
+    assert_ne!(first, second);
+    app.close_presenter_viewport(&ctx, first);
+    assert_eq!(app.presenter_open_id(), Some(second));
+    frames.step(&mut app, vec![]);
+    assert!(app.presenter_close_pending.is_none());
+
+    app.request_release(&ctx, Release::Dashboard);
+    assert!(app.presenter_open_id().is_none());
+    assert_eq!(app.screen, Screen::Dashboard);
+    app.return_to_editor();
+    assert!(app.presenter_open_id().is_none());
+    app.start_presenting(&ctx);
+    frames.step(&mut app, vec![]);
+    app.open_history();
+    assert!(app.history_view.is_some() && app.presenter_open_id().is_none());
+    app.history_view = None;
+    frames.step(&mut app, vec![]);
+
+    app.start_presenting(&ctx);
+    let main_one = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    app.request_release(&ctx, Release::Open { root: root.path().into(), main: Some("alt.tex".into()) });
+    assert!(app.presenter_open_id().is_none());
+    wait_pdf_preview(&mut app);
+    assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "TWO");
+    assert_eq!(app.session.project().unwrap().main_relative(), "alt.tex");
+    app.start_presenting(&ctx);
+    assert_ne!(app.presenter_open_id().unwrap(), main_one);
+    // Closing the last active project tab returns to Dashboard and ends Present.
+    let index = app.open_projects.iter().position(|entry| entry.root == app.session.project().unwrap().root()).unwrap();
+    app.close_project_tab(&ctx, index);
+    assert!(app.presenter_open_id().is_none() && app.screen == Screen::Dashboard);
+    assert_eq!(std::fs::read_to_string(alt).unwrap(), "TWO");
+}
+
+#[test]
+fn presenter_root_navigation_and_dirty_native_quit_cancel() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("QUITSOURCE");
+    std::fs::write(root.path().join("main.pdf"), synthetic_preview_pdf(3)).unwrap();
+    let (_state, mut app) = presenter_test_app(root.path());
+    let ctx = host_context();
+    let mut frame = eframe::Frame::_new_kittest();
+    let step = |app: &mut PhoTypesetApp, input: egui::RawInput, frame: &mut eframe::Frame| {
+        let mut output = ctx.run_ui(input, |ui| {
+            app.logic(ui.ctx(), frame);
+            app.ui(ui, frame);
+        });
+        output.textures_delta.clear();
+        output
+    };
+    let input = |key, pressed| egui::RawInput {
+        events: vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE }],
+        ..Default::default()
+    };
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    step(&mut app, egui::RawInput::default(), &mut frame);
+    assert_eq!(app.pdf.presenter_anchor().unwrap().0, 1);
+    step(&mut app, input(egui::Key::PageDown, true), &mut frame);
+    step(&mut app, input(egui::Key::PageDown, false), &mut frame);
+    assert_eq!(app.pdf.presenter_anchor().unwrap().0, 2, "one root page key, not a duplicate embedded callback");
+    step(&mut app, input(egui::Key::Home, true), &mut frame);
+    step(&mut app, input(egui::Key::Home, false), &mut frame);
+    assert_eq!(app.pdf.presenter_anchor().unwrap().0, 1);
+
+    app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"dirty "})).unwrap();
+    let before = app.session.active_document().unwrap().text.clone();
+    let mut close = egui::RawInput::default();
+    close.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().events.push(egui::ViewportEvent::Close);
+    let output = step(&mut app, close, &mut frame);
+    assert!(output.viewport_output[&egui::ViewportId::ROOT].commands.contains(&egui::ViewportCommand::CancelClose));
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    step(&mut app, egui::RawInput::default(), &mut frame);
+    step(&mut app, input(egui::Key::Escape, true), &mut frame);
+    step(&mut app, input(egui::Key::Escape, false), &mut frame);
+    step(&mut app, egui::RawInput::default(), &mut frame);
+    assert!(app.pending.is_none() && !app.quit_approved);
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    assert_eq!(app.session.active_document().unwrap().text, before);
+
+    // Free the restored editor/text focus deliberately. A root text field
+    // owns its Escape; an otherwise free root retains the Presenter stop.
+    ctx.memory_mut(|memory| memory.stop_text_input());
+    step(&mut app, egui::RawInput::default(), &mut frame);
+    assert_eq!(app.presenter_root_escape_owner(&ctx), Some(owned));
+    step(&mut app, input(egui::Key::Escape, true), &mut frame);
+    step(&mut app, input(egui::Key::Escape, false), &mut frame);
+    assert!(app.presenter_open_id().is_none());
+    app.start_presenting(&ctx);
+    step(&mut app, egui::RawInput::default(), &mut frame);
+    assert!(app.presenter_open_id().is_some());
+    app.request_release(&ctx, Release::Quit);
+    assert!(app.pending.is_some());
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Continue);
+    assert!(app.quit_approved && app.presenter_open_id().is_none());
+    assert!(app.slide_notes.is_none() && app.slide_overlay.is_none());
+    assert!(!app.build_trusted);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "QUITSOURCE");
+}
+
+#[test]
+fn presenter_root_escape_does_not_spill_from_settings_palette_or_text_edit() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("FOCUSPROOF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.line_editor = None;
+    app.editor_mode = EditorMode::Source;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    let key = |pressed, modifiers| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers };
+    let focus = |id| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+
+    // An actual focused Settings control (and its dropdown) gets its Escape.
+    app.open_settings(&ctx, dialogs::SettingsTab::Editor);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let combo = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::ComboBox && node.label() == Some("Editor font size"))
+        .expect("Settings font-size control")
+        .0;
+    frames.step(&mut app, focus(combo));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(
+        ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())) == Some(combo)
+            || pho_ui::runtime::focus::focused_rec(&ctx)
+                .is_some_and(|rec| rec.stop.id.accesskit_id() == combo || rec.stop.root.accesskit_id() == combo),
+        "the actual Settings control must have focus"
+    );
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+    frames.step(&mut app, feedback_click(&tree, egui::Role::ComboBox, "Editor font size"));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![key(true, egui::Modifiers::NONE)]);
+    frames.step(&mut app, vec![key(false, egui::Modifiers::NONE)]);
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    if app.settings_dialog.is_some() {
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, feedback_click(&tree, egui::Role::Button, "Cancel"));
+        frames.step(&mut app, vec![]);
+    }
+    assert!(app.settings_dialog.is_none());
+    assert_eq!(app.presenter_open_id(), Some(owned));
+
+    // The real palette's text-input focus also owns Escape; it closes the
+    // palette only, not the Presenter already open underneath.
+    app.palette.open();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let palette_field =
+        tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::TextInput && node.label() == Some("Command palette")).expect("palette input").0;
+    frames.step(&mut app, focus(palette_field));
+    frames.step(&mut app, vec![]);
+    assert!(
+        ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())) == Some(palette_field)
+            || pho_ui::runtime::focus::focused_rec(&ctx)
+                .is_some_and(|rec| rec.stop.id.accesskit_id() == palette_field || rec.stop.root.accesskit_id() == palette_field),
+        "the actual palette input must have focus"
+    );
+    assert!(ctx.text_edit_focused() || pho_ui::runtime::focus::focused_rec(&ctx).is_some_and(|rec| rec.stop.text));
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+    frames.step(&mut app, vec![key(true, egui::Modifiers::NONE)]);
+    frames.step(&mut app, vec![key(false, egui::Modifiers::NONE)]);
+    frames.step(&mut app, vec![]);
+    assert!(!app.palette.is_open());
+    assert_eq!(app.presenter_open_id(), Some(owned));
+
+    // Actual raw egui source TextEdit, independent of Settings/palette.
+    let id = app.editor_id.as_ref().expect("real editor").1;
+    ctx.memory_mut(|memory| memory.request_focus(id));
+    frames.step(&mut app, vec![]);
+    assert!(ctx.text_edit_focused() && ctx.memory(|memory| memory.has_focus(id)));
+    assert!(ctx.memory(|memory| memory.focus_candidates().iter().any(|candidate| candidate.id == id && candidate.text)));
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+    frames.step(&mut app, vec![key(true, egui::Modifiers::NONE)]);
+    frames.step(&mut app, vec![key(false, egui::Modifiers::NONE)]);
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    // Egui surrendered the raw TextEdit before App::ui. The previous-pass
+    // proof must protect only that Escape, not a subsequent free root key.
+    assert!(!ctx.text_edit_focused());
+    assert_eq!(app.presenter_root_escape_owner(&ctx), Some(owned));
+
+    // A modified root Escape is not a close. A fresh plain Escape with no
+    // focus owner retains the existing explicit root stop action.
+    frames.step_with(&mut app, vec![key(true, egui::Modifiers::SHIFT)], egui::Modifiers::SHIFT);
+    frames.step_with(&mut app, vec![key(false, egui::Modifiers::SHIFT)], egui::Modifiers::NONE);
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    ctx.memory_mut(|memory| memory.stop_text_input());
+    frames.step(&mut app, vec![key(true, egui::Modifiers::NONE)]);
+    frames.step(&mut app, vec![key(false, egui::Modifiers::NONE)]);
+    assert!(app.presenter_open_id().is_none());
+    assert!(!app.session.active_document().unwrap().dirty && !app.build_trusted && !app.autosave);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "FOCUSPROOF");
+}
+
+fn presenter_default_editor_escape_keeps_owned_open(mode: EditorMode, label: &str) {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture(label);
+    let (_state, mut app) = presenter_test_app(root.path());
+    // The production constructor selects LineEditor for Code; Visual runs
+    // on the same custom widget type, not the raw TextEdit fallback.
+    app.line_editor = Some(line_editor::LineEditor::default());
+    app.editor_mode = mode;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let id = app.editor_id.as_ref().expect("painted source editor").1;
+    assert_eq!(app.editor_mode, mode);
+    assert!(app.line_editor.is_some());
+    assert!(tree.nodes.iter().any(|(node_id, node)| *node_id == id.accesskit_id()
+        && node.role() == egui::Role::MultilineTextInput
+        && node.label() == Some("Source of main.tex")
+        && !node.is_disabled()));
+    // The live custom source ID is a real egui focus candidate, but unlike
+    // the raw TextEdit fallback it does not set the text-candidate flag.
+    assert!(ctx.memory(|memory| memory.focus_candidates().iter().any(|candidate| candidate.id == id && !candidate.text)));
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: id.accesskit_id(),
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    frames.step(&mut app, vec![]);
+    assert!(ctx.memory(|memory| memory.has_focus(id)) && ctx.text_edit_focused(), "real default {mode:?} focus");
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+    let escape = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    assert_eq!(app.presenter_open_id(), Some(owned), "default {mode:?} Escape must not spill into Presenter");
+    assert!(!ctx.text_edit_focused(), "the editor naturally surrendered focus");
+    assert_eq!(app.presenter_root_escape_owner(&ctx), Some(owned), "the prior ID must not block a fresh free Escape");
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    assert!(app.presenter_open_id().is_none());
+    assert!(!app.session.active_document().unwrap().dirty && !app.autosave && !app.build_trusted && !app.session.has_build_worker());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), label);
+}
+
+#[test]
+fn presenter_default_code_editor_escape_keeps_owned_open() {
+    presenter_default_editor_escape_keeps_owned_open(EditorMode::Source, "DEFAULTCODE");
+}
+
+#[test]
+fn presenter_default_visual_editor_escape_keeps_owned_open() {
+    presenter_default_editor_escape_keeps_owned_open(EditorMode::Visual, "DEFAULTVISUAL");
+}
+
+#[test]
+fn presenter_owned_child_cancel_does_not_answer_pending_root_release() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("CHILDPROOF");
+    let (_state, mut app) = presenter_test_app(root.path());
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let key = |modifiers| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers };
+    // A real egui pass with a non-root active viewport id, not the embedded
+    // root fallback. Exercise the actual owned child controller directly.
+    let child_step = |app: &mut PhoTypesetApp, viewport, modifiers, raw_after_route: bool| {
+        let event = key(modifiers);
+        let mut input = egui::RawInput {
+            viewport_id: viewport,
+            events: if raw_after_route {
+                vec![egui::Event::ModifiersChanged(modifiers)]
+            } else {
+                vec![egui::Event::ModifiersChanged(modifiers), event.clone()]
+            },
+            ..Default::default()
+        };
+        input.viewports.insert(viewport, egui::ViewportInfo { parent: Some(egui::ViewportId::ROOT), focused: Some(true), ..Default::default() });
+        crate::fonts::pho_input(&ctx);
+        let mut output = ctx.run_ui(input, |ui| {
+            assert_eq!(ui.ctx().viewport_id(), viewport);
+            if raw_after_route {
+                // Simulate the raw Escape left to egui after toolkit routing.
+                ui.input_mut(|input| input.events.push(event.clone()));
+            }
+            app.presenter_child_keys(ui.ctx(), viewport);
+        });
+        output.textures_delta.clear();
+    };
+    app.start_presenting(&ctx);
+    let stale = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    app.stop_presenting(&ctx);
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    assert_ne!(owned, stale);
+    frames.step(&mut app, vec![]);
+    app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"dirty "})).unwrap();
+    let text = app.session.active_document().unwrap().text.clone();
+    app.request_release(&ctx, Release::Quit);
+    assert!(matches!(app.pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::Release(Release::Quit))));
+
+    child_step(&mut app, stale, egui::Modifiers::NONE, true);
+    assert_eq!(app.presenter_open_id(), Some(owned), "old child Escape cannot close the new owned open");
+    child_step(&mut app, owned, egui::Modifiers::SHIFT, true);
+    assert_eq!(app.presenter_open_id(), Some(owned), "modified child Escape is not a close");
+    child_step(&mut app, owned, egui::Modifiers::NONE, false);
+    assert!(app.presenter_open_id().is_none(), "owned child Cancel closes only its own window with root pending");
+    assert!(matches!(app.pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::Release(Release::Quit))));
+    assert!(!app.quit_approved);
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
+
+    // Also cover the raw fallback after toolkit routing, under the same
+    // independent child authority and pending root decision.
+    app.start_presenting(&ctx);
+    let next = app.presenter_open_id().unwrap();
+    frames.step(&mut app, vec![]);
+    app.request_release(&ctx, Release::Quit);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Unsaved changes"));
+    child_step(&mut app, next, egui::Modifiers::NONE, true);
+    assert!(app.presenter_open_id().is_none());
+    assert!(matches!(app.pending.as_ref().map(|p| &p.confirmation), Some(Confirmation::Release(Release::Quit))));
+    assert!(!app.quit_approved);
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
+    assert_eq!(app.session.active_document().unwrap().text, text);
+    assert!(app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "CHILDPROOF");
+    assert!(!app.build_trusted && !app.session.has_build_worker());
+}
+
+#[test]
+fn presenter_root_escape_cancels_hosted_ai_result_without_releasing_a5_hold() {
+    assert!(i18n::set_language("en"));
+    let root = presenter_fixture("AGENTPRESENTER");
+    let (_state, mut app) = presenter_test_app(root.path());
+    app.editor_mode = EditorMode::Source;
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    app.start_presenting(&ctx);
+    let owned = app.presenter_open_id().unwrap();
+    let generation = app.presenter_accepted_generation().unwrap();
+    frames.step(&mut app, vec![]);
+    let main = app.session.active_document().unwrap().path.clone();
+    let pdf = root.path().join("main.pdf");
+    let pdf_before = std::fs::read(&pdf).unwrap();
+
+    // Synthetic in-memory prior A5 edit and its actual manual-Save/preview
+    // hold. No provider or command dispatch is requested by this fixture.
+    let held = "held AGENTPRESENTER";
+    app.session
+        .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "AGENTPRESENTER".into(), after: held.into() }])
+        .unwrap();
+    app.hold_agent_changes(std::slice::from_ref(&main));
+    let revision = app.session.revision();
+    app.autosave = true;
+    app.autosave_revision = revision;
+    app.autosave_deadline = Some(Instant::now());
+    let session = AgentSession {
+        feedback_scope: app.review_scope().ok(),
+        prompt: "Synthetic review".into(),
+        files: vec![],
+        stage: AgentStage::Result {
+            summary: "Review synthetic edit".into(),
+            edits: vec![AgentEditRow {
+                id: 0,
+                file: "main.tex".into(),
+                old: held.into(),
+                new: "another synthetic edit".into(),
+                reason: "review only".into(),
+                diff: "-held AGENTPRESENTER\n+another synthetic edit".into(),
+                selected: true,
+            }],
+            error: None,
+            proposal: Some("fake-reviewed-proposal-no-provider".into()),
+            result_view: crate::ai_flow::new_preview_view().unwrap(),
+            apply_view: crate::ai_flow::new_preview_view().unwrap(),
+        },
+    };
+    app.agent_result_guard = AgentResultGuard::displayed(&session);
+    app.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(feedback_tree_contains(&tree, "Review synthetic edit"));
+    assert!(
+        tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Apply selected changes") && !node.is_disabled())
+    );
+    assert!(app.host_has_dialog(dialogs::AI_AGENT) && app.agent_result_guard.is_some());
+    assert!(app.presenter_root_escape_owner(&ctx).is_none());
+
+    let escape = |pressed| egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    frames.step(&mut app, vec![]);
+    assert!(!app.host_has_dialog(dialogs::AI_AGENT));
+    assert!(app.agent_result_guard.is_none() && app.agent_undo_view.is_none());
+    assert_eq!(app.presenter_open_id(), Some(owned));
+    assert_eq!(app.presenter_accepted_generation(), Some(generation));
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, held);
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.recovery_autosave.contains(&main) && app.agent_preview_hold.contains(&main) && app.agent_review_stale.contains(&main));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "AGENTPRESENTER");
+    assert_eq!(std::fs::read(&pdf).unwrap(), pdf_before);
+    assert!(!app.session.has_build_worker() && !app.build_trusted);
+
+    // Only another actual free root Escape may close the owned Presenter.
+    assert_eq!(app.presenter_root_escape_owner(&ctx), Some(owned));
+    frames.step(&mut app, vec![escape(true)]);
+    frames.step(&mut app, vec![escape(false)]);
+    assert!(app.presenter_open_id().is_none());
+    assert_eq!(app.session.revision(), revision);
+    assert_eq!(app.session.active_document().unwrap().text, held);
+    assert!(app.session.active_document().unwrap().dirty && app.recovery_autosave.contains(&main));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "AGENTPRESENTER");
+    assert_eq!(std::fs::read(&pdf).unwrap(), pdf_before);
+}
