@@ -31,6 +31,8 @@ mod assist;
 mod bibimport;
 mod completion;
 mod doi;
+#[cfg(test)]
+mod fac1a_baseline;
 mod git;
 mod headings;
 mod history;
