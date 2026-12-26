@@ -20,7 +20,7 @@ use egui::{ColorImage, TextureHandle, TextureId, TextureOptions, Vec2};
 use pho_typeset_build::Toolchain;
 use pho_typeset_engine::{
     Session,
-    asset_boundary::{ExactAssetContext, ExactAssetPin, ExactAssetRequest},
+    asset_boundary::{AssetPreviewBinding, ExactAssetContext, ExactAssetPin, ExactAssetRequest},
 };
 
 /// A picture a folded block can show.
@@ -78,6 +78,9 @@ pub(crate) struct Assets {
     // Keep selected pins through offscreen eviction for this source
     // generation; scrolling back cannot silently re-pin a replaced file.
     exact_pins: HashMap<Asset, ExactAssetPin>,
+    /// A sealed post-Apply selected binding, retained even when offscreen
+    /// or hidden in Code; a missing pin for this identity must not repin.
+    selected_request: Option<ExactAssetRequest>,
     exact_looked: Option<Instant>,
     exact_seen: bool,
 }
@@ -95,6 +98,20 @@ const READABLE: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
 impl Assets {
     pub(crate) fn ready(&self) -> &Ready {
         &self.ready
+    }
+
+    /// Infallible installation of a successful checked edit's sealed
+    /// descriptor, before the next layout or worker can request its scope.
+    pub(crate) fn install_selected_pin(&mut self, binding: AssetPreviewBinding) {
+        let (request, pin, root) = binding.into_parts();
+        self.set_exact_context(Some(request.context.clone()));
+        self.switch_root(Some(&root));
+        self.exact_pins.insert(Asset::ExactGraphic(Box::new(request.clone())), pin);
+        self.selected_request = Some(request);
+    }
+
+    pub(crate) fn selected_request(&self) -> Option<&ExactAssetRequest> {
+        self.selected_request.as_ref()
     }
 
     #[cfg(test)]
@@ -116,6 +133,13 @@ impl Assets {
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn exact_ready_for_test(&self) -> bool {
         self.ready.pictures.keys().any(|asset| matches!(asset, Asset::ExactGraphic(_)))
+    }
+
+    // Exercise immediate layout invalidation independently of the normal
+    // periodic metadata poll, which could otherwise mask a stale galley.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn mark_exact_poll_recent_for_test(&mut self) {
+        self.exact_looked = Some(Instant::now());
     }
 
     #[cfg(all(test, target_os = "linux"))]
@@ -213,6 +237,7 @@ impl Assets {
         self.known.retain(|asset| !matches!(asset, Asset::ExactGraphic(_)));
         self.errors.retain(|asset, _| !matches!(asset, Asset::ExactGraphic(_)));
         self.exact_pins.clear();
+        self.selected_request = None;
         self.exact_context = None;
     }
 
@@ -380,6 +405,43 @@ impl Assets {
         }
     }
 
+    fn switch_root(&mut self, folder: Option<&Path>) {
+        if self.root.as_deref() != folder {
+            let draining_exact = self.job.take().and_then(|job| {
+                job.cancel.store(true, Ordering::Relaxed);
+                // Exact decoding can be non-preemptible after the bounded
+                // read. Retain the receiver across root changes until it
+                // exits; never launch another decoder while it is draining.
+                matches!(job.asset, Asset::ExactGraphic(_)).then_some(job)
+            });
+            let wanted = self.wanted.iter().cloned().collect();
+            // Exact handles belong to their source generation, not the
+            // legacy folder cache. In particular a transferred selected
+            // pin must survive the first folder reset even if requested
+            // before the initial renderer update. A changed generation
+            // has already retired its handles via set_exact_context.
+            let exact_pins = std::mem::take(&mut self.exact_pins);
+            let selected_request = self.selected_request.take();
+            let errors: HashMap<_, _> =
+                std::mem::take(&mut self.errors).into_iter().filter(|(asset, _)| matches!(asset, Asset::ExactGraphic(_))).collect();
+            let known = errors.keys().cloned().collect();
+            *self = Self {
+                root: folder.map(Path::to_path_buf),
+                ready: Ready { generation: self.ready.generation + 1, ..Ready::default() },
+                math_key: self.math_key,
+                exact_context: self.exact_context.clone(),
+                exact_seen: self.exact_seen,
+                job: draining_exact,
+                exact_pins,
+                selected_request,
+                errors,
+                known,
+                ..Self::default()
+            };
+            self.request(wanted);
+        }
+    }
+
     /// Collects a finished job and starts the next one. `folder` is the main file's folder;
     /// formulas run only with `compile` (builds approved), `start` gives their toolchain and macros.
     pub(crate) fn update(
@@ -390,26 +452,7 @@ impl Assets {
         session: &mut Session,
         start: impl FnOnce(&mut Session) -> (Toolchain, String),
     ) {
-        if self.root.as_deref() != folder {
-            let draining_exact = self.job.take().and_then(|job| {
-                job.cancel.store(true, Ordering::Relaxed);
-                // Exact decoding can be non-preemptible after the bounded
-                // read. Retain the receiver across root changes until it
-                // exits; never launch another decoder while it is draining.
-                matches!(job.asset, Asset::ExactGraphic(_)).then_some(job)
-            });
-            let wanted = self.wanted.iter().cloned().collect();
-            *self = Self {
-                root: folder.map(Path::to_path_buf),
-                ready: Ready { generation: self.ready.generation + 1, ..Ready::default() },
-                math_key: self.math_key,
-                exact_context: self.exact_context.clone(),
-                exact_seen: self.exact_seen,
-                job: draining_exact,
-                ..Self::default()
-            };
-            self.request(wanted);
-        }
+        self.switch_root(folder);
         if let Some(folder) = folder {
             self.look_at_figures(folder);
         }
@@ -485,6 +528,10 @@ impl Assets {
             Asset::ExactGraphic(request) => {
                 let pin = if let Some(pin) = self.exact_pins.get(&asset) {
                     session.verify_exact_graphic(request, pin).map(|()| pin.clone())
+                } else if self.selected_request.as_ref() == Some(request.as_ref()) {
+                    // A committed explicit choice cannot silently acquire
+                    // another descriptor, even for a plain path.
+                    Err(std::io::Error::other("selected figure pin unavailable"))
                 } else {
                     let used: usize = self
                         .exact_pins

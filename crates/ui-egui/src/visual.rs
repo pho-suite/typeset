@@ -653,6 +653,10 @@ pub(crate) struct Scan {
     /// Strict exact scopes only for ordinary Graphic folds already rendered
     /// by the legacy parser; detokenize anchors remain pathless.
     pub exact_assets: std::collections::BTreeMap<usize, pho_typeset_engine::asset_boundary::VisualAssetScope>,
+    /// Checked image-path affordances only when the active root-main
+    /// context enables R2b. Detokenize lines remain pathless unless an
+    /// explicit selected renderer binding is installed.
+    pub asset_actions: std::collections::BTreeMap<usize, pho_typeset_engine::asset_boundary::VisualAssetScope>,
     pub edit_source_digest: Option<String>,
     pub lines: Vec<LineInfo>,
     pub title: Option<String>,
@@ -668,7 +672,13 @@ impl Scan {
     }
 
     pub(crate) fn has_edit_action(&self, line: usize) -> bool {
-        self.table_actions.contains_key(&line) || self.caption_actions.contains_key(&line)
+        self.edit_action_count(line) != 0
+    }
+
+    pub(crate) fn edit_action_count(&self, line: usize) -> usize {
+        usize::from(self.table_actions.contains_key(&line))
+            + usize::from(self.caption_actions.contains_key(&line))
+            + usize::from(self.asset_actions.contains_key(&line))
     }
 
     pub(crate) fn info(&self, line: usize) -> LineInfo {
@@ -891,6 +901,12 @@ fn graphic_path(code: &str) -> Option<String> {
 /// It is conservative: a block folds only when it stands on lines of its own and its end is found
 /// (nested blocks of the same kind counted); anything else stays as written.
 pub(crate) fn scan_latex(text: &str) -> Scan {
+    scan_latex_asset_actions(text, false)
+}
+
+/// The application opts into the checked path affordances only for the
+/// supported current root-main source. Existing callers retain legacy folds.
+pub(crate) fn scan_latex_asset_actions(text: &str, asset_actions: bool) -> Scan {
     let lines: Vec<&str> = text.split('\n').collect();
     let codes: Vec<String> = lines.iter().map(|line| code_of(line)).collect();
     let mut scan = Scan { lines: vec![LineInfo::default(); lines.len()], ..Scan::default() };
@@ -1058,6 +1074,9 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
                     && exact.next().is_none()
                 {
                     scan.exact_assets.insert(line, asset.clone());
+                    if asset_actions {
+                        scan.asset_actions.insert(line, asset.clone());
+                    }
                 }
                 continue;
             }
@@ -1088,7 +1107,28 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
         }
         scan.folds.extend(anchors);
         scan.folds.sort_by_key(|fold| fold.lines.start);
-        if !scan.table_actions.is_empty() || !scan.caption_actions.is_empty() || !scan.exact_assets.is_empty() {
+        if asset_actions {
+            let mut pathless = Vec::new();
+            for asset in assets.iter().filter(|asset| asset.detokenized) {
+                let Ok(line) = offsets.binary_search(&asset.graphic_line.start) else { continue };
+                if asset.graphic_line.end != offsets[line] + lines[line].len() || scan.info(line).verbatim {
+                    continue;
+                }
+                if let Some(index) = scan.fold_of(line) {
+                    if !matches!(scan.folds[index].kind, FoldKind::CaptionGraphic) || scan.folds[index].lines != (line..line + 1) {
+                        continue;
+                    }
+                } else {
+                    // A supported standalone detokenize can acquire its
+                    // explicit control without an implicit asset request.
+                    pathless.push(Fold { lines: line..line + 1, kind: FoldKind::CaptionGraphic });
+                }
+                scan.asset_actions.insert(line, asset.clone());
+            }
+            scan.folds.extend(pathless);
+            scan.folds.sort_by_key(|fold| fold.lines.start);
+        }
+        if !scan.table_actions.is_empty() || !scan.caption_actions.is_empty() || !scan.exact_assets.is_empty() || !scan.asset_actions.is_empty() {
             scan.edit_source_digest = Some(pho_typeset_engine::review_exchange::source_digest(text.as_bytes()));
         }
     }

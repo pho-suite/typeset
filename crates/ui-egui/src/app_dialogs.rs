@@ -712,6 +712,9 @@ impl PhoTypesetApp {
         if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_CAPTION) {
             self.session.cancel_caption_edit();
         }
+        if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_ASSET) {
+            self.session.cancel_asset_edit();
+        }
     }
 
     pub(crate) fn apply_file_action(&mut self, mut state: FileActionState) {
@@ -1283,6 +1286,86 @@ impl PhoTypesetApp {
                     Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
                 }
             }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualAssetSelect(mut stamp, path, filter)) => {
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_asset_edit();
+                    self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+                    return;
+                }
+                match self.session.select_asset_edit(&mut stamp, &path) {
+                    Ok(token) => self.show_visual_asset_modal(stamp, Some(token), filter),
+                    Err(error) => {
+                        self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())]));
+                        // A matching failed choice rotated the view and
+                        // released the previous pin; a stale stamp cannot
+                        // reopen or displace a newer dialog.
+                        self.show_visual_asset_modal(stamp, None, filter);
+                    }
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualAssetClear(mut stamp, token, filter)) => {
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_asset_edit();
+                    return;
+                }
+                match self.session.clear_asset_selection(&mut stamp, &token) {
+                    Ok(()) => self.show_visual_asset_modal(stamp, None, filter),
+                    Err(error) => self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::VisualAssetApply(stamp, token)) => {
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_asset_edit();
+                    self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+                    return;
+                }
+                match self.session.apply_asset_edit(&stamp, &token) {
+                    Ok(Some(outcome)) => {
+                        let path = outcome.receipt.path().to_owned();
+                        let was_excluded = !self.recovery_autosave.insert(path.clone());
+                        let scope = outcome.receipt.after_scope().clone();
+                        self.asset_undo = Some(AssetUndo { receipt: outcome.receipt, was_excluded });
+                        // Install the same sealed selected descriptor before
+                        // any re-layout/new exact worker; no post-Apply repin.
+                        self.visual_assets.install_selected_pin(outcome.preview);
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_asset_scope(&scope);
+                        self.notify(i18n::t("Image path updated. Save explicitly."));
+                    }
+                    Ok(None) => {
+                        self.open_visual_asset_scope(stamp.scope());
+                        self.notify(i18n::t("Image path is unchanged."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoVisualAsset(stamp)) => {
+                let Some(AssetUndo { receipt, was_excluded }) = self.asset_undo.clone() else {
+                    self.notify_error(i18n::t("The image change can no longer be undone."));
+                    return;
+                };
+                if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+                    self.session.cancel_asset_edit();
+                    self.notify_error(i18n::t("The image change can no longer be undone."));
+                    return;
+                }
+                match self.session.undo_asset_edit(&stamp, &receipt) {
+                    Ok(()) => {
+                        let path = receipt.path().to_owned();
+                        if !was_excluded || self.session.active_document().is_some_and(|doc| !doc.dirty) {
+                            self.recovery_autosave.remove(&path);
+                        }
+                        let scope = receipt.before_scope().clone();
+                        self.asset_undo = None;
+                        self.reset_editor_after_disk_change(ctx, path.clone());
+                        self.relocate_comment_anchors(&[path]);
+                        self.open_visual_asset_scope(&scope);
+                        self.notify(i18n::t("Undid image change."));
+                    }
+                    Err(error) => self.notify_error(i18n::tf("Image change refused: {error}", &[("error", &error.to_string())])),
+                }
+            }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameHeading { start, end, original, title }) => {
                 match self
                     .session
@@ -1732,6 +1815,7 @@ impl PhoTypesetApp {
                     self.review.invalidate();
                 }
                 Some(dialogs::VISUAL_CAPTION) => self.session.cancel_caption_edit(),
+                Some(dialogs::VISUAL_ASSET) => self.session.cancel_asset_edit(),
                 Some(dialogs::TEMPLATE) => self.template_open = false,
                 Some(dialogs::SYMBOL) => self.symbol_open = false,
                 Some(dialogs::ABOUT) => self.about_open = false,

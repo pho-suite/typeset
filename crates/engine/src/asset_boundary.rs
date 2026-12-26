@@ -1,6 +1,6 @@
-//! FP4b2-R2a internal, read-only authority for an already-rendered ordinary
-//! graphic in the direct root-main LaTeX context. No path replacement,
-//! import, save, compiler, new JSON/MCP command or asset lookup fallback.
+//! FP4b2 internal exact thumbnail authority and metadata-only chosen pin
+//! transfer in the direct root-main LaTeX context. Source edits remain in the
+//! checked transaction boundary; no import, save, compiler or lookup fallback.
 use crate::{FileKind, Session, review_exchange::source_digest, table_boundary::VisualEditActivation};
 use std::{io, ops::Range, sync::atomic::AtomicBool};
 
@@ -45,6 +45,50 @@ fn unavailable() -> io::Error {
 pub struct ExactAssetPin {
     #[cfg(target_os = "linux")]
     inner: std::sync::Arc<linux::PinnedAsset>,
+    explicit_selected: bool,
+}
+
+/// A metadata-only selected descriptor held privately until the checked
+/// source transaction succeeds. No method exposes its bytes to the dialog.
+pub(crate) struct ChosenAssetPin {
+    request: ExactAssetRequest,
+    pin: ExactAssetPin,
+    root: std::path::PathBuf,
+}
+
+/// Sealed transfer of the exact same selected descriptor and its new source
+/// binding. Only a successful checked edit can create one.
+pub struct AssetPreviewBinding {
+    request: ExactAssetRequest,
+    pin: ExactAssetPin,
+    root: std::path::PathBuf,
+}
+
+impl AssetPreviewBinding {
+    pub fn into_parts(self) -> (ExactAssetRequest, ExactAssetPin, std::path::PathBuf) {
+        (self.request, self.pin, self.root)
+    }
+}
+
+impl ChosenAssetPin {
+    pub(crate) fn verify(&self, session: &Session, expected: &ExactAssetRequest) -> io::Result<()> {
+        if &self.request != expected {
+            return Err(unavailable());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.pin.inner.verify_session(session, expected)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = session;
+            Err(unavailable())
+        }
+    }
+
+    pub(crate) fn into_binding(self) -> AssetPreviewBinding {
+        AssetPreviewBinding { request: self.request, pin: self.pin, root: self.root }
+    }
 }
 
 impl Session {
@@ -62,7 +106,6 @@ impl Session {
     /// exact lexical scope; no repeated lex of identical bytes on a poll.
     fn exact_asset_current(&self, request: &ExactAssetRequest) -> bool {
         self.exact_graphic_context_enabled()
-            && !request.scope.detokenized
             && self.revision() == request.context.revision
             && self.visual_edit_activation() == request.context.activation
             && self.active_document().is_some_and(|doc| {
@@ -75,12 +118,15 @@ impl Session {
     /// Pin precisely the indexed file selected by the original rendered
     /// line. The returned token can only read that descriptor.
     pub fn pin_exact_graphic(&self, request: &ExactAssetRequest) -> io::Result<ExactAssetPin> {
-        if !self.exact_asset_current(request) || self.active_document().is_none_or(|doc| !visual_asset_scopes(&doc.text).contains(&request.scope)) {
+        if request.scope.detokenized
+            || !self.exact_asset_current(request)
+            || self.active_document().is_none_or(|doc| !visual_asset_scopes(&doc.text).contains(&request.scope))
+        {
             return Err(unavailable());
         }
         #[cfg(target_os = "linux")]
         {
-            linux::pin(self, request).map(|inner| ExactAssetPin { inner: std::sync::Arc::new(inner) })
+            linux::pin(self, request).map(|inner| ExactAssetPin { inner: std::sync::Arc::new(inner), explicit_selected: false })
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -91,7 +137,7 @@ impl Session {
     /// Current source and indexed file membership are checked again before
     /// the exact worker result can enter the texture cache.
     pub fn verify_exact_graphic(&self, request: &ExactAssetRequest, pin: &ExactAssetPin) -> io::Result<()> {
-        if !self.exact_asset_current(request) {
+        if !self.exact_asset_current(request) || (request.scope.detokenized && !pin.explicit_selected) {
             return Err(unavailable());
         }
         #[cfg(target_os = "linux")]
@@ -106,7 +152,52 @@ impl Session {
     }
 }
 
+impl Session {
+    /// Bounded in-memory indexed names compatible with the original wrapper.
+    /// Never pin, open, or decode the listed asset entries.
+    pub(crate) fn indexed_asset_choices(&self, scope: &VisualAssetScope) -> io::Result<Vec<String>> {
+        if !self.exact_graphic_context_enabled() {
+            return Err(unavailable());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            linux::choices(self, scope)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = scope;
+            Err(unavailable())
+        }
+    }
+
+    /// Only the checked asset-selection boundary calls this with the exact
+    /// prospective scope/revision/digest after verifying the source stamp.
+    /// No live-source request can render this private token yet.
+    pub(crate) fn pin_chosen_asset(&self, request: &ExactAssetRequest) -> io::Result<ChosenAssetPin> {
+        if !self.exact_graphic_context_enabled() {
+            return Err(unavailable());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let inner = linux::pin(self, request)?;
+            let root = self.project.as_ref().ok_or_else(unavailable)?.root().to_owned();
+            Ok(ChosenAssetPin { request: request.clone(), root, pin: ExactAssetPin { inner: std::sync::Arc::new(inner), explicit_selected: true } })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = request;
+            Err(unavailable())
+        }
+    }
+}
+
 impl ExactAssetPin {
+    /// Sealed explicit-choice bit, used only to route the text-only anchor
+    /// through the exact worker after a checked Apply.
+    pub fn is_explicit_selected(&self) -> bool {
+        self.explicit_selected
+    }
+
     /// Worker-side bounded positional read of the same pinned regular
     /// descriptor, with exact path/stamp checks before and after.
     pub fn read_bytes(&self, cancelled: &AtomicBool) -> io::Result<Vec<u8>> {
@@ -217,21 +308,53 @@ mod linux {
         assert!(require_identity_disjoint(&project, &target, &private, |_, _| Err(unavailable())).is_err());
     }
 
+    fn public_asset_path(relative: &Path) -> bool {
+        !relative.components().any(|part| {
+            !matches!(part, Component::Normal(name)
+            if name.to_str().is_some_and(|part| !part.starts_with('.')
+                && !matches!(part.to_ascii_lowercase().as_str(), "target" | "node_modules" | "_minted")))
+        }) && !relative.file_name().and_then(OsStr::to_str).is_none_or(pho_typeset_project::is_build_artifact)
+            && relative
+                .extension()
+                .and_then(OsStr::to_str)
+                .is_some_and(|ext| matches!(ext, "png" | "jpg" | "jpeg" | "pdf" | "PNG" | "JPG" | "JPEG" | "PDF"))
+    }
+
+    pub(super) fn choices(session: &Session, scope: &VisualAssetScope) -> io::Result<Vec<String>> {
+        let project = session.project.as_ref().ok_or_else(unavailable)?;
+        // Fail closed for the list without exposing private names, while
+        // a current source-only Undo remains available in its dialog.
+        if project_private_overlap(session, project.root(), project.root()).is_err() {
+            return Ok(Vec::new());
+        }
+        let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+        for file in project.files() {
+            *counts.entry(file.relative.as_str()).or_default() += 1;
+        }
+        let mut choices = Vec::new();
+        for file in project.files() {
+            if file.kind != FileKind::Image
+                || !crate::structures::figure_asset::candidate_compatible(scope, &file.relative)
+                || !public_asset_path(Path::new(&file.relative))
+                || file.path != project.root().join(&file.relative)
+                || session.last_good_pdf().is_some_and(|pdf| pdf == file.path)
+            {
+                continue;
+            }
+            if counts.get(file.relative.as_str()) == Some(&1) {
+                choices.push(file.relative.clone());
+            }
+        }
+        choices.sort_unstable();
+        Ok(choices)
+    }
+
     fn indexed_path(session: &Session, request: &ExactAssetRequest) -> io::Result<PathBuf> {
         let project = session.project.as_ref().ok_or_else(unavailable)?;
         let relative = Path::new(&request.scope.path);
         // The lexical parser already proved safe spelling. Retain an
         // independent explicit index/ignored-path boundary for the reader.
-        if relative.components().any(|part| {
-            !matches!(part, Component::Normal(name)
-            if name.to_str().is_some_and(|part| !part.starts_with('.')
-                && !matches!(part.to_ascii_lowercase().as_str(), "target" | "node_modules" | "_minted")))
-        }) || relative.file_name().and_then(OsStr::to_str).is_none_or(pho_typeset_project::is_build_artifact)
-            || relative
-                .extension()
-                .and_then(OsStr::to_str)
-                .is_none_or(|ext| !matches!(ext, "png" | "jpg" | "jpeg" | "pdf" | "PNG" | "JPG" | "JPEG" | "PDF"))
-        {
+        if !public_asset_path(relative) {
             return Err(unavailable());
         }
         let expected = project.root().join(relative);

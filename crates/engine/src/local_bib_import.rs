@@ -670,7 +670,7 @@ impl Session {
         self.bibliography = bibliography;
         self.last_transaction = None;
         self.last_structured_transaction = None;
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.revision = self.revision.wrapping_add(1);
         self.checked_reference_bibliography = Some(self.revision);
         self.recovery_dirty = true;

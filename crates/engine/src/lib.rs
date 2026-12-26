@@ -136,6 +136,7 @@ enum StructuredTransactionKind {
     RawTable(u64),
     CheckedTable(u64),
     CheckedCaption(u64),
+    CheckedAsset(u64),
 }
 
 /// Which compiler a build asks for; `Retex` is opt-in and has no fallback.
@@ -264,6 +265,7 @@ pub struct Session {
     review_root_pin: Option<fs::File>,
     structured_epoch: Arc<()>,
     caption_grant: Option<Arc<()>>,
+    asset_modal: Option<table_boundary::AssetModalAuthority>,
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
     search_job: Option<search::SearchJob>,
@@ -335,6 +337,7 @@ impl Default for Session {
             review_root_pin: None,
             structured_epoch: Arc::new(()),
             caption_grant: None,
+            asset_modal: None,
             last_delta: None,
             search_job: None,
             search_worker: None,
@@ -665,7 +668,7 @@ impl Session {
         };
         self.recovery_dirty = true;
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         Ok(json!({ "cursor": start + replacement.chars().count(), "path": path }))
     }
 
@@ -1312,7 +1315,7 @@ impl Session {
             self.refresh_bibliography();
         }
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         warning
     }
 
@@ -1748,7 +1751,7 @@ impl Session {
         doc.dirty = true;
         self.recovery_dirty = true;
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         Ok(new_cursor)
     }
 
@@ -1793,7 +1796,7 @@ impl Session {
     fn set_active_with_epoch(&mut self, active: Option<usize>) {
         if self.active != active {
             self.structured_epoch = Arc::new(());
-            self.caption_grant = None;
+            self.invalidate_structured_modal_grants();
         }
         self.active = active;
     }
@@ -1828,6 +1831,7 @@ impl Session {
             self.last_transaction = None;
             self.last_structured_transaction = None;
             self.caption_grant = None;
+            self.asset_modal = None;
         }
         let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
         let refresh_checked_bib = removed_reference
@@ -1837,13 +1841,13 @@ impl Session {
             self.local_reference = None;
             self.last_transaction = None;
             self.last_structured_transaction = None;
-            self.caption_grant = None;
+            self.invalidate_structured_modal_grants();
             if let Some(recovery) = &mut self.recovery {
                 recovery.finish_reference_checkpoint();
             }
         }
         self.structured_epoch = Arc::new(());
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -1916,7 +1920,7 @@ impl Session {
         self.project = Some(project);
         self.documents = vec![Document { path, relative, original: text.clone(), text, dirty: false }];
         self.structured_epoch = Arc::new(());
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.active = Some(0);
         self.toolchain = None;
         self.engine = None;
@@ -1937,7 +1941,7 @@ impl Session {
         self.last_delta = None;
         self.last_transaction = None;
         self.last_structured_transaction = None;
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.last_review_receipt = None;
         self.local_reference = None;
         self.checked_reference_bibliography = None;
@@ -2009,13 +2013,13 @@ impl Session {
             }
         }
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.recovery_dirty = true;
         let count = edits.len();
         self.last_delta = Some(Transaction { edits: edits.clone(), revision: self.revision });
         self.last_transaction = Some(Transaction { edits, revision: self.revision });
         self.last_structured_transaction = None;
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.last_review_receipt = None;
         if refresh_indexes {
             self.refresh_labels();
@@ -2025,7 +2029,7 @@ impl Session {
     }
 
     /// Revert the last generic transaction when no later edit has happened; buffers stay dirty.
-    /// Checked table/caption edits require their kind-specific receipt, even after a context or revision change.
+    /// Checked table/caption/asset edits require their kind-specific receipt, even after a context or revision change.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
         if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedTable(revision))
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
@@ -2036,6 +2040,11 @@ impl Session {
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
         {
             return Err(EngineError::Io("use Undo caption edit for the checked caption transaction".into()));
+        }
+        if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedAsset(revision))
+            if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
+        {
+            return Err(EngineError::Io("use Undo image change for the checked asset transaction".into()));
         }
         self.undo_last_transaction_inner(self.last_structured_transaction != Some(StructuredTransactionKind::RawTable(self.revision)))
     }
@@ -2063,7 +2072,7 @@ impl Session {
         }
         let Some(transaction) = self.last_transaction.take() else { return Err(EngineError::Io("no transaction to undo".into())) };
         self.last_structured_transaction = None;
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.last_review_receipt = None;
         for edit in &transaction.edits {
             if let Some(document) = self.documents.iter_mut().find(|document| document.path == edit.path) {
@@ -2072,7 +2081,7 @@ impl Session {
             }
         }
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.recovery_dirty = true;
         let count = transaction.edits.len();
         let inverse: Vec<BufferEdit> = transaction
@@ -2106,7 +2115,7 @@ impl Session {
         document.original.clone_from(&text);
         document.text = text;
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.refresh_labels();
         self.refresh_bibliography();
         Ok(true)
@@ -2134,7 +2143,7 @@ impl Session {
         document.text = disk;
         document.dirty = false;
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         self.recovery_dirty = true;
         self.refresh_labels();
         self.refresh_bibliography();
@@ -2228,7 +2237,7 @@ impl Session {
         document.original.clone_from(&document.text);
         self.recovery_dirty = true;
         self.revision = self.revision.wrapping_add(1);
-        self.caption_grant = None;
+        self.invalidate_structured_modal_grants();
         if refresh_bib {
             self.refresh_bibliography();
         } else {
@@ -2402,7 +2411,7 @@ impl Session {
             self.synctex = None;
             self.last_transaction = None;
             self.last_structured_transaction = None;
-            self.caption_grant = None;
+            self.invalidate_structured_modal_grants();
             self.last_review_receipt = None;
             self.last_delta = None;
             self.bib_usage_files.clear();
@@ -2414,7 +2423,7 @@ impl Session {
                 }
             }
             self.revision = self.revision.wrapping_add(1);
-            self.caption_grant = None;
+            self.invalidate_structured_modal_grants();
             self.recovery_dirty = true;
             recovery_warning = self.checkpoint_recovery().err().map(|error| error.to_string());
             recovery_refreshed = self.recovery.is_some() && recovery_warning.is_none();
@@ -2567,7 +2576,7 @@ impl Session {
             document.dirty = true;
             self.recovery_dirty = true;
             self.revision = self.revision.wrapping_add(1);
-            self.caption_grant = None;
+            self.invalidate_structured_modal_grants();
         }
     }
 
@@ -3006,7 +3015,7 @@ impl Session {
                 if removed_reference {
                     self.last_transaction = None;
                     self.last_structured_transaction = None;
-                    self.caption_grant = None;
+                    self.invalidate_structured_modal_grants();
                     if let Some(recovery) = &mut self.recovery {
                         recovery.finish_reference_checkpoint();
                     }
@@ -4439,7 +4448,7 @@ impl Session {
                     document.dirty = true;
                     self.recovery_dirty = true;
                     self.revision = self.revision.wrapping_add(1);
-                    self.caption_grant = None;
+                    self.invalidate_structured_modal_grants();
                 }
                 Ok(json!({ "count": count, "cursor": range.map(|(start, _)| start + replacement.chars().count()) }))
             }
@@ -4609,7 +4618,7 @@ impl Session {
                     (offset + text.chars().count(), document.path.clone())
                 };
                 self.revision = self.revision.wrapping_add(1);
-                self.caption_grant = None;
+                self.invalidate_structured_modal_grants();
                 self.recovery_dirty = true;
                 Ok(json!({ "offset": new_offset, "path": path }))
             }

@@ -1,4 +1,4 @@
-//! FP4b2 exact path grammar and test-only future byte patch for
+//! FP4b2 exact path grammar and checked prospective byte patch for
 //! one *candidate physical line*. It is NOT a document-context scanner.
 //! The shared FP4b1 lexical owner must first prove that this exact line
 //! is a direct graphic in the document body or a supported simple figure.
@@ -7,7 +7,6 @@
 
 use std::ops::Range;
 
-#[cfg(test)]
 const MAX_SOURCE_BYTES: usize = 256 * 1024;
 const MAX_LINE_BYTES: usize = 4096;
 const MAX_PATH_BYTES: usize = 1024;
@@ -21,13 +20,11 @@ enum Spelling {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Error {
+pub(crate) enum Error {
     TooLarge,
-    #[cfg(test)]
     InvalidOffset,
     UnsupportedLine,
     UnsafePath,
-    #[cfg(test)]
     StaleSource,
 }
 
@@ -158,7 +155,6 @@ pub(crate) fn runtime_scopes(source: &str) -> Vec<crate::asset_boundary::VisualA
 /// Inert candidate, chosen by the exact reviewed command byte offset.
 /// Whole-source equality can reject a stale patch but cannot establish
 /// document identity, lexical context, asset existence or authority.
-#[cfg(test)]
 struct CandidatePath {
     source: String,
     command_start: usize,
@@ -166,13 +162,11 @@ struct CandidatePath {
     spelling: Spelling,
 }
 
-#[cfg(test)]
 struct PathPatch {
     before: String,
     after: Option<String>,
 }
 
-#[cfg(test)]
 impl CandidatePath {
     fn at(source: &str, command_start: usize) -> Result<Self, Error> {
         if source.len() > MAX_SOURCE_BYTES {
@@ -232,7 +226,6 @@ impl CandidatePath {
     }
 }
 
-#[cfg(test)]
 impl PathPatch {
     /// Pure equality check returning candidate bytes only. No source edit,
     /// Undo, Save, recovery checkpoint or file action is performed.
@@ -244,9 +237,63 @@ impl PathPatch {
     }
 }
 
+/// Test and runtime candidate spelling share the same original wrapper.
+pub(crate) fn candidate_compatible(scope: &crate::asset_boundary::VisualAssetScope, path: &str) -> bool {
+    portable_path(path, if scope.detokenized { Spelling::Detokenize } else { Spelling::Literal })
+}
+
+/// Recheck complete original and prospective direct lexical ownership and
+/// exact physical path span. No file selection or source mutation here.
+pub(crate) fn runtime_plan(
+    source: &str,
+    expected: &crate::asset_boundary::VisualAssetScope,
+    replacement: &str,
+) -> Result<Option<(String, crate::asset_boundary::VisualAssetScope)>, Error> {
+    if !runtime_scopes(source).contains(expected) {
+        return Err(Error::StaleSource);
+    }
+    let candidate = CandidatePath::at(source, expected.command_start)?;
+    if candidate.path != expected.path_range
+        || (candidate.spelling == Spelling::Detokenize) != expected.detokenized
+        || candidate.path() != expected.path
+    {
+        return Err(Error::StaleSource);
+    }
+    let Some(after) = candidate.preview_patch(&expected.path, replacement)?.finish_exact(source)? else { return Ok(None) };
+    let next = runtime_scopes(&after).into_iter().find(|scope| scope.command_start == expected.command_start).ok_or(Error::UnsupportedLine)?;
+    if next.graphic_line != (expected.graphic_line.start..expected.graphic_line.end - expected.path_range.len() + replacement.len())
+        || next.path_range != (expected.path_range.start..expected.path_range.start + replacement.len())
+        || next.detokenized != expected.detokenized
+        || next.path != replacement
+    {
+        return Err(Error::UnsupportedLine);
+    }
+    Ok(Some((after, next)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asset_edit_runtime_plan_preserves_scope_and_refuses_ambiguous_context() {
+        let line = "  \\includegraphics[width=3cm]{\\detokenize{figs/old.png}} % giữ nguyên\r\n";
+        let source = format!("Tiếng Việt\r\n{line}{line}");
+        let scopes = runtime_scopes(&source);
+        assert_eq!(scopes.len(), 2);
+        let old = &scopes[1];
+        let replacement = "figs/new name.PNG";
+        let (after, scope) = runtime_plan(&source, old, replacement).unwrap().unwrap();
+        assert_eq!(after, format!("{}{}{}", &source[..old.path_range.start], replacement, &source[old.path_range.end..]));
+        assert_eq!(scope.graphic_line.end, old.graphic_line.end - old.path_range.len() + replacement.len());
+        assert_eq!(scope.path_range.start, old.path_range.start);
+        assert_eq!(runtime_scopes(&after)[0], scopes[0]);
+        assert!(runtime_plan(&source, old, &old.path).unwrap().is_none());
+        assert!(runtime_plan(&source, &scope, replacement).is_err());
+        assert!(runtime_plan(&source, old, "../outside.png").is_err());
+        let wrapped = format!("\\begin{{center}}\r\n{line}\\end{{center}}\r\n");
+        assert!(runtime_scopes(&wrapped).is_empty());
+    }
 
     #[test]
     fn accepted_explicit_extensions_and_exact_path_spelling() {
