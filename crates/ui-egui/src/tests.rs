@@ -4881,6 +4881,7 @@ fn fp6_fake_send_frame(
             }
             pho_ui::dialog::DialogResult::Cancel => (), // queued cancellation of the replaced host
             pho_ui::dialog::DialogResult::Ok(other) => panic!("unexpected dialog action: {}", other.key()),
+            _ => panic!("unknown dialog result"),
         }
     }
     (tree, sent)
