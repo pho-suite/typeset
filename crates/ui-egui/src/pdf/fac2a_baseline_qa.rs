@@ -622,9 +622,21 @@ fn fac2a_actual_explicit_checked_retry_recovers_renderer_without_file_taint() {
     assert_eq!(app.current_pdf_key().as_ref(), Some(&original));
     assert_eq!(app.pdf_freshness, freshness);
     assert!(app.can_export_preview() && !app.pdf_publication_unverified());
-    let first = app_frame(&mut app, &ctx, &mut frame, vec![]);
-    let live = app_frame(&mut app, &ctx, &mut frame, vec![]);
-    let retry = retry_button(&live).or_else(|| retry_button(&first)).expect("actual explicit existing Retry button");
+    // Require the enabled node from the actual latest live frame;
+    // a sizing-frame or stale earlier node is not click authority.
+    let mut retry = None;
+    for _ in 0..4 {
+        let live = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        retry = live
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Retry PDF preview") && !node.is_disabled())
+            .map(|(id, _)| *id);
+        if retry.is_some() {
+            break;
+        }
+    }
+    let retry = retry.expect("actual explicit enabled Retry button in current frame");
     assert!(app.pending_pdf_load.is_none(), "retired renderer never automatically reloads");
     let _ = app_frame(
         &mut app,
@@ -632,7 +644,8 @@ fn fac2a_actual_explicit_checked_retry_recovers_renderer_without_file_taint() {
         &mut frame,
         vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
             action: egui::accesskit::Action::Click,
-            target: retry,
+            target_node: retry,
+            target_tree: egui::accesskit::TreeId::ROOT,
             data: None,
         })],
     );
