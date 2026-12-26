@@ -285,7 +285,7 @@ fn a5_actual_held_first_frame_no_asset_or_math_input_and_main_other_tab() {
     app.session
         .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: BASE.into(), after: WITH_FIGURE.into() }])
         .unwrap();
-    let prior = app.hold_agent_changes(&[main.clone()]);
+    let prior = app.hold_agent_changes(std::slice::from_ref(&main));
     app.reset_editor_after_disk_change(&ctx, main.clone());
     assert!(graphic_cancel.load(Ordering::Relaxed) && caret_cancel.load(Ordering::Relaxed) && designer_cancel.load(Ordering::Relaxed));
     let _ = graphic_tx.send(Ok(egui::ColorImage::new([4, 4], vec![theme::ink(255); 16])));
@@ -362,7 +362,7 @@ fn a5_actual_clean_undo_keeps_preview_hold_until_verified_dirty_save() {
     app.session
         .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: BASE.into(), after: WITH_FIGURE.into() }])
         .unwrap();
-    let prior = app.hold_agent_changes(&[main.clone()]);
+    let prior = app.hold_agent_changes(std::slice::from_ref(&main));
     // Separate synthetic exact-current Undo integration. No tab change;
     // engine-owned checked receipts and actual dirty/open restore are tested in engine.
     app.session.undo_last_transaction().unwrap();
@@ -398,7 +398,7 @@ fn a5_nonmain_hold_keeps_unrelated_math_cache_and_restores_prior_exclusion() {
     app.session.set_active(0);
     app.activate_document();
     app.recovery_autosave.insert(other.clone());
-    let prior = app.hold_agent_changes(&[other.clone()]);
+    let prior = app.hold_agent_changes(std::slice::from_ref(&other));
     assert_eq!(prior, vec![(other.clone(), true)]);
     let formula = crate::visual::scan_latex(BASE)
         .folds
@@ -569,7 +569,7 @@ fn a5_nonunicode_canonical_root_exact_hold_autosave_unrelated_positive() {
     app.session
         .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "Main".into(), after: "AI held".into() }])
         .unwrap();
-    app.hold_agent_changes(&[main.clone()]);
+    app.hold_agent_changes(std::slice::from_ref(&main));
     app.session.open_file(root.join("other.tex")).unwrap();
     app.session.active_document_mut().unwrap().text = "Ordinary saved".into();
     let index = app.session.active_index().unwrap();
@@ -610,7 +610,7 @@ fn a5_recovery_discard_retains_live_ai_hold_and_unrelated_autosave() {
     app.session
         .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "disk".into(), after: "AI held".into() }])
         .unwrap();
-    app.hold_agent_changes(&[main.clone()]);
+    app.hold_agent_changes(std::slice::from_ref(&main));
     let ctx = host_context();
     app.confirm(&ctx, Confirmation::RecoverDrafts);
     app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Save);
@@ -637,7 +637,7 @@ fn a5_unrelated_build_after_clean_hold_and_restored_dirty_batch_no_build() {
     let ctx = host_context();
     let other = root.path().join("other.tex");
     app.session.open_file(&other).unwrap();
-    app.hold_agent_previews(&[other.clone()]); // clean Undo preview hold
+    app.hold_agent_previews(std::slice::from_ref(&other)); // clean Undo preview hold
     app.session.set_active(0);
     app.session.active_document_mut().unwrap().text = "ordinary A".into();
     app.session.mark_dirty(0);
@@ -686,7 +686,7 @@ fn a5_legacy_anchor_timer_keeps_affected_metadata_after_apply_undo_and_save() {
         app.session
             .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "Quote".into(), after: "Prefix Quote".into() }])
             .unwrap();
-        let prior = app.hold_agent_changes(&[main.clone()]);
+        let prior = app.hold_agent_changes(std::slice::from_ref(&main));
         let mut frames = Frames::new(&ctx);
         app.comments_revision = app.session.revision();
         app.comments_due = Some(Instant::now());
