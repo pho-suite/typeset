@@ -586,7 +586,7 @@ impl LineEditor {
             }
             if self.exact_graphics != opts.exact_graphics {
                 self.exact_graphics.clone_from(&opts.exact_graphics);
-                for line in self.scan.exact_assets.keys() {
+                for line in self.scan.exact_assets.keys().chain(self.scan.asset_actions.keys()) {
                     if let Some(slot) = self.galleys.get_mut(*line) {
                         *slot = None;
                     }

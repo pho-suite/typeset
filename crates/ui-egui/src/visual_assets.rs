@@ -135,6 +135,13 @@ impl Assets {
         self.ready.pictures.keys().any(|asset| matches!(asset, Asset::ExactGraphic(_)))
     }
 
+    // Exercise immediate layout invalidation independently of the normal
+    // periodic metadata poll, which could otherwise mask a stale galley.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn mark_exact_poll_recent_for_test(&mut self) {
+        self.exact_looked = Some(Instant::now());
+    }
+
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn legacy_graphic_for_test(&self) -> bool {
         self.wanted.iter().any(|asset| matches!(asset, Asset::Graphic(_)))

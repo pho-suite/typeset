@@ -312,3 +312,40 @@ fn visual_asset_edit_standalone_anchor_context_filter_and_cancel() {
     assert!(buttons(&tree, "Change image").is_empty());
     assert!(!app.visual_assets.has_graphic_request());
 }
+
+#[test]
+fn visual_asset_edit_selected_detokenize_picture_leaves_first_new_revision_frame() {
+    assert!(i18n::set_language("en"));
+    let original = "\\begin{document}\n\\includegraphics{\\detokenize{figs/old.png}}\n\\end{document}\n";
+    let (root, _private, mut app) = fixture(original);
+    let ctx = host_context();
+    let mut frames = Frames::sized(&ctx, vec2(900.0, 700.0));
+    let scope = &visual_asset_scopes(original)[0];
+    let tree = step(&mut frames, &mut app);
+    frames.step(&mut app, action(buttons(&tree, "Change image")[0].0, Action::Click));
+    let tree = step(&mut frames, &mut app);
+    frames.step(&mut app, action(node(&tree, egui::Role::ListItem, CHOSEN), Action::Click));
+    let tree = step(&mut frames, &mut app);
+    frames.step(&mut app, action(node(&tree, egui::Role::Button, i18n::t("Apply")), Action::Click));
+    let tree = step(&mut frames, &mut app);
+    frames.step(&mut app, action(node(&tree, egui::Role::Button, i18n::t("Cancel")), Action::Click));
+    wait_picture(&mut frames, &mut app);
+    assert!(app.visual_editor.exact_picture_block_for_test());
+    assert!(app.visual_assets.selected_request().is_some());
+    let text = splice(original, scope, CHOSEN);
+    let revision = app.session.revision();
+    assert_eq!(app.session.active_document().unwrap().text, text);
+    // Identical bytes, genuinely new Session revision. Suppress the normal
+    // periodic check via a recent-poll marker so only first-frame cache
+    // retirement (not a later asynchronous check) can satisfy this proof.
+    app.visual_assets.mark_exact_poll_recent_for_test();
+    app.session.mark_dirty(app.session.active_index().unwrap());
+    assert_ne!(app.session.revision(), revision);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.session.active_document().unwrap().text, text);
+    assert!(!app.visual_editor.exact_picture_block_for_test());
+    assert!(!app.visual_assets.exact_ready_for_test());
+    assert!(app.visual_assets.selected_request().is_none());
+    assert!(!app.visual_assets.has_graphic_request());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), original);
+}
