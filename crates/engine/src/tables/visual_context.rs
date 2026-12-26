@@ -64,7 +64,8 @@ fn known_control(source: &str, token: &tex_lexer::Token) -> bool {
         // Known complete single-argument controls, including simple display
         // formatting. Unknown commands, definitions, input, grouping,
         // conditionals, catcodes and terminators fail closed.
-        "\\documentclass" | "\\usepackage" | "\\caption" | "\\cite" | "\\includegraphics" => known_arguments(source, token.end, 1, true, true),
+        "\\documentclass" | "\\usepackage" => known_arguments(source, token.end, 1, false, true),
+        "\\caption" | "\\cite" | "\\includegraphics" => known_arguments(source, token.end, 1, true, true),
         "\\section" | "\\subsection" | "\\subsubsection" | "\\paragraph" | "\\chapter" | "\\part" => {
             known_arguments(source, token.end, 1, true, true)
         }
@@ -76,6 +77,65 @@ fn known_control(source: &str, token: &tex_lexer::Token) -> bool {
         | "\\bottomrule" | "\\&" | "\\%" | "\\#" | "\\_" | "\\{" | "\\}" | "\\$" | "\\ " => true,
         _ => false,
     }
+}
+
+// The shared lexer masks literal/math spans for structural scanning. Its
+// recovery-oriented spans are not necessarily complete editable context:
+// verify the exact inert wrapper here, not an optimistic token kind.
+fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
+    let raw = &source[token.start..token.end];
+    if let Some(rest) = raw.strip_prefix("\\verb") {
+        let rest = rest.strip_prefix('*').unwrap_or(rest);
+        let Some(delimiter) = rest.chars().next() else { return false };
+        let contents = &rest[delimiter.len_utf8()..];
+        return !delimiter.is_whitespace() && contents.ends_with(delimiter) && !contents.contains(['\r', '\n']);
+    }
+    let Some((name, _)) = raw.strip_prefix("\\begin{").and_then(|tail| tail.split_once('}')) else { return false };
+    if name == "alltt" || !own_line_prefix(source, token.start) {
+        return false;
+    }
+    let opening = format!("\\begin{{{name}}}");
+    let closing = format!("\\end{{{name}}}");
+    let Some(close) = raw.len().checked_sub(closing.len()).map(|at| token.start + at) else { return false };
+    if !raw.ends_with(&closing) || !own_line_prefix(source, close) || !own_line_suffix(source, token.end) {
+        return false;
+    }
+    let Some((arguments, _)) = source[token.start + opening.len()..].split_once('\n') else { return false };
+    let arguments = horizontal(arguments);
+    if name == "minted" {
+        let Some(language) = arguments.strip_prefix('{').and_then(|tail| tail.strip_suffix('}')) else { return false };
+        if language.is_empty() || !language.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'+')) {
+            return false;
+        }
+    } else if !arguments.is_empty() {
+        // Listings options can enable active TeX. No options are assumed inert.
+        return false;
+    }
+    close > token.start + opening.len() + arguments.len() && raw.contains('\n')
+}
+
+fn safe_literal_math(raw: &str) -> bool {
+    let body = if raw.starts_with("$$") {
+        raw.strip_prefix("$$").and_then(|rest| rest.strip_suffix("$$"))
+    } else {
+        raw.strip_prefix('$').and_then(|rest| rest.strip_suffix('$'))
+    };
+    body.is_some_and(|body| !body.trim().is_empty() && !body.contains(['$', '{', '}', '#', '%', '\\', '&', '\r', '\n']))
+}
+
+fn safe_direct_wrapper(source: &str, token: &tex_lexer::Token, env: &str) -> bool {
+    if !own_line_prefix(source, token.start) {
+        return false;
+    }
+    if env == "document" || token.kind == TokenKind::EnvironmentEnd {
+        return own_line_suffix(source, token.end);
+    }
+    let suffix = horizontal(source[token.end..].split('\n').next().unwrap_or_default());
+    suffix.is_empty()
+        || suffix
+            .strip_prefix('[')
+            .and_then(|tail| tail.strip_suffix(']'))
+            .is_some_and(|placement| !placement.is_empty() && placement.bytes().all(|byte| matches!(byte, b'h' | b't' | b'b' | b'p' | b'H' | b'!')))
 }
 
 fn direct_starts(source: &str, lexed: &tex_lexer::Lexed) -> Option<BTreeSet<usize>> {
@@ -122,6 +182,9 @@ fn direct_starts(source: &str, lexed: &tex_lexer::Lexed) -> Option<BTreeSet<usiz
                     | "enumerate" | "description" | "quote" | "quotation" => (),
                     _ => return None,
                 }
+                if matches!(env, "document" | "table" | "table*") && !safe_direct_wrapper(source, token, env) {
+                    return None;
+                }
                 let allowed_parent = match stack.as_slice() {
                     [] => document_count == 0,
                     ["document"] | ["document", "table"] => document_count == 1,
@@ -138,13 +201,12 @@ fn direct_starts(source: &str, lexed: &tex_lexer::Lexed) -> Option<BTreeSet<usiz
                 if braces != 0 || brackets != 0 || stack.pop() != Some(env) {
                     return None;
                 }
+                if matches!(env, "document" | "table" | "table*") && !safe_direct_wrapper(source, token, env) {
+                    return None;
+                }
             }
-            // Literal spans are inert for direct-table identity. alltt is not
-            // literal TeX; do not treat it as an inert environment here.
-            TokenKind::Verbatim if source[token.start..token.end].starts_with("\\begin{alltt}") => return None,
-            // An opaque math span is not a source context authority. Accept
-            // ordinary literal math only, not hidden active commands.
-            TokenKind::Math(_) if source[token.start..token.end].contains('\\') => return None,
+            TokenKind::Verbatim if !safe_literal(source, token) => return None,
+            TokenKind::Math(_) if !safe_literal_math(&source[token.start..token.end]) => return None,
             _ => (),
         }
     }
@@ -267,6 +329,11 @@ mod tests {
             format!("\\section\n{TABLE}"),
             format!("\\documentclass{{article}}\n{TABLE}\n\\begin{{document}}\n\\end{{document}}"),
             format!("raw ^^ marker\n{TABLE}"),
+            format!("\\verb|unclosed\n{TABLE}"),
+            format!("\\begin{{lstlisting}}[escapeinside=xx]\ntext\n\\end{{lstlisting}}\n{TABLE}"),
+            format!("\\begin{{verbatim}} trailing\ntext\n\\end{{verbatim}}\n{TABLE}"),
+            format!("$x{{$\n{TABLE}"),
+            format!("\\begin{{document}} trailing\n{TABLE}\n\\end{{document}}"),
             format!("\\begin{{document}}\n{TABLE}"),
             format!("\\begin{{unknown}}\n{TABLE}\n\\end{{unknown}}"),
         ] {
@@ -282,5 +349,7 @@ mod tests {
         let float =
             format!("\\begin{{document}}\n\\begin{{table}}[ht]\n\\centering\n{TABLE}\n\\caption{{Sample}}\n\\end{{table}}\n\\end{{document}}");
         assert_eq!(extents(&float).len(), 1);
+        let inert = format!("\\verb|literal|\n$1+2$\n\\begin{{verbatim}}\ntext\n\\end{{verbatim}}\n{TABLE}");
+        assert_eq!(extents(&inert).len(), 1);
     }
 }
