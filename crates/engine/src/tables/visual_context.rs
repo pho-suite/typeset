@@ -88,10 +88,14 @@ fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
         let rest = rest.strip_prefix('*').unwrap_or(rest);
         let Some(delimiter) = rest.chars().next() else { return false };
         let contents = &rest[delimiter.len_utf8()..];
-        return !delimiter.is_whitespace() && contents.ends_with(delimiter) && !contents.contains(['\r', '\n']);
+        return !delimiter.is_whitespace()
+            && !delimiter.is_alphabetic()
+            && !delimiter.is_control()
+            && contents.ends_with(delimiter)
+            && !contents.contains(['\r', '\n']);
     }
     let Some((name, _)) = raw.strip_prefix("\\begin{").and_then(|tail| tail.split_once('}')) else { return false };
-    if name == "alltt" || !own_line_prefix(source, token.start) {
+    if !matches!(name, "verbatim" | "verbatim*") || !own_line_prefix(source, token.start) {
         return false;
     }
     let opening = format!("\\begin{{{name}}}");
@@ -102,13 +106,9 @@ fn safe_literal(source: &str, token: &tex_lexer::Token) -> bool {
     }
     let Some((arguments, _)) = source[token.start + opening.len()..].split_once('\n') else { return false };
     let arguments = horizontal(arguments);
-    if name == "minted" {
-        let Some(language) = arguments.strip_prefix('{').and_then(|tail| tail.strip_suffix('}')) else { return false };
-        if language.is_empty() || !language.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'+')) {
-            return false;
-        }
-    } else if !arguments.is_empty() {
-        // Listings options can enable active TeX. No options are assumed inert.
+    if !arguments.is_empty() {
+        // Do not accept package listing options or environments that can
+        // enable active TeX, even when their lexer token looks literal.
         return false;
     }
     close > token.start + opening.len() + arguments.len() && raw.contains('\n')
@@ -330,6 +330,12 @@ mod tests {
             format!("\\documentclass{{article}}\n{TABLE}\n\\begin{{document}}\n\\end{{document}}"),
             format!("raw ^^ marker\n{TABLE}"),
             format!("\\verb|unclosed\n{TABLE}"),
+            format!("\\verbatim|prefix|\n{TABLE}"),
+            format!("\\verb*aXa\n{TABLE}"),
+            format!("\\begin{{verbatim}}\ntext \\end{{verbatim}}\n{TABLE}"),
+            format!("\\begin{{verbatim}}\ntext\n{TABLE}"),
+            format!("\\begin{{verbatim}}[active]\ntext\n\\end{{verbatim}}\n{TABLE}"),
+            format!("\\begin{{minted}}{{tex}}\ntext\n\\end{{minted}}\n{TABLE}"),
             format!("\\begin{{lstlisting}}[escapeinside=xx]\ntext\n\\end{{lstlisting}}\n{TABLE}"),
             format!("\\begin{{verbatim}} trailing\ntext\n\\end{{verbatim}}\n{TABLE}"),
             format!("$x{{$\n{TABLE}"),

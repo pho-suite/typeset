@@ -16,6 +16,9 @@ source publication or compiler execution.
   argument line). Direct context is a top-level fragment or a document body,
   optionally within an ordinary table float. The conservative known-control
   allowlist and complete arguments may hide actions in more complex documents.
+  Only complete inline \verb with a nonletter/nonspace delimiter and exact
+  standalone ordinary verbatim/verbatim* without options are treated as inert;
+  package listing environments and ambiguous opaque math fail closed.
   This is lexical eligibility, not a TeX macro evaluator/sandbox.
 - Raw original folded first/last line byte boundaries must match a single engine
   extent, never a rendered text string, table ordinal or cooked row. The action

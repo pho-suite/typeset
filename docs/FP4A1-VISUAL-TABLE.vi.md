@@ -14,7 +14,9 @@ dependency, provider, mạng, quyền, tự ghi source hoặc compile.
   256 KiB, 2.048 backslash, 256 dấu mở/đóng môi trường, dòng đối số 4 KiB.
   Chỉ ngữ cảnh trực tiếp ở fragment hoặc thân document, có thể nằm trong float
   table thường. Danh sách lệnh và đối số bảo thủ có thể ẩn nút với tài liệu
-  phức tạp; đây không phải bộ đánh giá macro/sandbox TeX.
+  phức tạp; chỉ nhận \verb đóng đủ với dấu phân cách không phải chữ/khoảng trắng
+  và verbatim/verbatim* thường, đúng dòng riêng, không tùy chọn. Listing của
+  package/ngữ cảnh toán không rõ bị từ chối. Không phải bộ đánh giá macro/sandbox TeX.
 - Đối chiếu đúng byte nguồn thô của fold với một vùng engine, không dò chuỗi
   hiển thị, thứ tự bảng hoặc ô đã render. ID theo tệp, epoch chọn, revision,
   digest và thế hệ selection. Click thân bảng giữ hành vi cũ; render chỉ
