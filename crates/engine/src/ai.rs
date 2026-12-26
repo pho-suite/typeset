@@ -498,12 +498,16 @@ fn request_http(request: &Request, cancel: &AtomicBool, credential: Option<&str>
 // Redact before clipping: truncating first could expose most of a key
 // that straddles the displayed error limit. Only error text is handled here;
 // the provider's successful reply remains the untrusted model output.
-fn request_failure(detail: &str, credential: Option<&str>) -> String {
+fn redacted_error_detail(detail: &str, credential: Option<&str>) -> String {
     let detail = match credential.filter(|key| !key.is_empty()) {
         Some(key) => std::borrow::Cow::Owned(detail.replace(key, "[redacted]")),
         None => std::borrow::Cow::Borrowed(detail),
     };
-    format!("the AI request failed: {}", clip(&detail, 500))
+    clip(&detail, 500)
+}
+
+fn request_failure(detail: &str, credential: Option<&str>) -> String {
+    format!("the AI request failed: {}", redacted_error_detail(detail, credential))
 }
 
 #[cfg(test)]
@@ -532,7 +536,7 @@ fn parse_response(provider: Provider, text: &str, credential: Option<&str>) -> s
         }
         Provider::Gemini => {
             if let Some(reason) = value.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
-                return Err(format!("the provider blocked the request: {reason}"));
+                return Err(format!("the provider blocked the request: {}", redacted_error_detail(reason, credential)));
             }
             if value["candidates"][0]["finishReason"] == "SAFETY" {
                 return Err("the provider blocked the response".into());
@@ -694,6 +698,24 @@ mod tests {
         let provider_error = json!({"error":{"message":detail}}).to_string();
         assert_eq!(parse_response(Provider::OpenAi, &provider_error, Some(secret)).unwrap_err(), curl_error);
         assert!(request_failure("nothing secret", None).contains("nothing secret"));
+    }
+
+    #[test]
+    fn fp6_gemini_block_reason_redacts_before_clipping() {
+        let secret = "synthetic-private-key";
+        let detail = format!("{}{} again {}", "x".repeat(493), secret, secret);
+        let blocked = json!({"promptFeedback":{"blockReason":detail}}).to_string();
+        assert_eq!(
+            parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(),
+            format!("the provider blocked the request: {}[redact…", "x".repeat(493))
+        );
+        let blocked = json!({"promptFeedback":{"blockReason":format!("{secret}, {secret}")}}).to_string();
+        assert_eq!(
+            parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(),
+            "the provider blocked the request: [redacted], [redacted]"
+        );
+        let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}}).to_string();
+        assert_eq!(parse_response(Provider::Gemini, &blocked, None).unwrap_err(), "the provider blocked the request: SAFETY");
     }
 
     #[test]
