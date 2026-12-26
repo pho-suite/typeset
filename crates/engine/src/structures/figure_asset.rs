@@ -1,12 +1,13 @@
-//! FP4b2 test-only preparation: an exact path grammar and byte patch for
+//! FP4b2 exact path grammar and test-only future byte patch for
 //! one *candidate physical line*. It is NOT a document-context scanner.
 //! The shared FP4b1 lexical owner must first prove that this exact line
 //! is a direct graphic in the document body or a supported simple figure.
-//! The shared FP4a guard must later authorize the current buffer and asset.
+//! The checked asset reader separately authorizes the live context and handle.
 //! No filesystem access, path resolution, renderer or runtime command here.
 
 use std::ops::Range;
 
+#[cfg(test)]
 const MAX_SOURCE_BYTES: usize = 256 * 1024;
 const MAX_LINE_BYTES: usize = 4096;
 const MAX_PATH_BYTES: usize = 1024;
@@ -22,9 +23,11 @@ enum Spelling {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Error {
     TooLarge,
+    #[cfg(test)]
     InvalidOffset,
     UnsupportedLine,
     UnsafePath,
+    #[cfg(test)]
     StaleSource,
 }
 
@@ -76,25 +79,9 @@ fn portable_path(path: &str, spelling: Spelling) -> bool {
     })
 }
 
-// Same narrow lexical width grammar as the FP4b1 figure caption preparation.
-// Integration should share that helper, not introduce a second runtime guard.
-fn decimal(value: &str) -> bool {
-    let mut parts = value.split('.');
-    let first = parts.next().unwrap_or("");
-    let second = parts.next();
-    (!first.is_empty() || second.is_some_and(|part| !part.is_empty()))
-        && first.bytes().all(|byte| byte.is_ascii_digit())
-        && second.is_none_or(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-        && parts.next().is_none()
-}
-
+// Share precisely the same checked width grammar with the caption owner.
 fn simple_width(options: &str) -> bool {
-    let Some(value) = options.strip_prefix("width=") else { return false };
-    if value.len() > 32 {
-        return false;
-    }
-    ["\\linewidth", "\\textwidth"].iter().any(|unit| value.strip_suffix(unit).is_some_and(|number| number.is_empty() || decimal(number)))
-        || ["cm", "mm", "in", "pt"].iter().any(|unit| value.strip_suffix(unit).is_some_and(decimal))
+    super::figure_caption::width(options)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -148,9 +135,30 @@ fn parse_line(line: &str) -> Result<LinePath, Error> {
     Ok(LinePath { command_start, path: start..start + path.len(), spelling })
 }
 
+/// Runtime candidates are derived only from the shared direct document
+/// context, then matched to the original physical line including CR.
+pub(crate) fn runtime_scopes(source: &str) -> Vec<crate::asset_boundary::VisualAssetScope> {
+    super::figure_caption::runtime_asset_lines(source)
+        .into_iter()
+        .filter_map(|line| {
+            let end = line.end + usize::from(source.as_bytes().get(line.end) == Some(&b'\n'));
+            let parsed = parse_line(source.get(line.start..end)?).ok()?;
+            let path_range = line.start + parsed.path.start..line.start + parsed.path.end;
+            Some(crate::asset_boundary::VisualAssetScope {
+                command_start: line.start + parsed.command_start,
+                graphic_line: line,
+                path: source.get(path_range.clone())?.to_owned(),
+                path_range,
+                detokenized: parsed.spelling == Spelling::Detokenize,
+            })
+        })
+        .collect()
+}
+
 /// Inert candidate, chosen by the exact reviewed command byte offset.
 /// Whole-source equality can reject a stale patch but cannot establish
 /// document identity, lexical context, asset existence or authority.
+#[cfg(test)]
 struct CandidatePath {
     source: String,
     command_start: usize,
@@ -158,11 +166,13 @@ struct CandidatePath {
     spelling: Spelling,
 }
 
+#[cfg(test)]
 struct PathPatch {
     before: String,
     after: Option<String>,
 }
 
+#[cfg(test)]
 impl CandidatePath {
     fn at(source: &str, command_start: usize) -> Result<Self, Error> {
         if source.len() > MAX_SOURCE_BYTES {
@@ -222,6 +232,7 @@ impl CandidatePath {
     }
 }
 
+#[cfg(test)]
 impl PathPatch {
     /// Pure equality check returning candidate bytes only. No source edit,
     /// Undo, Save, recovery checkpoint or file action is performed.

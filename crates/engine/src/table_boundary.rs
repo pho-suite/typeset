@@ -68,6 +68,16 @@ impl PartialEq for VisualEditActivation {
     }
 }
 impl Eq for VisualEditActivation {}
+impl std::hash::Hash for VisualEditActivation {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::hash::Hash::hash(&Arc::as_ptr(&self.0), state);
+    }
+}
+impl std::fmt::Debug for VisualEditActivation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("VisualEditActivation")
+    }
+}
 
 /// A single successful checked table transaction has no authority to undo
 /// a caption edit (or vice versa).

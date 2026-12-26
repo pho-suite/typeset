@@ -39,6 +39,8 @@ mod local_bib_import;
 #[cfg(target_os = "linux")]
 pub mod project_copy;
 pub use local_bib_import::LocalBibImportPlan;
+#[doc(hidden)]
+pub mod asset_boundary;
 mod nav;
 mod outline;
 mod pdf_fingerprint;

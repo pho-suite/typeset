@@ -104,6 +104,8 @@ pub(crate) struct Options<'a> {
     /// Active Session revision for a contextual structured action, only in Visual TeX.
     pub structured_revision: Option<u64>,
     pub structured_activation: Option<pho_typeset_engine::table_boundary::VisualEditActivation>,
+    /// Read-free exact renderer context for Linux direct root-main source.
+    pub exact_graphics: Option<(u64, pho_typeset_engine::table_boundary::VisualEditActivation)>,
     /// Pictures for Visual's folded formulas and figures that are ready.
     pub pictures: Option<&'a crate::visual_assets::Ready>,
     /// Shown under a formula while it has no picture: why (builds not approved yet, or rendering).
@@ -213,6 +215,7 @@ pub(crate) struct Output {
     pub caret: Option<Rect>,
     /// Pictures Visual's folds would show and the app has not been asked for yet.
     pub wanted: Vec<crate::visual_assets::Asset>,
+    pub exact_context: Option<pho_typeset_engine::asset_boundary::ExactAssetContext>,
     /// Character offset under a resting mouse pointer and its screen position.
     pub hover: Option<(usize, egui::Pos2)>,
     pub structured_request: Option<VisualEditRequest>,
@@ -249,6 +252,7 @@ pub(crate) struct LineEditor {
     structured_action_generation: u64,
     wanted: Vec<crate::visual_assets::Asset>,
     pictures_generation: u64,
+    exact_graphics: Option<(u64, pho_typeset_engine::table_boundary::VisualEditActivation)>,
     /// A file just shown, or Visual just turned on: a caret at the very start moves below the
     /// preamble, so the preamble starts folded, as Overleaf opens a document.
     after_preamble: bool,
@@ -575,6 +579,15 @@ impl LineEditor {
             if rescan {
                 self.rescan(text);
             }
+            if self.exact_graphics != opts.exact_graphics {
+                self.exact_graphics.clone_from(&opts.exact_graphics);
+                for line in self.scan.exact_assets.keys() {
+                    if let Some(slot) = self.galleys.get_mut(*line) {
+                        *slot = None;
+                    }
+                }
+                self.tops.clear();
+            }
             let generation = opts.pictures.map_or(0, |pictures| pictures.generation);
             if generation != self.pictures_generation {
                 // A picture arrived: lay the folds' first lines out again.
@@ -605,6 +618,8 @@ impl LineEditor {
         if scan.folds != self.scan.folds
             || scan.table_actions != self.scan.table_actions
             || scan.caption_actions != self.scan.caption_actions
+            || scan.exact_assets != self.scan.exact_assets
+            || (!scan.exact_assets.is_empty() && scan.edit_source_digest != self.scan.edit_source_digest)
             || (&scan.title, &scan.author, &scan.date) != (&self.scan.title, &self.scan.author, &self.scan.date)
         {
             self.galleys.iter_mut().for_each(|slot| *slot = None);
@@ -633,6 +648,44 @@ impl LineEditor {
         crate::visual::Look { size: opts.font.size + 1.0, palette: opts.palette, accent: tokens.accent_text, chip: tokens.hover }
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn exact_picture_block_for_test(&self) -> bool {
+        self.scan
+            .exact_assets
+            .keys()
+            .any(|line| self.galleys.get(*line).and_then(Option::as_ref).is_some_and(|slot| matches!(slot.block, Some(Block::Picture { .. }))))
+    }
+
+    fn exact_context(&self, opts: &Options) -> Option<pho_typeset_engine::asset_boundary::ExactAssetContext> {
+        let (revision, activation) = opts.exact_graphics.as_ref()?;
+        (!self.scan.exact_assets.is_empty()).then_some(pho_typeset_engine::asset_boundary::ExactAssetContext {
+            revision: *revision,
+            activation: activation.clone(),
+            source_digest: self.scan.edit_source_digest.clone()?,
+        })
+    }
+
+    /// One identity for layout, wanted enumeration and the worker. An exact
+    /// line cannot consume a legacy texture, even while its preview is missing.
+    fn fold_asset(&self, fold: &crate::visual::Fold, opts: &Options) -> Option<crate::visual_assets::Asset> {
+        use crate::visual_assets::Asset;
+        match &fold.kind {
+            crate::visual::FoldKind::Math { formula } => Some(Asset::Math(formula.clone())),
+            crate::visual::FoldKind::Graphic { path } => {
+                if opts.exact_graphics.is_some()
+                    && let Some(scope) = self.scan.exact_assets.get(&fold.lines.start)
+                {
+                    return Some(Asset::ExactGraphic(Box::new(pho_typeset_engine::asset_boundary::ExactAssetRequest {
+                        context: self.exact_context(opts)?,
+                        scope: scope.clone(),
+                    })));
+                }
+                Some(Asset::Graphic(path.clone()))
+            }
+            _ => None,
+        }
+    }
+
     /// A line of a closed fold: its first line shows the block, the others take no room.
     fn fold_galley(&mut self, ctx: &egui::Context, line: usize, fold: usize, opts: &Options) -> Arc<Galley> {
         let fold = self.scan.folds[fold].clone();
@@ -653,19 +706,15 @@ impl LineEditor {
             return galley;
         }
         let look = Self::look(ctx, opts);
-        let has_picture = |asset: &crate::visual_assets::Asset| opts.pictures.and_then(|pictures| pictures.get(asset)).is_some();
-        let note = match &fold.kind {
-            crate::visual::FoldKind::Math { formula } if !has_picture(&crate::visual_assets::Asset::Math(formula.clone())) => opts.math_note,
+        let asset = self.fold_asset(&fold, opts);
+        let picture = asset.as_ref().and_then(|asset| opts.pictures.and_then(|pictures| pictures.get(asset)));
+        let note = match &asset {
+            Some(crate::visual_assets::Asset::Math(_)) if picture.is_none() => opts.math_note,
+            Some(crate::visual_assets::Asset::ExactGraphic(_)) if picture.is_none() => Some(crate::i18n::t("Exact preview unavailable")),
             _ => None,
         };
         let mut visual = crate::visual::fold_line(&fold, &look, note);
         visual.job.wrap.max_width = width;
-        let asset = match &fold.kind {
-            crate::visual::FoldKind::Math { formula } => Some(crate::visual_assets::Asset::Math(formula.clone())),
-            crate::visual::FoldKind::Graphic { path } => Some(crate::visual_assets::Asset::Graphic(path.clone())),
-            _ => None,
-        };
-        let picture = asset.as_ref().and_then(|asset| opts.pictures.and_then(|pictures| pictures.get(asset)));
         let mut block = None;
         if let Some((texture, size)) = picture {
             // A figure shows as a thumbnail; a formula at its own size, both within the text width.
@@ -2893,12 +2942,9 @@ impl LineEditor {
                 if self.open_fold == Some(index) || fold.lines.start > last || fold.lines.end <= first {
                     continue;
                 }
-                let asset = match &fold.kind {
-                    crate::visual::FoldKind::Math { formula } => crate::visual_assets::Asset::Math(formula.clone()),
-                    crate::visual::FoldKind::Graphic { path } => crate::visual_assets::Asset::Graphic(path.clone()),
-                    _ => continue,
-                };
-                self.wanted.push(asset);
+                if let Some(asset) = self.fold_asset(fold, opts) {
+                    self.wanted.push(asset);
+                }
             }
         }
         Output {
@@ -2907,6 +2953,7 @@ impl LineEditor {
             cursor: focused.then_some((cursor, anchor)),
             caret: Some(caret),
             wanted: std::mem::take(&mut self.wanted),
+            exact_context: self.exact_context(opts),
             hover,
             structured_request,
         }
@@ -3228,6 +3275,7 @@ mod tests {
                 wysiwyg: false,
                 structured_revision: None,
                 structured_activation: None,
+                exact_graphics: None,
                 pictures: None,
                 math_note: None,
                 vim: self.vim,

@@ -1660,6 +1660,7 @@ impl PhoTypesetApp {
                 self.notify_error(error.to_string());
             }
             if self.editor_mode.is_visual() {
+                self.visual_assets.revalidate_exact_ready(&self.session);
                 let errors: Vec<_> = self.visual_assets.errors().map(str::to_owned).collect();
                 if !errors.is_empty() {
                     ui.horizontal_wrapped(|ui| {
@@ -1682,6 +1683,7 @@ impl PhoTypesetApp {
             let workspace_restoring = self.workspace_restore_pending;
             let structured_revision = self.session.revision();
             let structured_activation = self.session.visual_edit_activation();
+            let exact_graphics = self.session.exact_graphic_context_enabled().then(|| (structured_revision, structured_activation.clone()));
             let Some(document) = self.session.document_mut(active) else { return };
             let is_typst = FileKind::from_path(&path) == FileKind::Typst;
             let index = self.text_index.update(&document.text);
@@ -1715,6 +1717,7 @@ impl PhoTypesetApp {
             let math_hint = self.equation_preview && !self.build_trusted && !is_typst;
             let mut math_found: Option<(String, egui::Pos2)> = None;
             let mut visual_wanted: Vec<visual_assets::Asset> = Vec::new();
+            let mut visual_exact_context = None;
             let wrap = self.line_wrap;
             let longest_line = index.longest_line();
             let content_width = if wrap { ui.available_width() } else { (64.0 + longest_line as f32 * 8.0).max(ui.available_width()) };
@@ -1750,6 +1753,7 @@ impl PhoTypesetApp {
                             structured_revision: (visual && FileKind::from_path(&path) == FileKind::Tex && !pending_draft)
                                 .then_some(structured_revision),
                             structured_activation: visual.then(|| structured_activation.clone()),
+                            exact_graphics: if visual { exact_graphics.clone() } else { None },
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
@@ -1768,6 +1772,7 @@ impl PhoTypesetApp {
                         };
                         let output = line_editor.show(ui, id, &path, &mut document.text, highlight_cache, text_index, &options);
                         visual_wanted = output.wanted.clone();
+                        visual_exact_context = output.exact_context;
                         if let Some(request) = output.structured_request {
                             structured_request = Some((path.clone(), request));
                         }
@@ -1973,10 +1978,12 @@ impl PhoTypesetApp {
                 if let Some((_, key)) = self.visual_math_key {
                     self.visual_assets.set_math_key(key);
                 }
+                self.visual_assets.set_exact_context(visual_exact_context);
                 self.visual_assets.request(visual_wanted);
                 let folder = self.session.project().and_then(|project| project.main().parent().map(std::path::Path::to_path_buf));
-                let session = &mut self.session;
-                self.visual_assets.update(ui.ctx(), folder.as_deref(), self.build_trusted, || math_inputs(session));
+                self.visual_assets.update(ui.ctx(), folder.as_deref(), self.build_trusted, &mut self.session, math_inputs);
+            } else {
+                self.visual_assets.set_exact_context(None);
             }
             if math_enabled {
                 let formula = math_found.as_ref().map(|(formula, _)| formula.clone());

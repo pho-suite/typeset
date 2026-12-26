@@ -1435,6 +1435,9 @@
 	Edit table cells	Sửa ô trong bảng
 	Edit caption	Sửa chú thích hình
 	Figure (preview unavailable)	Hình (không có xem trước)
+	Figure: {path} ({note})	Hình: {path} ({note})
+	Exact preview unavailable	Không có xem trước đã xác minh
+	Exact figure unavailable; reopen or check its indexed file.	Hình đã xác minh không khả dụng; mở lại hoặc kiểm tra tệp trong danh sách dự án.
 	Undo caption edit	Hoàn tác sửa chú thích
 	Caption edits remain in the buffer until explicit Save.	Chỉnh sửa chú thích chỉ nằm trong bộ đệm cho tới khi bạn chủ động Lưu.
 	Caption edit refused: {error}	Đã từ chối sửa chú thích: {error}
