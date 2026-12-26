@@ -963,6 +963,51 @@ impl PhoTypesetApp {
         self.math_preview.clear();
     }
 
+    pub(crate) fn agent_main_held(&self) -> bool {
+        self.session.project().is_some_and(|project| self.agent_preview_hold.contains(project.main()))
+    }
+
+    pub(crate) fn agent_active_held(&self) -> bool {
+        self.session.active_document().is_some_and(|document| self.agent_preview_hold.contains(&document.path))
+    }
+
+    fn suspend_agent_assets(&mut self) {
+        // No IO: retire/cancel current wanted work before its next paint.
+        // The existing receiver remains to drain, never publishes canceled work.
+        self.visual_assets.set_exact_context(None);
+        self.visual_assets.request(Vec::new());
+    }
+
+    pub(crate) fn hold_agent_previews(&mut self, paths: &[PathBuf]) {
+        self.agent_preview_hold.extend(paths.iter().cloned());
+        if self.agent_active_held() {
+            self.suspend_agent_assets();
+        }
+        if self.agent_active_held() || self.agent_main_held() {
+            self.visual_assets.suspend_math_view();
+            self.math_preview.clear();
+            self.equation_designer_preview.clear();
+        }
+    }
+
+    pub(crate) fn hold_agent_changes(&mut self, paths: &[PathBuf]) -> Vec<(PathBuf, bool)> {
+        let prior = paths.iter().map(|path| (path.clone(), !self.recovery_autosave.insert(path.clone()))).collect();
+        self.hold_agent_previews(paths);
+        prior
+    }
+
+    pub(crate) fn restore_agent_exclusions_after_undo(&mut self, prior: &[(PathBuf, bool)]) {
+        let paths: Vec<_> = prior.iter().map(|(path, _)| path.clone()).collect();
+        self.hold_agent_previews(&paths);
+        for (path, was_excluded) in prior {
+            if *was_excluded {
+                self.recovery_autosave.insert(path.clone());
+            } else {
+                self.recovery_autosave.remove(path);
+            }
+        }
+    }
+
     pub(crate) fn open_visual_formula_scope(&mut self, scope: &pho_typeset_engine::table_boundary::VisualFormulaScope) {
         if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
             self.session.cancel_formula_edit();
@@ -1142,7 +1187,8 @@ impl PhoTypesetApp {
     pub(crate) fn poll_equation_preview(&mut self, ctx: &egui::Context) {
         let dialog = pho_ui::dialog::dialog_id("equation-designer");
         // Compiling is a build action: without the project's approval the dialog keeps its hint.
-        let trusted = self.build_trusted;
+        let held = self.agent_active_held() || self.agent_main_held();
+        let trusted = self.build_trusted && !held;
         let typst = self.is_typst();
         let body = self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog).and_then(|dialog| match dialog {
             dialogs::AppDialog::EquationDesigner { state, .. } => state.preview_body(typst),
@@ -1160,10 +1206,12 @@ impl PhoTypesetApp {
             equation_designer_preview.clear();
         }
         let shown = equation_designer_preview.shown().cloned();
-        if let Some(dialogs::AppDialog::EquationDesigner { preview, preview_enabled, .. }) = self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog)
+        if let Some(dialogs::AppDialog::EquationDesigner { preview, preview_enabled, preview_held, .. }) =
+            self.dialogs.get_mut_by_id::<dialogs::AppDialog>(dialog)
         {
             *preview = shown;
             *preview_enabled = trusted;
+            *preview_held = held;
         }
     }
 
@@ -1725,12 +1773,17 @@ impl PhoTypesetApp {
             {
                 self.notify_error(error.to_string());
             }
-            let math_held = self.formula_preview_hold.contains(&path);
+            let assets_held = self.agent_preview_hold.contains(&path);
+            let math_held = self.formula_preview_hold.contains(&path) || assets_held || self.agent_main_held();
+            if assets_held {
+                self.suspend_agent_assets();
+                ui.label(i18n::t("AI-edited source previews are paused. Save a changed source or reopen the project."));
+            }
             if math_held {
                 self.visual_assets.suspend_math_view();
                 self.math_preview.clear();
             }
-            if self.editor_mode.is_visual() {
+            if self.editor_mode.is_visual() && !assets_held {
                 self.visual_assets.revalidate_exact_ready(&self.session);
                 let errors: Vec<_> = self.visual_assets.errors().map(str::to_owned).collect();
                 if !errors.is_empty() {
@@ -1754,7 +1807,8 @@ impl PhoTypesetApp {
             let workspace_restoring = self.workspace_restore_pending;
             let structured_revision = self.session.revision();
             let structured_activation = self.session.visual_edit_activation();
-            let exact_graphics = self.session.exact_graphic_context_enabled().then(|| (structured_revision, structured_activation.clone()));
+            let exact_graphics =
+                (!assets_held && self.session.exact_graphic_context_enabled()).then(|| (structured_revision, structured_activation.clone()));
             let Some(document) = self.session.document_mut(active) else { return };
             let is_typst = FileKind::from_path(&path) == FileKind::Typst;
             let index = self.text_index.update(&document.text);
@@ -1825,7 +1879,7 @@ impl PhoTypesetApp {
                                 .then_some(structured_revision),
                             structured_activation: visual.then(|| structured_activation.clone()),
                             exact_graphics: if visual { exact_graphics.clone() } else { None },
-                            selected_asset: if visual { self.visual_assets.selected_request().cloned() } else { None },
+                            selected_asset: if visual && !assets_held { self.visual_assets.selected_request().cloned() } else { None },
                             font: &font,
                             palette: &palette,
                             typst: is_typst,
@@ -1834,8 +1888,9 @@ impl PhoTypesetApp {
                             escape: self.suggestions.visible(),
                             spelling: &spell_ranges,
                             spelling_color: theme::error(ui),
-                            pictures: visual.then(|| self.visual_assets.ready()),
+                            pictures: (visual && !assets_held).then(|| self.visual_assets.ready()),
                             math_held,
+                            assets_held,
                             math_note: Some(if math_held {
                                 i18n::t("Equation preview paused. Save a changed source or reopen the project.")
                             } else if self.build_trusted {
@@ -2041,7 +2096,7 @@ impl PhoTypesetApp {
                 }
             }
             // Visual's pictures: formulas once builds are approved, figures from the main file's folder.
-            if self.editor_mode.is_visual() && !is_typst {
+            if self.editor_mode.is_visual() && !is_typst && !assets_held {
                 // Formulas are made again when the preamble's macros change.
                 let revision = self.session.revision();
                 if !math_held && self.visual_math_key.is_none_or(|(seen, _)| seen != revision) {
@@ -2717,6 +2772,8 @@ fn show_semantic_hover(ctx: &egui::Context, pointer: egui::Pos2, text: &str) {
 
 /// What a formula needs to compile: the toolchain, and the macros the main file's preamble defines.
 fn typst_inputs(session: &mut Session) -> (pho_typeset_build::Toolchain, String) {
+    #[cfg(test)]
+    assert!(!FORBID_FORMULA_INPUTS.get(), "held equation requested Typst inputs");
     let toolchain = session.toolchain().clone();
     let main = session.project().map(|project| project.main().to_path_buf());
     let source = main

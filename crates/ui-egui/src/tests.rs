@@ -4468,8 +4468,12 @@ fn ai_agent_result_lists_changes_for_approval() {
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
             stage: AgentStage::Result {
                 summary: "Two small edits".into(),
+                proposal: Some("fixture-proposal".into()),
+                result_view: crate::ai_flow::new_preview_view().unwrap(),
+                apply_view: crate::ai_flow::new_preview_view().unwrap(),
                 edits: vec![
                     AgentEditRow {
+                        id: 0,
                         file: "main.tex".into(),
                         old: "old".into(),
                         new: "new".into(),
@@ -4478,6 +4482,7 @@ fn ai_agent_result_lists_changes_for_approval() {
                         selected: true,
                     },
                     AgentEditRow {
+                        id: 1,
                         file: "sections/method.tex".into(),
                         old: "a".into(),
                         new: "b".into(),
@@ -5186,6 +5191,7 @@ fn ai_agent_changes_can_be_added_as_suggestions_without_changing_buffers() {
         &host_context(),
         pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(dialogs::AgentAction::Suggest(
             vec![AgentEditRow {
+                id: 0,
                 file: "main.tex".into(),
                 old: "Alpha old.".into(),
                 new: "Alpha new.".into(),
@@ -10651,6 +10657,9 @@ mod visual_table;
 mod visual_caption;
 #[path = "tests_visual_formula.rs"]
 mod visual_formula;
+
+#[path = "tests_a5.rs"]
+mod a5;
 
 #[cfg(target_os = "linux")]
 #[path = "tests_visual_asset.rs"]

@@ -36,6 +36,13 @@ fn fp6_preview_view_exhaustion_refuses_without_reuse() {
 pub(crate) fn request_error(error: impl ToString) -> String {
     let error = error.to_string();
     match error.as_str() {
+        "The AI proposal changed or is unavailable. Preview it again." => {
+            i18n::t("The AI proposal changed or is unavailable. Preview it again.").to_owned()
+        }
+        "The selected AI changes depend on omitted or ambiguous changes. Preview the proposal again." => {
+            i18n::t("The selected AI changes depend on omitted or ambiguous changes. Preview the proposal again.").to_owned()
+        }
+        "The AI changes can no longer be undone." => i18n::t("The AI changes can no longer be undone.").to_owned(),
         "The AI request changed or is unavailable. Preview it again." => {
             i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned()
         }
@@ -55,26 +62,72 @@ pub(crate) fn credential_label(state: &str) -> &str {
     }
 }
 
-fn agent_edit_rows(value: &serde_json::Value) -> Vec<AgentEditRow> {
+fn agent_edit_rows(value: &serde_json::Value) -> Option<Vec<AgentEditRow>> {
     value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|edit| {
+        .as_array()?
+        .iter()
+        .enumerate()
+        .map(|(id, edit)| {
+            if edit["id"].as_u64().and_then(|id| usize::try_from(id).ok()) != Some(id) {
+                return None;
+            }
             Some(AgentEditRow {
+                id,
                 file: edit["file"].as_str()?.to_owned(),
                 old: edit["old"].as_str()?.to_owned(),
                 new: edit["new"].as_str()?.to_owned(),
-                reason: edit["reason"].as_str().unwrap_or("").to_owned(),
-                diff: edit["diff"].as_str().unwrap_or("").to_owned(),
+                reason: edit["reason"].as_str()?.to_owned(),
+                diff: edit["diff"].as_str()?.to_owned(),
                 selected: true,
             })
         })
         .collect()
 }
 
+impl AgentResultGuard {
+    pub(crate) fn displayed(session: &AgentSession) -> Option<Self> {
+        let AgentStage::Result { summary, edits, proposal: Some(proposal), result_view, apply_view, .. } = &session.stage else { return None };
+        Some(Self { proposal: proposal.clone(), summary: summary.clone(), result_view: *result_view, apply_view: *apply_view, rows: edits.clone() })
+    }
+
+    fn same_proposal(&self, other: &Self) -> bool {
+        self.proposal == other.proposal
+            && self.result_view == other.result_view
+            && self.summary == other.summary
+            && self.rows.len() == other.rows.len()
+            && self
+                .rows
+                .iter()
+                .zip(&other.rows)
+                .all(|(a, b)| a.id == b.id && a.file == b.file && a.old == b.old && a.new == b.new && a.reason == b.reason && a.diff == b.diff)
+    }
+
+    pub(crate) fn accepts(&self, session: &AgentSession, ids: &[usize]) -> bool {
+        Self::displayed(session).is_some_and(|other| {
+            self.same_proposal(&other)
+                && self.apply_view == other.apply_view
+                && self.rows == other.rows
+                && self.rows.iter().filter(|row| row.selected).map(|row| row.id).eq(ids.iter().copied())
+        })
+    }
+
+    fn observe(&mut self, other: Self) -> bool {
+        if !self.same_proposal(&other) || other.apply_view < self.apply_view || (self.rows != other.rows && self.apply_view == other.apply_view) {
+            return false;
+        }
+        *self = other;
+        true
+    }
+}
+
 impl PhoTypesetApp {
     pub(crate) fn open_ai_agent(&mut self) {
+        if self.review_acceptance.is_some()
+            || matches!(self.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if managed.has_unsaved_fields())
+        {
+            self.notify_error(i18n::t("Resolve the pending review decision first."));
+            return;
+        }
         let active = self.session.active_document().map(|document| document.relative.clone());
         match self.session.execute("ai.agent.files", &serde_json::json!({})) {
             Ok(value) => {
@@ -100,6 +153,8 @@ impl PhoTypesetApp {
                 // dialog. Revoke its outstanding receipt/job before opening
                 // a fresh Compose so an old cloned Send cannot survive.
                 let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                self.agent_result_guard = None;
+                self.agent_undo_view = None;
                 self.dialogs.open(dialogs::AppDialog::AiAgent {
                     session: AgentSession { feedback_scope: self.review_scope().ok(), prompt: String::new(), files, stage: AgentStage::Compose },
                     focus: true,
@@ -125,14 +180,40 @@ impl PhoTypesetApp {
                 session.stage = AgentStage::Error(value["error"].as_str().unwrap_or("the AI request failed").to_string());
             }
             Ok(value) => {
-                if let Some(summary) = value["summary"].as_str() {
-                    let edits = agent_edit_rows(&value["edits"]);
-                    session.stage = AgentStage::Result { summary: summary.to_owned(), edits, error: None };
+                let displayed = (|| {
+                    let summary = value["summary"].as_str()?.to_owned();
+                    let edits = agent_edit_rows(&value["edits"])?;
+                    let proposal = if edits.is_empty() { None } else { Some(value["proposal"].as_str()?.to_owned()) };
+                    let result_view = new_preview_view()?;
+                    let apply_view = new_preview_view()?;
+                    Some(AgentStage::Result { summary, edits, error: None, proposal, result_view, apply_view })
+                })();
+                if let Some(stage) = displayed {
+                    session.stage = stage;
+                    self.agent_result_guard = AgentResultGuard::displayed(session);
                 } else {
-                    session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
+                    session.stage = AgentStage::Error(i18n::t("The AI proposal changed or is unavailable. Preview it again.").to_owned());
+                    self.agent_result_guard = None;
+                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                 }
             }
             Err(error) => session.stage = AgentStage::Error(request_error(error)),
+        }
+    }
+
+    pub(crate) fn sync_agent_selection_after_host(&mut self) {
+        let Some(dialogs::AppDialog::AiAgent { session, .. }) = self.dialogs.get_mut::<dialogs::AppDialog>() else { return };
+        let Some(current) = AgentResultGuard::displayed(session) else {
+            if matches!(session.stage, AgentStage::Result { proposal: None, .. }) && self.agent_result_guard.take().is_some() {
+                let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+            }
+            return;
+        };
+        let Some(guard) = self.agent_result_guard.as_mut() else { return };
+        if !guard.observe(current) {
+            self.agent_result_guard = None;
+            let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+            self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
         }
     }
 

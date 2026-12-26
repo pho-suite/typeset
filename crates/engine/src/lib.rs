@@ -139,6 +139,7 @@ enum StructuredTransactionKind {
     CheckedCaption(u64),
     CheckedAsset(u64),
     CheckedFormula(u64),
+    CheckedAgent(u64),
 }
 
 /// Which compiler a build asks for; `Retex` is opt-in and has no fallback.
@@ -176,7 +177,7 @@ impl BuildStatus {
 }
 
 struct AiJob {
-    scope: ai_grant::RequestScope,
+    scope: Arc<ai_grant::RequestScope>,
     rx: Receiver<std::result::Result<String, String>>,
     cancel: Arc<AtomicBool>,
 }
@@ -279,6 +280,8 @@ pub struct Session {
     rewrite_job: Option<AiJob>,
     agent_job: Option<AiJob>,
     agent_sources: Vec<ai::AgentFile>,
+    agent_proposal: Option<ai_grant::AgentProposal>,
+    agent_undo: Option<ai_grant::AgentUndo>,
     setup_job: Option<setup::SetupJob>,
     /// A cancelled install whose worker has not finished cleaning up yet.
     setup_stopping: Option<setup::SetupJob>,
@@ -357,6 +360,8 @@ impl Default for Session {
             rewrite_job: None,
             agent_job: None,
             agent_sources: Vec::new(),
+            agent_proposal: None,
+            agent_undo: None,
             setup_job: None,
             setup_stopping: None,
             ai: ai::Config::default(),
@@ -742,36 +747,6 @@ impl Session {
         Ok(prompt.to_string())
     }
 
-    fn validate_agent_plan(sources: &[ai::AgentFile], plan: ai::AgentPlan) -> std::result::Result<(String, Vec<Value>), String> {
-        let mut texts: std::collections::HashMap<&str, String> = sources.iter().map(|file| (file.relative.as_str(), file.text.clone())).collect();
-        let mut edits = Vec::with_capacity(plan.edits.len());
-        for edit in &plan.edits {
-            let relative = edit.file.as_str();
-            if relative.starts_with('/') || relative.split('/').any(|part| part == ".." || part == ".") {
-                return Err("the AI suggested an invalid file path".into());
-            }
-            let Some(text) = texts.get_mut(relative) else {
-                return Err(format!("the AI suggested an edit for a file that was not selected: {}", edit.file));
-            };
-            match text.matches(&edit.old).count() {
-                0 => return Err(format!("the suggested change for {} no longer matches the file", edit.file)),
-                1 => {}
-                _ => return Err(format!("the suggested change for {} matches more than once; ask for a more specific edit", edit.file)),
-            }
-            search::size_check(text, &edit.old, &edit.new, 1).map_err(|error| error.to_string())?;
-            *text = text.replacen(&edit.old, &edit.new, 1);
-            let diff = diffy::create_patch(&edit.old, &edit.new).to_string();
-            edits.push(json!({
-                "file": edit.file,
-                "old": edit.old,
-                "new": edit.new,
-                "reason": edit.reason,
-                "diff": diff,
-            }));
-        }
-        Ok((plan.summary, edits))
-    }
-
     pub fn poll_ai_agent(&mut self) -> Result<Value> {
         let Some(job) = self.agent_job.take() else { return Ok(json!({ "running": false })) };
         if !self.ai_job_in_scope(&job) {
@@ -785,9 +760,9 @@ impl Session {
                     return Ok(json!({"running":false,"error":error.to_string()}));
                 }
                 let sources = std::mem::take(&mut self.agent_sources);
-                match ai::parse_agent_plan(&text).and_then(|plan| Self::validate_agent_plan(&sources, plan)) {
-                    Ok((summary, edits)) => Ok(json!({ "running": false, "summary": summary, "edits": edits })),
-                    Err(error) => Ok(json!({ "running": false, "error": error })),
+                match self.finish_agent_proposal(job.scope.clone(), sources, &text) {
+                    Ok(result) => Ok(result),
+                    Err(error) => Ok(json!({ "running": false, "error": error.to_string() })),
                 }
             }
             Ok(Err(error)) => {
@@ -809,92 +784,7 @@ impl Session {
         self.ai_grant = None;
         self.agent_job = None;
         self.agent_sources.clear();
-    }
-
-    /// Applies approved multi-file AI edits to the open buffers as one transaction; never saves.
-    pub fn apply_ai_agent(&mut self, edits: &[Value]) -> Result<Value> {
-        if edits.is_empty() {
-            return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "select at least one change to apply".into() });
-        }
-        if edits.len() > ai::AGENT_MAX_EDITS {
-            return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "too many changes to apply".into() });
-        }
-        let mut parsed = Vec::with_capacity(edits.len());
-        for edit in edits {
-            let file = string_param(edit, "file")?;
-            let old = string_param(edit, "old")?;
-            let new = string_param(edit, "new")?;
-            if old.is_empty() || old == new {
-                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "invalid change".into() });
-            }
-            if old.chars().count() > ai::AGENT_MAX_EDIT_CHARS || new.chars().count() > ai::AGENT_MAX_EDIT_CHARS {
-                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "a change is too large".into() });
-            }
-            if file.starts_with('/') || file.split('/').any(|part| part == ".." || part == ".") {
-                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "invalid file path".into() });
-            }
-            parsed.push((file, old, new));
-        }
-        let mut order: Vec<String> = Vec::new();
-        for (file, _, _) in &parsed {
-            if !order.contains(file) {
-                order.push(file.clone());
-            }
-        }
-        let previous_active = self.active;
-        let mut buffer_edits = Vec::new();
-        let mut relative_files = Vec::new();
-        for relative in order {
-            let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
-            if !project.files().iter().any(|file| file.relative == relative && matches!(file.kind, FileKind::Tex | FileKind::Typst)) {
-                return Err(EngineError::BadParams { cmd: "ai.agent.apply".into(), message: "only project source files can be edited".into() });
-            }
-            let path = self.project_file(&relative, false)?;
-            if self.has_pending_draft(&path) {
-                return Err(EngineError::PendingRecovery);
-            }
-            if !self.documents.iter().any(|document| document.path == path) {
-                let text = project.read_text(&path).map_err(|error| EngineError::Io(error.to_string()))?;
-                // Opening a document changes the AI review scope even if
-                // this existing Apply transaction later fails validation.
-                self.ai_scope_changed();
-                self.documents.push(Document { path: path.clone(), relative: relative.clone(), original: text.clone(), text, dirty: false });
-            }
-            let before = self.documents.iter().find(|document| document.path == path).ok_or(EngineError::NoProject)?.text.clone();
-            let mut after = before.clone();
-            for (file, old, new) in &parsed {
-                if file != &relative {
-                    continue;
-                }
-                match after.matches(old).count() {
-                    0 => {
-                        return Err(EngineError::BadParams {
-                            cmd: "ai.agent.apply".into(),
-                            message: format!("the change for {} no longer matches the file; ask the AI again", relative),
-                        });
-                    }
-                    1 => {}
-                    _ => {
-                        return Err(EngineError::BadParams {
-                            cmd: "ai.agent.apply".into(),
-                            message: format!("the change for {} is ambiguous; ask the AI again", relative),
-                        });
-                    }
-                }
-                search::size_check(&after, old, new, 1)?;
-                after = after.replacen(old, new, 1);
-            }
-            buffer_edits.push(BufferEdit { path, before, after });
-            relative_files.push(relative);
-        }
-        let applied = parsed.len();
-        self.apply_transaction(buffer_edits)?;
-        self.set_active_with_epoch(previous_active);
-        let paths: Vec<String> = relative_files
-            .iter()
-            .filter_map(|relative| self.project.as_ref().map(|project| project.root().join(relative).to_string_lossy().into_owned()))
-            .collect();
-        Ok(json!({ "applied": applied, "files": relative_files, "paths": paths }))
+        self.agent_proposal = None;
     }
 
     pub fn project_outline(&mut self) -> Result<Value> {
@@ -1880,6 +1770,11 @@ impl Session {
                 return Err(EngineError::SourceChanged(edit.path.clone()));
             }
         }
+        Ok(self.commit_validated_transaction(edits, refresh_indexes))
+    }
+
+    /// In-memory commit, only after all exact source/buffer preconditions have passed.
+    fn commit_validated_transaction(&mut self, edits: Vec<BufferEdit>, refresh_indexes: bool) -> usize {
         for edit in &edits {
             if let Some(document) = self.documents.iter_mut().find(|document| document.path == edit.path) {
                 document.text.clone_from(&edit.after);
@@ -1899,11 +1794,11 @@ impl Session {
             self.refresh_labels();
             self.refresh_bibliography();
         }
-        Ok(count)
+        count
     }
 
     /// Revert the last generic transaction when no later edit has happened; buffers stay dirty.
-    /// Checked table/caption/asset/formula edits require kind-specific receipts, even after context/revision change.
+    /// Checked table/caption/asset/formula/agent edits require kind-specific receipts, even after context/revision change.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
         if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedTable(revision))
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
@@ -1924,6 +1819,11 @@ impl Session {
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
         {
             return Err(EngineError::Io("use Undo equation edit for the checked formula transaction".into()));
+        }
+        if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedAgent(revision))
+            if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
+        {
+            return Err(EngineError::Io("use Undo AI changes for the checked proposal transaction".into()));
         }
         self.undo_last_transaction_inner(self.last_structured_transaction != Some(StructuredTransactionKind::RawTable(self.revision)))
     }
@@ -3734,7 +3634,17 @@ impl Session {
                 }
                 Ok(json!({ "files": files, "total": total, "matches": preview_matches, "token": token }))
             }
-            "edit.undo_transaction" => Ok(json!({ "restored": self.undo_last_transaction()? })),
+            "edit.undo_transaction" => {
+                if let Some(receipt) = params.get("agentReceipt") {
+                    if params.as_object().is_none_or(|object| object.len() != 1) {
+                        return Err(EngineError::Io("The AI changes can no longer be undone.".into()));
+                    }
+                    let receipt = receipt.as_str().ok_or_else(|| EngineError::Io("The AI changes can no longer be undone.".into()))?;
+                    self.undo_checked_agent(receipt)
+                } else {
+                    Ok(json!({ "restored": self.undo_last_transaction()? }))
+                }
+            }
             "edit.last_delta" => {
                 let edits: Vec<Value> = self
                     .last_delta
@@ -4462,13 +4372,7 @@ impl Session {
                 self.cancel_ai_agent();
                 Ok(json!({ "running": false }))
             }
-            "ai.agent.apply" => {
-                let edits = params
-                    .get("edits")
-                    .and_then(Value::as_array)
-                    .ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: "missing `edits` list".into() })?;
-                self.apply_ai_agent(edits)
-            }
+            "ai.agent.apply" => self.apply_checked_agent(params),
             "editor.definition" => {
                 let cursor = params
                     .get("cursor")
@@ -7023,7 +6927,20 @@ mod tests {
             { "file": "main.tex", "old": "Alpha old", "new": "Alpha new" },
             { "file": "section.tex", "old": "Beta old", "new": "Beta new" }
         ]);
-        let applied = session.execute("ai.agent.apply", &json!({ "edits": edits })).unwrap();
+        assert!(session.execute("ai.agent.apply", &json!({ "edits": edits })).is_err());
+        assert_eq!(session.documents().len(), 1);
+        session.ai_fake = Some(ai_grant::FakeTransport {
+            env: Some(("ANTHROPIC_API_KEY", "synthetic-key".into())),
+            stored: Ok(None),
+            sent: Arc::new(Mutex::new(Vec::new())),
+            answer: json!({"summary":"Two edits","edits":edits}).to_string(),
+            keychain_reads: std::cell::Cell::new(0),
+            capture_attempts: std::cell::Cell::new(0),
+        });
+        let preview = session.execute("ai.agent.preview", &json!({"prompt":"replace","files":["main.tex","section.tex"]})).unwrap();
+        session.execute("ai.agent.run", &json!({"prompt":"replace","files":["main.tex","section.tex"],"grant":preview["grant"]})).unwrap();
+        let proposal = session.execute("ai.agent.poll", &json!({})).unwrap();
+        let applied = session.execute("ai.agent.apply", &json!({"proposal":proposal["proposal"],"ids":[0,1]})).unwrap();
         assert_eq!(applied["applied"], 2);
         assert_eq!(session.active_index(), Some(0));
         let texts = |session: &Session| -> Vec<String> { session.documents().iter().map(|document| document.text.clone()).collect() };
@@ -7031,8 +6948,11 @@ mod tests {
         assert!(session.documents().iter().all(|document| document.dirty));
         assert_eq!(fs::read_to_string(&main).unwrap(), "Alpha old.\n");
         assert_eq!(fs::read_to_string(&section).unwrap(), "Beta old.\n");
-        session.execute("edit.undo_transaction", &json!({})).unwrap();
-        assert_eq!(texts(&session), ["Alpha old.\n", "Beta old.\n"]);
+        assert!(session.execute("edit.undo_transaction", &json!({})).is_err());
+        session.execute("edit.undo_transaction", &json!({"agentReceipt":applied["undo"]})).unwrap();
+        assert_eq!(texts(&session), ["Alpha old.\n"]);
+        assert!(!session.documents()[0].dirty);
+        assert_eq!(fs::read_to_string(&section).unwrap(), "Beta old.\n");
         assert_eq!(fs::read_to_string(&main).unwrap(), "Alpha old.\n");
         assert!(session.execute("ai.agent.apply", &json!({ "edits": [{"file":"main.tex","old":"Missing","new":"x"}] })).is_err());
         assert!(session.execute("ai.agent.apply", &json!({ "edits": [{"file":"pho-typeset.toml","old":"x","new":"y"}] })).is_err());

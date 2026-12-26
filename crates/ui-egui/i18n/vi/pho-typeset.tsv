@@ -1483,3 +1483,10 @@
 	System keychain credential (verified at Send)	Khoá từ keychain hệ thống (xác minh khi Gửi)
 	No credential (verified at Send)	Không dùng khoá (xác minh khi Gửi)
 	Credential not verified; open AI Connection settings before Send	Chưa xác minh khoá; mở cài đặt Kết nối AI trước khi Gửi
+	The AI proposal changed or is unavailable. Preview it again.	Đề xuất AI đã thay đổi hoặc không còn hợp lệ. Hãy xem trước lại.
+	The selected AI changes depend on omitted or ambiguous changes. Preview the proposal again.	Các thay đổi AI đã chọn phụ thuộc vào thay đổi bị bỏ qua hoặc không rõ đích. Hãy xem trước đề xuất lại.
+	The AI changes can no longer be undone.	Không thể hoàn tác các thay đổi AI này nữa.
+	The selected AI changes leave the source unchanged.	Các thay đổi AI đã chọn không làm thay đổi nguồn.
+	AI preview changes are paused until explicit Save or project reopen. Review anchors against the changed source.	Xem trước các chỉnh sửa AI bị tạm dừng cho tới khi chủ động Lưu hoặc mở lại dự án. Kiểm tra neo nhận xét theo nguồn đã đổi.
+	AI-edited source previews are paused. Save a changed source or reopen the project.	Tạm dừng xem trước nguồn đã sửa bằng AI. Hãy lưu nguồn đã sửa hoặc mở lại dự án.
+	Preview paused until Save	Tạm dừng xem trước cho tới khi Lưu

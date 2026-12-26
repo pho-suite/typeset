@@ -478,6 +478,11 @@ pub(crate) fn primary_button_with_id(ui: &mut Ui, label: &str, id: egui::Id, ena
     button_with_identity(ui, label, Kind::Primary, None, Density::Regular, enabled, Some(id))
 }
 
+/// The identical secondary face, with a caller-owned interaction ID.
+pub(crate) fn secondary_button_with_id(ui: &mut Ui, label: &str, id: egui::Id, enabled: bool) -> ButtonOutput {
+    button_with_identity(ui, label, Kind::Secondary, None, Density::Regular, enabled, Some(id))
+}
+
 fn button_with_identity(
     ui: &mut Ui,
     label: &str,

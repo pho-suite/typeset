@@ -704,6 +704,7 @@ impl PhoTypesetApp {
             self.dialogs.open(dialogs::AppDialog::Shortcuts);
         }
         self.dialogs.run(ui);
+        self.sync_agent_selection_after_host();
         while let Some((result, key)) = self.dialogs.take_keyed::<dialogs::AppDialog>() {
             self.apply_dialog(ui.ctx(), result, key.as_deref());
         }
@@ -717,6 +718,12 @@ impl PhoTypesetApp {
         }
         if !self.editor_mode.is_visual() || !self.host_has_dialog(dialogs::VISUAL_FORMULA) {
             self.session.cancel_formula_edit();
+        }
+        if !self.host_has_dialog(dialogs::AI_AGENT) {
+            if self.agent_result_guard.take().is_some() {
+                let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+            }
+            self.agent_undo_view = None;
         }
     }
 
@@ -778,6 +785,7 @@ impl PhoTypesetApp {
                 if let Some(old) = delete_old {
                     self.recovery_autosave.remove(&old);
                     self.formula_preview_hold.remove(&old);
+                    self.agent_preview_hold.remove(&old);
                     self.recovery_tabs.remove(&old);
                     self.workspace_tabs.remove(&old);
                 }
@@ -790,6 +798,9 @@ impl PhoTypesetApp {
                     }
                     if self.formula_preview_hold.remove(&old) {
                         self.formula_preview_hold.insert(new.clone());
+                    }
+                    if self.agent_preview_hold.remove(&old) {
+                        self.agent_preview_hold.insert(new.clone());
                     }
                     if let Some(tab) = self.recovery_tabs.remove(&old) {
                         self.recovery_tabs.insert(new.clone(), tab);
@@ -1614,6 +1625,8 @@ impl PhoTypesetApp {
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
                 dialogs::AgentAction::Preview(mut session) => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let Some(send_view) = crate::ai_flow::new_preview_view() else {
                         let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                         session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
@@ -1654,41 +1667,67 @@ impl PhoTypesetApp {
                     }
                 }
                 dialogs::AgentAction::Back(mut session) => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                     session.stage = AgentStage::Compose;
                     self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                 }
                 dialogs::AgentAction::Cancel => {
+                    self.agent_result_guard = None;
+                    self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                 }
-                dialogs::AgentAction::Apply { mut session, edits } => {
-                    let payload: Vec<serde_json::Value> =
-                        edits.iter().map(|edit| serde_json::json!({ "file": edit.file, "old": edit.old, "new": edit.new })).collect();
-                    match self.session.execute("ai.agent.apply", &serde_json::json!({ "edits": payload })) {
+                dialogs::AgentAction::Apply { mut session, ids } => {
+                    if self.review_acceptance.is_some() || self.agent_result_guard.as_ref().is_none_or(|guard| !guard.accepts(&session, &ids)) {
+                        self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
+                        return;
+                    }
+                    let Some(guard) = self.agent_result_guard.take() else { return };
+                    let Some(undo_view) = crate::ai_flow::new_preview_view() else {
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                        self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
+                        return;
+                    };
+                    match self.session.execute("ai.agent.apply", &serde_json::json!({ "proposal": guard.proposal, "ids": ids })) {
                         Ok(value) => {
-                            let paths: Vec<PathBuf> =
-                                value["paths"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(PathBuf::from)).collect();
+                            let files: Vec<_> =
+                                value["files"].as_array().into_iter().flatten().filter_map(|file| file.as_str().map(str::to_owned)).collect();
+                            let count = value["applied"].as_u64().unwrap_or(0) as usize;
+                            if count == 0 {
+                                self.notify(i18n::t("The selected AI changes leave the source unchanged."));
+                                return;
+                            }
+                            // The engine returns exactly the changed indexed relative names; join
+                            // with the current root, never the lossy absolute JSON display paths.
+                            let paths: Vec<_> = self
+                                .session
+                                .project()
+                                .into_iter()
+                                .flat_map(|project| files.iter().map(move |file| project.root().join(file)))
+                                .collect();
+                            let prior_excluded = self.hold_agent_changes(&paths);
                             for path in &paths {
                                 self.reset_editor_after_disk_change(ctx, path.clone());
                             }
-                            self.relocate_comment_anchors(&paths);
-                            let files: Vec<String> =
-                                value["files"].as_array().into_iter().flatten().filter_map(|file| file.as_str().map(str::to_owned)).collect();
-                            session.stage = AgentStage::Applied { files, count: value["applied"].as_u64().unwrap_or(0) as usize };
+                            // Keep persisted anchors untouched; a changed source must go through
+                            // explicit Review rather than silently saving legacy metadata.
+                            self.review.invalidate();
+                            let undo = value["undo"].as_str().unwrap_or("").to_owned();
+                            self.agent_undo_view = Some(AgentUndoView { token: undo.clone(), view: undo_view, prior_excluded });
+                            session.stage = AgentStage::Applied { files, count, undo, undo_view };
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                         Err(error) => {
-                            let message = error.to_string();
-                            if let AgentStage::Result { error: slot, .. } = &mut session.stage {
-                                *slot = Some(message);
-                            } else {
-                                session.stage = AgentStage::Error(message);
-                            }
+                            session.stage = AgentStage::Error(crate::ai_flow::request_error(error));
                             self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                         }
                     }
                 }
                 dialogs::AgentAction::Suggest(edits, scope) => {
+                    if !self.host_has_dialog(dialogs::AI_AGENT) && self.agent_result_guard.take().is_some() {
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    }
                     if let Err(error) = self.verify_review_scope(scope.as_ref(), false) {
                         self.notify_error(error);
                         let text = edits
@@ -1753,19 +1792,24 @@ impl PhoTypesetApp {
                     }
                 }
                 dialogs::AgentAction::Undo(session) => {
-                    let files = if let AgentStage::Applied { files, .. } = &session.stage { files.clone() } else { Vec::new() };
-                    match self.session.execute("edit.undo_transaction", &serde_json::json!({})) {
+                    let AgentStage::Applied { undo, undo_view, .. } = &session.stage else { return };
+                    if self.review_acceptance.is_some()
+                        || self.agent_undo_view.as_ref().is_none_or(|current| current.token != *undo || current.view != *undo_view)
+                    {
+                        self.notify_error(i18n::t("The AI changes can no longer be undone."));
+                        return;
+                    }
+                    let Some(current) = self.agent_undo_view.take() else { return };
+                    match self.session.execute("edit.undo_transaction", &serde_json::json!({"agentReceipt":current.token})) {
                         Ok(_) => {
-                            if let Some(root) = self.session.project().map(|project| project.root().to_path_buf()) {
-                                let paths: Vec<PathBuf> = files.iter().map(|file| root.join(file)).collect();
-                                for path in &paths {
-                                    self.reset_editor_after_disk_change(ctx, path.clone());
-                                }
-                                self.relocate_comment_anchors(&paths);
+                            self.restore_agent_exclusions_after_undo(&current.prior_excluded);
+                            for (path, _) in current.prior_excluded {
+                                self.reset_editor_after_disk_change(ctx, path);
                             }
+                            self.review.invalidate();
                             self.notify(i18n::t("Undid the AI changes."));
                         }
-                        Err(error) => self.notify_error(error.to_string()),
+                        Err(error) => self.notify_error(crate::ai_flow::request_error(error)),
                     }
                 }
             },
@@ -1943,7 +1987,13 @@ impl PhoTypesetApp {
                     self.rewrite = None;
                 }
                 Some(dialogs::AI_AGENT) => {
-                    let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    // A replacement queues the old host's Cancel; only a
+                    // genuinely absent current host may revoke its proposal.
+                    if !self.host_has_dialog(dialogs::AI_AGENT) {
+                        self.agent_result_guard = None;
+                        self.agent_undo_view = None;
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                    }
                 }
                 Some(dialogs::DIAGNOSTIC) => {
                     let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));

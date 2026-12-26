@@ -98,6 +98,24 @@ const MAX_EXACT_HANDLES: usize = 256;
 /// The figure files Visual reads: PNG, JPEG and the first page of a PDF.
 const READABLE: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
 
+#[cfg(test)]
+thread_local! {
+    static FORBID_AGENT_ASSET_INPUTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn without_agent_asset_inputs_for_test<T>(test: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORBID_AGENT_ASSET_INPUTS.set(false);
+        }
+    }
+    assert!(!FORBID_AGENT_ASSET_INPUTS.replace(true));
+    let _reset = Reset;
+    test()
+}
+
 impl Assets {
     pub(crate) fn ready(&self) -> &Ready {
         &self.ready
@@ -184,6 +202,31 @@ impl Assets {
         self.queue.push_back(asset.clone());
         self.job = Some(Job { asset, cancel: cancel.clone(), rx });
         (cancel, tx)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_graphic_cache_for_test(&mut self, ctx: &egui::Context, path: &str) {
+        let asset = Asset::Graphic(path.to_owned());
+        self.known.insert(asset.clone());
+        self.cache_image(ctx, asset, ColorImage::new([4, 4], vec![crate::theme::ink(255); 16]), MAX_TEXTURE_BYTES);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_graphic_job_for_test(&mut self, path: &str) -> (Arc<AtomicBool>, FakeMathSender) {
+        assert!(self.job.is_none(), "synthetic job must not replace real work");
+        let asset = Asset::Graphic(path.to_owned());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = channel();
+        self.wanted.insert(asset.clone());
+        self.known.insert(asset.clone());
+        self.queue.push_back(asset.clone());
+        self.job = Some(Job { asset, cancel: cancel.clone(), rx });
+        (cancel, tx)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn graphic_wanted_for_test(&self) -> bool {
+        self.wanted.iter().chain(self.queue.iter()).any(|asset| matches!(asset, Asset::Graphic(_) | Asset::ExactGraphic(_)))
     }
 
     #[cfg(test)]
@@ -302,6 +345,8 @@ impl Assets {
     /// Metadata-only periodic validation, before painting. No repinning
     /// after a named entry or selected stamp has changed.
     pub(crate) fn revalidate_exact_ready(&mut self, session: &Session) {
+        #[cfg(test)]
+        assert!(!FORBID_AGENT_ASSET_INPUTS.get(), "held AI source requested exact asset metadata");
         if self.exact_looked.is_some_and(|looked| looked.elapsed() < LOOK_EVERY) {
             return;
         }
@@ -496,6 +541,8 @@ impl Assets {
         session: &mut Session,
         start: impl FnOnce(&mut Session) -> (Toolchain, String),
     ) {
+        #[cfg(test)]
+        assert!(!FORBID_AGENT_ASSET_INPUTS.get(), "held AI source requested visual asset maintenance or worker");
         self.switch_root(folder);
         if let Some(folder) = folder {
             self.look_at_figures(folder);

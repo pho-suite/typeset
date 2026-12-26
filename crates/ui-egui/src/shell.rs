@@ -1030,10 +1030,12 @@ impl PhoTypesetApp {
                     self.insert_math_item(ui);
                     self.insert_equation_item(ui);
                     if components::menu_item(ui, i18n::t("Equation designer…"), true).clicked() {
+                        let held = self.agent_active_held() || self.agent_main_held();
                         self.dialogs.open(dialogs::AppDialog::EquationDesigner {
                             state: crate::designers::EquationDesigner::default(),
                             preview: None,
-                            preview_enabled: self.build_trusted,
+                            preview_enabled: self.build_trusted && !held,
+                            preview_held: held,
                             typst: self.is_typst(),
                         });
                         ui.close();

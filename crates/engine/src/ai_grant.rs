@@ -3,6 +3,9 @@
 use super::*;
 use std::io::Read;
 
+mod agent_apply;
+pub(crate) use agent_apply::{AgentProposal, AgentUndo};
+
 const SOURCE_MAX: u64 = pho_typeset_project::MAX_FILE_BYTES;
 const AGENT_FILE_MAX: u64 = (ai::AGENT_MAX_FILE_CHARS * 4) as u64;
 
@@ -114,6 +117,7 @@ impl Session {
         self.rewrite_job = None;
         self.agent_job = None;
         self.agent_sources.clear();
+        self.agent_proposal = None;
     }
 
     pub(crate) fn ai_read_env(&self, provider: ai::Provider) -> Option<(&'static str, String)> {
@@ -425,7 +429,7 @@ impl Session {
                 })
                 .map_err(|error| EngineError::Io(error.to_string()))?;
         }
-        let job = AiJob { rx, cancel, scope: grant.scope };
+        let job = AiJob { rx, cancel, scope: Arc::new(grant.scope) };
         match action {
             Action::Explain(_) => self.ai_job = Some(job),
             Action::Rewrite { .. } => self.rewrite_job = Some(job),
@@ -661,11 +665,15 @@ mod tests {
     }
 
     #[test]
-    fn fp6_open_from_failed_apply_and_recovery_restore_revoke_preview_and_reply() {
+    fn fp6_refused_legacy_apply_preserves_preview_and_recovery_revokes_it() {
         let (tmp, mut s) = fixture();
         let p = preview(&mut s);
         assert!(s.execute("ai.agent.apply", &json!({"edits":[{"file":"other.tex","old":"not present","new":"x"}]})).is_err());
-        assert!(s.documents.iter().any(|doc| doc.relative == "other.tex"));
+        // The checked A5 boundary now refuses raw edits before opening a tab
+        // or retiring an unrelated live preview. Explicit Cancel still revokes.
+        assert!(!s.documents.iter().any(|doc| doc.relative == "other.tex"));
+        assert!(s.ai_grant.is_some());
+        s.execute("editor.rewrite.cancel", &json!({})).unwrap();
         assert!(s.ai_grant.is_none());
         assert!(send(&mut s, &p).is_err());
         assert!(sent(&s).is_empty());
