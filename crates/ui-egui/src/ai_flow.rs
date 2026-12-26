@@ -122,9 +122,10 @@ impl AgentResultGuard {
 
 impl PhoTypesetApp {
     pub(crate) fn open_ai_agent(&mut self) {
-        if self.review_acceptance.is_some()
-            || matches!(self.dialogs.get_mut::<dialogs::AppDialog>(), Some(dialogs::AppDialog::VersionedComments { managed }) if managed.has_unsaved_fields())
-        {
+        if self.block_unsaved_feedback() {
+            return;
+        }
+        if self.review_acceptance.is_some() {
             self.notify_error(i18n::t("Resolve the pending review decision first."));
             return;
         }
@@ -214,6 +215,127 @@ impl PhoTypesetApp {
             self.agent_result_guard = None;
             let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
             self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
+        }
+    }
+
+    pub(crate) fn apply_agent_result_with(
+        &mut self,
+        ctx: &egui::Context,
+        mut session: AgentSession,
+        ids: Vec<usize>,
+        dispatch: impl FnOnce(&mut Session, &serde_json::Value) -> pho_typeset_engine::Result<serde_json::Value>,
+    ) {
+        if self.block_unsaved_feedback() {
+            return;
+        }
+        if self.review_acceptance.is_some() || self.agent_result_guard.as_ref().is_none_or(|guard| !guard.accepts(&session, &ids)) {
+            self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
+            return;
+        }
+        let Some(guard) = self.agent_result_guard.take() else { return };
+        let Some(undo_view) = new_preview_view() else {
+            let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+            self.notify_error(i18n::t("The AI proposal changed or is unavailable. Preview it again."));
+            return;
+        };
+        let Some(root) = self.session.project().map(|project| project.root().to_owned()) else { return };
+        let mut possible = Vec::new();
+        for row in guard.rows.iter().filter(|row| row.selected) {
+            let path = root.join(&row.file);
+            if !possible.contains(&path) {
+                possible.push(path);
+            }
+        }
+        match dispatch(&mut self.session, &serde_json::json!({"proposal":guard.proposal,"ids":ids})) {
+            Ok(value) => {
+                // Same-process engine result, strict shape rather than lossy path roundtrip.
+                // If a future incompatible adapter has already committed but returns a malformed
+                // result, conservatively hold every reviewed affected candidate before any paint.
+                let checked = (|| {
+                    let count = value["applied"].as_u64().and_then(|n| usize::try_from(n).ok())?;
+                    let files: Vec<String> = value["files"].as_array()?.iter().map(|file| file.as_str().map(str::to_owned)).collect::<Option<_>>()?;
+                    let paths: Vec<_> = files.iter().map(|file| root.join(file)).collect();
+                    if count == 0 && paths.is_empty() && value.get("undo").is_none() {
+                        return Some((count, files, paths, String::new()));
+                    }
+                    if count == 0
+                        || paths.is_empty()
+                        || count > ids.len()
+                        || paths
+                            .iter()
+                            .any(|path| !possible.contains(path) || !self.session.documents().iter().any(|doc| &doc.path == path && doc.dirty))
+                    {
+                        return None;
+                    }
+                    let distinct: std::collections::HashSet<_> = paths.iter().collect();
+                    if distinct.len() != paths.len() {
+                        return None;
+                    }
+                    let undo = value["undo"].as_str()?.to_owned();
+                    if undo.is_empty() {
+                        return None;
+                    }
+                    Some((count, files, paths, undo))
+                })();
+                let Some((count, files, paths, undo)) = checked else {
+                    self.hold_agent_changes(&possible);
+                    for path in possible {
+                        self.reset_editor_after_disk_change(ctx, path);
+                    }
+                    self.review_runtime.abandon();
+                    self.review.invalidate();
+                    self.notify_error(i18n::t("AI edit result is unavailable. Review the unsaved buffers; automatic Save is paused."));
+                    return;
+                };
+                if count == 0 {
+                    self.notify(i18n::t("The selected AI changes leave the source unchanged."));
+                    return;
+                }
+                let prior_excluded = self.hold_agent_changes(&paths);
+                for path in paths {
+                    self.reset_editor_after_disk_change(ctx, path);
+                }
+                self.review_runtime.abandon();
+                self.review.invalidate();
+                self.agent_undo_view = Some(AgentUndoView { token: undo.clone(), view: undo_view, prior_excluded });
+                session.stage = AgentStage::Applied { files, count, undo, undo_view };
+                self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+            }
+            Err(error) => {
+                session.stage = AgentStage::Error(request_error(error));
+                self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+            }
+        }
+    }
+
+    pub(crate) fn undo_agent_result_with(
+        &mut self,
+        ctx: &egui::Context,
+        session: AgentSession,
+        dispatch: impl FnOnce(&mut Session, &serde_json::Value) -> pho_typeset_engine::Result<serde_json::Value>,
+    ) {
+        if self.block_unsaved_feedback() {
+            return;
+        }
+        let AgentStage::Applied { undo, undo_view, .. } = &session.stage else { return };
+        if self.review_acceptance.is_some()
+            || self.agent_undo_view.as_ref().is_none_or(|current| current.token != *undo || current.view != *undo_view)
+        {
+            self.notify_error(i18n::t("The AI changes can no longer be undone."));
+            return;
+        }
+        let Some(current) = self.agent_undo_view.take() else { return };
+        match dispatch(&mut self.session, &serde_json::json!({"agentReceipt":current.token})) {
+            Ok(_) => {
+                self.restore_agent_exclusions_after_undo(&current.prior_excluded);
+                for (path, _) in current.prior_excluded {
+                    self.reset_editor_after_disk_change(ctx, path);
+                }
+                self.review_runtime.abandon();
+                self.review.invalidate();
+                self.notify(i18n::t("Undid the AI changes."));
+            }
+            Err(error) => self.notify_error(request_error(error)),
         }
     }
 

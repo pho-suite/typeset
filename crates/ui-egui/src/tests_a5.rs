@@ -415,3 +415,308 @@ fn a5_nonmain_hold_keeps_unrelated_math_cache_and_restores_prior_exclusion() {
     assert!(app.recovery_autosave.contains(&other));
     assert!(app.agent_preview_hold.contains(&other));
 }
+
+// Use the same real host run + app-owned displayed selection synchronization
+// as the production frame, with only the existing command dispatch substituted.
+fn app_host_frame(ctx: &egui::Context, app: &mut PhoTypesetApp, events: Vec<egui::Event>) -> (TreeUpdate, Vec<dialogs::AgentAction>) {
+    crate::fonts::pho_input(ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 800.))), ..Default::default() },
+        |ui| app.dialogs.run(ui),
+    );
+    output.textures_delta.clear();
+    app.sync_agent_selection_after_host();
+    let mut actions = Vec::new();
+    while let Some((result, _)) = app.dialogs.take_keyed::<dialogs::AppDialog>() {
+        match result {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => actions.push(action),
+            pho_ui::dialog::DialogResult::Cancel => (),
+            _ => panic!("unexpected actual app-host action"),
+        }
+    }
+    (output.platform_output.accesskit_update.unwrap_or_else(|| panic!("actual host AT tree")), actions)
+}
+fn app_host_settle(ctx: &egui::Context, app: &mut PhoTypesetApp) -> TreeUpdate {
+    assert!(app_host_frame(ctx, app, vec![]).1.is_empty());
+    let (tree, actions) = app_host_frame(ctx, app, vec![]);
+    assert!(actions.is_empty());
+    tree
+}
+
+#[test]
+fn a5_actual_host_selection_app_owned_guard_and_successful_apply_undo_dispatch() {
+    let (root, _private, mut app) = source_fixture("A", "C");
+    let ctx = host_context();
+    let session = result_fixture("fake-reviewed-result");
+    app.agent_result_guard = AgentResultGuard::displayed(&session);
+    app.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+    let tree = app_host_settle(&ctx, &mut app);
+    let (old, _) = node(&tree, egui::Role::Button, "Apply selected changes");
+    let (other, _) = node(&tree, egui::Role::CheckBox, "other.tex — second");
+    assert!(app_host_frame(&ctx, &mut app, action(other, Action::Click)).1.is_empty());
+    let tree = app_host_settle(&ctx, &mut app);
+    let (current, _) = node(&tree, egui::Role::Button, "Apply selected changes");
+    assert_ne!(old, current);
+    assert!(app_host_frame(&ctx, &mut app, action(old, Action::Click)).1.is_empty());
+    let (_, mut actions) = app_host_frame(&ctx, &mut app, action(current, Action::Click));
+    assert_eq!(actions.len(), 1);
+    let dialogs::AgentAction::Apply { session, ids } = actions.remove(0) else { panic!("actual Apply") };
+    assert_eq!(ids, [0]);
+    let root_path = app.session.active_document().unwrap().path.clone();
+    let revision = app.session.revision();
+    let review_epoch = app.review_runtime.epoch();
+    let mut calls = 0;
+    // Only the command boundary is fake. The exact real app handler below
+    // checks the app-owned guard, dispatches once, installs holds, resets
+    // editors and opens the receipt-bound Applied dialog.
+    app.apply_agent_result_with(&ctx, session, ids, |engine, params| {
+        calls += 1;
+        assert_eq!(params, &serde_json::json!({"proposal":"fake-reviewed-result","ids":[0]}));
+        engine.apply_transaction(vec![pho_typeset_engine::BufferEdit { path: root_path.clone(), before: "A".into(), after: "B".into() }])?;
+        Ok(serde_json::json!({"applied":1,"files":["main.tex"],"paths":[root_path],"undo":"fake-undo"}))
+    });
+    assert_eq!(calls, 1);
+    assert_eq!(app.session.revision(), revision + 1);
+    assert_eq!(app.review_runtime.epoch(), review_epoch + 1);
+    assert_eq!(app.session.active_document().unwrap().text, "B");
+    assert!(app.session.active_document().unwrap().dirty);
+    assert!(app.agent_result_guard.is_none());
+    assert!(app.agent_undo_view.is_some());
+    assert!(app.recovery_autosave.contains(&root_path) && app.agent_preview_hold.contains(&root_path) && app.agent_review_stale.contains(&root_path));
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "A");
+    let tree = app_host_settle(&ctx, &mut app);
+    let (undo, _) = node(&tree, egui::Role::Button, "Undo changes");
+    let (_, mut actions) = app_host_frame(&ctx, &mut app, action(undo, Action::Click));
+    assert_eq!(actions.len(), 1);
+    let dialogs::AgentAction::Undo(session) = actions.remove(0) else { panic!("actual Undo") };
+    app.undo_agent_result_with(&ctx, session, |engine, params| {
+        calls += 1;
+        assert_eq!(params, &serde_json::json!({"agentReceipt":"fake-undo"}));
+        let restored = engine.undo_last_transaction()?;
+        engine.active_document_mut().unwrap().dirty = false; // exact fake engine Undo outcome
+        Ok(serde_json::json!({"restored":restored}))
+    });
+    assert_eq!(calls, 2);
+    assert_eq!(app.review_runtime.epoch(), review_epoch + 2);
+    assert_eq!(app.session.active_document().unwrap().text, "A");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(!app.recovery_autosave.contains(&root_path));
+    assert!(app.agent_preview_hold.contains(&root_path) && app.agent_review_stale.contains(&root_path));
+    assert!(app.agent_undo_view.is_none());
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "A");
+    assert!(app_host_frame(&ctx, &mut app, vec![]).1.is_empty());
+}
+
+#[test]
+fn a5_keyed_unsaved_review_refuses_open_apply_and_undo_without_losing_draft() {
+    let (_root, _private, mut app) = source_fixture("A", "C");
+    let ctx = host_context();
+    let managed = crate::review_runtime::ManageState {
+        generation: 1,
+        rows: vec![],
+        bound_ids: vec![],
+        shared_status: vec![],
+        cores: vec![],
+        replies: vec![],
+        selected: None,
+        selected_reply: None,
+        draft: "unsaved feedback".into(),
+        body: String::new(),
+        proposal: String::new(),
+        reply: String::new(),
+        reply_body: String::new(),
+        anchor: None,
+    };
+    app.dialogs.open(dialogs::AppDialog::VersionedComments { managed });
+    let epoch = app.review_runtime.epoch();
+    let revision = app.session.revision();
+    app.open_ai_agent();
+    let current = result_fixture("fake");
+    app.agent_result_guard = AgentResultGuard::displayed(&current);
+    app.apply_agent_result_with(&ctx, current, vec![0, 1], |_, _| panic!("unsaved draft must stop Apply before command"));
+    let applied = applied_fixture("undo");
+    let AgentStage::Applied { undo, undo_view, .. } = &applied.stage else { panic!("applied") };
+    app.agent_undo_view = Some(AgentUndoView { token: undo.clone(), view: *undo_view, prior_excluded: vec![] });
+    app.undo_agent_result_with(&ctx, applied, |_, _| panic!("unsaved draft must stop Undo before command"));
+    assert!(
+        matches!(app.dialogs.get_mut_by_id::<dialogs::AppDialog>(pho_ui::dialog::dialog_id("feedback-v2")),Some(dialogs::AppDialog::VersionedComments{managed}) if managed.draft=="unsaved feedback")
+    );
+    assert_eq!(app.review_runtime.epoch(), epoch);
+    assert_eq!(app.session.revision(), revision);
+    assert!(app.agent_result_guard.is_some() && app.agent_undo_view.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn a5_nonunicode_canonical_root_exact_hold_autosave_unrelated_positive() {
+    use std::{
+        ffi::OsString,
+        os::unix::{ffi::OsStringExt, fs::symlink},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join(OsString::from_vec(b"project-\xff".to_vec()));
+    let alias = tmp.path().join("valid-utf8-alias");
+    std::fs::create_dir(&root).unwrap();
+    symlink(&root, &alias).unwrap();
+    std::fs::write(root.join("main.tex"), "Main").unwrap();
+    std::fs::write(root.join("other.tex"), "Other").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    // The typed existing opener accepts the valid alias and pins the actual
+    // non-UTF8 canonical root; isolate GUI autosave from unrelated JSON-open display.
+    app.session.open_project(&alias).unwrap();
+    assert!(app.session.project().unwrap().root().to_str().is_none());
+    let main = app.session.active_document().unwrap().path.clone();
+    app.session
+        .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "Main".into(), after: "AI held".into() }])
+        .unwrap();
+    app.hold_agent_changes(&[main.clone()]);
+    app.session.open_file(root.join("other.tex")).unwrap();
+    app.session.active_document_mut().unwrap().text = "Ordinary saved".into();
+    let index = app.session.active_index().unwrap();
+    app.session.mark_dirty(index);
+    app.autosave = true;
+    app.build_trusted = true;
+    app.build_on_save = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now());
+    let ctx = host_context();
+    assert_eq!(with_fake_build_for_test(|| app.autosave_tick(&ctx)), 0);
+    assert_eq!(std::fs::read_to_string(root.join("main.tex")).unwrap(), "Main");
+    assert_eq!(std::fs::read_to_string(root.join("other.tex")).unwrap(), "Ordinary saved");
+    assert!(app.recovery_autosave.contains(&main));
+    assert!(app.session.documents().iter().any(|doc| doc.path == main && doc.dirty));
+}
+
+#[test]
+fn a5_recovery_discard_retains_live_ai_hold_and_unrelated_autosave() {
+    let root = tempfile::tempdir().unwrap();
+    let private = tempfile::tempdir().unwrap();
+    for name in ["main.tex", "other.tex", "ordinary.tex"] {
+        std::fs::write(root.path().join(name), "disk").unwrap();
+    }
+    let mut old = Session::with_recovery(private.path().into());
+    old.open_project(root.path()).unwrap();
+    old.open_file(root.path().join("other.tex")).unwrap();
+    old.active_document_mut().unwrap().text = "pending other".into();
+    let index = old.active_index().unwrap();
+    old.mark_dirty(index);
+    old.checkpoint_recovery().unwrap();
+    drop(old);
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(private.path().into());
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    assert!(app.session.has_pending_draft(&root.path().join("other.tex")));
+    let main = app.session.active_document().unwrap().path.clone();
+    app.session
+        .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "disk".into(), after: "AI held".into() }])
+        .unwrap();
+    app.hold_agent_changes(&[main.clone()]);
+    let ctx = host_context();
+    app.confirm(&ctx, Confirmation::RecoverDrafts);
+    app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Save);
+    assert!(!app.session.has_pending_draft(&root.path().join("other.tex")));
+    assert!(app.recovery_autosave.contains(&main));
+    app.session.open_file(root.path().join("ordinary.tex")).unwrap();
+    app.session.active_document_mut().unwrap().text = "ordinary edit".into();
+    let index = app.session.active_index().unwrap();
+    app.session.mark_dirty(index);
+    app.autosave = true;
+    app.build_on_save = false;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now());
+    app.autosave_tick(&ctx);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), "disk");
+    assert_eq!(std::fs::read_to_string(root.path().join("other.tex")).unwrap(), "disk");
+    assert_eq!(std::fs::read_to_string(root.path().join("ordinary.tex")).unwrap(), "ordinary edit");
+    assert!(app.session.documents().iter().any(|doc| doc.path == main && doc.dirty && doc.text == "AI held"));
+}
+
+#[test]
+fn a5_unrelated_build_after_clean_hold_and_restored_dirty_batch_no_build() {
+    let (root, _private, mut app) = source_fixture("A", "C");
+    let ctx = host_context();
+    let other = root.path().join("other.tex");
+    app.session.open_file(&other).unwrap();
+    app.hold_agent_previews(&[other.clone()]); // clean Undo preview hold
+    app.session.set_active(0);
+    app.session.active_document_mut().unwrap().text = "ordinary A".into();
+    app.session.mark_dirty(0);
+    app.autosave = true;
+    app.build_trusted = true;
+    app.build_on_save = true;
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now());
+    assert_eq!(with_fake_build_for_test(|| app.autosave_tick(&ctx)), 1, "clean nonmain hold must not suppress unrelated configured build");
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "ordinary A");
+    app.session.set_active(1);
+    app.session.active_document_mut().unwrap().text = "prior ordinary dirty".into();
+    app.session.mark_dirty(1);
+    app.restore_agent_exclusions_after_undo(&[(other.clone(), false)]);
+    app.autosave_revision = app.session.revision();
+    app.autosave_deadline = Some(Instant::now());
+    assert_eq!(with_fake_build_for_test(|| app.autosave_tick(&ctx)), 0, "autosave of restored prior dirty data from held source must not compile");
+    assert_eq!(std::fs::read_to_string(&other).unwrap(), "prior ordinary dirty");
+    assert!(app.agent_preview_hold.contains(&other));
+}
+
+#[test]
+fn a5_legacy_anchor_timer_keeps_affected_metadata_after_apply_undo_and_save() {
+    let ctx = host_context();
+    for undo in [false, true] {
+        let (root, _private, mut app) = source_fixture("Quote", "Other");
+        app.editor_mode = EditorMode::Source;
+        let main = root.path().join("main.tex");
+        let other = root.path().join("other.tex");
+        let stored = crate::comments_store::path(&crate::recovery_directory().unwrap(), app.session.project().unwrap().root());
+        let note = |file: &str, quote: &str| crate::comments_store::Comment {
+            file: file.into(),
+            start: 0,
+            end: quote.chars().count(),
+            quote: quote.into(),
+            text: "synthetic legacy note".into(),
+            resolved: false,
+            replies: vec![],
+            suggestion: None,
+            decision: None,
+        };
+        let main_note = note("main.tex", "Quote");
+        let other_note = note("other.tex", "Other");
+        crate::comments_store::save(&stored, &[main_note.clone(), other_note.clone()]).unwrap();
+        let before = std::fs::read(&stored).unwrap();
+        app.session
+            .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: main.clone(), before: "Quote".into(), after: "Prefix Quote".into() }])
+            .unwrap();
+        let prior = app.hold_agent_changes(&[main.clone()]);
+        let mut frames = Frames::new(&ctx);
+        app.comments_revision = app.session.revision();
+        app.comments_due = Some(Instant::now());
+        frames.step(&mut app, vec![]);
+        assert_eq!(std::fs::read(&stored).unwrap(), before);
+        if undo {
+            app.session.undo_last_transaction().unwrap();
+            app.session.active_document_mut().unwrap().dirty = false;
+            app.restore_agent_exclusions_after_undo(&prior);
+        } else {
+            app.save(&ctx, false);
+            assert!(!app.agent_preview_hold.contains(&main));
+        }
+        app.comments_revision = app.session.revision();
+        app.comments_due = Some(Instant::now());
+        frames.step(&mut app, vec![]);
+        assert_eq!(std::fs::read(&stored).unwrap(), before);
+        assert!(app.agent_review_stale.contains(&main));
+        // An unrelated ordinary source still performs the existing legacy relocation.
+        app.session.open_file(&other).unwrap();
+        app.session
+            .apply_transaction(vec![pho_typeset_engine::BufferEdit { path: other, before: "Other".into(), after: "New Other".into() }])
+            .unwrap();
+        app.comments_revision = app.session.revision();
+        app.comments_due = Some(Instant::now());
+        frames.step(&mut app, vec![]);
+        let notes = crate::comments_store::load(&stored).unwrap();
+        assert_eq!(notes[0], main_note);
+        assert_eq!(notes[1].quote, other_note.quote);
+        assert_eq!(notes[1].start, 4);
+        assert_eq!(notes[1].end, 9);
+    }
+}

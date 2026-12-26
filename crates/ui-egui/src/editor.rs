@@ -586,6 +586,13 @@ impl PhoTypesetApp {
 
     /// Move stored comment anchors after a transaction that changed these files.
     pub(crate) fn relocate_comment_anchors(&mut self, paths: &[PathBuf]) {
+        // Checked AI edits retain their stored anchors even after source Save.
+        // Filter before any legacy metadata access, including the typing timer.
+        let paths: Vec<_> = paths.iter().filter(|path| !self.agent_review_stale.contains(*path)).cloned().collect();
+        if paths.is_empty() {
+            self.review.invalidate();
+            return;
+        }
         // Versioned anchors describe their original source version. Never
         // automatically rebind imported or detached feedback after edits.
         if self.legacy_review_mode().is_err() {
@@ -980,6 +987,7 @@ impl PhoTypesetApp {
 
     pub(crate) fn hold_agent_previews(&mut self, paths: &[PathBuf]) {
         self.agent_preview_hold.extend(paths.iter().cloned());
+        self.agent_review_stale.extend(paths.iter().cloned());
         if self.agent_active_held() {
             self.suspend_agent_assets();
         }
@@ -1772,6 +1780,9 @@ impl PhoTypesetApp {
                 && let Err(error) = self.suggestions.show(ui, id, &mut self.session)
             {
                 self.notify_error(error.to_string());
+            }
+            if self.agent_review_stale.contains(&path) {
+                ui.label(i18n::t("AI-edited source: review comment anchors before relying on them."));
             }
             let assets_held = self.agent_preview_hold.contains(&path);
             let math_held = self.formula_preview_hold.contains(&path) || assets_held || self.agent_main_held();

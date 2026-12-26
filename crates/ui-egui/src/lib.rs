@@ -84,6 +84,7 @@ use tree::{TreePlaces, show_tree};
 #[cfg(test)]
 thread_local! {
     static FORBID_TEST_BUILD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAKE_TEST_BUILD_COUNT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
@@ -97,6 +98,20 @@ fn without_build_for_test<T>(test: impl FnOnce() -> T) -> T {
     assert!(!FORBID_TEST_BUILD.replace(true));
     let _reset = Reset;
     test()
+}
+
+#[cfg(test)]
+fn with_fake_build_for_test(test: impl FnOnce()) -> usize {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FAKE_TEST_BUILD_COUNT.set(None);
+        }
+    }
+    assert!(FAKE_TEST_BUILD_COUNT.replace(Some(0)).is_none());
+    let _reset = Reset;
+    test();
+    FAKE_TEST_BUILD_COUNT.get().unwrap_or(0)
 }
 
 const SAMPLE_TEMPLATE: &str = r#"\documentclass{article}
@@ -966,6 +981,9 @@ pub struct PhoTypesetApp {
     /// AI-edited sources, including a clean Undo, cannot cause automatic
     /// math/graphic preview reads or compilation before verified Save/reopen.
     agent_preview_hold: std::collections::HashSet<PathBuf>,
+    /// A5-edited paths need explicit Review; never auto-rebind their legacy anchors.
+    /// Persists through Save until genuine project lifecycle.
+    agent_review_stale: std::collections::HashSet<PathBuf>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.
@@ -1237,6 +1255,7 @@ impl PhoTypesetApp {
             agent_result_guard: None,
             agent_undo_view: None,
             agent_preview_hold: Default::default(),
+            agent_review_stale: Default::default(),
             workspace_error: None,
             external_check_due: None,
             external_notified: std::collections::HashSet::new(),
@@ -1482,6 +1501,7 @@ impl PhoTypesetApp {
         self.agent_result_guard = None;
         self.agent_undo_view = None;
         self.agent_preview_hold.clear();
+        self.agent_review_stale.clear();
         self.workspace_saved = None;
         self.workspace_scroll_pending = None;
         self.workspace_pdf_pending = None;
@@ -2096,6 +2116,10 @@ impl PhoTypesetApp {
         self.session.project().is_some_and(Project::is_typst)
     }
 
+    fn agent_dirty_held(&self) -> bool {
+        self.session.documents().iter().any(|doc| doc.dirty && self.agent_preview_hold.contains(&doc.path))
+    }
+
     fn autosave_tick(&mut self, ctx: &egui::Context) {
         if !self.autosave {
             self.autosave_deadline = None;
@@ -2118,17 +2142,21 @@ impl PhoTypesetApp {
             let dirty: Vec<PathBuf> =
                 self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
             self.recovery_autosave.retain(|path| dirty.contains(path));
-            let excluded: Vec<String> = self.recovery_autosave.iter().map(|path| path.to_string_lossy().into_owned()).collect();
-            let command = if excluded.is_empty() { "file.autosave" } else { "file.autosave_except" };
-            match self.session.execute(command, &serde_json::json!({ "paths": excluded })) {
+            // Keep exact OS path identities, including a canonical root whose
+            // bytes cannot roundtrip through JSON/UTF-8. A lossy exclusion can
+            // accidentally publish a checked dirty buffer.
+            let excluded: Vec<PathBuf> = self.recovery_autosave.iter().cloned().collect();
+            let saved_held_path = dirty.iter().any(|path| self.agent_preview_hold.contains(path) && !self.recovery_autosave.contains(path));
+            match self.session.autosave_except(&excluded) {
                 // Auto compile builds after every save, autosave included, as Overleaf compiles
                 // after a pause in typing.
-                Ok(value) if value["saved"].as_u64().unwrap_or(0) > 0 => {
+                Ok(saved) if saved > 0 => {
                     // Only once the project is trusted: otherwise every autosave would ask again.
                     if self.build_on_save
                         && self.build_trusted
                         && self.recovery_autosave.is_empty()
-                        && self.agent_preview_hold.is_empty()
+                        && !saved_held_path
+                        && !self.agent_dirty_held()
                         && !self.session.has_pending_local_reference()
                     {
                         self.build(ctx);
@@ -2179,7 +2207,7 @@ impl PhoTypesetApp {
             && !self.session.has_pending_local_reference()
             && self.build_on_save
             && self.recovery_autosave.is_empty()
-            && self.agent_preview_hold.is_empty()
+            && !self.agent_dirty_held()
         {
             self.build(ctx);
         }
@@ -2258,6 +2286,11 @@ impl PhoTypesetApp {
     fn build(&mut self, ctx: &egui::Context) {
         #[cfg(test)]
         assert!(!FORBID_TEST_BUILD.get(), "held synthetic AI source requested a real build");
+        #[cfg(test)]
+        if let Some(count) = FAKE_TEST_BUILD_COUNT.get() {
+            FAKE_TEST_BUILD_COUNT.set(Some(count + 1));
+            return;
+        }
         if self.session.reference_cleanup_unverified_path().is_some() {
             self.notify_error(i18n::t(
                 "Reference source is verified on disk, but recovery cleanup is unverified. Restart the application before compiling.",

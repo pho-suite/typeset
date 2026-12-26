@@ -1490,3 +1490,5 @@
 	AI preview changes are paused until explicit Save or project reopen. Review anchors against the changed source.	Xem trước các chỉnh sửa AI bị tạm dừng cho tới khi chủ động Lưu hoặc mở lại dự án. Kiểm tra neo nhận xét theo nguồn đã đổi.
 	AI-edited source previews are paused. Save a changed source or reopen the project.	Tạm dừng xem trước nguồn đã sửa bằng AI. Hãy lưu nguồn đã sửa hoặc mở lại dự án.
 	Preview paused until Save	Tạm dừng xem trước cho tới khi Lưu
+	AI edit result is unavailable. Review the unsaved buffers; automatic Save is paused.	Không có kết quả chỉnh sửa AI. Kiểm tra các buffer chưa lưu; đã tạm dừng tự động Lưu.
+	AI-edited source: review comment anchors before relying on them.	Nguồn đã sửa bằng AI: hãy kiểm tra neo nhận xét trước khi sử dụng.
