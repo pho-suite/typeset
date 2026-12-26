@@ -1,5 +1,5 @@
 //! Synthetic regressions for visible-first raster demand (including the frozen red baseline oracles).
-//! No compiler, native window, external PDF, file writes or timing benchmark.
+//! No compiler, native window, user PDF or timing benchmark; checked-app fixtures write only their own temporary synthetic files.
 
 use super::*;
 use std::{io::Write as _, time::Duration};
@@ -547,9 +547,23 @@ fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
     assert!(app.presenter_open_id().is_some());
     let mut frame = eframe::Frame::_new_kittest();
     let gate = Probe::install(&app.pdf, RenderProbePoint::Before);
-    let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+    for _ in 0..4 {
+        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        if !tickets(&app.pdf).is_empty() {
+            break;
+        }
+    }
     let first = gate.ticket();
-    let requests = tickets(&app.pdf);
+    let mut requests = tickets(&app.pdf);
+    // The embedded child may have an invisible first sizing pass; only the
+    // actual live root+child frame can contribute both requests.
+    for _ in 0..4 {
+        if requests.len() == 2 {
+            break;
+        }
+        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        requests = tickets(&app.pdf);
+    }
     let reading_scale = app.pdf.scale_milli;
     assert_eq!(requests.len(), 2, "actual root reading + immediate Presenter demand: {requests:?}");
     assert!(requests.iter().all(|ticket| !ticket.key.thumbnail && ticket.key.generation == app.pdf.display_generation));
@@ -557,8 +571,14 @@ fn fac2a_actual_root_and_presenter_union_then_hidden_demand_retirement() {
     assert!(requests.iter().any(|ticket| ticket.key.scale_milli != reading_scale));
     assert!(has_ticket(&app.pdf, &first));
     app.pane_layout = crate::PaneLayout::EditorOnly;
-    let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
-    let presenter_only = tickets(&app.pdf);
+    let mut presenter_only = Vec::new();
+    for _ in 0..4 {
+        let _ = app_frame(&mut app, &ctx, &mut frame, vec![]);
+        presenter_only = tickets(&app.pdf);
+        if presenter_only.len() == 1 {
+            break;
+        }
+    }
     assert_eq!(presenter_only.len(), 1, "actual hidden reading pane leaves only Presenter: {presenter_only:?}");
     assert_ne!(presenter_only[0].key.scale_milli, reading_scale);
     assert!(app.presenter_open_id().is_some());
@@ -577,7 +597,12 @@ fn retire_checked_renderer(app: &mut crate::PhoTypesetApp, ctx: &egui::Context, 
     app.pdf.set_zoom(1.0);
     let gate = Probe::install(&app.pdf, RenderProbePoint::After);
     app.pdf.mailbox.fail_next_renderer.store(true, Ordering::Release);
-    let _ = app_frame(app, ctx, frame, vec![]);
+    for _ in 0..4 {
+        let _ = app_frame(app, ctx, frame, vec![]);
+        if !tickets(&app.pdf).is_empty() {
+            break;
+        }
+    }
     let failed = gate.ticket();
     drop(gate);
     let fatal = app.pdf.rx.recv_timeout(WAIT).expect("synthetic typed BackendPanic retirement");
@@ -792,4 +817,186 @@ fn fac2a_load_control_wins_even_while_prior_accepted_wants_remain_eligible() {
     // current-generation positive rendering is covered by the separate
     // control/retired-demand fixture.
     pane.clear();
+}
+
+fn paints_texture(output: &egui::FullOutput, texture: egui::TextureId) -> bool {
+    fn uses(shape: &egui::Shape, texture: egui::TextureId) -> bool {
+        match shape {
+            egui::Shape::Mesh(mesh) => mesh.texture_id == texture,
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| uses(shape, texture)),
+            _ => false,
+        }
+    }
+    output.shapes.iter().any(|clipped| uses(&clipped.shape, texture))
+}
+
+fn surface_frame(pane: &mut PdfPane, ctx: &egui::Context, size: Vec2, presenter: bool) -> egui::FullOutput {
+    crate::fonts::pho_input(ctx);
+    ctx.run_ui(
+        egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)), max_texture_side: Some(4096), ..Default::default() },
+        |ui| {
+            pane.begin_render_frame();
+            if presenter {
+                pane.present(ui, None, None);
+            } else {
+                pane.body(ui, false);
+            }
+            pane.finish_render_frame(ui.ctx());
+        },
+    )
+}
+
+#[test]
+fn fac2a_fatal_previous_same_page_pixels_survive_fit_zoom_and_presenter_only_until_invert_or_accept() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reply, old, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &old, dimensions);
+    let key = key_of(&old);
+    let texture = pane.textures[&key].id();
+    let generation = pane.display_generation;
+
+    // A genuinely different Presenter scale fails fatally on the same
+    // accepted decoder after the prior reading pixels were adopted.
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    let _ = surface_frame(&mut pane, &ctx, vec2(620.0, 420.0), true);
+    let fatal = pane.rx.recv_timeout(WAIT).expect("actual fatal distinct-surface outcome");
+    assert!(matches!(&fatal, Message::RendererRetired { generation: retired } if *retired == generation));
+    drain_replies(&mut pane, &ctx, vec![fatal]);
+    assert!(pane.renderer_retired().is_some() && tickets(&pane).is_empty());
+    assert_eq!(pane.textures[&key].id(), texture);
+    assert!(pane.page_texture(key.0, 3000, 64, true).is_none(), "retired fallback cannot exceed actual surface cap");
+    assert!(pane.page_texture(key.0 + 1, 3000, 4096, true).is_none(), "retired fallback cannot use another page");
+    assert!(pane.page_texture(key.0, 3000, 4096, false).is_none(), "healthy exact-scale policy never uses the retired fallback");
+
+    // A new fitted geometry and manual zoom cannot discard the only
+    // previous accepted raster or ask the retired decoder for more.
+    pane.fit_width = false;
+    pane.fit_height = true;
+    let fitted = surface_frame(&mut pane, &ctx, vec2(580.0, 400.0), false);
+    assert!(paints_texture(&fitted, texture), "actual fitted reading frame retains previous pixel texture");
+    pane.zoom_in();
+    let zoomed = surface_frame(&mut pane, &ctx, vec2(420.0, 260.0), false);
+    assert!(paints_texture(&zoomed, texture));
+    let presented = surface_frame(&mut pane, &ctx, vec2(460.0, 340.0), true);
+    assert!(paints_texture(&presented, texture), "actual Presenter can paint same-page previous pixels at unavailable exact scale");
+    assert_eq!(pane.display_generation, generation);
+    assert!(tickets(&pane).is_empty() && pane.renderer_retired().is_some());
+
+    // Inversion cannot paint prior-color pixels as though they were new.
+    pane.toggle_invert();
+    let inverted = surface_frame(&mut pane, &ctx, vec2(460.0, 340.0), true);
+    assert!(pane.textures.is_empty() && !paints_texture(&inverted, texture));
+    assert!(pane.renderer_retired().is_some() && tickets(&pane).is_empty());
+    pane.toggle_invert();
+    pane.load(synthetic_pdf(1, 72));
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("actual fresh decoder") else { panic!("expected fresh load") };
+    assert!(result.error.is_none());
+    pane.accept_load(result);
+    assert_ne!(pane.display_generation, generation);
+    assert!(pane.renderer_retired().is_none() && pane.textures.is_empty());
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_actual_discarded_pass_does_not_commit_transient_geometry() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    let gate = Probe::install(&pane, RenderProbePoint::Before);
+    let mut passes = 0;
+    let mut old_scale = 0;
+    let mut final_scale = 0;
+    crate::fonts::pho_input(&ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))),
+            max_texture_side: Some(4096),
+            ..Default::default()
+        },
+        |ui| {
+            passes += 1;
+            pane.begin_render_frame();
+            pane.set_zoom(if passes == 1 { 1.0 } else { 1.2 });
+            pane.body(ui, false);
+            if passes == 1 {
+                old_scale = pane.scale_milli;
+                ui.ctx().request_discard("synthetic actual sizing pass");
+                assert!(ui.ctx().will_discard());
+            } else {
+                final_scale = pane.scale_milli;
+                assert!(!ui.ctx().will_discard());
+            }
+            pane.finish_render_frame(ui.ctx());
+            if passes == 1 {
+                assert!(tickets(&pane).is_empty(), "discarded geometry must never authorize a raster");
+            }
+        },
+    );
+    output.textures_delta.clear();
+    assert_eq!(passes, 2);
+    assert_ne!(old_scale, final_scale);
+    let ticket = gate.ticket();
+    assert_eq!(ticket.key.scale_milli, final_scale);
+    assert_eq!(tickets(&pane).len(), 1);
+    pane.clear();
+}
+
+#[test]
+fn fac2a_invisible_sizing_child_offers_no_reading_or_presenter_demand() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 320.0))),
+            max_texture_side: Some(4096),
+            ..Default::default()
+        },
+        |ui| {
+            pane.begin_render_frame();
+            ui.scope_builder(egui::UiBuilder::new().sizing_pass(), |ui| {
+                assert!(ui.is_sizing_pass());
+                pane.body(ui, false);
+                pane.present(ui, None, None);
+            });
+            pane.finish_render_frame(ui.ctx());
+        },
+    );
+    output.textures_delta.clear();
+    assert!(tickets(&pane).is_empty());
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
+}
+
+#[test]
+fn fac2a_old_decoder_fatal_after_new_candidate_acceptance_cannot_retire_new_decoder() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    pane.set_zoom(1.0);
+    // Hold real B's complete load report without accepting it, then let
+    // the still-accepted A decoder encounter typed synthetic fatal error.
+    pane.load(synthetic_pdf(1, 72));
+    let Message::Loaded(next) = pane.rx.recv_timeout(WAIT).expect("actual B load report") else { panic!("expected B candidate") };
+    assert!(next.error.is_none() && next.generation != pane.display_generation);
+    let gate = Probe::install(&pane, RenderProbePoint::After);
+    pane.mailbox.fail_next_renderer.store(true, Ordering::Release);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    let old = gate.ticket();
+    pane.accept_load(next);
+    assert_ne!(pane.display_generation, old.key.generation);
+    body_frame(&mut pane, &ctx, vec2(480.0, 320.0), 4096);
+    drop(gate);
+    // Worker discards old decoder, not the now-accepted B candidate.
+    let (reply, current, dimensions) = rendered_reply(&pane, false);
+    assert_ne!(current.key.generation, old.key.generation);
+    drain_replies(&mut pane, &ctx, vec![reply]);
+    assert_adopted(&pane, &current, dimensions);
 }
