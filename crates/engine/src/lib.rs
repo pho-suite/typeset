@@ -137,6 +137,7 @@ enum StructuredTransactionKind {
     CheckedTable(u64),
     CheckedCaption(u64),
     CheckedAsset(u64),
+    CheckedFormula(u64),
 }
 
 /// Which compiler a build asks for; `Retex` is opt-in and has no fallback.
@@ -265,6 +266,7 @@ pub struct Session {
     review_root_pin: Option<fs::File>,
     structured_epoch: Arc<()>,
     caption_grant: Option<Arc<()>>,
+    formula_grant: Option<Arc<()>>,
     asset_modal: Option<table_boundary::AssetModalAuthority>,
     /// Last applied or undone transaction delta, for comment-anchor marks.
     last_delta: Option<Transaction>,
@@ -337,6 +339,7 @@ impl Default for Session {
             review_root_pin: None,
             structured_epoch: Arc::new(()),
             caption_grant: None,
+            formula_grant: None,
             asset_modal: None,
             last_delta: None,
             search_job: None,
@@ -1831,6 +1834,7 @@ impl Session {
             self.last_transaction = None;
             self.last_structured_transaction = None;
             self.caption_grant = None;
+            self.formula_grant = None;
             self.asset_modal = None;
         }
         let removed_reference = self.local_reference_pending_path() == Some(document.path.as_path());
@@ -2029,7 +2033,7 @@ impl Session {
     }
 
     /// Revert the last generic transaction when no later edit has happened; buffers stay dirty.
-    /// Checked table/caption/asset edits require their kind-specific receipt, even after a context or revision change.
+    /// Checked table/caption/asset/formula edits require kind-specific receipts, even after context/revision change.
     pub fn undo_last_transaction(&mut self) -> Result<usize> {
         if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedTable(revision))
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
@@ -2045,6 +2049,11 @@ impl Session {
             if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
         {
             return Err(EngineError::Io("use Undo image change for the checked asset transaction".into()));
+        }
+        if matches!(self.last_structured_transaction, Some(StructuredTransactionKind::CheckedFormula(revision))
+            if self.last_transaction.as_ref().is_some_and(|transaction| transaction.revision == revision))
+        {
+            return Err(EngineError::Io("use Undo equation edit for the checked formula transaction".into()));
         }
         self.undo_last_transaction_inner(self.last_structured_transaction != Some(StructuredTransactionKind::RawTable(self.revision)))
     }

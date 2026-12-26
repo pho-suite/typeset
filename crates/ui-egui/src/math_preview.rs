@@ -249,6 +249,9 @@ fn bracket_depth(line: &str) -> i32 {
     depth
 }
 
+#[cfg(test)]
+type FakeCaretSender = std::sync::mpsc::Sender<Result<Option<ColorImage>, String>>;
+
 struct Job {
     key: String,
     cancel: Arc<AtomicBool>,
@@ -267,6 +270,16 @@ impl MathPreview {
     #[cfg(test)]
     pub(crate) fn is_active(&self) -> bool {
         self.wanted.is_some() || self.job.is_some() || self.shown.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn seed_pending_for_test(&mut self, formula: &str) -> (Arc<AtomicBool>, FakeCaretSender) {
+        assert!(!self.is_active(), "synthetic caret job must not replace real work");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = channel();
+        self.wanted = Some((formula.to_owned(), Instant::now() - DEBOUNCE));
+        self.job = Some(Job { key: formula.to_owned(), cancel: cancel.clone(), rx });
+        (cancel, tx)
     }
 
     /// The last finished preview, for a dialog that shows it in place instead of a cursor card.

@@ -6,6 +6,9 @@ pub(crate) mod figure_caption;
 
 pub(crate) mod figure_asset;
 
+// Pure checked formula planner; the Session boundary separately authorizes edits.
+pub(crate) mod simple_formula;
+
 pub(crate) use crate::tex_lexer::MathKind;
 
 #[derive(Debug)]

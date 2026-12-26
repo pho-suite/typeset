@@ -934,6 +934,7 @@ impl PhoTypesetApp {
             line_editor::VisualEditTarget::Table(extent) => self.open_table_cells_scoped(Some(extent)),
             line_editor::VisualEditTarget::Caption(scope) => self.open_visual_caption_scope(&scope),
             line_editor::VisualEditTarget::Asset(scope) => self.open_visual_asset_scope(&scope),
+            line_editor::VisualEditTarget::Formula(scope) => self.open_visual_formula_scope(&scope),
         }
     }
 
@@ -953,6 +954,31 @@ impl PhoTypesetApp {
                 self.dialogs.open(dialogs::AppDialog::VisualCaption { stamp, text, focus: true, undo_available });
             }
             Err(error) => self.notify_error(i18n::tf("Caption edit refused: {error}", &[("error", &error.to_string())])),
+        }
+    }
+
+    pub(crate) fn hold_formula_preview(&mut self, path: PathBuf) {
+        self.formula_preview_hold.insert(path);
+        self.visual_assets.suspend_math_view();
+        self.math_preview.clear();
+    }
+
+    pub(crate) fn open_visual_formula_scope(&mut self, scope: &pho_typeset_engine::table_boundary::VisualFormulaScope) {
+        if !self.editor_mode.is_visual() || self.review_acceptance.is_some() {
+            self.session.cancel_formula_edit();
+            self.notify_error(i18n::t("The visual source changed. Click its edit button again."));
+            return;
+        }
+        match self.session.formula_edit_stamp(scope) {
+            Ok(stamp) => {
+                let expression = stamp.scope().expression.clone();
+                let undo_available = self
+                    .formula_undo
+                    .as_ref()
+                    .is_some_and(|undo| undo.receipt.after_scope() == stamp.scope() && self.session.can_undo_formula_edit(&undo.receipt));
+                self.dialogs.open(dialogs::AppDialog::VisualFormula { stamp, expression, draft_epoch: Some(0), focus: true, undo_available });
+            }
+            Err(error) => self.notify_error(i18n::tf("Equation edit refused: {error}", &[("error", &error.to_string())])),
         }
     }
 
@@ -1699,6 +1725,11 @@ impl PhoTypesetApp {
             {
                 self.notify_error(error.to_string());
             }
+            let math_held = self.formula_preview_hold.contains(&path);
+            if math_held {
+                self.visual_assets.suspend_math_view();
+                self.math_preview.clear();
+            }
             if self.editor_mode.is_visual() {
                 self.visual_assets.revalidate_exact_ready(&self.session);
                 let errors: Vec<_> = self.visual_assets.errors().map(str::to_owned).collect();
@@ -1753,8 +1784,8 @@ impl PhoTypesetApp {
                 .or_else(|| if saved_scroll.is_some() && goto_line.is_none() { None } else { target_line });
             let scroll_offset = target_line.map(|line| ((line.saturating_sub(1)) as f32 * line_height - ui.available_height() * 0.45).max(0.0));
             // The equation preview runs TeX, so it waits for the same approval as a build.
-            let math_enabled = self.equation_preview && self.build_trusted && !is_typst;
-            let math_hint = self.equation_preview && !self.build_trusted && !is_typst;
+            let math_enabled = self.equation_preview && self.build_trusted && !is_typst && !math_held;
+            let math_hint = self.equation_preview && !self.build_trusted && !is_typst && !math_held;
             let mut math_found: Option<(String, egui::Pos2)> = None;
             let mut visual_wanted: Vec<visual_assets::Asset> = Vec::new();
             let mut visual_exact_context = None;
@@ -1804,7 +1835,10 @@ impl PhoTypesetApp {
                             spelling: &spell_ranges,
                             spelling_color: theme::error(ui),
                             pictures: visual.then(|| self.visual_assets.ready()),
-                            math_note: Some(if self.build_trusted {
+                            math_held,
+                            math_note: Some(if math_held {
+                                i18n::t("Equation preview paused. Save a changed source or reopen the project.")
+                            } else if self.build_trusted {
                                 i18n::t("Typesetting the formula…")
                             } else {
                                 i18n::t("Approve compiling to see the typeset formula")
@@ -2010,19 +2044,19 @@ impl PhoTypesetApp {
             if self.editor_mode.is_visual() && !is_typst {
                 // Formulas are made again when the preamble's macros change.
                 let revision = self.session.revision();
-                if self.visual_math_key.is_none_or(|(seen, _)| seen != revision) {
+                if !math_held && self.visual_math_key.is_none_or(|(seen, _)| seen != revision) {
                     let (_, macros) = math_inputs(&mut self.session);
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     std::hash::Hash::hash(&macros, &mut hasher);
                     self.visual_math_key = Some((revision, std::hash::Hasher::finish(&hasher)));
                 }
-                if let Some((_, key)) = self.visual_math_key {
+                if !math_held && let Some((_, key)) = self.visual_math_key {
                     self.visual_assets.set_math_key(key);
                 }
                 self.visual_assets.set_exact_context(visual_exact_context);
                 self.visual_assets.request(visual_wanted);
                 let folder = self.session.project().and_then(|project| project.main().parent().map(std::path::Path::to_path_buf));
-                self.visual_assets.update(ui.ctx(), folder.as_deref(), self.build_trusted, &mut self.session, math_inputs);
+                self.visual_assets.update(ui.ctx(), folder.as_deref(), self.build_trusted && !math_held, &mut self.session, math_inputs);
             } else {
                 self.visual_assets.set_exact_context(None);
             }
@@ -2698,7 +2732,29 @@ fn typst_inputs(session: &mut Session) -> (pho_typeset_build::Toolchain, String)
     (toolchain, math_preview::typst_macros(&source))
 }
 
+#[cfg(test)]
+thread_local! {
+    static FORBID_FORMULA_INPUTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Actual held-frame regression: fail before reading source/macros or
+/// starting a real TeX worker, if any old preview route reaches its inputs.
+#[cfg(test)]
+pub(crate) fn without_formula_inputs_for_test<T>(test: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FORBID_FORMULA_INPUTS.set(false);
+        }
+    }
+    assert!(!FORBID_FORMULA_INPUTS.replace(true));
+    let _reset = Reset;
+    test()
+}
+
 fn math_inputs(session: &mut Session) -> (pho_typeset_build::Toolchain, String) {
+    #[cfg(test)]
+    assert!(!FORBID_FORMULA_INPUTS.get(), "held equation requested math inputs");
     let toolchain = session.toolchain().clone();
     let main = session.project().map(|project| project.main().to_path_buf());
     let preamble = main

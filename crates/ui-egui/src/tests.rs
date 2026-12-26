@@ -9917,6 +9917,8 @@ mod visual_table;
 
 #[path = "tests_visual_caption.rs"]
 mod visual_caption;
+#[path = "tests_visual_formula.rs"]
+mod visual_formula;
 
 #[cfg(target_os = "linux")]
 #[path = "tests_visual_asset.rs"]

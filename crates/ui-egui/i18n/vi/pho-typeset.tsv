@@ -1434,6 +1434,16 @@
 	Undo table edit	Hoàn tác chỉnh sửa bảng
 	Edit table cells	Sửa ô trong bảng
 	Edit caption	Sửa chú thích hình
+	Edit equation	Sửa phương trình
+	Expression	Biểu thức
+	Edit one simple LaTeX expression. Source and preview wait for explicit Save.	Sửa một biểu thức LaTeX đơn giản. Nguồn và xem trước chờ bạn chủ động Lưu.
+	Equation preview paused. Save a changed source or reopen the project.	Tạm dừng xem trước phương trình. Hãy lưu nguồn đã sửa hoặc mở lại dự án.
+	Undo equation edit	Hoàn tác sửa phương trình
+	Equation updated. Save explicitly.	Đã sửa phương trình. Hãy chủ động Lưu.
+	Equation is unchanged.	Phương trình không thay đổi.
+	The equation edit can no longer be undone.	Không thể hoàn tác chỉnh sửa phương trình này nữa.
+	Undid equation edit.	Đã hoàn tác chỉnh sửa phương trình.
+	Equation edit refused: {error}	Đã từ chối sửa phương trình: {error}
 	Change image	Đổi hình
 	Current image: {path}	Hình hiện tại: {path}
 	Choose an indexed image. The source changes only on Apply and remains unsaved.	Chọn hình trong danh sách dự án. Nguồn chỉ thay đổi khi Áp dụng và chưa được lưu.
