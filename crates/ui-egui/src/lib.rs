@@ -75,7 +75,7 @@ use editor::format_menu;
 use egui::{Align, Align2, FontId, Frame, Id, Layout, Margin, RichText, ScrollArea, TextEdit, TextStyle, Ui, pos2, vec2};
 use pdf::PdfPane;
 use pho_typeset_bib::IssueSeverity;
-use pho_typeset_engine::{BuildStatus, Session};
+use pho_typeset_engine::{BuildStatus, Session, VerifiedSaveEvent, VerifiedSaveOrigin, VerifiedSaveOutcome};
 use pho_typeset_log::Severity;
 use pho_typeset_project::{Engine, FileKind, Project, ProjectStore};
 use pho_ui::contract::Entry;
@@ -85,6 +85,9 @@ use tree::{TreePlaces, show_tree};
 thread_local! {
     static FORBID_TEST_BUILD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAKE_TEST_BUILD_COUNT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    // Separate synthetic result at the actual validated build command boundary.
+    // The older entry-count fake remains diagnostic-only and unchanged.
+    static FAKE_TEST_BUILD_DISPATCH: std::cell::Cell<Option<(usize, bool)>> = const { std::cell::Cell::new(None) };
     // Synthetic engine publication state only for UI tests. Production always
     // reads the Session's sticky checked-publication authority.
     static TEST_PDF_PUBLICATION_UNVERIFIED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
@@ -115,6 +118,20 @@ fn with_fake_build_for_test(test: impl FnOnce()) -> usize {
     let _reset = Reset;
     test();
     FAKE_TEST_BUILD_COUNT.get().unwrap_or(0)
+}
+
+#[cfg(test)]
+fn with_fake_build_dispatch_for_test(success: bool, test: impl FnOnce()) -> usize {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FAKE_TEST_BUILD_DISPATCH.set(None);
+        }
+    }
+    assert!(FAKE_TEST_BUILD_DISPATCH.replace(Some((0, success))).is_none());
+    let _reset = Reset;
+    test();
+    FAKE_TEST_BUILD_DISPATCH.get().map_or(0, |(count, _)| count)
 }
 
 #[cfg(test)]
@@ -2174,22 +2191,12 @@ impl PhoTypesetApp {
             // accidentally publish a checked dirty buffer.
             let excluded: Vec<PathBuf> = self.recovery_autosave.iter().cloned().collect();
             let saved_held_path = dirty.iter().any(|path| self.agent_preview_hold.contains(path) && !self.recovery_autosave.contains(path));
-            match self.session.autosave_except(&excluded) {
-                // Auto compile builds after every save, autosave included, as Overleaf compiles
-                // after a pause in typing.
-                Ok(saved) if saved > 0 => {
-                    // Only once the project is trusted: otherwise every autosave would ask again.
-                    if self.build_on_save
-                        && self.build_trusted
-                        && self.recovery_autosave.is_empty()
-                        && !saved_held_path
-                        && !self.agent_dirty_held()
-                        && !self.session.has_pending_local_reference()
-                    {
-                        self.build(ctx);
+            match self.session.autosave_except_with_event(&excluded) {
+                Ok(outcome) => {
+                    if let Some(event) = outcome.into_event() {
+                        self.after_verified_save(ctx, &event, saved_held_path);
                     }
                 }
-                Ok(_) => {}
                 Err(error) => self.notify_error(i18n::tf("Autosave failed: {error}", &[("error", &error.to_string())])),
             }
         }
@@ -2229,18 +2236,50 @@ impl PhoTypesetApp {
             .is_some_and(|path| all || self.session.active_document().is_some_and(|document| document.path == path));
         let changed = reference_save || if all { self.any_dirty() } else { self.session.active_document().is_some_and(|document| document.dirty) };
         if changed
-            && self.write_files(all)
-            && !reference_save
-            && !self.session.has_pending_local_reference()
-            && self.build_on_save
-            && self.recovery_autosave.is_empty()
-            && !self.agent_dirty_held()
+            && let Some(outcome) = self.write_files_outcome(all)
+            && let Some(event) = outcome.into_event()
         {
-            self.build(ctx);
+            self.after_verified_save(ctx, &event, false);
         }
     }
 
+    // This is a Save-triggered route only, never a manual Compile or retry.
+    // Consume the exact event even when blocked: no delayed hidden build,
+    // repeated cancellation, or stale fingerprint/diagnostic side effect.
+    fn after_verified_save(&mut self, ctx: &egui::Context, event: &VerifiedSaveEvent, saved_held_path: bool) {
+        let Some(origin) = self.session.consume_verified_save_event(event) else { return };
+        if !self.build_on_save
+            || self.lifecycle_blocked()
+            || self.session.project().is_none()
+            || !self.recovery_autosave.is_empty()
+            || self.agent_dirty_held()
+            || saved_held_path
+            || self.session.has_pending_local_reference()
+            || self.session.reference_cleanup_unverified_path().is_some()
+            || self.session.pending_recovery_count() > 0
+            || self.review_acceptance.is_some()
+        {
+            return;
+        }
+        if origin == VerifiedSaveOrigin::Autosave && (!self.autosave || !self.build_trusted || self.any_dirty()) {
+            return;
+        }
+        // Explicit Save still follows the existing dirty/Trust/retex prompt
+        // flow. A user's subsequent confirmed Compile is a fresh manual action.
+        self.build(ctx);
+    }
+
     fn write_files(&mut self, all: bool) -> bool {
+        // Lifecycle and already user-confirmed Compile use the same checked
+        // Save, but must never initiate another automatic compile.
+        let Some(outcome) = self.write_files_outcome(all) else { return false };
+        if let Some(event) = outcome.into_event() {
+            let _ = self.session.consume_verified_save_event(&event);
+        }
+        true
+    }
+
+    fn write_files_outcome(&mut self, all: bool) -> Option<VerifiedSaveOutcome> {
         // Only a dirty, explicitly requested held source whose Save is
         // successfully verified can release this extra preview hold.
         // A clean Undo is deliberately not released by an unrelated/no-op Save.
@@ -2261,15 +2300,15 @@ impl PhoTypesetApp {
                 Ok(guard) => Some(guard),
                 Err(error) => {
                     self.notify_error(error.to_string());
-                    return false;
+                    return None;
                 }
             }
         } else {
             None
         };
-        let (command, message) = if all { ("file.save_all", i18n::t("Saved all files")) } else { ("file.save", i18n::t("Saved")) };
-        match self.session.execute(command, &serde_json::json!({})) {
-            Ok(_) => {
+        let message = if all { i18n::t("Saved all files") } else { i18n::t("Saved") };
+        match self.session.save_with_event(all) {
+            Ok(outcome) => {
                 // A restored draft is published by this explicit save; later edits autosave.
                 let dirty: std::collections::HashSet<PathBuf> =
                     self.session.documents().iter().filter(|document| document.dirty).map(|document| document.path.clone()).collect();
@@ -2284,7 +2323,7 @@ impl PhoTypesetApp {
                 if review_requested {
                     self.finish_review_save();
                 }
-                true
+                Some(outcome)
             }
             Err(error) => {
                 if let pho_typeset_engine::EngineError::LocalReferenceSavePartial { path, recovery_unverified, detail } = &error {
@@ -2305,7 +2344,7 @@ impl PhoTypesetApp {
                 } else {
                     self.notify_error(error.to_string());
                 }
-                false
+                None
             }
         }
     }
@@ -2374,10 +2413,8 @@ impl PhoTypesetApp {
         // Capture before the compiler starts: a save during the build must leave the PDF Outdated.
         let fingerprint = self.session.pdf_source_fingerprint().ok();
         let backend = if self.build_retex { "retex" } else { "external" };
-        match self
-            .session
-            .execute("build.run", &serde_json::json!({ "trusted": self.build_trusted, "backend": backend, "allow_unconfined": allow_unconfined }))
-        {
+        let params = serde_json::json!({ "trusted": self.build_trusted, "backend": backend, "allow_unconfined": allow_unconfined });
+        match self.execute_build_run(&params) {
             Ok(_) => {
                 self.pdf_build_fingerprint = fingerprint;
                 self.notify(self.session.status().label());
@@ -2401,6 +2438,24 @@ impl PhoTypesetApp {
                 }
             }
         }
+    }
+
+    fn execute_build_run(&mut self, params: &serde_json::Value) -> pho_typeset_engine::Result<serde_json::Value> {
+        #[cfg(test)]
+        if let Some((count, success)) = FAKE_TEST_BUILD_DISPATCH.get() {
+            // The test fake is after the real UI gates and F01 capture, not a
+            // substitute for them. Never invoke a provider/real compiler here.
+            assert_eq!(params["trusted"], true);
+            assert_eq!(params["backend"], "external");
+            assert_eq!(params["allow_unconfined"], false);
+            FAKE_TEST_BUILD_DISPATCH.set(Some((count + 1, success)));
+            return if success {
+                Ok(serde_json::json!({ "build": 1 }))
+            } else {
+                Err(pho_typeset_engine::EngineError::Io("synthetic build request rejected".into()))
+            };
+        }
+        self.session.execute("build.run", params)
     }
 
     fn cancel_build(&mut self) {

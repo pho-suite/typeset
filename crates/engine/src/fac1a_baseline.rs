@@ -131,6 +131,45 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
     }
 
     #[test]
+    fn fac1b1_receipt_replay_never_affects_actual_fake_owner_and_stop_retires_waiting_event() {
+        let (fixture, mut session) = Fixture::new();
+        session.execute("file.insert", &json!({"text":"% first checked Save\n"})).unwrap();
+        let first = session.save_with_event(false).unwrap().into_event().expect("positive Save");
+        assert_eq!(session.consume_verified_save_event(&first), Some(VerifiedSaveOrigin::Explicit));
+        let (a, cancel) = fixture.complete_before_poll(&mut session);
+        let diagnostic_epoch = session.ai_diagnostic_epoch;
+        assert_eq!(session.consume_verified_save_event(&first), None);
+        assert_eq!(session.current_build, Some(a));
+        assert!(session.queued_build.is_none() && !cancel.load(Ordering::Relaxed));
+        assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+
+        // A genuinely later Save while the old fake worker is unpolled has a
+        // fresh event. Explicit Stop must retire that still-unused event too.
+        session.execute("file.insert", &json!({"text":"% second checked Save\n"})).unwrap();
+        let waiting = session.save_with_event(false).unwrap().into_event().expect("later Save");
+        assert!(session.cancel_build());
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Cancelled);
+        assert_eq!(session.consume_verified_save_event(&waiting), None);
+        assert_eq!(session.consume_verified_save_event(&first), None);
+        assert!(!session.has_build_worker());
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+
+        // A fresh verified Save can request a fresh genuine fake owner.
+        session.execute("file.insert", &json!({"text":"% third checked Save\n"})).unwrap();
+        let fresh = session.save_with_event(false).unwrap().into_event().expect("fresh Save");
+        assert_eq!(session.consume_verified_save_event(&waiting), None);
+        assert_eq!(session.consume_verified_save_event(&fresh), Some(VerifiedSaveOrigin::Explicit));
+        let (b, _) = fixture.complete_before_poll(&mut session);
+        assert_ne!(a, b);
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Succeeded);
+        assert_eq!(session.consume_verified_save_event(&fresh), None);
+        assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+    }
+
+    #[test]
     fn fac1a_completed_worker_cannot_publish_before_owner_poll() {
         let (fixture, mut session) = Fixture::new();
         fixture.complete_before_poll(&mut session);

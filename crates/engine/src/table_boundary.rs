@@ -340,6 +340,9 @@ impl Session {
     /// Source/session invalidation revokes all checked visual modal kinds.
     /// Specific dialog cancellation only clears its own authority.
     pub(crate) fn invalidate_structured_modal_grants(&mut self) {
+        // A source/session invalidation also retires any unconsumed positive
+        // Save notification, even if the numeric revision could wrap.
+        self.verified_save_event = None;
         self.caption_grant = None;
         self.formula_grant = None;
         self.asset_modal = None;

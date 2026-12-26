@@ -740,6 +740,22 @@ mod tests {
     }
 
     #[test]
+    fn fac1b1_local_reference_explicit_positive_save_has_no_build_event() {
+        let fixture = Fixture::new();
+        let mut session = fixture.session();
+        let (library, preview) = fixture.preview();
+        let plan = fixture.plan(&session, &library, &preview);
+        session.apply_local_bib_import(&library, &preview, plan).unwrap();
+        let outcome = session.save_with_event(false).unwrap();
+        assert_eq!(outcome.written(), 1);
+        assert!(outcome.into_event().is_none(), "reference Save stays manual-only");
+        assert!(!session.active_document().unwrap().dirty);
+        assert!(session.local_reference_pending_path().is_none());
+        assert_eq!(fs::read_to_string(fixture.destination()).unwrap(), format!("{ORIGINAL}\n{RAW}\n"));
+        assert_eq!(fs::read_to_string(&fixture.library).unwrap(), format!("% library\r\n{RAW}\r\n"));
+    }
+
+    #[test]
     fn local_reference_add_is_exact_manual_only_then_explicit_save() {
         let fixture = Fixture::new();
         let mut session = fixture.session();
