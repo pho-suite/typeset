@@ -97,6 +97,8 @@ struct Stamp {
     modified: SystemTime,
     readonly: bool,
     #[cfg(unix)]
+    mode: u32,
+    #[cfg(unix)]
     changed: (i64, i64),
 }
 
@@ -117,6 +119,8 @@ impl Stamp {
             modified: metadata.modified()?,
             readonly: metadata.permissions().readonly(),
             #[cfg(unix)]
+            mode: metadata.mode(),
+            #[cfg(unix)]
             changed: (metadata.ctime(), metadata.ctime_nsec()),
         })
     }
@@ -124,6 +128,10 @@ impl Stamp {
     fn matches_after_move(&self, now: &Self) -> bool {
         // A successful rename itself may change ctime. The actual file
         // identity is checked separately; length/mtime must still agree.
+        #[cfg(unix)]
+        if self.mode != now.mode {
+            return false;
+        }
         self.length == now.length && self.modified == now.modified && self.readonly == now.readonly
     }
 }
@@ -150,9 +158,19 @@ impl Receipt {
         directory.verify_regular_handle(name, &self.file)
     }
 
-    fn verify_moved(&self, directory: &Directory, name: &OsStr) -> io::Result<()> {
+    fn verify_moved(&self, directory: &Directory, name: &OsStr) -> io::Result<Stamp> {
         directory.verify_regular_handle(name, &self.file)?;
-        if !self.stamp.matches_after_move(&Stamp::read(&self.file)?) {
+        let stamp = Stamp::read(&self.file)?;
+        if !self.stamp.matches_after_move(&stamp) {
+            return Err(invalid());
+        }
+        self.verify_at_stamp(directory, name, &stamp)?;
+        Ok(stamp)
+    }
+
+    fn verify_at_stamp(&self, directory: &Directory, name: &OsStr, stamp: &Stamp) -> io::Result<()> {
+        directory.verify_regular_handle(name, &self.file)?;
+        if Stamp::read(&self.file)? != *stamp {
             return Err(invalid());
         }
         directory.verify_regular_handle(name, &self.file)
@@ -219,6 +237,8 @@ pub(super) struct Stage {
     sealed: bool,
     #[cfg(test)]
     fail_before_entry: Option<usize>,
+    #[cfg(test)]
+    replace_sync_at: Option<usize>,
 }
 
 impl Stage {
@@ -281,15 +301,33 @@ impl Stage {
             sealed: false,
             #[cfg(test)]
             fail_before_entry: None,
+            #[cfg(test)]
+            replace_sync_at: None,
         };
         owned.verify_before_work()?;
         Ok(owned)
     }
 
-    fn directories(&self) -> io::Result<(Directory, Directory)> {
+    fn canonical_parent(&self) -> io::Result<Directory> {
         let root = self.owner.root_directory()?;
         let parent = root.subdirectory(&self.parent_relative)?;
         parent.verify_identity(&self.parent_pin)?;
+        Ok(parent)
+    }
+
+    /// A failed private stage is not itself evidence of changed canonical
+    /// output. Conversely, an observed prior PDF/SyncTeX receipt mismatch is
+    /// uncertain even if this request has not renamed any canonical file.
+    fn verify_prior(&self) -> io::Result<()> {
+        let parent = self.canonical_parent()?;
+        for entry in &self.entries[2..] {
+            entry.destination.verify(&parent, &entry.name)?;
+        }
+        Ok(())
+    }
+
+    fn directories(&self) -> io::Result<(Directory, Directory)> {
+        let parent = self.canonical_parent()?;
         let stage = parent.subdirectory(Path::new(&self.stage_name))?;
         stage.verify_identity(&self.stage_pin)?;
         Ok((parent, stage))
@@ -425,55 +463,103 @@ impl Stage {
         Ok(())
     }
 
+    fn before_failure(&self, error: io::Error, changed: bool) -> CommitError {
+        CommitError { error, uncertain: changed || self.verify_prior().is_err() }
+    }
+
+    fn verify_before_move(&self, index: usize, parent: &Directory, stage: &Directory) -> io::Result<()> {
+        let entry = &self.entries[index];
+        parent.verify_identity(&self.parent_pin)?;
+        stage.verify_identity(&self.stage_pin)?;
+        entry.destination.verify(parent, &entry.name)?;
+        entry.prepared.as_ref().ok_or_else(invalid)?.verify(stage, &entry.name)
+    }
+
+    /// Recheck the bounded complete publication, not just the most recent
+    /// move. A prior sidecar can change while the later PDF is being moved.
+    fn verify_committed(&self, moved: &[Option<Stamp>; 4]) -> io::Result<()> {
+        let parent = self.canonical_parent()?;
+        for (index, entry) in self.entries.iter().enumerate() {
+            if let Some(stamp) = &moved[index] {
+                entry.prepared.as_ref().ok_or_else(invalid)?.verify_at_stamp(&parent, &entry.name, stamp)?;
+            } else if index >= 2 {
+                // Failed builds and successful builds without new SyncTeX
+                // retain the corresponding prior canonical file.
+                entry.destination.verify(&parent, &entry.name)?;
+            }
+        }
+        parent.verify_identity(&self.parent_pin)
+    }
+
+    #[cfg(test)]
+    fn replace_sync_for_fixture(&self, step: usize) -> io::Result<()> {
+        if self.replace_sync_at == Some(step) {
+            let path = &self.owner.paths.synctex_path;
+            fs::rename(path, path.with_extension("fixture-sidecar-backup"))?;
+            fs::write(path, b"other process SyncTeX fixture")?;
+        }
+        Ok(())
+    }
+
     fn publish(&mut self, report: &BuildReport) -> std::result::Result<(), CommitError> {
-        let (parent, stage) = self.directories().map_err(CommitError::untouched)?;
-        self.verify_all(&parent, &stage).map_err(CommitError::untouched)?;
+        self.verify_prior().map_err(|error| CommitError { error, uncertain: true })?;
+        let (parent, stage) = self.directories().map_err(|error| self.before_failure(error, false))?;
+        self.verify_all(&parent, &stage).map_err(|error| self.before_failure(error, false))?;
         if report.success
             && (!self.entries[3].prepared.as_ref().is_some_and(|receipt| receipt.stamp.length != 0)
                 || (report.synctex.is_some() && self.entries[2].prepared.is_none()))
         {
-            return Err(CommitError::untouched(invalid()));
+            return Err(self.before_failure(invalid(), false));
         }
         let mut changed = false;
+        let mut moved: [Option<Stamp>; 4] = std::array::from_fn(|_| None);
         for index in 0..self.entries.len() {
             if index >= 2 && !report.success {
                 continue; // current compiler failure may publish diagnostics only
             }
-            let entry = &mut self.entries[index];
-            let Some(receipt) = entry.prepared.as_ref() else { continue };
-            let checks = || -> io::Result<()> {
-                parent.verify_identity(&self.parent_pin)?;
-                stage.verify_identity(&self.stage_pin)?;
-                entry.destination.verify(&parent, &entry.name)?;
-                receipt.verify(&stage, &entry.name)
-            };
-            checks().map_err(|error| CommitError { error, uncertain: changed })?;
+            if self.entries[index].prepared.is_none() {
+                continue;
+            }
+            if index == 3 {
+                #[cfg(test)]
+                self.replace_sync_for_fixture(index).map_err(|error| self.before_failure(error, changed))?;
+                // If an earlier sidecar is already known changed, do not
+                // replace the old PDF. Final checks below still cover a
+                // change during the PDF move itself.
+                self.verify_committed(&moved).map_err(|error| CommitError { error, uncertain: true })?;
+            }
+            self.verify_before_move(index, &parent, &stage).map_err(|error| self.before_failure(error, changed))?;
             #[cfg(test)]
             if self.fail_before_entry == Some(index) {
-                return Err(CommitError { error: io::Error::other("injected fixture publication failure"), uncertain: changed });
+                return Err(self.before_failure(io::Error::other("injected fixture publication failure"), changed));
             }
-            let replace = matches!(entry.destination, Destination::Regular(_));
+            let replace = matches!(&self.entries[index].destination, Destination::Regular(_));
             // Windows replacement may refuse an open destination even with
             // delete sharing; release only after its final checked comparison.
             #[cfg(windows)]
             if replace {
-                entry.destination = Destination::Absent;
+                self.entries[index].destination = Destination::Absent;
             }
+            let entry = &self.entries[index];
             if let Err(error) = stage.move_build_artifact(&entry.name, &parent, &entry.name, replace) {
                 #[cfg(unix)]
-                let uncertain = changed || checks().is_err();
+                return Err(self.before_failure(error, changed));
                 #[cfg(not(unix))]
-                let uncertain = true; // the destination pin may have been released
-                return Err(CommitError { error, uncertain });
+                return Err(CommitError { error, uncertain: true });
             }
             changed = true;
-            receipt
-                .verify_moved(&parent, &entry.name)
-                .and_then(|()| stage.require_absent(&entry.name))
+            let receipt = entry.prepared.as_ref().ok_or_else(|| CommitError { error: invalid(), uncertain: true })?;
+            let stamp = receipt.verify_moved(&parent, &entry.name).map_err(|error| CommitError { error, uncertain: true })?;
+            stage
+                .require_absent(&entry.name)
                 .and_then(|()| parent.verify_identity(&self.parent_pin))
                 .and_then(|()| stage.verify_identity(&self.stage_pin))
                 .map_err(|error| CommitError { error, uncertain: true })?;
+            moved[index] = Some(stamp);
         }
+        #[cfg(test)]
+        self.replace_sync_for_fixture(4).map_err(|error| self.before_failure(error, changed))?;
+        self.verify_committed(&moved).map_err(|error| CommitError { error, uncertain: true })?;
         self.verify_main().map_err(|error| CommitError { error, uncertain: changed })?;
         Ok(())
     }
@@ -527,12 +613,6 @@ struct CommitError {
     uncertain: bool,
 }
 
-impl CommitError {
-    fn untouched(error: io::Error) -> Self {
-        Self { error, uncertain: false }
-    }
-}
-
 fn fail_report(report: &mut BuildReport, error: io::Error) {
     let message = format!("could not publish build artifacts: {error}");
     report.success = false;
@@ -549,6 +629,7 @@ pub(super) struct PreparedJob {
     pub(super) authority: Arc<Authority>,
     pub(super) report: BuildReport,
     stage: Option<Stage>,
+    publishable: bool,
 }
 
 impl PreparedJob {
@@ -556,13 +637,13 @@ impl PreparedJob {
         let authority = stage.owner.clone();
         if let Err(error) = stage.seal() {
             fail_report(&mut report, error);
-            return Self { authority, report, stage: None };
+            return Self { authority, report, stage: Some(stage), publishable: false };
         }
         if report.success && !report.timed_out && !report.cancelled {
             let expected = stage.path.join(&stage.entries[3].name);
             if report.pdf.as_ref() != Some(&expected) || !stage.entries[3].prepared.as_ref().is_some_and(|receipt| receipt.stamp.length != 0) {
                 fail_report(&mut report, invalid());
-                return Self { authority, report, stage: None };
+                return Self { authority, report, stage: Some(stage), publishable: false };
             }
             match stage.sync_index() {
                 Ok(Ok(index)) => report.synctex = index,
@@ -572,20 +653,28 @@ impl PreparedJob {
                 }
                 Err(error) => {
                     fail_report(&mut report, error);
-                    return Self { authority, report, stage: None };
+                    return Self { authority, report, stage: Some(stage), publishable: false };
                 }
             }
         }
-        Self { authority, report, stage: Some(stage) }
+        Self { authority, report, stage: Some(stage), publishable: true }
     }
 
+    pub(super) fn failed_stage(stage: Stage, report: BuildReport) -> Self {
+        let authority = stage.owner.clone();
+        Self { authority, report, stage: Some(stage), publishable: false }
+    }
+
+    #[cfg(test)]
     pub(super) fn failed(authority: Arc<Authority>, report: BuildReport) -> Self {
-        Self { authority, report, stage: None }
+        Self { authority, report, stage: None, publishable: false }
     }
 
-    pub(super) fn reject(mut self, error: io::Error) -> BuildReport {
+    /// Called only for an active owner after an actual session/root identity
+    /// rejection; previous canonical authority is no longer established.
+    pub(super) fn reject(mut self, error: io::Error) -> (BuildReport, bool) {
         fail_report(&mut self.report, error);
-        self.report
+        (self.report, true)
     }
 
     pub(super) fn publish(mut self) -> (BuildReport, bool) {
@@ -603,9 +692,17 @@ impl PreparedJob {
             return (self.report, false);
         }
         if let Some(stage) = &mut self.stage {
-            if let Err(failure) = stage.publish(&self.report) {
-                fail_report(&mut self.report, failure.error);
-                return (self.report, failure.uncertain);
+            if let Err(error) = stage.verify_prior() {
+                fail_report(&mut self.report, error);
+                return (self.report, true);
+            }
+            if self.publishable {
+                if let Err(failure) = stage.publish(&self.report) {
+                    fail_report(&mut self.report, failure.error);
+                    return (self.report, failure.uncertain);
+                }
+            } else if self.report.success {
+                fail_report(&mut self.report, invalid());
             }
         } else if self.report.success {
             fail_report(&mut self.report, invalid());
@@ -918,7 +1015,9 @@ mod tests {
         rig.handoff(candidate);
         rig.session.poll_build();
         assert_eq!(rig.session.status(), BuildStatus::Failed);
-        assert!(!rig.session.build_publication_unverified());
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        assert!(rig.session.pin_preview_pdf().is_err());
         assert_eq!(rig.bytes()[..3], rig.prior[..3]);
         assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"other process PDF");
         assert_eq!(fs::read(old).unwrap(), rig.prior[3]);
@@ -933,6 +1032,7 @@ mod tests {
         rig.handoff(candidate);
         rig.session.poll_build();
         assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
         assert!(!rig.paths.log_path.exists());
         assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"other process PDF");
     }
@@ -950,6 +1050,8 @@ mod tests {
         rig.handoff(candidate);
         rig.session.poll_build();
         assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(!rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_some());
         assert_eq!(rig.bytes(), rig.prior);
         assert_eq!(fs::read(&file).unwrap(), b"unverified stage replacement");
         assert_eq!(fs::read(aside).unwrap(), b"candidate PDF marker");
@@ -969,6 +1071,9 @@ mod tests {
         rig.handoff(candidate);
         rig.session.poll_build();
         assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        assert!(rig.session.pin_preview_pdf().is_err());
         assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"replacement parent PDF");
         assert_eq!(fs::read(old_parent.join(basename(&rig.paths.pdf_path).unwrap())).unwrap(), rig.prior[3]);
         assert!(old_parent.join(stage_name).is_dir(), "uncertain stage remains preserved");
@@ -1003,11 +1108,98 @@ mod tests {
         rig.handoff(candidate);
         rig.session.poll_build();
         assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        assert!(rig.session.pin_preview_pdf().is_err());
         assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"replacement root PDF");
         assert!(!rig.paths.log_path.exists());
         for (path, bytes) in output_paths(&rig.paths).into_iter().zip(&rig.prior) {
             assert_eq!(fs::read(moved.join(basename(path).unwrap())).unwrap(), *bytes);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fac1a_observed_sync_replacement_taints_even_while_prior_pdf_is_unchanged() {
+        let mut rig = Rig::new(false, true);
+        let previous = rig.session.pin_preview_pdf().unwrap().unwrap();
+        let candidate = rig.prepare(1, true, false, None);
+        let aside = rig.paths.synctex_path.with_extension("other");
+        fs::rename(&rig.paths.synctex_path, &aside).unwrap();
+        fs::write(&rig.paths.synctex_path, b"other process SyncTeX").unwrap();
+        rig.handoff(candidate);
+        rig.session.poll_build();
+        assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none() && rig.session.retex_symbols.is_none());
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), rig.prior[3]);
+        assert_eq!(fs::read(&rig.paths.log_path).unwrap(), rig.prior[0]);
+        assert_eq!(fs::read(aside).unwrap(), rig.prior[2]);
+        assert!(rig.session.pin_preview_pdf().is_err());
+        assert!(previous.verify_project_session(&rig.session).is_ok());
+        assert!(previous.verify_session(&rig.session).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fac1a_failed_seal_retains_prior_receipts_without_granting_publication() {
+        let mut rig = Rig::new(false, true);
+        let authority = Authority::new(&rig.session, 1).unwrap();
+        let stage = Stage::create(authority, &rig.run()).unwrap();
+        let unknown = stage.path.join("unexpected");
+        fs::write(&unknown, b"preserve unknown stage").unwrap();
+        let failed = PreparedJob::seal(stage, crate::failed_report(1, "fixture", "fixture failure", Duration::ZERO));
+        assert!(!failed.publishable && failed.stage.is_some());
+        // An actual changed canonical receipt must be noticed even though
+        // this stage already failed to seal and cannot publish any output.
+        fs::rename(&rig.paths.synctex_path, rig.paths.synctex_path.with_extension("other")).unwrap();
+        fs::write(&rig.paths.synctex_path, b"other process SyncTeX").unwrap();
+        rig.handoff(failed);
+        rig.session.poll_build();
+        assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), rig.prior[3]);
+        assert_eq!(fs::read(&rig.paths.log_path).unwrap(), rig.prior[0]);
+        assert_eq!(fs::read(unknown).unwrap(), b"preserve unknown stage");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fac1a_changed_moved_sync_before_pdf_retains_prior_pdf_and_revokes_authority() {
+        let mut rig = Rig::new(false, true);
+        let mut candidate = rig.prepare(1, true, false, None);
+        candidate.stage.as_mut().unwrap().replace_sync_at = Some(3);
+        rig.handoff(candidate);
+        rig.session.poll_build();
+        assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), rig.prior[3]);
+        assert_eq!(fs::read(&rig.paths.log_path).unwrap(), b"candidate log");
+        assert_eq!(fs::read(&rig.paths.synctex_path).unwrap(), b"other process SyncTeX fixture");
+        assert!(rig.session.pin_preview_pdf().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fac1a_final_receipts_after_pdf_move_refuse_changed_sync_authority() {
+        let mut rig = Rig::new(false, true);
+        let previous = rig.session.pin_preview_pdf().unwrap().unwrap();
+        let mut candidate = rig.prepare(1, true, false, None);
+        candidate.stage.as_mut().unwrap().replace_sync_at = Some(4);
+        rig.handoff(candidate);
+        rig.session.poll_build();
+        assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.build_publication_unverified());
+        assert!(rig.session.synctex().is_none());
+        // PDF rename already happened: do not claim atomic rollback or new
+        // Current bytes when the final bounded receipt check fails.
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"candidate PDF marker");
+        assert_eq!(fs::read(&rig.paths.synctex_path).unwrap(), b"other process SyncTeX fixture");
+        assert!(rig.session.pin_preview_pdf().is_err());
+        assert!(previous.verify_project_session(&rig.session).is_ok());
+        assert!(previous.verify_session(&rig.session).is_err());
     }
 
     #[cfg(unix)]

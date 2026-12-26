@@ -2670,7 +2670,6 @@ impl Session {
         let (tx, rx) = mpsc::channel();
         let (progress, progress_rx) = mpsc::channel();
         let worker_cancel = cancel.clone();
-        let worker_authority = authority.clone();
         let retex = self.retex.clone();
         std::thread::Builder::new()
             .name("pho-typeset-build".into())
@@ -2686,7 +2685,7 @@ impl Session {
                             build_publication::PreparedJob::seal(stage, report)
                         }
                         Err(error) => {
-                            build_publication::PreparedJob::failed(worker_authority, failed_report(id, "build", &error.to_string(), Duration::ZERO))
+                            build_publication::PreparedJob::failed_stage(stage, failed_report(id, "build", &error.to_string(), Duration::ZERO))
                         }
                     }
                 };
@@ -2764,7 +2763,7 @@ impl Session {
                 } else {
                     let (report, uncertain) = match job.authority.verify_session(self) {
                         Ok(()) => prepared.publish(),
-                        Err(error) => (prepared.reject(error), false),
+                        Err(error) => prepared.reject(error),
                     };
                     if uncertain {
                         self.build_publication_unverified = true;
