@@ -194,7 +194,7 @@ fn visual_formula_trusted_first_held_frame_cancels_fake_jobs_no_inputs_or_cached
     let ctx = host_context();
     let mut frames = Frames::new(&ctx);
     step(&mut frames, &mut app);
-    let key = crate::visual::scan_latex(SOURCE)
+    let formula_key = crate::visual::scan_latex(SOURCE)
         .folds
         .into_iter()
         .find_map(|fold| match fold.kind {
@@ -203,14 +203,14 @@ fn visual_formula_trusted_first_held_frame_cancels_fake_jobs_no_inputs_or_cached
         })
         .unwrap();
     // Genuine headless cached texture and fake channel, never a real compiler.
-    app.visual_assets.seed_math_cache_for_test(&ctx, &key);
+    app.visual_assets.seed_math_cache_for_test(&ctx, &formula_key);
     step(&mut frames, &mut app);
     assert!(app.visual_editor.math_picture_block_for_test());
     let scopes = visual_formula_scopes(SOURCE);
     app.open_visual_formula_scope(&scopes[1]);
     let stamp_before = stamp(&mut app, &scopes[1]);
-    let (visual_cancel, visual_tx) = app.visual_assets.seed_math_job_for_test(&key);
-    let (caret_cancel, caret_tx) = app.math_preview.seed_pending_for_test(&key);
+    let (visual_cancel, visual_tx) = app.visual_assets.seed_math_job_for_test(&formula_key);
+    let (caret_cancel, caret_tx) = app.math_preview.seed_pending_for_test(&formula_key);
     let path = app.session.active_document().unwrap().path.clone();
     let pdf = app.pdf.interaction_generation();
     app.build_trusted = true;
@@ -255,7 +255,7 @@ fn visual_formula_trusted_first_held_frame_cancels_fake_jobs_no_inputs_or_cached
     // warm fake texture (no worker), and leave the original held source held.
     app.build_trusted = false; // never start an actual engine in synthetic QA
     app.session.open_file(root.path().join("other.tex")).unwrap();
-    app.visual_assets.seed_math_cache_for_test(&ctx, &key);
+    app.visual_assets.seed_math_cache_for_test(&ctx, &formula_key);
     step(&mut frames, &mut app);
     assert!(app.visual_editor.math_picture_block_for_test());
     assert!(app.formula_preview_hold.contains(&path));
