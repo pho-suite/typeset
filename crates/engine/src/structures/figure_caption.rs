@@ -885,11 +885,17 @@ mod tests {
         assert_eq!(candidates.len(), 2);
         assert!(source[candidates[0].graphic_line.clone()].ends_with('\r'));
         assert!(source[candidates[1].graphic_line.clone()].contains("% untouched"));
-        let (after, next) = runtime_plan(&source, &candidates[1], "Đo 3% & #2").unwrap().unwrap();
-        assert_eq!(&after[..candidates[1].figure.start], &source[..candidates[1].figure.start]);
-        assert_eq!(&after[next.graphic_line.clone()], &source[candidates[1].graphic_line.clone()]);
-        assert_ne!(next.graphic_line.start, candidates[1].graphic_line.start);
-        assert_eq!(next.text, "Đo 3% & #2");
+        let (after, next) = runtime_plan(&source, &candidates[1], "Đo 3% & #200").unwrap().unwrap();
+        let original = &candidates[1];
+        // The old payload occupies 14 UTF-8 bytes; the new escaped payload 16.
+        // Prove the exact two-byte shift, not merely a changed range.
+        let encoded = r"Đo 3\% \& \#200";
+        assert_eq!(original.body.len(), 14);
+        assert_eq!(encoded.len(), 16);
+        assert_eq!(after, format!("{}{}{}", &source[..original.body.start], encoded, &source[original.body.end..]));
+        assert_eq!(&after[next.graphic_line.clone()], &source[original.graphic_line.clone()]);
+        assert_eq!(next.graphic_line, original.graphic_line.start + 2..original.graphic_line.end + 2);
+        assert_eq!(next.text, "Đo 3% & #200");
         assert!(runtime_plan(&source, &next, "stale").is_err());
         assert!(runtime_plan(&source, &candidates[1], "Tiếng Việt").unwrap().is_none());
         assert!(runtime_plan(&source, &candidates[1], " leading").is_err());
