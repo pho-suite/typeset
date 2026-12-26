@@ -71,10 +71,23 @@ enum FakeResult {
 fn host_frame(ctx: &egui::Context, host: &mut pho_ui::dialog::DialogHost, events: Vec<egui::Event>) -> (TreeUpdate, Vec<FakeResult>) {
     use dialogs::{AgentAction, AppDialogResult};
     crate::fonts::pho_input(ctx);
+    // egui computes repeat from its previous real key-down state, overriding
+    // the supplied RawInput flag. Observe the normalized event before the host
+    // can consume it, including the first pass of a multi-pass frame.
+    let expected_repeat = events.iter().any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: true, .. }));
+    let mut observed_repeat = false;
     let mut output = ctx.run_ui(
         egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 800.))), ..Default::default() },
-        |ui| host.run(ui),
+        |ui| {
+            if expected_repeat {
+                observed_repeat |= ui.input(|input| {
+                    input.events.iter().any(|event| matches!(event, egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: true, .. }))
+                });
+            }
+            host.run(ui);
+        },
     );
+    assert!(!expected_repeat || observed_repeat, "fixture must supply a genuine normalized held Enter");
     output.textures_delta.clear();
     let tree = output.platform_output.accesskit_update.unwrap_or_else(|| panic!("missing real AT tree"));
     let mut seen = Vec::new();
@@ -146,6 +159,17 @@ fn a5_actual_selection_aba_retired_apply_and_held_enter() {
     let ctx = host_context();
     let mut host = pho_ui::dialog::DialogHost::new();
     host.open(dialogs::AppDialog::AiAgent { session: result_fixture("current"), focus: true });
+    // Establish the actual key-down during the safe opening frame, rather than
+    // injecting repeat=true for an up key (which egui normalizes to a fresh press).
+    let (opening, actions) = host_frame(&ctx, &mut host, fp6_key(egui::Key::Enter, true, false));
+    assert!(actions.is_empty());
+    assert!(
+        !opening
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Apply selected changes") && !node.is_disabled())
+    );
+    assert!(ctx.input(|input| input.key_down(egui::Key::Enter)));
     let tree = settle(&ctx, &mut host);
     let (initial, pos) = node(&tree, egui::Role::Button, "Apply selected changes");
     let (row, _) = node(&tree, egui::Role::CheckBox, "main.tex — first");
@@ -167,8 +191,11 @@ fn a5_actual_selection_aba_retired_apply_and_held_enter() {
     assert!(host_frame(&ctx, &mut host, action(initial, Action::Click)).1.is_empty());
     assert!(host_frame(&ctx, &mut host, action(changed, Action::Click)).1.is_empty());
     assert!(host_frame(&ctx, &mut host, action(again, Action::Focus)).1.is_empty());
+    assert_eq!(ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())), Some(again));
+    assert!(ctx.input(|input| input.key_down(egui::Key::Enter)), "Enter remained held across the selection ABA");
     assert!(host_frame(&ctx, &mut host, fp6_key(egui::Key::Enter, true, true)).1.is_empty());
     assert!(host_frame(&ctx, &mut host, fp6_key(egui::Key::Enter, false, false)).1.is_empty());
+    assert!(!ctx.input(|input| input.key_down(egui::Key::Enter)));
     assert_eq!(host_frame(&ctx, &mut host, action(again, Action::Click)).1, [FakeResult::Apply("current".into(), vec![0, 1])]);
     assert!(host_frame(&ctx, &mut host, vec![]).1.is_empty());
 }
