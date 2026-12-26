@@ -531,7 +531,8 @@ fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Opt
                 return None;
             }
             label = true;
-        } else if let Some(rest) = content.strip_prefix("\\caption") {
+        } else {
+            let rest = content.strip_prefix("\\caption")?;
             if caption.is_some() {
                 return None;
             }
@@ -546,8 +547,6 @@ fn parse_figure(source: &str, begin: usize, end_start: usize, end: usize) -> Opt
             let body_start = content_offset + content.len() - group_text.len() + 1 + leading;
             let text = decode(trimmed).ok()?;
             caption = Some((body_start..body_start + trimmed.len(), text));
-        } else {
-            return None;
         }
     }
     let (body, text) = caption?;
