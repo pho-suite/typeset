@@ -97,11 +97,15 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
                 job.cancel.store(true, Ordering::Relaxed);
                 panic!("fixture worker did not complete: {error}");
             });
-            assert_eq!(completed.id, id);
-            assert!(completed.success && !completed.cancelled, "{completed:?}");
-            assert_eq!(completed.pdf.as_deref(), Some(self.plan.pdf_path.as_path()));
-            assert!(completed.synctex.is_some(), "fixture must have parsed a real synthetic SyncTeX sample");
-            assert_eq!(completed.log, NEW_LOG);
+            assert_eq!(completed.report.id, id);
+            assert!(Arc::ptr_eq(&completed.authority, &job.authority));
+            assert!(completed.report.success && !completed.report.cancelled, "{:?}", completed.report);
+            let candidate = completed.report.pdf.as_ref().unwrap();
+            assert_ne!(candidate, &self.plan.pdf_path, "completed worker PDF must still be private");
+            assert_eq!(candidate.file_name(), self.plan.pdf_path.file_name());
+            assert_eq!(candidate.parent().and_then(Path::parent), self.plan.pdf_path.parent());
+            assert!(completed.report.synctex.is_some(), "fixture must have parsed a real synthetic SyncTeX sample");
+            assert_eq!(completed.report.log, NEW_LOG);
             let (tx, rx) = mpsc::channel();
             tx.send(completed).unwrap();
             job.rx = rx;
@@ -176,7 +180,7 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         assert_ne!(b, c);
         assert!(cancel.load(Ordering::Relaxed));
         assert!(session.job.as_ref().is_some_and(|job| job.id == a));
-        assert!(session.queued_build.as_ref().is_some_and(|(id, _)| *id == c));
+        assert!(session.queued_build.as_ref().is_some_and(|(owner, _)| owner.id == c));
         // Stop before polling A, so neither synthetic B nor C starts.
         assert!(session.cancel_build());
         assert!(session.queued_build.is_none());
@@ -186,6 +190,36 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         fixture.assert_previous_state(&session);
         fixture.assert_source_unchanged();
         assert_eq!(fixture.artifact_bytes(), fixture.prior, "superseded completed A cannot replace prior files");
+    }
+
+    #[test]
+    fn fac1a_latest_queued_request_alone_can_publish_after_old_worker_finishes() {
+        let (fixture, mut session) = Fixture::new();
+        let (a, cancel) = fixture.complete_before_poll(&mut session);
+        let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+        let c = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+        assert_ne!(a, b);
+        assert_ne!(b, c);
+        assert!(cancel.load(Ordering::Relaxed));
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+        assert!(session.poll_build());
+        let job = session.job.as_mut().unwrap();
+        assert_eq!(job.id, c, "only the latest queued fake request starts");
+        let completed = job.rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|error| {
+            job.cancel.store(true, Ordering::Relaxed);
+            panic!("latest fixture worker did not complete: {error}");
+        });
+        assert_eq!(completed.report.id, c);
+        assert!(completed.report.success);
+        let (tx, rx) = mpsc::channel();
+        tx.send(completed).unwrap();
+        job.rx = rx;
+        assert_eq!(fixture.artifact_bytes(), fixture.prior);
+        assert!(session.poll_build());
+        assert_eq!(session.status(), BuildStatus::Succeeded);
+        assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+        assert!(!session.has_build_worker());
+        fixture.assert_source_unchanged();
     }
 
     #[test]
@@ -241,33 +275,38 @@ fn project() -> tempfile::TempDir {
     root
 }
 
-fn progress_job(session: &mut Session) -> (mpsc::Sender<BuildReport>, mpsc::Sender<String>, Arc<AtomicBool>) {
+fn progress_job(session: &mut Session) -> (mpsc::Sender<build_publication::PreparedJob>, mpsc::Sender<String>, Arc<AtomicBool>) {
     let (tx, rx) = mpsc::channel();
     let (progress_tx, progress) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let id = 41;
     session.next_id = id + 1;
-    session.job = Some(BuildJob { id, rx, progress, cancel: cancel.clone() });
+    let authority = build_publication::Authority::new(session, id).unwrap();
+    session.job = Some(BuildJob { id, authority, rx, progress, cancel: cancel.clone() });
     session.current_build = Some(id);
     session.status = BuildStatus::Running;
     (tx, progress_tx, cancel)
 }
 
-fn completed_old_report() -> BuildReport {
-    BuildReport {
-        id: 41,
-        success: false,
-        cancelled: true,
-        timed_out: false,
-        duration: Duration::ZERO,
-        pdf: None,
-        synctex: None,
-        symbols: None,
-        diagnostics: Vec::new(),
-        log: "old report log".into(),
-        command: String::new(),
-        error: None,
-    }
+fn completed_old_report(session: &Session) -> build_publication::PreparedJob {
+    let authority = session.job.as_ref().unwrap().authority.clone();
+    build_publication::PreparedJob::failed(
+        authority,
+        BuildReport {
+            id: 41,
+            success: false,
+            cancelled: true,
+            timed_out: false,
+            duration: Duration::ZERO,
+            pdf: None,
+            synctex: None,
+            symbols: None,
+            diagnostics: Vec::new(),
+            log: "old report log".into(),
+            command: String::new(),
+            error: None,
+        },
+    )
 }
 
 #[test]
@@ -294,7 +333,7 @@ fn fac1a_switch_rejects_old_progress_even_when_report_channel_is_empty() {
     progress.send("revoked old project progress".into()).unwrap();
     let changed = session.poll_build();
     assert!(session.job.is_some(), "still waiting for old worker to stop");
-    tx.send(completed_old_report()).unwrap();
+    tx.send(completed_old_report(&session)).unwrap();
     session.poll_build();
     assert!(!session.has_build_worker());
     assert_eq!(session.status(), BuildStatus::Idle);
@@ -313,7 +352,7 @@ fn fac1a_switch_rejects_old_progress_and_completed_report_together() {
     session.open_project(new.path()).unwrap();
     assert!(cancel.load(Ordering::Relaxed));
     progress.send("revoked completed progress".into()).unwrap();
-    tx.send(completed_old_report()).unwrap();
+    tx.send(completed_old_report(&session)).unwrap();
     let changed = session.poll_build();
     assert!(!session.has_build_worker());
     assert_eq!(session.status(), BuildStatus::Idle);
@@ -340,9 +379,9 @@ fn fac1a_latest_queued_request_rejects_progress_from_revoked_worker() {
     assert!(cancel.load(Ordering::Relaxed));
     progress.send("superseded worker progress".into()).unwrap();
     let changed = session.poll_build();
-    assert!(session.queued_build.as_ref().is_some_and(|(id, _)| *id == c));
+    assert!(session.queued_build.as_ref().is_some_and(|(owner, _)| owner.id == c));
     assert!(session.cancel_build());
-    tx.send(completed_old_report()).unwrap();
+    tx.send(completed_old_report(&session)).unwrap();
     session.poll_build();
     assert!(session.queued_build.is_none() && !session.has_build_worker());
     assert_eq!(session.status(), BuildStatus::Cancelled);
