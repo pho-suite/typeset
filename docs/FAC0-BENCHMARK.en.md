@@ -1,0 +1,55 @@
+# FAC-0 — opt-in synthetic baseline harness (R0)
+
+[Tiếng Việt](FAC0-BENCHMARK.vi.md)
+
+**Status: harness and protocol, not a benchmark result.** The first slice is generator/report unit tests plus an ignored, explicit LaTeX three-page smoke on the real application harness. The full 100/200/300-page timing matrix is **planned**, not implemented or measured by this slice. No compiler runs at generator/report time or in normal tests/CI. No runtime code, dependencies, installation, persistent cache, permissions, or user project data changes. See [Fast Auto Compile](FAST-AUTO-COMPILE.en.md) for the intended feature scope after its separate roadmap PR.
+
+## Reproduce the inputs, without building
+
+```sh
+python3 -I -B scripts/test-fac0.py
+python3 -I scripts/fac0-fixtures.py --generate --engine latex --pages 100
+python3 -I scripts/fac0-fixtures.py --generate --engine typst --pages 300
+```
+
+Without `--generate` the generator only prints help. Supported sizes: **3** (smoke), **100**, **200**, **300** (matrix). The generator emits a fresh `target/fac0-fixture-*/project` and `manifest.json` in its parent. It never accepts a source path or cleans a previous directory; it requires a real non-symlink target directory. Manifest version, fixed-formula seed, zlib version, ordered relative names, lengths and SHA-256 identify the fixture. Byte caps: ≤80 files, ≤2 MiB/file, ≤16 MiB total. Every generated source is synthetic. Article/Typst A4, stable page labels, numbered sections/headings, distant references, local bibliography, macro/import, deterministic 64×64 PNG and explicit page breaks give a reproducible **requested** page count, not a guarantee of actual PDF pages. Clean preflight must verify actual pages equal the requested baseline; reflow edits may change subsequent counts. No remote packages or new assets/tools; report missing tools rather than installing.
+
+## First smoke — manual, separately authorized, after FP3b
+
+This ignored regression is deliberately blocked while the older-stage sweep exists. Execute only at the reviewed integrated main **after FP3b**, in a disposable no-network Linux environment, with the checked-out generator, existing compiled test binary and system compiler/fonts/PDF utilities read-only. No real project read/write or secret-bearing HOME access; mount only the repo/test binary and required system tools/libs/fonts read-only, and a new scratch target/HOME/XDG/TMP writable. Do not mount other user data. Use an independent process/network/filesystem sandbox such as the existing local bubblewrap runner; the environment acknowledgement is not proof of confinement. No root, cache flushing, downloads, permission override or shell escape. Do not rerun automatically on an unavailable tool or test failure. Keep every attempt log.
+
+The ignored test itself requires the explicit `FAC0_RUN=approved-synthetic-offline-smoke-v1` and `FAC0_ISOLATION=private-offline` acknowledgement, `FAC0_BUILD_SHA` (exact reviewed 40-hex checkout SHA) and `FAC0_MACHINE` (short non-private hardware/OS label). Create a fresh real directory under the checkout's `target/fac0-run-*` and set `FAC0_PRIVATE_ROOT` to its canonical path. Set each of HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME, XDG_RUNTIME_DIR, TMPDIR to a distinct empty directory within it (also TMP/TEMP for child tools); keep toolchain/PATH pinned and record actual versions. Use private compiler temporary and configuration directories, UTC, stable locale, and source-date epoch in the approved runner. The test checks those paths, the absence of the pre-FP3b sweep, fixed exact generated file names/manifest/caps, no symlinks, the fixed non-shell-escape config, and requires the existing latexmk/pdfLaTeX/BibTeX/pdftotext. It never takes a user-specified project path. Keep hard outer wall/disk resource bounds (one job, 120 s per compile, allow cancellation cleanup; terminate the whole isolated runner if it fails to exit). A timed-out or failed run is not a success.
+
+From the exact integrated checkout, build the existing test executable using the ordinary offline locked Cargo build, **without executing ignored tests**. Run only the named test in the private runner, capturing all stdout/stderr (do not use workspace-wide `--ignored`):
+
+```sh
+cargo test --locked --offline -j1 -p pho-typeset-ui-egui --lib --no-run
+# Set TEST_EXECUTABLE to that built executable, LOG and EXIT_STATUS to fresh
+# private evidence files. Capture the actual isolated invocation status.
+(
+  set -C
+  set +e
+  "$TEST_EXECUTABLE" --ignored --exact tests::vux0a_qa::fac0::fac0_external_latex_smoke --nocapture --test-threads=1 >"$LOG" 2>&1
+  rc=$?
+  printf '%s\n' "$rc" >"$EXIT_STATUS"
+)
+python3 -I scripts/fac0-report.py --mode smoke --run "$LOG" "$EXIT_STATUS"
+```
+
+The first run uses real app logic/UI, a 1366×768 headless frame at scale 1, existing Compile dispatch on a clean saved synthetic fixture, then an actual Session insert into a leaf chapter and the existing 1.5-second autosave/build-on-save path. Trust is session-local for that fixture. Observe real wall time at ~20 ms polling plus frame work. Assert the new accepted generation, current source/file proof, page count and current reading texture. A separate fresh same-engine clean invocation on identical saved bytes checks three-page markers, bibliography, no unresolved references, edited marker and exact normalized layout-text equality via existing pdftotext; no errors in either diagnostic set. Oracle time is excluded from the candidate timestamps. This limited text/page smoke is **not** full PDF equivalence, native display latency, or a cache speed result. It reports two attempted one-sample cells (initial saved cold, edited warm), `smoke_only`, never p50/p95. Any test failure/missing tool/count mismatch fails the test and leaves its raw log. A cold sample printed before a failed or missing warm attempt is partial evidence, not a completed smoke. Preserve the actual outer isolated-runner exit status (including timeout/kill), not a status inferred from Cargo text; if the runner is killed before recording it, the absent status makes the report incomplete. Never invent a zero. The actual texture-ready observation is not proof of a GPU raster draw or physical screen presentation; those need separate native evidence.
+
+## Timing semantics and future matrix
+
+One monotonic clock per attempt. Record observed last edit (or t0 already-saved cold fixture), verified successful save, first Running observation, accepted build poll, verified PDF acceptance, new current reading texture ready. `build_inclusive_ms` is Session's existing worker duration, including external staging/compile/publication, **not** raw compiler-process time. Queue and worker delivery bounds are observation intervals, not invented exact internal events; native present and exact worker timestamps remain unmeasured. Report both save-to-texture and edit-to-texture; separate post-build PDF load and texture stages. Warm means same application session after edit; external baseline still makes fresh staging, and OS cache is not flushed. Cold means first compile/process in an owned fixture, not OS disk-cache eviction.
+
+Future test/execution approval covers the full planned matrix, not implicit in this smoke: three sizes × available actual external engines/backends × cold/warm × independently reset edit types; n=20 attempts per cell. Leaf edit near start/mid/end, reflow, macro/import, distant label/ref and bibliography/citation changes, image byte/rename/delete, no-op, rapid superseding saves, failed build, Stop/restart, project switch. Alternate cell order; keep warmups separate, do not trim outliers or treat cancellation/failure as zero. Compare same saved source/config against fresh clean same-engine full output, verifying page count/order/boxes, exact normalized per-page extracted text/positions, fixed-DPI changed and distant page rasters, labels/citations/numbering/link targets, SyncTeX anchor probes and normalized structured diagnostics. Only deliberately non-substantive metadata is ignored. Record exact source and accepted PDF/source-generation identity, verify stale/canceled output bytes cannot replace later accepted output, not just the UI report. Retex stays a distinct confined opt-in evaluation and no new backend is included. Native present latency, child-inclusive CPU/RSS, peak disk and cache/worker footprint must be independently instrumented and bounded in the full evidence; not currently claimed by smoke.
+
+`FAC0_SAMPLE` JSON records use explicit schema/group identity, actual requested/accepted page counts, stage timestamps and source/PDF identity digests, plus attempt/outcome/oracle. The report takes paired raw logs and decimal process-exit files (0–255), checks a finite number of inputs (≤16 pairs, ≤32 MiB per log, ≤16 bytes per exit file, ≤64 MiB aggregate, ≤4096 samples), and rejects symlinks, special files, changed/growing inputs, duplicate/malformed/nonmonotonic records, false qualification labels and missing attempts. No blocking FIFO opens or unconditional reads based only on a pre-stat. A smoke requires one log/status pair, exit zero, exactly cold/initial_saved then warm/leaf_paragraph_insert of the same run identity, both successful smoke_text samples with new source/PDF generation. Missing phases and nonzero/invalid status return non-complete (nonzero report exit), without derived smoke timing; raw logs and actual process exits are authoritative. Only complete=true smoke reports its two observed durations, never percentiles.
+
+The optional --mode matrix --run LOG EXIT_STATUS report summarizes only observed cells (repeat --run for other processes). It computes nearest-rank p50/p95 (10th/19th at n=20) only when all twenty attempts for that cell carry correctness-qualified labels and every supplied process exit is zero. An incomplete/failed cell retains raw attempts and has no percentile claim; any nonzero process status disables derived timings. The full expected-cell execution manifest is not implemented, so the report never declares the whole planned matrix complete. Schema/identity/status validation does not independently prove the oracle or correctness of a PDF.
+
+## Equipment and limits
+
+Read-only Pop!_OS inventory at main `13bf303`: AMD Ryzen 5 5600H (12 logical CPUs), ~15 GiB RAM, Pop!_OS 24.04, kernel 7.2.15; latexmk 4.83, TeX Live 2023 pdfTeX 1.40.25, XeTeX/LuaHBTeX/BibTeX, local core article/geometry/graphicx/hyperref/plain bibliography, pdfinfo/pdftotext/pdftoppm/mutool/synctex available. Typst not found on PATH or the PHO managed-tool location; its fixture generation is supported, but compilation/measurement is unavailable and has not been attempted. Recheck actual tools/fonts/versions, filesystem, hardware/load, sample and SHA at measured time. No absolute performance or cross-platform claim.
+
+R0 rollback: revert these scripts/tests/docs only. No application data migration. Future FAC-1/2/3 runtime decisions or new backends require their own approved R2/R3 scopes and complete normal security/CI/review gates.
