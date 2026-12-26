@@ -470,7 +470,7 @@ impl AppDialog {
             AppDialog::EquationDesigner { .. } => t("Equation designer").to_owned(),
             AppDialog::FigureDesigner { .. } => t("Figure designer").to_owned(),
             AppDialog::Preflight { .. } => t("Submission check").to_owned(),
-            AppDialog::Git { .. } => t("Version control").to_owned(),
+            AppDialog::Git { .. } => t("Git version control").to_owned(),
             AppDialog::RenameCitation { .. } => t("Rename citation key").to_owned(),
             AppDialog::ReplaceInProject { .. } | AppDialog::ReplaceMatches { .. } => t("Replace in open files").to_owned(),
             AppDialog::Headings { .. } => t("Section headings").to_owned(),
@@ -2564,8 +2564,14 @@ impl AppDialog {
                 if !*available {
                     ui.label(t("Git is not installed. Install it and reopen this dialog."));
                 } else if !*repository {
-                    ui.label(t("This project is not a Git repository. Creating one is local and changes no files."));
-                    ui.label(egui::RichText::new(t("Commits stay local; PHO Typeset does not push or store credentials.")).small().weak());
+                    ui.label(t("This project is not a Git repository. Creating one initializes local .git metadata."));
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Commit records staged changes. Fetch, Push and remote branch deletion are separate, confirmed network actions.",
+                        ))
+                        .small()
+                        .weak(),
+                    );
                     if crate::components::button(ui, t("Create repository"), crate::components::Kind::Secondary).clicked() {
                         result = Some(AppDialogResult::GitInit);
                     }
@@ -2811,7 +2817,13 @@ impl AppDialog {
                     if commit.clicked() {
                         result = Some(AppDialogResult::GitCommit(message.clone()));
                     }
-                    ui.label(egui::RichText::new(t("Commits stay local; PHO Typeset does not push or store credentials.")).small().weak());
+                    ui.label(
+                        egui::RichText::new(t(
+                            "Commit records staged changes. Fetch, Push and remote branch deletion are separate, confirmed network actions.",
+                        ))
+                        .small()
+                        .weak(),
+                    );
                 }
             }
             AppDialog::References { locations } => {

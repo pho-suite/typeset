@@ -344,11 +344,11 @@
 	Equation designer	Trình thiết kế công thức
 	Figure designer	Trình thiết kế hình
 	Version control…	Quản lý phiên bản…
-	Version control	Quản lý phiên bản
+	Git version control	Quản lý phiên bản Git
 	Git is not installed. Install it and reopen this dialog.	Chưa cài Git. Hãy cài rồi mở lại hộp thoại này.
-	This project is not a Git repository. Creating one is local and changes no files.	Dự án này chưa phải kho Git. Việc tạo kho diễn ra cục bộ và không đổi tệp nào.
+	This project is not a Git repository. Creating one initializes local .git metadata.	Dự án này chưa phải kho Git. Tạo kho sẽ khởi tạo dữ liệu .git trên máy.
 	Create repository	Tạo kho Git
-	Commits stay local; PHO Typeset does not push or store credentials.	Commit chỉ ở máy này; PHO Typeset không push và không lưu thông tin đăng nhập.
+	Commit records staged changes. Fetch, Push and remote branch deletion are separate, confirmed network actions.	Commit ghi lại các thay đổi đã stage. Fetch, Push và xóa nhánh remote là các thao tác mạng cần xác nhận riêng.
 	Status	Trạng thái
 	Working tree clean.	Không có thay đổi chưa commit.
 	Commit message	Nội dung commit
