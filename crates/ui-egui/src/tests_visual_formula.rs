@@ -161,6 +161,8 @@ fn visual_formula_real_pointer_accesskit_keyboard_matrix_manual_hold_and_undo() 
                 assert!(app.formula_preview_hold.contains(&path));
                 assert_eq!(std::fs::read_to_string(&main).unwrap(), SOURCE);
                 app.autosave = true;
+                app.build_on_save = true;
+                assert!(!app.build_trusted); // no real TeX or implicit trust
                 app.autosave_revision = app.session.revision();
                 app.autosave_deadline = Some(std::time::Instant::now() - Duration::from_secs(1));
                 app.autosave_tick(&ctx);
@@ -350,4 +352,49 @@ fn visual_formula_undo_restores_prior_dirty_exclusion_and_hold_follows_rename() 
     let renamed = root.path().join("paper.tex").canonicalize().unwrap();
     assert!(!app.formula_preview_hold.contains(&path) && app.formula_preview_hold.contains(&renamed));
     assert_eq!(std::fs::read_to_string(renamed).unwrap(), dirty_before);
+}
+
+#[test]
+fn visual_formula_multiline_numbered_raw_comments_label_and_padding_apply_undo() {
+    assert!(i18n::set_language("en"));
+    const MULTILINE: &str = "\\documentclass{article}\r\n\\begin{document}\r\nTiếng Việt\r\n  \\begin{equation}\r\n  E = mc^2  % body comment\r\n  \\label{eq:energy} % label comment\r\n  \\end{equation} % closing comment\r\n\\end{document}\r\n";
+    let (root, _private, mut app) = fixture(MULTILINE, "tex");
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let tree = step(&mut frames, &mut app);
+    let targets = buttons(&tree);
+    assert_eq!(targets.len(), 1);
+    let scopes = visual_formula_scopes(MULTILINE);
+    assert_eq!(scopes.len(), 1);
+    assert_eq!(scopes[0].expression, "E = mc^2");
+    assert_eq!(
+        &MULTILINE[scopes[0].physical.clone()],
+        "  \\begin{equation}\r\n  E = mc^2  % body comment\r\n  \\label{eq:energy} % label comment\r\n  \\end{equation} % closing comment\r"
+    );
+    let revision = app.session.revision();
+    let pdf = app.pdf.interaction_generation();
+    pointer(&mut frames, &mut app, targets[0].1.center());
+    step(&mut frames, &mut app);
+    stamp(&mut app, &scopes[0]);
+    frames.step(&mut app, vec![egui::Event::Text("z".into())]);
+    let tree = step(&mut frames, &mut app);
+    let expression = draft(&mut app);
+    assert!(expression.contains('z') && expression != scopes[0].expression);
+    frames.step(&mut app, action(node(&tree, egui::Role::Button, i18n::t("Apply")), Action::Click));
+    let tree = step(&mut frames, &mut app);
+    let expected = format!("{}{}{}", &MULTILINE[..scopes[0].body.start], expression, &MULTILINE[scopes[0].body.end..]);
+    assert_eq!(app.session.active_document().unwrap().text, expected);
+    assert_eq!(app.session.revision(), revision + 1);
+    let next = visual_formula_scopes(&expected);
+    stamp(&mut app, &next[0]);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), MULTILINE);
+    assert_eq!(app.pdf.interaction_generation(), pdf);
+    assert!(!app.visual_assets.math_wanted_for_test());
+    frames.step(&mut app, action(node(&tree, egui::Role::Button, i18n::t("Undo equation edit")), Action::Click));
+    step(&mut frames, &mut app);
+    stamp(&mut app, &scopes[0]);
+    assert_eq!(app.session.active_document().unwrap().text, MULTILINE);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), MULTILINE);
+    assert_eq!(app.pdf.interaction_generation(), pdf);
 }

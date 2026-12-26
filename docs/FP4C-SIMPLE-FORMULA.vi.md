@@ -122,8 +122,8 @@ thường. IME/AT native, nghiệm thu ba hệ điều hành riêng.
   hoặc PDF. Preview trusted của tài liệu khác, hình, Insert Equation Designer
   cũ, preference và quyền Compile tường minh không đổi.
 - Nghiệm thu synthetic chọn đúng fold trùng với CRLF/Unicode, pointer/
-  AccessKit/bàn phím và epoch draft, 8 profile EN/VI compact/wide sáng/tối,
-  Cancel/Escape, một Apply/Undo, đĩa/PDF không đổi trước Save, stale/context
+  AccessKit/bàn phím và epoch draft, 8 profile EN/VI compact/wide sáng/tối và ca thực equation đánh số nhiều
+  dòng giữ label/comment, Cancel/Escape, một Apply/Undo, đĩa/PDF không đổi trước Save, stale/context
   không hỗ trợ, dirty/hold cũ và receipt hết sau Save. Dùng texture/worker
   Math giả để test frame đầu held khi trusted; guard chặn trước khi đọc
   macro/chạy TeX thật trong test. Nghiệm thu native/IME/AT và ngữ nghĩa TeX

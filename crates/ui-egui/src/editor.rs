@@ -1837,7 +1837,7 @@ impl PhoTypesetApp {
                             pictures: visual.then(|| self.visual_assets.ready()),
                             math_held,
                             math_note: Some(if math_held {
-                                i18n::t("Equation preview paused. Save changes explicitly.")
+                                i18n::t("Equation preview paused. Save a changed source or reopen the project.")
                             } else if self.build_trusted {
                                 i18n::t("Typesetting the formula…")
                             } else {

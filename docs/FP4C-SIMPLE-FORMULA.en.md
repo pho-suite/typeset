@@ -86,8 +86,10 @@ manual-save exclusion. Even when ordinary autosave/build-on-save is enabled,
 the edited target remains held out until explicit Save. Explicit Undo must
 restore the previous exclusion, exact bytes and dirty state under the common
 validated transaction. Cancel/no-op/reject does not dirty or consume Undo.
-No new automatic save, compile, preview, permission, file IO or network
-request. Unrelated documents retain their normal configured behavior; do
+No new automatic source/PDF publication, compile, preview, permission or
+network request. The shared explicit checked source pin reads the active
+source; existing comment-anchor relocation and recovery draft checkpoint
+remain the established safety mechanisms. Unrelated documents retain their normal configured behavior; do
 not enable autosave or trusted preview implicitly. No renderer, dependency,
 schema, privilege, external API or persistence change; the scoped Visual
 action and hold are the only new user-facing routes.
@@ -135,7 +137,8 @@ route, normal PDF lifecycle. Native IME/AT and three-OS acceptance separate.
   preferences and explicit Compile trust stay unchanged.
 - Synthetic acceptance covers exact duplicate raw fold selection with CRLF
   and Unicode before it, named pointer/AccessKit/keyboard and draft epochs
-  in eight EN/VI, compact/wide, light/dark profiles, Cancel/Escape, one exact
+  in eight EN/VI, compact/wide, light/dark profiles and a separate actual
+  multiline numbered equation with label/comment preservation, Cancel/Escape, one exact
   Apply and Undo, source disk/PDF unchanged before Save, stale and unsupported
   source/context, prior dirty/hold, explicit Save retirement. A fake cached
   math image/worker tests first held paint under trusted settings; a guard

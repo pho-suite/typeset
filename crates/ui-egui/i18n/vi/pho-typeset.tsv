@@ -1437,7 +1437,7 @@
 	Edit equation	Sửa phương trình
 	Expression	Biểu thức
 	Edit one simple LaTeX expression. Source and preview wait for explicit Save.	Sửa một biểu thức LaTeX đơn giản. Nguồn và xem trước chờ bạn chủ động Lưu.
-	Equation preview paused. Save changes explicitly.	Tạm dừng xem trước phương trình. Hãy chủ động lưu thay đổi.
+	Equation preview paused. Save a changed source or reopen the project.	Tạm dừng xem trước phương trình. Hãy lưu nguồn đã sửa hoặc mở lại dự án.
 	Undo equation edit	Hoàn tác sửa phương trình
 	Equation updated. Save explicitly.	Đã sửa phương trình. Hãy chủ động Lưu.
 	Equation is unchanged.	Phương trình không thay đổi.
