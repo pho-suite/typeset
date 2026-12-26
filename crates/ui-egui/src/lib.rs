@@ -692,6 +692,19 @@ struct Pending {
     focus_cancel: bool,
 }
 
+#[derive(Clone)]
+struct VisualTableUndoScope {
+    before: std::ops::Range<usize>,
+    after: std::ops::Range<usize>,
+}
+
+#[derive(Clone)]
+struct TableUndo {
+    receipt: pho_typeset_engine::table_boundary::TableEditReceipt,
+    was_excluded: bool,
+    visual: Option<VisualTableUndoScope>,
+}
+
 pub struct PhoTypesetApp {
     session: Session,
     screen: Screen,
@@ -861,7 +874,7 @@ pub struct PhoTypesetApp {
     recovery_tabs: std::collections::HashMap<PathBuf, workspace::Tab>,
     /// Restored drafts wait for an explicit Save; autosave must not publish them.
     recovery_autosave: std::collections::HashSet<PathBuf>,
-    table_undo: Option<(pho_typeset_engine::table_boundary::TableEditReceipt, bool)>,
+    table_undo: Option<TableUndo>,
     /// The last failed save and when it was reported, so a hidden toast is reported later.
     workspace_error: Option<(String, Instant)>,
     /// Background poll for source files changed outside the app; bounded, not per frame.

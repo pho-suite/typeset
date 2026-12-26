@@ -263,6 +263,7 @@ fn table_action(app: &mut PhoTypesetApp, operation: pho_typeset_engine::table_bo
             original: cell["text"].as_str().unwrap().to_owned(),
         },
         operation,
+        scope: None,
     }
 }
 
@@ -1249,9 +1250,9 @@ fn pasting_cells_fills_the_existing_table_as_one_transaction() {
     let revision = app.session.revision();
     assert!(app.session.execute("edit.undo_transaction", &serde_json::json!({})).is_err());
     assert_eq!(app.session.revision(), revision);
-    assert!(app.table_undo.as_ref().is_some_and(|(receipt, _)| app.session.can_undo_table_edit(receipt)));
+    assert!(app.table_undo.as_ref().is_some_and(|undo| app.session.can_undo_table_edit(&undo.receipt)));
     let stamp = app.session.table_edit_stamp().unwrap();
-    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp, None)), None);
     assert_eq!(app.session.active_document().unwrap().text, source);
     assert!(!app.session.active_document().unwrap().dirty);
     assert!(app.table_undo.is_none());
@@ -1270,7 +1271,7 @@ fn table_format_from_the_dialog_changes_alignment_and_rules() {
     app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
     assert_eq!(app.session.active_document().unwrap().text, "\\begin{tabular}{lc}\nA & B \\\\\nC & D \\\\\n\\end{tabular}\n");
     let stamp = app.session.table_edit_stamp().unwrap();
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp, None)), None);
     let result = table_action(&mut app, TableEditOperation::Rules(true));
     app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(result), None);
     let text = app.session.active_document().unwrap().text.clone();
@@ -3216,11 +3217,16 @@ fn escape_dismisses_host_dialogs() {
 struct Frames {
     ctx: egui::Context,
     frame: eframe::Frame,
+    size: egui::Vec2,
 }
 
 impl Frames {
     fn new(ctx: &egui::Context) -> Self {
-        Self { ctx: ctx.clone(), frame: eframe::Frame::_new_kittest() }
+        Self::sized(ctx, egui::vec2(1200.0, 800.0))
+    }
+
+    fn sized(ctx: &egui::Context, size: egui::Vec2) -> Self {
+        Self { ctx: ctx.clone(), frame: eframe::Frame::_new_kittest(), size }
     }
 
     fn step(&mut self, app: &mut PhoTypesetApp, events: Vec<egui::Event>) -> egui::accesskit::TreeUpdate {
@@ -3230,7 +3236,7 @@ impl Frames {
     /// A frame with `modifiers` held, as the platform reports them alongside key events.
     fn step_with(&mut self, app: &mut PhoTypesetApp, mut events: Vec<egui::Event>, modifiers: egui::Modifiers) -> egui::accesskit::TreeUpdate {
         events.insert(0, egui::Event::ModifiersChanged(modifiers));
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, self.size);
         let frame = &mut self.frame;
         crate::fonts::pho_input(&self.ctx);
         let mut output = self.ctx.run_ui(egui::RawInput { events, screen_rect: Some(screen), ..Default::default() }, |ui| app.ui(ui, frame));
@@ -9790,10 +9796,11 @@ fn table_modal_stale_actions_refuse_after_a_b_a_and_preserve_state() {
     let active = app.session.active_document().unwrap().path.clone();
     app.session.open_file(&other).unwrap();
     let revision = app.session.revision();
-    let dialogs::AppDialogResult::TableEdit { stamp, target, operation } = &result else {
+    let dialogs::AppDialogResult::TableEdit { stamp, target, operation, scope } = &result else {
         panic!("table action required");
     };
-    let replay = dialogs::AppDialogResult::TableEdit { stamp: stamp.clone(), target: target.clone(), operation: operation.clone() };
+    let replay =
+        dialogs::AppDialogResult::TableEdit { stamp: stamp.clone(), target: target.clone(), operation: operation.clone(), scope: scope.clone() };
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(replay), None);
     assert!(app.toast.as_ref().unwrap().error);
     app.session.open_file(&active).unwrap();
@@ -9836,7 +9843,7 @@ fn table_modal_noop_rejected_paste_and_explicit_save_undo() {
     app.autosave_tick(&ctx);
     assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
     let stamp = app.session.table_edit_stamp().unwrap();
-    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)), None);
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp, None)), None);
     assert_eq!(app.session.active_document().unwrap().text, source);
     assert!(!app.session.active_document().unwrap().dirty);
     assert!(!app.recovery_autosave.contains(&path));
@@ -9904,3 +9911,6 @@ fn table_modal_accesskit_cancel_apply_and_undo() {
     assert!(!app.session.active_document().unwrap().dirty && app.table_undo.is_none());
     assert_eq!(std::fs::read_to_string(main).unwrap(), source);
 }
+
+#[path = "tests_visual_table.rs"]
+mod visual_table;

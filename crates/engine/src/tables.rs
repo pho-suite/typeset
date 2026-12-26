@@ -4,6 +4,8 @@
 //! Only `tabular`/`tabular*`/`tabularx`/`array` are recognised; nested tables are skipped, and
 //! anything ambiguous falls back to no cells (the source stays editable as text).
 
+pub(crate) mod visual_context;
+
 pub struct Cell {
     pub row: usize,
     pub column: usize,
