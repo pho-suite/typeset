@@ -493,6 +493,20 @@ fn button_face(label: &str, kind: Kind, icon: Option<&'static str>, density: Den
     button
 }
 
+/// Compact contextual action in a reserved editor block, with a stable
+/// source-bound identity. The same kit face provides paint/focus/AT.
+pub(crate) fn contextual_button_at(ui: &mut Ui, id: egui::Id, label: &str, slot: egui::Rect) -> Option<ButtonOutput> {
+    let mut face = button_face(label, Kind::Secondary, None, Density::Compact, true).id(id);
+    let ideal = face.measure_in(ui, pho_behavior::Proposal::Ideal);
+    let min = face.measure_in(ui, pho_behavior::Proposal::Min);
+    if slot.width() < min.x || slot.height() < min.y {
+        return None;
+    }
+    let size = egui::vec2(ideal.x.min(slot.width()), ideal.y.min(slot.height()));
+    let rect = egui::Rect::from_min_size(egui::pos2(slot.left(), slot.center().y - size.y / 2.0), size);
+    Some(face.show_at(ui, rect))
+}
+
 /// Non-allocating measurement of the same regular, enabled ghost face used by
 /// `button_icon`. The title can reserve the existing right-caption controls
 /// without registering them before their original keyboard traversal position.

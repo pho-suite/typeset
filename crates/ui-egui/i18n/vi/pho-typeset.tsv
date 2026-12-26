@@ -1432,6 +1432,9 @@
 	Project copy created: {path}	Đã tạo bản sao dự án: {path}
 	Table edits remain in the buffer until explicit Save.	Chỉnh sửa bảng chỉ nằm trong bộ đệm cho tới khi bạn chủ động Lưu.
 	Undo table edit	Hoàn tác chỉnh sửa bảng
+	Edit table cells	Sửa ô trong bảng
+	The visual table changed. Click its table button again.	Bảng Visual đã thay đổi. Hãy nhấn lại nút của bảng.
+	This table edit is not supported in Visual. Edit the source in Code.	Visual không hỗ trợ chỉnh sửa bảng này. Hãy sửa mã nguồn trong Code.
 	Table edit refused: {error}	Đã từ chối chỉnh sửa bảng: {error}
 	Table updated. Save explicitly.	Đã sửa bảng. Hãy chủ động Lưu.
 	Table is unchanged.	Bảng không thay đổi.

@@ -56,6 +56,19 @@ pub enum TableEditOperation {
     Paste(Vec<Vec<String>>),
 }
 
+/// Pure opaque activation identity for the internal Visual action. Holding
+/// one retains the old epoch, so A→B→A cannot equal the prior context.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct VisualTableActivation(Arc<()>);
+
+impl PartialEq for VisualTableActivation {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for VisualTableActivation {}
+
 /// A single successful checked transaction can be undone only in its exact context.
 #[derive(Clone)]
 pub struct TableEditReceipt {
@@ -65,7 +78,32 @@ pub struct TableEditReceipt {
     before_dirty: bool,
 }
 
+/// Internal application adapter: exact directly editable Visual table source
+/// extents. No file access or externally routable command is introduced.
+#[doc(hidden)]
+pub fn visual_table_extents(source: &str) -> Vec<std::ops::Range<usize>> {
+    crate::tables::visual_context::extents(source)
+}
+
+/// Internal application adapter: prove the prospective existing SetCell
+/// splice stays in the same supported table extent before checked Apply.
+#[doc(hidden)]
+pub fn visual_table_after_cell(
+    source: &str,
+    extent: &std::ops::Range<usize>,
+    target: &TableCellTarget,
+    replacement: &str,
+) -> Option<std::ops::Range<usize>> {
+    crate::tables::visual_context::after_cell(source, extent, target, replacement)
+}
+
 impl Session {
+    /// Internal, read-free activation identity. This grants no edit authority.
+    #[doc(hidden)]
+    pub fn visual_table_activation(&self) -> VisualTableActivation {
+        VisualTableActivation(self.table_epoch.clone())
+    }
+
     // The checked table boundary only needs the active buffer. Refreshing
     // the project-wide saved indexes here would read unrelated disk paths.
     pub(crate) fn apply_table_transaction(&mut self, path: PathBuf, before: String, after: String) -> Result<()> {

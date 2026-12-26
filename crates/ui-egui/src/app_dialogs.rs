@@ -1153,30 +1153,53 @@ impl PhoTypesetApp {
                     self.insert_text_at_cursor(&crate::snippets_store::expand(&body));
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::TableEdit { stamp, target, operation }) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::TableEdit { stamp, target, operation, scope }) => {
                 if self.review_acceptance.is_some() {
                     self.notify_error(i18n::t("Resolve the pending review decision first."));
                     return;
                 }
+                // This contextual action is narrower than the global Table
+                // cells dialog: exactly one supported table, SetCell only.
+                // Validate the actual prospective lexical splice before the
+                // ordinary receipt-bound engine Apply; never widen the modal.
+                let next_scope = if let Some(extent) = scope.as_ref() {
+                    let pho_typeset_engine::table_boundary::TableEditOperation::SetCell(text) = &operation else {
+                        self.notify_error(i18n::t("This table edit is not supported in Visual. Edit the source in Code."));
+                        return;
+                    };
+                    let Some(next) = self
+                        .session
+                        .active_document()
+                        .filter(|doc| self.editor_mode.is_visual() && FileKind::from_path(&doc.path) == FileKind::Tex)
+                        .and_then(|doc| pho_typeset_engine::table_boundary::visual_table_after_cell(&doc.text, extent, &target, text))
+                    else {
+                        self.notify_error(i18n::t("This table edit is not supported in Visual. Edit the source in Code."));
+                        return;
+                    };
+                    Some(next)
+                } else {
+                    None
+                };
                 match self.session.apply_table_edit(&stamp, &target, operation) {
                     Ok(Some(receipt)) => {
                         let path = receipt.path().to_owned();
                         let was_excluded = !self.recovery_autosave.insert(path.clone());
-                        self.table_undo = Some((receipt, was_excluded));
+                        let visual = scope.zip(next_scope.clone()).map(|(before, after)| VisualTableUndoScope { before, after });
+                        self.table_undo = Some(TableUndo { receipt, was_excluded, visual });
                         self.reset_editor_after_disk_change(ctx, path.clone());
                         self.relocate_comment_anchors(&[path]);
-                        self.open_table_cells();
+                        self.open_table_cells_scoped(next_scope);
                         self.notify(i18n::t("Table updated. Save explicitly."));
                     }
                     Ok(None) => {
-                        self.open_table_cells();
+                        self.open_table_cells_scoped(next_scope);
                         self.notify(i18n::t("Table is unchanged."));
                     }
                     Err(error) => self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())])),
                 }
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp)) => {
-                let Some((receipt, was_excluded)) = self.table_undo.clone() else {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::UndoTableEdit(stamp, scope)) => {
+                let Some(TableUndo { receipt, was_excluded, visual }) = self.table_undo.clone() else {
                     self.notify_error(i18n::t("The table edit can no longer be undone."));
                     return;
                 };
@@ -1184,6 +1207,11 @@ impl PhoTypesetApp {
                     self.notify_error(i18n::t("Resolve the pending review decision first."));
                     return;
                 }
+                if scope.is_some() && (!self.editor_mode.is_visual() || scope.as_ref() != visual.as_ref().map(|visual| &visual.after)) {
+                    self.notify_error(i18n::t("The table edit can no longer be undone."));
+                    return;
+                }
+                let restore_scope = if scope.is_some() { visual.map(|visual| visual.before) } else { None };
                 match self.session.undo_table_edit(&stamp, &receipt) {
                     Ok(()) => {
                         let path = receipt.path().to_owned();
@@ -1193,7 +1221,7 @@ impl PhoTypesetApp {
                         self.table_undo = None;
                         self.reset_editor_after_disk_change(ctx, path.clone());
                         self.relocate_comment_anchors(&[path]);
-                        self.open_table_cells();
+                        self.open_table_cells_scoped(restore_scope);
                         self.notify(i18n::t("Undid table edit."));
                     }
                     Err(error) => self.notify_error(i18n::tf("Table edit refused: {error}", &[("error", &error.to_string())])),

@@ -644,6 +644,9 @@ pub(crate) struct Fold {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Scan {
     pub folds: Vec<Fold>,
+    /// Direct engine-approved table byte extent keyed by the actual folded first line.
+    pub table_actions: std::collections::BTreeMap<usize, Range<usize>>,
+    pub table_source_digest: Option<String>,
     pub lines: Vec<LineInfo>,
     pub title: Option<String>,
     pub author: Option<String>,
@@ -1012,6 +1015,34 @@ pub(crate) fn scan_latex(text: &str) -> Scan {
             verbatim: false,
         });
         line += 1;
+    }
+    // Join exact raw source positions, not the comment-stripped projection or
+    // either table's rendered identity. A folded block may have no action.
+    let eligible = pho_typeset_engine::table_boundary::visual_table_extents(text);
+    if !eligible.is_empty() {
+        let mut offsets = Vec::with_capacity(lines.len());
+        let mut offset = 0;
+        for raw in &lines {
+            offsets.push(offset);
+            offset += raw.len() + 1;
+        }
+        for fold in &scan.folds {
+            if !matches!(fold.kind, FoldKind::Table { .. }) {
+                continue;
+            }
+            let first = lines[fold.lines.start];
+            let last_line = fold.lines.end - 1;
+            let last = lines[last_line];
+            let start = offsets[fold.lines.start] + first.len() - first.trim_start_matches([' ', '\t']).len();
+            let end = offsets[last_line] + last.trim_end_matches([' ', '\t', '\r']).len();
+            let extent = start..end;
+            if eligible.contains(&extent) {
+                scan.table_actions.insert(fold.lines.start, extent);
+            }
+        }
+        if !scan.table_actions.is_empty() {
+            scan.table_source_digest = Some(pho_typeset_engine::review_exchange::source_digest(text.as_bytes()));
+        }
     }
     scan
 }
