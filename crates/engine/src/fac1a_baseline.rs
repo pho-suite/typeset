@@ -130,6 +130,238 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2a: distinguish a known checked source write from an unsaved
+    // buffer revision. Reuse the FAC1a real fake-worker staging boundary;
+    // neither source events nor worker ownership are manufactured here.
+    mod fac1b2a {
+        use super::*;
+
+        const EDITED: &str = "\\documentclass{article}\n\\begin{document}Saved later\\end{document}\n";
+
+        fn edit_active(session: &mut Session, after: &str) {
+            let document = session.active_document().unwrap_or_else(|| panic!("active fixture document"));
+            let edit = BufferEdit { path: document.path.clone(), before: document.text.clone(), after: after.into() };
+            assert_ne!(edit.before, edit.after);
+            assert_eq!(session.apply_transaction(vec![edit]).unwrap_or_else(|error| panic!("synthetic buffer edit: {error}")), 1);
+            assert!(session.active_document().unwrap_or_else(|| panic!("fixture document remains open")).dirty);
+        }
+
+        fn second_open(fixture: &Fixture, session: &mut Session) -> PathBuf {
+            let other = fixture.plan.cwd.join("other.tex");
+            fs::write(&other, "Other original").unwrap_or_else(|error| panic!("synthetic second source: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index synthetic source before request: {error}"));
+            session.open_file(&other).unwrap_or_else(|error| panic!("open synthetic second source: {error}"));
+            other
+        }
+
+        fn assert_prior(fixture: &Fixture, session: &Session) {
+            // Assert all four raw canonical artifacts first, then authority.
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a known later Save must not publish an older private worker candidate");
+            fixture.assert_previous_state(session);
+            assert!(!session.build_publication_unverified(), "known supersession is not partial/uncertain publication");
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+            assert_eq!(session.build_progress(), None);
+        }
+
+        fn assert_candidate(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.last_good_pdf(), Some(fixture.plan.pdf_path.as_path()));
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("new SyncTeX")).page, 2);
+            assert!(!session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn receive_current(session: &mut Session, id: u64) {
+            let job = session.job.as_mut().unwrap_or_else(|| panic!("actual fake worker started"));
+            assert_eq!(job.id, id);
+            let completed = job.rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|error| {
+                job.cancel.store(true, Ordering::Relaxed);
+                panic!("fixture worker did not complete: {error}");
+            });
+            assert_eq!(completed.report.id, id);
+            assert!(Arc::ptr_eq(&completed.authority, &job.authority));
+            let (tx, rx) = mpsc::channel();
+            tx.send(completed).unwrap_or_else(|_| panic!("preserve actual fake completion"));
+            job.rx = rx;
+        }
+
+        #[test]
+        fn fac1b2a_checked_save_without_new_request_revokes_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            edit_active(&mut session, EDITED);
+            fixture.assert_source_unchanged();
+            let saved = session.save_with_event(false).unwrap();
+            assert_eq!(saved.written(), 1);
+            assert!(saved.into_event().is_some());
+            assert_eq!(fs::read(fixture.plan.cwd.join("main.tex")).unwrap(), EDITED.as_bytes());
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(session.next_id, a + 1, "no subsequent Compile request was accepted");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_prior(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch, "stale worker must not mint accepted diagnostic authority");
+        }
+
+        #[test]
+        fn fac1b2a_same_byte_positive_save_is_distinct_from_noop() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            edit_active(&mut session, EDITED);
+            edit_active(&mut session, std::str::from_utf8(SOURCE).unwrap());
+            fixture.assert_source_unchanged();
+            assert!(session.active_document().unwrap().dirty);
+            let saved = session.autosave_except_with_event(&[]).unwrap();
+            assert_eq!(saved.written(), 1, "actual checked positive write, not a forged dirty flag or zero-write Save");
+            assert!(saved.into_event().is_some());
+            fixture.assert_source_unchanged();
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_prior(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2a_partial_save_all_revokes_completed_worker_without_new_event() {
+            let (fixture, mut session) = Fixture::new();
+            let main = fixture.plan.cwd.join("main.tex");
+            let other = second_open(&fixture, &mut session);
+            edit_active(&mut session, "Other unsaved");
+            session.open_file(&main).unwrap();
+            edit_active(&mut session, EDITED);
+            fs::write(&other, "Other external conflict").unwrap();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            // The conflict is already on disk before A starts. The first
+            // actual in-session write commits main; the second refuses.
+            let before = session.revision();
+            assert!(matches!(session.save_with_event(true), Err(EngineError::SourceChanged(path)) if path == other));
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(session.revision(), before.wrapping_add(1));
+            assert_eq!(fs::read(&main).unwrap(), EDITED.as_bytes());
+            assert_eq!(fs::read(&other).unwrap(), b"Other external conflict");
+            assert!(!session.active_document().unwrap().dirty);
+            let conflicted = session.documents().iter().find(|document| document.path == other).unwrap();
+            assert!(conflicted.dirty && conflicted.text == "Other unsaved" && conflicted.original == "Other original");
+            assert_eq!(session.next_id, a + 1);
+            assert!(session.poll_build());
+            assert_prior(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2a_queued_request_before_later_save_never_starts() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, cancelled_a) = fixture.complete_before_poll(&mut session);
+            let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            assert_ne!(a, b);
+            assert!(cancelled_a.load(Ordering::Relaxed));
+            assert!(session.queued_build.as_ref().is_some_and(|(owner, _)| owner.id == b));
+            edit_active(&mut session, EDITED);
+            assert_eq!(session.save_with_event(false).unwrap().written(), 1);
+            assert_eq!(fs::read(fixture.plan.cwd.join("main.tex")).unwrap(), EDITED.as_bytes());
+            assert_eq!(session.next_id, b + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            let spawned = session.job.as_ref().map(|job| job.id);
+            // Baseline B may wrongly spawn. Always drain any actual worker
+            // without granting publication before reporting that regression.
+            if let Some(id) = spawned {
+                assert!(session.cancel_build());
+                receive_current(&mut session, id);
+                assert!(session.poll_build());
+            }
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert_eq!(spawned, None, "an already superseded queued request must never start a private worker");
+            assert_prior(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2a_fresh_request_after_save_can_publish_behind_old_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            edit_active(&mut session, EDITED);
+            assert_eq!(session.save_with_event(false).unwrap().written(), 1);
+            let c = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            assert_ne!(a, b);
+            assert_ne!(b, c);
+            assert_eq!(session.current_build, Some(c));
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            receive_current(&mut session, c);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+            assert_eq!(fs::read(fixture.plan.cwd.join("main.tex")).unwrap(), EDITED.as_bytes());
+        }
+
+        #[test]
+        fn fac1b2a_unsaved_buffer_edit_does_not_revoke_saved_input_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let revision = session.revision();
+            edit_active(&mut session, EDITED);
+            assert_ne!(session.revision(), revision);
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            fixture.assert_source_unchanged();
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+            fixture.assert_source_unchanged();
+            // Saved-input owner success does not make this dirty buffer current.
+            assert!(session.active_document().unwrap().dirty);
+            assert_eq!(session.active_document().unwrap().text, EDITED);
+        }
+
+        #[test]
+        fn fac1b2a_zero_write_save_does_not_revoke_saved_input_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let revision = session.revision();
+            let explicit = session.save_with_event(false).unwrap();
+            assert_eq!(explicit.written(), 0);
+            assert!(explicit.into_event().is_none());
+            let automatic = session.autosave_except_with_event(&[]).unwrap();
+            assert_eq!(automatic.written(), 0);
+            assert!(automatic.into_event().is_none());
+            assert_eq!(session.revision(), revision);
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            fixture.assert_source_unchanged();
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2a_preexisting_source_conflict_before_canonical_attempt_is_inert() {
+            let (fixture, mut session) = Fixture::new();
+            let other = second_open(&fixture, &mut session);
+            edit_active(&mut session, "Other unsaved");
+            // External bytes predate the request. The subsequent refused Save
+            // performs no in-session canonical replacement; this test makes
+            // no external-dependency fingerprint/freshness claim.
+            fs::write(&other, "Other external conflict").unwrap();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let revision = session.revision();
+            assert!(matches!(session.save_with_event(false), Err(EngineError::SourceChanged(path)) if path == other));
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(session.revision(), revision);
+            assert_eq!(fs::read(&other).unwrap(), b"Other external conflict");
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            assert!(session.active_document().unwrap().dirty);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+            fixture.assert_source_unchanged();
+            assert_eq!(fs::read(&other).unwrap(), b"Other external conflict");
+            assert!(session.active_document().unwrap().dirty);
+        }
+    }
+
     #[test]
     fn fac1b1_receipt_replay_never_affects_actual_fake_owner_and_stop_retires_waiting_event() {
         let (fixture, mut session) = Fixture::new();
