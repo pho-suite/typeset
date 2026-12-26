@@ -65,6 +65,7 @@ mod workspace;
 use std::{
     collections::{BTreeMap, HashMap},
     io::Write,
+    num::NonZeroU64,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -128,6 +129,7 @@ struct RewriteSession {
     model: String,
     grant: String,
     credential: String,
+    send_view: NonZeroU64,
     stage: RewriteStage,
 }
 
@@ -158,7 +160,7 @@ struct AgentEditRow {
 #[derive(Clone)]
 enum AgentStage {
     Compose,
-    Preview { content: String, provider: String, model: String, grant: String, credential: String },
+    Preview { content: String, provider: String, model: String, grant: String, credential: String, send_view: NonZeroU64 },
     Running,
     Result { summary: String, edits: Vec<AgentEditRow>, error: Option<String> },
     Error(String),
@@ -445,6 +447,7 @@ enum AiState {
         model: String,
         grant: String,
         credential: String,
+        send_view: NonZeroU64,
     },
     Running,
     Result(String),

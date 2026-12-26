@@ -4439,6 +4439,7 @@ fn ai_agent_dialog_selects_files_and_previews_before_sending() {
             stage: AgentStage::Preview {
                 grant: String::new(),
                 credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
                 content: "Instruction: Fix both files\n\nFiles:\n--- main.tex (LaTeX) ---\nhi".into(),
                 provider: "Anthropic".into(),
                 model: "claude-opus-5-5".into(),
@@ -4700,6 +4701,7 @@ fn fp6_diagnostic_send_handler_rejects_unissued_preview_without_transport() {
         model: "model".into(),
         grant: "missing".into(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
     };
     app.apply_dialog(
         &host_context(),
@@ -4742,6 +4744,7 @@ fn fp6_delayed_clicked_grant_cannot_use_or_replace_current_preview() {
         model: "model".into(),
         grant: "current-B".into(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
     };
     app.apply_dialog(
         &ctx,
@@ -4821,6 +4824,7 @@ fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppD
                 model: "model".into(),
                 grant: grant.into(),
                 credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
             },
             focus: true,
         },
@@ -4836,6 +4840,7 @@ fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppD
                 model: "model".into(),
                 grant: grant.into(),
                 credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
                 stage: RewriteStage::Preview(content.into()),
             },
             focus: true,
@@ -4851,6 +4856,7 @@ fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppD
                     model: "model".into(),
                     grant: grant.into(),
                     credential: "unverified".into(),
+                    send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
                 },
             },
             focus: true,
@@ -5092,6 +5098,7 @@ fn fp6_actual_rewrite_pointer_stale_send_and_diagnostic_cancel_revoke() {
         model: "model".into(),
         grant: "missing".into(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
     };
     app.diagnostic_focus = true;
     frames.step(&mut app, vec![]);
@@ -5129,6 +5136,7 @@ fn fp6_a0_apply_revokes_existing_grant_even_if_fix_cannot_apply() {
         model: "model".into(),
         grant: "missing".into(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
     };
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(dialogs::DiagnosticAction::Apply)), None);
     assert!(matches!(app.diagnostic_ai, AiState::Idle));
@@ -5155,6 +5163,7 @@ fn ai_rewrite_can_be_added_as_a_suggestion_without_changing_the_buffer() {
         model: "claude-opus-5-5".into(),
         grant: String::new(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         stage: RewriteStage::Result { text: "that".into(), violations: Vec::new() },
     });
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(RewriteAction::Suggest)), None);
@@ -5215,6 +5224,7 @@ fn a_rewrite_that_changes_protected_content_has_no_apply_button() {
         model: "claude-opus-5-5".into(),
         grant: String::new(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         stage: RewriteStage::Result { text: "3 kg text".into(), violations: vec!["number removed or changed: 3.5".into()] },
     });
     let mut frames = Frames::new(&ctx);
@@ -5245,6 +5255,7 @@ fn ai_request_requires_a_visible_preview_before_sending() {
     app.diagnostic_ai = AiState::Preview {
         grant: String::new(),
         credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         content: "File: main.tex\nLine: 1\nProblem: Undefined control sequence.".into(),
         provider: "Anthropic".into(),
         model: "claude-opus-5-5".into(),

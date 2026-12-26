@@ -470,10 +470,29 @@ pub fn button_icon(ui: &mut Ui, label: &str, kind: Kind, icon: &'static str) -> 
 
 /// A button with every option: a leading icon, the density and whether it is enabled.
 pub fn button_with(ui: &mut Ui, label: &str, kind: Kind, icon: Option<&'static str>, density: Density, enabled: bool) -> ButtonOutput {
+    button_with_identity(ui, label, kind, icon, density, enabled, None)
+}
+
+/// The identical regular primary face, with a caller-owned interaction ID.
+pub(crate) fn primary_button_with_id(ui: &mut Ui, label: &str, id: egui::Id, enabled: bool) -> ButtonOutput {
+    button_with_identity(ui, label, Kind::Primary, None, Density::Regular, enabled, Some(id))
+}
+
+fn button_with_identity(
+    ui: &mut Ui,
+    label: &str,
+    kind: Kind,
+    icon: Option<&'static str>,
+    density: Density,
+    enabled: bool,
+    id: Option<egui::Id>,
+) -> ButtonOutput {
     // A primary or danger action that cannot run yet is drawn as a quiet one: a disabled solid
     // fill read too dark in the dark theme, and an action that cannot be taken should not lead.
     let kind = if !enabled && matches!(kind, Kind::Primary | Kind::Danger) { Kind::Secondary } else { kind };
-    let shown = button_face(label, kind, icon, density, enabled).show(ui);
+    let face = button_face(label, kind, icon, density, enabled);
+    let face = if let Some(id) = id { face.id(id) } else { face };
+    let shown = face.show(ui);
     if enabled && ui.is_enabled() {
         let tokens = theme::tokens(ui);
         match kind {

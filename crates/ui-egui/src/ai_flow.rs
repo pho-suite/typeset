@@ -2,6 +2,36 @@
 //! preview before anything is sent (docs/AI-PLAN.vi.md).
 
 use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// Non-secret presentation identity, not request authority. Never reuse a
+// Send control's scope across previews, including different app instances.
+fn allocate_preview_view(next: &AtomicU64) -> Option<NonZeroU64> {
+    let mut current = next.load(Ordering::Relaxed);
+    loop {
+        let view = NonZeroU64::new(current)?;
+        let following = current.checked_add(1)?;
+        match next.compare_exchange_weak(current, following, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return Some(view),
+            Err(actual) => current = actual,
+        }
+    }
+}
+
+pub(crate) fn new_preview_view() -> Option<NonZeroU64> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    allocate_preview_view(&NEXT)
+}
+
+#[cfg(test)]
+#[test]
+fn fp6_preview_view_exhaustion_refuses_without_reuse() {
+    let next = AtomicU64::new(u64::MAX - 1);
+    assert_eq!(allocate_preview_view(&next).map(NonZeroU64::get), Some(u64::MAX - 1));
+    assert!(allocate_preview_view(&next).is_none());
+    assert!(allocate_preview_view(&next).is_none());
+    assert_eq!(next.load(Ordering::Relaxed), u64::MAX);
+}
 
 pub(crate) fn request_error(error: impl ToString) -> String {
     let error = error.to_string();
@@ -111,6 +141,12 @@ impl PhoTypesetApp {
             self.notify_error(i18n::t("The active file changed; select the text again"));
             return;
         }
+        let Some(send_view) = new_preview_view() else {
+            let _ = self.session.execute("editor.rewrite.cancel", &serde_json::json!({}));
+            self.rewrite = None;
+            self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+            return;
+        };
         match self.session.execute("editor.rewrite.preview", &serde_json::json!({ "start": start, "end": end, "action": action })) {
             Ok(value) => {
                 let original = value["original"].as_str().unwrap_or("").to_string();
@@ -128,6 +164,7 @@ impl PhoTypesetApp {
                     model,
                     grant: value["grant"].as_str().unwrap_or("").to_owned(),
                     credential: value["credential"].as_str().unwrap_or("").to_owned(),
+                    send_view,
                     stage: RewriteStage::Preview(content),
                 });
                 self.rewrite_focus = true;

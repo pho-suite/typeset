@@ -1614,10 +1614,17 @@ impl PhoTypesetApp {
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
                 dialogs::AgentAction::Preview(mut session) => {
+                    let Some(send_view) = crate::ai_flow::new_preview_view() else {
+                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
+                        session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
+                        self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
+                        return;
+                    };
                     let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
                     match self.session.execute("ai.agent.preview", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
                         Ok(value) => {
                             session.stage = AgentStage::Preview {
+                                send_view,
                                 content: value["preview"].as_str().unwrap_or("").to_string(),
                                 grant: value["grant"].as_str().unwrap_or("").to_owned(),
                                 credential: value["credential"].as_str().unwrap_or("").to_owned(),
@@ -1824,10 +1831,16 @@ impl PhoTypesetApp {
                 let Some(help) = self.diagnostic_help.clone() else { return };
                 match action {
                     dialogs::DiagnosticAction::Preview => {
+                        let Some(send_view) = crate::ai_flow::new_preview_view() else {
+                            let _ = self.session.execute("diagnostic.ai.cancel", &serde_json::json!({}));
+                            self.diagnostic_ai = AiState::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
+                            return;
+                        };
                         match self.session.execute("diagnostic.ai.preview", &serde_json::json!({ "index": help.index })) {
                             Ok(value) => {
                                 self.diagnostic_focus = true;
                                 self.diagnostic_ai = AiState::Preview {
+                                    send_view,
                                     content: value["preview"].as_str().unwrap_or("").to_string(),
                                     grant: value["grant"].as_str().unwrap_or("").to_owned(),
                                     credential: value["credential"].as_str().unwrap_or("").to_owned(),
