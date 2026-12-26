@@ -25,6 +25,7 @@ use pho_typeset_synctex::{ForwardPoint, InversePoint, SyncIndex, SyncResult};
 use serde_json::{Value, json};
 
 mod ai;
+mod ai_grant;
 pub mod archive;
 mod assist;
 mod bibimport;
@@ -174,8 +175,8 @@ impl BuildStatus {
     }
 }
 
-#[derive(Debug)]
 struct AiJob {
+    scope: ai_grant::RequestScope,
     rx: Receiver<std::result::Result<String, String>>,
     cancel: Arc<AtomicBool>,
 }
@@ -282,6 +283,12 @@ pub struct Session {
     /// A cancelled install whose worker has not finished cleaning up yet.
     setup_stopping: Option<setup::SetupJob>,
     ai: ai::Config,
+    ai_grant: Option<ai_grant::Grant>,
+    ai_scope_epoch: u64,
+    ai_diagnostic_epoch: u64,
+    ai_keychain_receipt: Option<ai_grant::KeychainReceipt>,
+    #[cfg(test)]
+    ai_fake: Option<ai_grant::FakeTransport>,
     labels: Vec<String>,
     tex_definitions: Vec<String>,
     typst_definitions: Vec<String>,
@@ -353,6 +360,12 @@ impl Default for Session {
             setup_job: None,
             setup_stopping: None,
             ai: ai::Config::default(),
+            ai_grant: None,
+            ai_scope_epoch: 0,
+            ai_diagnostic_epoch: 0,
+            ai_keychain_receipt: None,
+            #[cfg(test)]
+            ai_fake: None,
             labels: Vec::new(),
             tex_definitions: Vec::new(),
             typst_definitions: Vec::new(),
@@ -482,6 +495,9 @@ impl Session {
         if reference.is_some() {
             self.local_reference = reference;
         }
+        if changed {
+            self.ai_scope_changed();
+        }
         for (_, doc) in docs {
             if let Some(index) = self.documents.iter().position(|open| open.path == doc.path) {
                 self.documents[index] = doc;
@@ -530,28 +546,6 @@ impl Session {
         Ok(value)
     }
 
-    fn ai_source(&mut self, index: usize) -> Result<(Diagnostic, String, String)> {
-        let diagnostic = self
-            .diagnostics
-            .get(index)
-            .cloned()
-            .ok_or_else(|| EngineError::BadParams { cmd: "diagnostic.ai".into(), message: "unknown diagnostic".into() })?;
-        let root = self.project.as_ref().ok_or(EngineError::NoProject)?.root().to_path_buf();
-        let path = diagnostic
-            .absolute_file(&root)
-            .ok_or_else(|| EngineError::BadParams { cmd: "diagnostic.ai".into(), message: "this problem has no source file".into() })?;
-        let path = path.canonicalize().map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        if !self.project.as_ref().is_some_and(|project| project.contains(&path)) {
-            return Err(EngineError::Io("the problem points outside this project".into()));
-        }
-        if !self.documents.iter().any(|document| document.path == path) {
-            self.open_file(&path)?;
-        }
-        let document = self.documents.iter().find(|document| document.path == path).ok_or(EngineError::NoProject)?;
-        let line = assist::source_line(&document.text, diagnostic.line.unwrap_or(1));
-        Ok((diagnostic, document.relative.clone(), line))
-    }
-
     fn rewrite_source(&self, start: usize, end: usize) -> Result<(PathBuf, FileKind, String)> {
         let document = self.active_document().ok_or(EngineError::NoProject)?;
         if self.has_pending_draft(&document.path) {
@@ -585,37 +579,6 @@ impl Session {
     fn rewrite_params(params: &Value, cmd: &str) -> Result<(usize, usize, String)> {
         let (start, end) = Self::rewrite_range(params, cmd)?;
         Ok((start, end, string_param(params, "action")?))
-    }
-
-    pub fn rewrite_preview(&self, start: usize, end: usize, action: &str) -> Result<Value> {
-        let (_, kind, text) = self.rewrite_source(start, end)?;
-        let content =
-            rewrite::preview(kind, action, &text).map_err(|message| EngineError::BadParams { cmd: "editor.rewrite.preview".into(), message })?;
-        Ok(json!({ "provider": self.ai.provider.label(), "model": self.ai.model, "content": content, "original": text, "action": action }))
-    }
-
-    pub fn start_rewrite(&mut self, start: usize, end: usize, action: &str) -> Result<()> {
-        if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!(
-                "{} is not set; set it in the environment or store it in the system keychain to use AI rewriting",
-                self.ai.key_hint()
-            )));
-        }
-        let (_, kind, text) = self.rewrite_source(start, end)?;
-        let payload =
-            rewrite::preview(kind, action, &text).map_err(|message| EngineError::BadParams { cmd: "editor.rewrite.explain".into(), message })?;
-        let config = self.ai.clone();
-        let (tx, rx) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker = cancel.clone();
-        std::thread::Builder::new()
-            .name("pho-typeset-rewrite".into())
-            .spawn(move || {
-                let _ = tx.send(ai::request(&config, ai::REWRITE_SYSTEM, &payload, &worker));
-            })
-            .map_err(|error| EngineError::Io(error.to_string()))?;
-        self.rewrite_job = Some(AiJob { rx, cancel });
-        Ok(())
     }
 
     pub fn rewrite_check(&self, start: usize, end: usize, original: &str, replacement: &str) -> Result<Value> {
@@ -675,43 +638,38 @@ impl Session {
         Ok(json!({ "cursor": start + replacement.chars().count(), "path": path }))
     }
 
-    pub fn ai_preview(&mut self, index: usize) -> Result<Value> {
-        let (diagnostic, relative, line) = self.ai_source(index)?;
-        Ok(json!({
-            "provider": self.ai.provider.label(),
-            "model": self.ai.model,
-            "content": ai::preview(&diagnostic, &relative, &line),
-        }))
-    }
-
-    pub fn ai_settings(&self) -> Value {
-        let providers: Vec<Value> = ai::Provider::ALL
-            .iter()
-            .map(|provider| {
-                let env_set = provider.key_envs().iter().any(|name| std::env::var(name).ok().is_some_and(|value| !value.trim().is_empty()));
-                let stored = ai::stored_key(*provider).ok().flatten().is_some();
-                json!({
-                    "id": provider.id(),
-                    "label": provider.label(),
-                    "defaultModel": provider.default_model(),
-                    "defaultBase": provider.default_base(),
-                    "keyEnv": provider.key_envs().first(),
-                    "keyEnvSet": env_set,
-                    "keyStored": stored,
-                    "keySet": env_set || stored,
-                    "requiresKey": provider.requires_key(),
-                })
-            })
-            .collect();
-        let env_set = self.ai.env_key().is_some();
-        let stored = self.ai.stored_key().ok().flatten().is_some();
+    pub fn ai_settings(&mut self) -> Value {
+        let mut providers = Vec::new();
+        let mut selected_env = false;
+        let mut selected_stored = false;
+        for provider in ai::Provider::ALL {
+            let env_set = self.ai_read_env(provider).is_some();
+            let stored = self.ai_read_stored(provider);
+            let stored_set = stored.as_ref().ok().and_then(Option::as_ref).is_some();
+            if provider == self.ai.provider {
+                selected_env = env_set;
+                selected_stored = stored_set;
+                self.ai_refresh_credential_receipt(&stored);
+            }
+            providers.push(json!({
+                "id": provider.id(),
+                "label": provider.label(),
+                "defaultModel": provider.default_model(),
+                "defaultBase": provider.default_base(),
+                "keyEnv": provider.key_envs().first(),
+                "keyEnvSet": env_set,
+                "keyStored": stored_set,
+                "keySet": env_set || stored_set,
+                "requiresKey": provider.requires_key(),
+            }));
+        }
         json!({
             "provider": self.ai.provider.id(),
             "model": self.ai.model,
             "baseUrl": self.ai.base_url,
-            "keySet": env_set || stored,
-            "keyEnvSet": env_set,
-            "keyStored": stored,
+            "keySet": selected_env || selected_stored,
+            "keyEnvSet": selected_env,
+            "keyStored": selected_stored,
             "keyHint": self.ai.key_hint(),
             "providers": providers,
         })
@@ -724,6 +682,8 @@ impl Session {
         let key = provider.env_key().ok_or_else(|| {
             EngineError::Io(format!("set {} in the environment first, then store it in the system keychain", provider.key_envs().join(" or ")))
         })?;
+        self.ai_scope_changed();
+        self.ai_keychain_receipt = None;
         ai::store_key(provider, &key).map_err(EngineError::Io)?;
         Ok(self.ai_settings())
     }
@@ -731,6 +691,8 @@ impl Session {
     pub fn forget_ai_key(&mut self, provider: &str) -> Result<Value> {
         let provider = ai::Provider::parse(provider)
             .ok_or_else(|| EngineError::BadParams { cmd: "ai.key.forget".into(), message: "unknown provider".into() })?;
+        self.ai_scope_changed();
+        self.ai_keychain_receipt = None;
         ai::delete_key(provider).map_err(EngineError::Io)?;
         Ok(self.ai_settings())
     }
@@ -748,31 +710,10 @@ impl Session {
         };
         let config = ai::Config { provider, model, base_url };
         config.validate().map_err(|message| EngineError::BadParams { cmd: "ai.configure".into(), message })?;
+        self.ai_scope_changed();
+        self.ai_keychain_receipt = None;
         self.ai = config;
         Ok(self.ai_settings())
-    }
-
-    pub fn start_ai_explain(&mut self, index: usize) -> Result<()> {
-        if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!(
-                "{} is not set; set it in the environment or store it in the system keychain to use AI explanations",
-                self.ai.key_hint()
-            )));
-        }
-        let (diagnostic, relative, line) = self.ai_source(index)?;
-        let payload = ai::preview(&diagnostic, &relative, &line);
-        let config = self.ai.clone();
-        let (tx, rx) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker = cancel.clone();
-        std::thread::Builder::new()
-            .name("pho-typeset-ai".into())
-            .spawn(move || {
-                let _ = tx.send(ai::request(&config, ai::EXPLANATION_SYSTEM, &payload, &worker));
-            })
-            .map_err(|error| EngineError::Io(error.to_string()))?;
-        self.ai_job = Some(AiJob { rx, cancel });
-        Ok(())
     }
 
     /// Source files the multi-file AI agent may be offered.
@@ -799,89 +740,6 @@ impl Session {
             });
         }
         Ok(prompt.to_string())
-    }
-
-    fn agent_sources(&self, files: &[String]) -> Result<Vec<ai::AgentFile>> {
-        if files.is_empty() {
-            return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: "select at least one source file".into() });
-        }
-        if files.len() > ai::AGENT_MAX_FILES {
-            return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: format!("select at most {} files", ai::AGENT_MAX_FILES) });
-        }
-        let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
-        let mut seen = std::collections::BTreeSet::new();
-        let mut total = 0usize;
-        let mut sources = Vec::with_capacity(files.len());
-        for relative in files {
-            if !seen.insert(relative.as_str()) {
-                return Err(EngineError::BadParams { cmd: "ai.agent".into(), message: "select each file once".into() });
-            }
-            let file =
-                project.files().iter().find(|file| file.relative == *relative && matches!(file.kind, FileKind::Tex | FileKind::Typst)).ok_or_else(
-                    || EngineError::BadParams { cmd: "ai.agent".into(), message: "select LaTeX or Typst source files from this project".into() },
-                )?;
-            let path = self.project_file(relative, false)?;
-            if self.has_pending_draft(&path) {
-                return Err(EngineError::PendingRecovery);
-            }
-            let text = match self.documents.iter().find(|document| document.path == path) {
-                Some(document) => document.text.clone(),
-                None => project.read_text(&path).map_err(|error| EngineError::Io(error.to_string()))?,
-            };
-            let chars = text.chars().count();
-            if chars > ai::AGENT_MAX_FILE_CHARS {
-                return Err(EngineError::BadParams {
-                    cmd: "ai.agent".into(),
-                    message: format!("{} is longer than {} characters; select a smaller file", file.relative, ai::AGENT_MAX_FILE_CHARS),
-                });
-            }
-            total += chars;
-            if total > ai::AGENT_MAX_TOTAL_CHARS {
-                return Err(EngineError::BadParams {
-                    cmd: "ai.agent".into(),
-                    message: format!("the selected files exceed {} characters in total", ai::AGENT_MAX_TOTAL_CHARS),
-                });
-            }
-            sources.push(ai::AgentFile { relative: file.relative.clone(), kind: file.kind, text });
-        }
-        Ok(sources)
-    }
-
-    pub fn ai_agent_preview(&self, prompt: &str, files: &[String]) -> Result<Value> {
-        let prompt = Self::agent_prompt(prompt, "ai.agent.preview")?;
-        let sources = self.agent_sources(files)?;
-        let content = ai::agent_preview(&prompt, &sources);
-        Ok(json!({
-            "provider": self.ai.provider.label(),
-            "model": self.ai.model,
-            "content": content,
-            "files": sources.iter().map(|file| file.relative.clone()).collect::<Vec<_>>(),
-        }))
-    }
-
-    pub fn start_ai_agent(&mut self, prompt: &str, files: &[String]) -> Result<()> {
-        if self.ai.provider.requires_key() && self.ai.key().is_none() {
-            return Err(EngineError::Io(format!(
-                "{} is not set; set it in the environment or store it in the system keychain to use AI multi-file edits",
-                self.ai.key_hint()
-            )));
-        }
-        let prompt = Self::agent_prompt(prompt, "ai.agent.run")?;
-        let sources = self.agent_sources(files)?;
-        let payload = ai::agent_preview(&prompt, &sources);
-        let config = self.ai.clone();
-        let (tx, rx) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker = cancel.clone();
-        std::thread::Builder::new()
-            .name("pho-typeset-agent".into())
-            .spawn(move || {
-                let _ = tx.send(ai::request(&config, ai::AGENT_SYSTEM, &payload, &worker));
-            })
-            .map_err(|error| EngineError::Io(error.to_string()))?;
-        self.agent_sources = sources;
-        self.agent_job = Some(AiJob { rx, cancel });
-        Ok(())
     }
 
     fn validate_agent_plan(sources: &[ai::AgentFile], plan: ai::AgentPlan) -> std::result::Result<(String, Vec<Value>), String> {
@@ -916,8 +774,16 @@ impl Session {
 
     pub fn poll_ai_agent(&mut self) -> Result<Value> {
         let Some(job) = self.agent_job.take() else { return Ok(json!({ "running": false })) };
+        if !self.ai_job_in_scope(&job) {
+            self.agent_sources.clear();
+            return Ok(json!({"running":false,"error":"The AI request changed or is unavailable. Preview it again."}));
+        }
         match job.rx.try_recv() {
             Ok(Ok(text)) => {
+                if let Err(error) = self.accept_ai_reply(&job) {
+                    self.agent_sources.clear();
+                    return Ok(json!({"running":false,"error":error.to_string()}));
+                }
                 let sources = std::mem::take(&mut self.agent_sources);
                 match ai::parse_agent_plan(&text).and_then(|plan| Self::validate_agent_plan(&sources, plan)) {
                     Ok((summary, edits)) => Ok(json!({ "running": false, "summary": summary, "edits": edits })),
@@ -940,6 +806,7 @@ impl Session {
     }
 
     pub fn cancel_ai_agent(&mut self) {
+        self.ai_grant = None;
         self.agent_job = None;
         self.agent_sources.clear();
     }
@@ -988,6 +855,9 @@ impl Session {
             }
             if !self.documents.iter().any(|document| document.path == path) {
                 let text = project.read_text(&path).map_err(|error| EngineError::Io(error.to_string()))?;
+                // Opening a document changes the AI review scope even if
+                // this existing Apply transaction later fails validation.
+                self.ai_scope_changed();
                 self.documents.push(Document { path: path.clone(), relative: relative.clone(), original: text.clone(), text, dirty: false });
             }
             let before = self.documents.iter().find(|document| document.path == path).ok_or(EngineError::NoProject)?.text.clone();
@@ -1798,6 +1668,7 @@ impl Session {
 
     fn set_active_with_epoch(&mut self, active: Option<usize>) {
         if self.active != active {
+            self.ai_scope_changed();
             self.structured_epoch = Arc::new(());
             self.invalidate_structured_modal_grants();
         }
@@ -1852,6 +1723,7 @@ impl Session {
         }
         self.structured_epoch = Arc::new(());
         self.invalidate_structured_modal_grants();
+        self.ai_scope_changed();
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -1905,10 +1777,8 @@ impl Session {
         self.recovery_dirty = false;
         self.search_job = None;
         self.search_sources.clear();
-        self.ai_job = None;
-        self.rewrite_job = None;
-        self.agent_job = None;
-        self.agent_sources.clear();
+        self.ai_scope_changed();
+        self.ai_diagnostic_epoch = self.ai_diagnostic_epoch.wrapping_add(1);
         self.cancel_build();
         if let Some(job) = self.git_job.take() {
             job.cancel.store(true, Ordering::Relaxed);
@@ -2850,6 +2720,7 @@ impl Session {
     }
 
     fn start_build_run(&mut self, run: BuildRun) -> Result<u64> {
+        self.ai_diagnostic_epoch = self.ai_diagnostic_epoch.wrapping_add(1);
         let id = self.next_id;
         self.next_id += 1;
         self.build_progress = None;
@@ -2939,6 +2810,7 @@ impl Session {
     }
 
     fn apply_report(&mut self, report: BuildReport) {
+        self.ai_diagnostic_epoch = self.ai_diagnostic_epoch.wrapping_add(1);
         self.last_duration = report.duration;
         self.last_build_timed_out = report.timed_out;
         self.log_text = report.log;
@@ -3018,6 +2890,7 @@ impl Session {
                 }
                 // Like `file.close`: keep dirty buffers as drafts unless the caller discards them.
                 self.write_recovery(None, !discard)?;
+                self.ai_scope_changed();
                 self.documents.clear();
                 self.set_active_with_epoch(None);
                 let removed_reference = self.local_reference.take().is_some();
@@ -4477,26 +4350,34 @@ impl Session {
                 self.forget_ai_key(&provider)
             }
             "diagnostic.ai.preview" => {
+                self.begin_ai_preview();
                 let index = params
                     .get("index")
                     .and_then(Value::as_u64)
                     .and_then(|index| usize::try_from(index).ok())
                     .ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: "missing or invalid problem index".into() })?;
-                self.ai_preview(index)
+                self.preview_ai_explain(index)
             }
             "diagnostic.ai.explain" => {
+                let grant = self.take_ai_grant(params)?;
                 let index = params
                     .get("index")
                     .and_then(Value::as_u64)
                     .and_then(|index| usize::try_from(index).ok())
                     .ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: "missing or invalid problem index".into() })?;
-                self.start_ai_explain(index)?;
+                self.send_granted_ai(grant, ai_grant::Action::Explain(index))?;
                 Ok(json!({ "running": true }))
             }
             "diagnostic.ai.poll" => {
                 let Some(job) = self.ai_job.take() else { return Ok(json!({ "running": false })) };
+                if !self.ai_job_in_scope(&job) {
+                    return Ok(json!({"running":false,"error":"The AI request changed or is unavailable. Preview it again."}));
+                }
                 match job.rx.try_recv() {
-                    Ok(Ok(text)) => Ok(json!({ "running": false, "text": text })),
+                    Ok(Ok(text)) => {
+                        self.accept_ai_reply(&job)?;
+                        Ok(json!({ "running": false, "text": text }))
+                    }
                     Ok(Err(error)) => Ok(json!({ "running": false, "error": error })),
                     Err(TryRecvError::Empty) => {
                         self.ai_job = Some(job);
@@ -4510,22 +4391,31 @@ impl Session {
             "toolchain.setup.poll" => Ok(self.poll_setup()),
             "toolchain.setup.cancel" => Ok(self.cancel_setup()),
             "diagnostic.ai.cancel" => {
+                self.ai_grant = None;
                 self.ai_job = None;
                 Ok(json!({ "running": false }))
             }
             "editor.rewrite.preview" => {
+                self.begin_ai_preview();
                 let (start, end, action) = Self::rewrite_params(params, id)?;
-                self.rewrite_preview(start, end, &action)
+                self.preview_ai_rewrite(start, end, &action)
             }
             "editor.rewrite.explain" => {
+                let grant = self.take_ai_grant(params)?;
                 let (start, end, action) = Self::rewrite_params(params, id)?;
-                self.start_rewrite(start, end, &action)?;
+                self.send_granted_ai(grant, ai_grant::Action::Rewrite { start, end, action })?;
                 Ok(json!({ "running": true }))
             }
             "editor.rewrite.poll" => {
                 let Some(job) = self.rewrite_job.take() else { return Ok(json!({ "running": false })) };
+                if !self.ai_job_in_scope(&job) {
+                    return Ok(json!({"running":false,"error":"The AI request changed or is unavailable. Preview it again."}));
+                }
                 match job.rx.try_recv() {
-                    Ok(Ok(text)) => Ok(json!({ "running": false, "text": rewrite::clean(&text) })),
+                    Ok(Ok(text)) => {
+                        self.accept_ai_reply(&job)?;
+                        Ok(json!({ "running": false, "text": rewrite::clean(&text) }))
+                    }
                     Ok(Err(error)) => Ok(json!({ "running": false, "error": error })),
                     Err(TryRecvError::Empty) => {
                         self.rewrite_job = Some(job);
@@ -4535,6 +4425,7 @@ impl Session {
                 }
             }
             "editor.rewrite.cancel" => {
+                self.ai_grant = None;
                 self.rewrite_job = None;
                 Ok(json!({ "running": false }))
             }
@@ -4553,14 +4444,17 @@ impl Session {
             }
             "ai.agent.files" => self.ai_agent_files(),
             "ai.agent.preview" => {
+                self.begin_ai_preview();
                 let prompt = string_param(params, "prompt")?;
                 let files = string_array(params, "files", id)?;
-                self.ai_agent_preview(&prompt, &files)
+                self.preview_ai_agent(&prompt, &files)
             }
             "ai.agent.run" => {
+                let grant = self.take_ai_grant(params)?;
                 let prompt = string_param(params, "prompt")?;
                 let files = string_array(params, "files", id)?;
-                self.start_ai_agent(&prompt, &files)?;
+                let prompt = Self::agent_prompt(&prompt, id)?;
+                self.send_granted_ai(grant, ai_grant::Action::Agent { prompt, files })?;
                 Ok(json!({ "running": true }))
             }
             "ai.agent.poll" => self.poll_ai_agent(),
@@ -7092,10 +6986,16 @@ mod tests {
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let reply = r#"{"summary":"Replace","edits":[{"file":"main.tex","old":"Alpha old","new":"Alpha new","reason":"clearer"}]}"#;
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Ok(reply.to_string())).unwrap();
-        session.agent_job = Some(AiJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
-        session.agent_sources = session.agent_sources(&["main.tex".into()]).unwrap();
+        session.ai_fake = Some(ai_grant::FakeTransport {
+            env: Some(("ANTHROPIC_API_KEY", "synthetic-key".into())),
+            stored: Ok(None),
+            sent: Arc::new(Mutex::new(Vec::new())),
+            answer: reply.into(),
+            keychain_reads: std::cell::Cell::new(0),
+            capture_attempts: std::cell::Cell::new(0),
+        });
+        let preview = session.execute("ai.agent.preview", &json!({"prompt":"replace","files":["main.tex"]})).unwrap();
+        session.execute("ai.agent.run", &json!({"prompt":"replace","files":["main.tex"],"grant":preview["grant"]})).unwrap();
         let polled = session.execute("ai.agent.poll", &json!({})).unwrap();
         assert_eq!(polled["running"], false);
         assert_eq!(polled["summary"], "Replace");
@@ -7103,10 +7003,9 @@ mod tests {
         assert!(polled["edits"][0]["diff"].as_str().unwrap().contains("Alpha new"));
 
         let bad = r#"{"summary":"Escape","edits":[{"file":"other.tex","old":"Other old","new":"x"}]}"#;
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Ok(bad.to_string())).unwrap();
-        session.agent_job = Some(AiJob { rx, cancel: Arc::new(AtomicBool::new(false)) });
-        session.agent_sources = session.agent_sources(&["main.tex".into()]).unwrap();
+        session.ai_fake.as_mut().unwrap().answer = bad.into();
+        let preview = session.execute("ai.agent.preview", &json!({"prompt":"replace","files":["main.tex"]})).unwrap();
+        session.execute("ai.agent.run", &json!({"prompt":"replace","files":["main.tex"],"grant":preview["grant"]})).unwrap();
         let polled = session.execute("ai.agent.poll", &json!({})).unwrap();
         assert!(polled["error"].as_str().unwrap().contains("not selected"));
     }
@@ -7144,6 +7043,14 @@ mod tests {
     #[test]
     fn ai_settings_switch_providers_and_refuse_insecure_remote_http() {
         let mut session = Session::new();
+        session.ai_fake = Some(ai_grant::FakeTransport {
+            env: None,
+            stored: Ok(None),
+            sent: Arc::new(Mutex::new(Vec::new())),
+            answer: String::new(),
+            keychain_reads: std::cell::Cell::new(0),
+            capture_attempts: std::cell::Cell::new(0),
+        });
         let settings = session.execute("ai.settings", &json!({})).unwrap();
         assert_eq!(settings["providers"].as_array().unwrap().len(), 4);
         assert_eq!(settings["provider"], "anthropic");

@@ -95,3 +95,5 @@ autocomplete AI khi gõ.
 Mặc định không có request mạng; huỷ và đổi project an toàn; từ chối bản sửa cũ/ngoài vùng/quá
 lớn; Undo đúng; không build hay lưu ngầm. Đánh giá chất lượng chỉ trên tài liệu mẫu tự tạo. Khi pin
 được `craft-ai-core`, chuyển adapter sang lớp AI dùng chung (`craft-ai-core`, xem [LIBRARIES.vi.md](LIBRARIES.vi.md)).
+
+[FP6 xem trước / gửi theo phạm vi (R2)](FP6-AI-PREVIEW-GRANT.vi.md) gắn mô tả HTTP không bí mật và một credential đã xác minh vào grant phiên dùng một lần. Binding Apply A5 vẫn là phần riêng.

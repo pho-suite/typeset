@@ -4437,6 +4437,9 @@ fn ai_agent_dialog_selects_files_and_previews_before_sending() {
             prompt: "Fix both files".into(),
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
             stage: AgentStage::Preview {
+                grant: String::new(),
+                credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
                 content: "Instruction: Fix both files\n\nFiles:\n--- main.tex (LaTeX) ---\nhi".into(),
                 provider: "Anthropic".into(),
                 model: "claude-opus-5-5".into(),
@@ -4610,6 +4613,540 @@ fn suggest_edit_dialog_previews_the_diff_and_saves_an_anchored_suggestion() {
 }
 
 #[test]
+fn fp6_real_rewrite_send_handler_refuses_tab_aba_and_revokes_preview() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    std::fs::write(&other, "Other source.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    let path = app.session.active_document().unwrap().path.clone();
+    app.begin_rewrite("grammar".into(), path, 0, 5);
+    let session = app.rewrite.as_ref().unwrap();
+    assert!(!session.grant.is_empty());
+    let RewriteStage::Preview(text) = &session.stage else { panic!("expected real preview") };
+    assert!(
+        text.contains("https://api.anthropic.com/v1/messages")
+            && text.contains("Return only the edited passage")
+            && text.contains("server-side-fallback")
+    );
+    let displayed_grant = session.grant.clone();
+    app.session.open_file(&other).unwrap();
+    app.session.set_active(0);
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(RewriteAction::Send(displayed_grant))),
+        None,
+    );
+    assert!(matches!(app.rewrite.as_ref().map(|s| &s.stage), Some(RewriteStage::Error(_))));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[test]
+fn fp6_real_agent_preview_send_back_refuses_changed_unopened_source() {
+    use dialogs::{AgentAction, AppDialogResult};
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    std::fs::write(&other, "Other source.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    let compose = AgentSession {
+        feedback_scope: app.review_scope().ok(),
+        prompt: "Check this".into(),
+        files: vec![AgentFileChoice { relative: "other.tex".into(), selected: true }],
+        stage: AgentStage::Compose,
+    };
+    let ctx = host_context();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Preview(compose))), None);
+    let Some(dialogs::AppDialog::AiAgent { session, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preview dialog missing") };
+    let preview = session.clone();
+    let AgentStage::Preview { content, grant, .. } = &preview.stage else { panic!("expected actual preview") };
+    assert!(
+        !grant.is_empty()
+            && content.contains("Other source.")
+            && content.contains("Only edit the files listed")
+            && !content.contains("Hello original.")
+    );
+    std::fs::write(&other, "Changed before Send.\n").unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Send(preview))), None);
+    let Some(dialogs::AppDialog::AiAgent { session, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("error dialog missing") };
+    assert!(matches!(session.stage, AgentStage::Error(_)));
+    let back = session.clone();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Back(back))), None);
+    let Some(dialogs::AppDialog::AiAgent { session, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("compose dialog missing") };
+    assert!(matches!(session.stage, AgentStage::Compose));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "Changed before Send.\n");
+}
+
+#[test]
+fn fp6_diagnostic_send_handler_rejects_unissued_preview_without_transport() {
+    let mut app = PhoTypesetApp::empty();
+    app.diagnostic_help = Some(DiagnosticHelp {
+        file: PathBuf::from("main.tex"),
+        path: PathBuf::from("main.tex"),
+        line: 1,
+        index: 0,
+        line_text: "example".into(),
+        explanation: "Example".into(),
+        suggestion: None,
+    });
+    app.diagnostic_ai = AiState::Preview {
+        content: "synthetic unissued preview".into(),
+        provider: "Anthropic".into(),
+        model: "model".into(),
+        grant: "missing".into(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+    };
+    app.apply_dialog(
+        &host_context(),
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(dialogs::DiagnosticAction::Send("missing".into()))),
+        None,
+    );
+    assert!(matches!(app.diagnostic_ai, AiState::Error(_)));
+}
+
+#[test]
+fn fp6_delayed_clicked_grant_cannot_use_or_replace_current_preview() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    app.begin_rewrite("grammar".into(), main.clone(), 0, 5);
+    let old = app.rewrite.as_ref().unwrap().grant.clone();
+    app.begin_rewrite("grammar".into(), main.clone(), 6, 14);
+    let current = app.rewrite.as_ref().unwrap().grant.clone();
+    assert!(old != current);
+    let ctx = host_context();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(RewriteAction::Send(old))), None);
+    // A delayed click from A is neither a send of B nor an invalidating
+    // request to the engine. The current B preview is still present.
+    let rewrite = app.rewrite.as_ref().unwrap();
+    assert!(rewrite.grant == current && matches!(rewrite.stage, RewriteStage::Preview(_)));
+    app.diagnostic_help = Some(DiagnosticHelp {
+        file: main.clone(),
+        path: main.clone(),
+        index: 1,
+        line: 1,
+        line_text: "Hello original.".into(),
+        explanation: "Synthetic second diagnostic".into(),
+        suggestion: None,
+    });
+    app.diagnostic_ai = AiState::Preview {
+        content: "Synthetic current preview B".into(),
+        provider: "Anthropic".into(),
+        model: "model".into(),
+        grant: "current-B".into(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+    };
+    app.apply_dialog(
+        &ctx,
+        pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(dialogs::DiagnosticAction::Send("old-A".into()))),
+        None,
+    );
+    assert!(matches!(&app.diagnostic_ai, AiState::Preview { grant, .. } if grant == "current-B"));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+#[test]
+fn fp6_agent_reentry_revokes_old_cloned_send_before_compose() {
+    use dialogs::{AgentAction, AppDialogResult};
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    let compose = AgentSession {
+        feedback_scope: app.review_scope().ok(),
+        prompt: "Check".into(),
+        files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
+        stage: AgentStage::Compose,
+    };
+    let ctx = host_context();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Preview(compose))), None);
+    let old = fp6_agent_session(&mut app);
+    assert!(matches!(old.stage, AgentStage::Preview { .. }));
+    app.open_ai_agent();
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Compose));
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Send(old))), None);
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Error(_)));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+    assert!(!app.session.active_document().unwrap().dirty);
+}
+
+fn fp6_key(key: egui::Key, pressed: bool, repeat: bool) -> Vec<egui::Event> {
+    vec![egui::Event::Key { key, physical_key: None, pressed, repeat, modifiers: egui::Modifiers::NONE }]
+}
+
+fn fp6_pointer(frames: &mut Frames, app: &mut PhoTypesetApp, tree: &egui::accesskit::TreeUpdate, label: &str) {
+    let bounds = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+        .and_then(|(_, node)| node.bounds())
+        .unwrap_or_else(|| panic!("missing enabled button {label}: {:?}", tree.nodes.iter().filter_map(|(_, n)| n.label()).collect::<Vec<_>>()));
+    let pos = egui::pos2(((bounds.x0 + bounds.x1) / 2.0) as f32, ((bounds.y0 + bounds.y1) / 2.0) as f32);
+    let event = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    frames.step(app, vec![egui::Event::PointerMoved(pos), event(true)]);
+    frames.step(app, vec![event(false)]);
+}
+
+fn fp6_agent_session(app: &mut PhoTypesetApp) -> AgentSession {
+    let Some(dialogs::AppDialog::AiAgent { session, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("agent dialog missing") };
+    session.clone()
+}
+
+// Test the actual Craft dialog host and egui input, with a fake result sink.
+// No Session, model provider, credential lookup or command execution is involved.
+fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppDialog {
+    match kind {
+        "diagnostic" => dialogs::AppDialog::Diagnostic {
+            help: DiagnosticHelp {
+                file: PathBuf::from("main.tex"),
+                path: PathBuf::from("main.tex"),
+                line: 1,
+                index: 0,
+                line_text: "Synthetic source".into(),
+                explanation: "Synthetic problem".into(),
+                suggestion: None,
+            },
+            ai: AiState::Preview {
+                content: content.into(),
+                provider: "Synthetic".into(),
+                model: "model".into(),
+                grant: grant.into(),
+                credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+            },
+            focus: true,
+        },
+        "rewrite" => dialogs::AppDialog::Rewrite {
+            session: RewriteSession {
+                feedback_scope: None,
+                path: PathBuf::from("main.tex"),
+                start: 0,
+                end: 5,
+                original: "Hello".into(),
+                action: "grammar".into(),
+                provider: "Synthetic".into(),
+                model: "model".into(),
+                grant: grant.into(),
+                credential: "unverified".into(),
+                send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+                stage: RewriteStage::Preview(content.into()),
+            },
+            focus: true,
+        },
+        "agent" => dialogs::AppDialog::AiAgent {
+            session: AgentSession {
+                feedback_scope: None,
+                prompt: "Check".into(),
+                files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
+                stage: AgentStage::Preview {
+                    content: content.into(),
+                    provider: "Synthetic".into(),
+                    model: "model".into(),
+                    grant: grant.into(),
+                    credential: "unverified".into(),
+                    send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+                },
+            },
+            focus: true,
+        },
+        _ => panic!("unknown synthetic dialog"),
+    }
+}
+
+fn fp6_fake_send_frame(
+    ctx: &egui::Context,
+    host: &mut pho_ui::dialog::DialogHost,
+    events: Vec<egui::Event>,
+) -> (egui::accesskit::TreeUpdate, Vec<String>) {
+    use dialogs::{AgentAction, AppDialogResult, DiagnosticAction};
+    crate::fonts::pho_input(ctx);
+    let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0)));
+    let mut output = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| host.run(ui));
+    output.textures_delta.clear();
+    let tree = output.platform_output.accesskit_update.unwrap_or_else(|| panic!("missing actual accessibility tree"));
+    let mut sent = Vec::new();
+    while let Some((result, _)) = host.take_keyed::<dialogs::AppDialog>() {
+        match result {
+            pho_ui::dialog::DialogResult::Ok(AppDialogResult::Diagnostic(DiagnosticAction::Send(grant)))
+            | pho_ui::dialog::DialogResult::Ok(AppDialogResult::Rewrite(RewriteAction::Send(grant))) => sent.push(grant),
+            pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Send(session))) => {
+                let AgentStage::Preview { grant, .. } = session.stage else { panic!("Send result was not a preview") };
+                sent.push(grant);
+            }
+            pho_ui::dialog::DialogResult::Cancel => (), // queued cancellation of the replaced host
+            pho_ui::dialog::DialogResult::Ok(other) => panic!("unexpected dialog action: {}", other.key()),
+            _ => panic!("unknown dialog result"),
+        }
+    }
+    (tree, sent)
+}
+
+fn fp6_fake_send_button(tree: &egui::accesskit::TreeUpdate) -> (egui::accesskit::NodeId, egui::Pos2) {
+    let (id, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Send request") && !node.is_disabled())
+        .unwrap_or_else(|| panic!("missing enabled Send: {:?}", tree.nodes.iter().filter_map(|(_, n)| n.label()).collect::<Vec<_>>()));
+    let bounds = node.bounds().unwrap_or_else(|| panic!("Send has no bounds"));
+    (*id, egui::pos2(((bounds.x0 + bounds.x1) / 2.0) as f32, ((bounds.y0 + bounds.y1) / 2.0) as f32))
+}
+
+#[test]
+fn fp6_send_old_accesskit_event_cannot_authorize_replacement_preview() {
+    let mut failures = Vec::new();
+    for kind in ["diagnostic", "rewrite", "agent"] {
+        let ctx = host_context();
+        let mut host = pho_ui::dialog::DialogHost::new();
+        let click = |target_node| {
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        host.open(fp6_fake_send_dialog(kind, "fixture-A", "Synthetic preview A"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (old, _) = fp6_fake_send_button(&tree);
+        host.open(fp6_fake_send_dialog(kind, "fixture-B", "Synthetic preview B"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (current, _) = fp6_fake_send_button(&tree);
+        let (_, stale) = fp6_fake_send_frame(&ctx, &mut host, click(old));
+        if !stale.is_empty() {
+            failures.push(format!("{kind}: stale A AccessKit click emitted {} fake Send(s) for B={}", stale.len(), stale == ["fixture-B"]));
+            continue;
+        }
+        if old == current {
+            failures.push(format!("{kind}: recycled Send accessibility identity"));
+        }
+        assert_eq!(fp6_fake_send_frame(&ctx, &mut host, click(current)).1, ["fixture-B"], "{kind}: fresh current Send");
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty(), "{kind}: duplicate Send");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn fp6_send_held_pointer_cannot_authorize_replacement_preview() {
+    let mut failures = Vec::new();
+    for kind in ["diagnostic", "rewrite", "agent"] {
+        let ctx = host_context();
+        let mut host = pho_ui::dialog::DialogHost::new();
+        let pointer =
+            |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        host.open(fp6_fake_send_dialog(kind, "fixture-A", "Synthetic preview A"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (old, pos) = fp6_fake_send_button(&tree);
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]).1.is_empty());
+        host.open(fp6_fake_send_dialog(kind, "fixture-B", "Synthetic preview B"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (current, new_pos) = fp6_fake_send_button(&tree);
+        assert!(pos.distance(new_pos) < 1.0, "{kind}: fixture moved, not the same visible button position");
+        let (_, stale) = fp6_fake_send_frame(&ctx, &mut host, vec![pointer(pos, false)]);
+        if !stale.is_empty() {
+            failures.push(format!("{kind}: old A pointer release emitted {} fake Send(s) for B={}", stale.len(), stale == ["fixture-B"]));
+            continue;
+        }
+        if old == current {
+            failures.push(format!("{kind}: recycled Send pointer identity"));
+        }
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![egui::Event::PointerMoved(new_pos), pointer(new_pos, true)]).1.is_empty());
+        assert_eq!(fp6_fake_send_frame(&ctx, &mut host, vec![pointer(new_pos, false)]).1, ["fixture-B"], "{kind}: fresh current Send");
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty(), "{kind}: duplicate Send");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn fp6_preview_actual_frames_held_enter_back_stale_pointer_send_and_escape() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    std::fs::write(&other, "Other source.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    let compose = AgentSession {
+        feedback_scope: app.review_scope().ok(),
+        prompt: "Check this".into(),
+        files: vec![AgentFileChoice { relative: "other.tex".into(), selected: true }],
+        stage: AgentStage::Compose,
+    };
+    app.dialogs.open(dialogs::AppDialog::AiAgent { session: compose, focus: true });
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let preview_button = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Preview request") && !node.is_disabled())
+        .map(|(id, _)| *id)
+        .expect("Preview button");
+    // Focus by the actual AT route; the activation itself must be a genuine
+    // keyboard Enter event, not an AccessKit click or direct handler.
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus,
+            target_node: preview_button,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    assert_eq!(ctx.memory(|memory| memory.focused().map(|id| id.accesskit_id())), Some(preview_button));
+    frames.step(&mut app, fp6_key(egui::Key::Enter, true, false));
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Preview { .. }), "Focused Enter did not activate Preview");
+    let tree = frames.step(&mut app, fp6_key(egui::Key::Enter, true, true));
+    let preview = fp6_agent_session(&mut app);
+    let AgentStage::Preview { content, grant, .. } = &preview.stage else {
+        panic!("Enter did not open a preview or triggered Send");
+    };
+    assert!(content.contains("Other source.") && content.contains("https://api.anthropic.com/v1/messages"));
+    assert!(!content.contains("Hello original."));
+    assert!(!grant.is_empty());
+    assert!(tree.nodes.iter().any(|(_, node)| node.label().or(node.value()).is_some_and(|v| v.contains("This exact request will be sent"))));
+    // Holding Enter across the opening frame must not dispatch a request.
+    frames.step(&mut app, fp6_key(egui::Key::Enter, true, true));
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Preview { .. }));
+    frames.step(&mut app, fp6_key(egui::Key::Enter, false, false));
+    let tree = frames.step(&mut app, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| {
+        node.label()
+            .or(node.value())
+            .is_some_and(|v| v.contains("https://api.anthropic.com/v1/messages") && v.contains("Other source.") && v.contains("server-side-fallback"))
+    }));
+    fp6_pointer(&mut frames, &mut app, &tree, "Back");
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Compose));
+    // The old preview's one-shot grant has been revoked by Back.
+    assert!(app.session.execute("ai.agent.run", &serde_json::json!({"prompt":"Check this","files":["other.tex"],"grant":grant})).is_err());
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    fp6_pointer(&mut frames, &mut app, &tree, "Preview request");
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Preview { .. }));
+    std::fs::write(&other, "Changed externally.\n").unwrap();
+    fp6_pointer(&mut frames, &mut app, &tree, "Send request");
+    assert!(matches!(fp6_agent_session(&mut app).stage, AgentStage::Error(_)));
+    frames.step(&mut app, fp6_key(egui::Key::Escape, true, false));
+    assert!(!app.host_has_dialog(dialogs::AI_AGENT));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "Changed externally.\n");
+}
+
+#[test]
+fn fp6_actual_rewrite_pointer_stale_send_and_diagnostic_cancel_revoke() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    std::fs::write(&other, "Other source.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    app.build_on_save = false;
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    app.begin_rewrite("grammar".into(), main.clone(), 0, 5);
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, fp6_key(egui::Key::Enter, true, false));
+    frames.step(&mut app, fp6_key(egui::Key::Enter, true, true));
+    assert!(matches!(app.rewrite.as_ref().unwrap().stage, RewriteStage::Preview(_)));
+    frames.step(&mut app, fp6_key(egui::Key::Enter, false, false));
+    let tree = frames.step(&mut app, vec![]);
+    app.session.open_file(&other).unwrap();
+    app.session.set_active(0);
+    fp6_pointer(&mut frames, &mut app, &tree, "Send request");
+    assert!(matches!(app.rewrite.as_ref().unwrap().stage, RewriteStage::Error(_)));
+    frames.step(&mut app, fp6_key(egui::Key::Escape, true, false));
+    assert!(app.rewrite.is_none());
+    frames.step(&mut app, fp6_key(egui::Key::Escape, false, false));
+    app.diagnostic_help = Some(DiagnosticHelp {
+        file: main.clone(),
+        path: main.clone(),
+        index: 0,
+        line: 1,
+        line_text: "Hello original.".into(),
+        explanation: "Synthetic explanation".into(),
+        suggestion: None,
+    });
+    // A missing grant must be refused by actual dialog input, not only a direct handler.
+    app.diagnostic_ai = AiState::Preview {
+        content: "Synthetic unissued request".into(),
+        provider: "Anthropic".into(),
+        model: "model".into(),
+        grant: "missing".into(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+    };
+    app.diagnostic_focus = true;
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    fp6_pointer(&mut frames, &mut app, &tree, "Send request");
+    assert!(matches!(app.diagnostic_ai, AiState::Error(_)));
+    frames.step(&mut app, fp6_key(egui::Key::Escape, true, false));
+    assert!(app.diagnostic_help.is_none());
+    assert!(matches!(app.diagnostic_ai, AiState::Idle));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+}
+
+#[test]
+fn fp6_a0_apply_revokes_existing_grant_even_if_fix_cannot_apply() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    std::fs::write(&main, "Hello original.\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
+    // A synthetic existing grant stands in for the hidden A1 preview; the
+    // engine cancellation route drops every outstanding preview grant.
+    let value = app.session.execute("editor.rewrite.preview", &serde_json::json!({"start":0,"end":5,"action":"grammar"})).unwrap();
+    app.diagnostic_help = Some(DiagnosticHelp {
+        file: main.clone(),
+        path: main.clone(),
+        line: 1,
+        index: 0,
+        line_text: "Hello original.".into(),
+        explanation: "Example".into(),
+        suggestion: Some(DiagnosticFix { start: 0, before: "not current".into(), after: "new".into() }),
+    });
+    app.diagnostic_ai = AiState::Preview {
+        content: "Synthetic A1".into(),
+        provider: "Anthropic".into(),
+        model: "model".into(),
+        grant: "missing".into(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
+    };
+    app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Diagnostic(dialogs::DiagnosticAction::Apply)), None);
+    assert!(matches!(app.diagnostic_ai, AiState::Idle));
+    assert!(
+        app.session.execute("editor.rewrite.explain", &serde_json::json!({"start":0,"end":5,"action":"grammar","grant":value["grant"]})).is_err()
+    );
+    assert_eq!(std::fs::read_to_string(main).unwrap(), "Hello original.\n");
+}
+
+#[test]
 fn ai_rewrite_can_be_added_as_a_suggestion_without_changing_the_buffer() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "Check this line\n").unwrap();
@@ -4624,6 +5161,9 @@ fn ai_rewrite_can_be_added_as_a_suggestion_without_changing_the_buffer() {
         action: "grammar".into(),
         provider: "Anthropic".into(),
         model: "claude-opus-5-5".into(),
+        grant: String::new(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         stage: RewriteStage::Result { text: "that".into(), violations: Vec::new() },
     });
     app.apply_dialog(&host_context(), pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Rewrite(RewriteAction::Suggest)), None);
@@ -4682,6 +5222,9 @@ fn a_rewrite_that_changes_protected_content_has_no_apply_button() {
         action: "grammar".into(),
         provider: "Anthropic".into(),
         model: "claude-opus-5-5".into(),
+        grant: String::new(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         stage: RewriteStage::Result { text: "3 kg text".into(), violations: vec!["number removed or changed: 3.5".into()] },
     });
     let mut frames = Frames::new(&ctx);
@@ -4710,6 +5253,9 @@ fn ai_request_requires_a_visible_preview_before_sending() {
         suggestion: None,
     });
     app.diagnostic_ai = AiState::Preview {
+        grant: String::new(),
+        credential: "unverified".into(),
+        send_view: crate::ai_flow::new_preview_view().unwrap_or_else(|| panic!("synthetic preview identity exhausted")),
         content: "File: main.tex\nLine: 1\nProblem: Undefined control sequence.".into(),
         provider: "Anthropic".into(),
         model: "claude-opus-5-5".into(),

@@ -113,7 +113,7 @@ impl Provider {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Config {
     pub provider: Provider,
     pub model: String,
@@ -131,18 +131,6 @@ impl Config {
         self.provider.key_envs().join(" or ")
     }
 
-    pub fn env_key(&self) -> Option<String> {
-        self.provider.env_key()
-    }
-
-    pub fn stored_key(&self) -> std::result::Result<Option<String>, String> {
-        keychain::get(self.provider)
-    }
-
-    pub fn key(&self) -> Option<String> {
-        self.env_key().or_else(|| self.stored_key().ok().flatten())
-    }
-
     pub fn validate(&self) -> std::result::Result<(), String> {
         if self.model.trim().is_empty() || self.model.len() > 200 {
             return Err("enter a model name".into());
@@ -152,6 +140,11 @@ impl Config {
         }
         if self.provider == Provider::Compatible {
             validate_base(&self.base_url)?;
+        }
+        // Only Gemini embeds the model in the URL path. Do not let a
+        // model spelling turn into a different path during URL processing.
+        if self.provider == Provider::Gemini && self.model.split('/').any(dot_segment) {
+            return Err("the model name contains unsupported characters".into());
         }
         Ok(())
     }
@@ -314,30 +307,76 @@ pub(crate) fn preview(diagnostic: &Diagnostic, relative: &str, line_text: &str) 
     )
 }
 
-pub(crate) fn request(config: &Config, system: &str, payload: &str, cancel: &AtomicBool) -> std::result::Result<String, String> {
-    config.validate()?;
-    let key = config.key();
-    if config.provider.requires_key() && key.is_none() {
-        return Err(format!("{} is not set; set it in the environment or store it in the system keychain to use AI", config.key_hint()));
+/// Frozen non-secret wire request. Preview and the transport share this exact
+/// descriptor. Credentials are not part of it and are resolved only once at Send.
+pub(crate) struct Prepared {
+    provider: Provider,
+    request: Request,
+}
+
+pub(crate) struct Request {
+    pub(crate) url: String,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Value,
+}
+
+impl Prepared {
+    pub(crate) fn visible(&self) -> Value {
+        json!({"endpoint": self.request.url, "headers": self.request.headers, "body": self.request.body})
     }
-    let request = build_request(config, system, payload, key.as_deref())?;
-    let text = request_http(&request, cancel)?;
-    parse(config.provider, &text)
+
+    pub(crate) fn authorize(self, key: Option<&str>) -> std::result::Result<Authorized, String> {
+        let mut request = self.request;
+        if self.provider.requires_key() && key.is_none() {
+            return Err("the selected credential is unavailable; check AI Connection settings and preview again".into());
+        }
+        if let Some(key) = key {
+            let key = safe_value(key)?;
+            match self.provider {
+                Provider::Anthropic => request.headers.push(("x-api-key".into(), key)),
+                Provider::Gemini => request.headers.push(("x-goog-api-key".into(), key)),
+                Provider::OpenAi | Provider::Compatible => request.headers.push(("authorization".into(), format!("Bearer {key}"))),
+            }
+        }
+        Ok(Authorized { provider: self.provider, request })
+    }
 }
 
-struct Request {
-    url: String,
-    headers: Vec<(String, String)>,
-    body: Value,
+// No Debug implementation: this transient descriptor contains the single
+// verified credential and is moved directly into the transport worker.
+pub(crate) struct Authorized {
+    provider: Provider,
+    request: Request,
 }
 
-fn build_request(config: &Config, system: &str, payload: &str, key: Option<&str>) -> std::result::Result<Request, String> {
+#[cfg(test)]
+impl Authorized {
+    pub(crate) fn visible_for_test(&self) -> Value {
+        let headers: Vec<_> =
+            self.request.headers.iter().filter(|(name, _)| !matches!(name.as_str(), "authorization" | "x-api-key" | "x-goog-api-key")).collect();
+        json!({"endpoint": self.request.url, "headers": headers, "body": self.request.body})
+    }
+}
+
+pub(crate) fn request_prepared(request: Authorized, cancel: &AtomicBool) -> std::result::Result<String, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
+    }
+    let credential = request.request.headers.iter().find_map(|(name, value)| match name.as_str() {
+        "authorization" => value.strip_prefix("Bearer "),
+        "x-api-key" | "x-goog-api-key" => Some(value.as_str()),
+        _ => None,
+    });
+    let text = request_http(&request.request, cancel, credential)?;
+    parse_response(request.provider, &text, credential)
+}
+
+pub(crate) fn prepare(config: &Config, system: &str, payload: &str) -> std::result::Result<Prepared, String> {
+    config.validate()?;
     let url = config.endpoint();
     let mut headers = vec![("content-type".into(), "application/json".into())];
     let body = match config.provider {
         Provider::Anthropic => {
-            let key = key.ok_or_else(|| format!("{} is not set", config.key_hint()))?;
-            headers.push(("x-api-key".into(), safe_value(key)?));
             headers.push(("anthropic-version".into(), "2023-06-01".into()));
             headers.push(("anthropic-beta".into(), "server-side-fallback-2026-07-01".into()));
             json!({
@@ -348,32 +387,40 @@ fn build_request(config: &Config, system: &str, payload: &str, key: Option<&str>
                 "messages": [{ "role": "user", "content": payload }],
             })
         }
-        Provider::OpenAi | Provider::Compatible => {
-            if let Some(key) = key {
-                headers.push(("authorization".into(), format!("Bearer {}", safe_value(key)?)));
-            }
-            json!({
-                "model": config.model,
-                "stream": false,
-                "messages": [
-                    { "role": "system", "content": system },
-                    { "role": "user", "content": payload }
-                ],
-            })
-        }
-        Provider::Gemini => {
-            let key = key.ok_or_else(|| format!("{} is not set", config.key_hint()))?;
-            headers.push(("x-goog-api-key".into(), safe_value(key)?));
-            json!({
-                "systemInstruction": { "parts": [{ "text": system }] },
-                "contents": [{ "role": "user", "parts": [{ "text": payload }] }],
-            })
-        }
+        Provider::OpenAi | Provider::Compatible => json!({
+            "model": config.model,
+            "stream": false,
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": payload }
+            ]
+        }),
+        Provider::Gemini => json!({
+            "systemInstruction": { "parts": [{ "text": system }] },
+            "contents": [{ "role": "user", "parts": [{ "text": payload }] }],
+        }),
     };
-    Ok(Request { url, headers, body })
+    Ok(Prepared { provider: config.provider, request: Request { url, headers, body } })
 }
 
-fn request_http(request: &Request, cancel: &AtomicBool) -> std::result::Result<String, String> {
+#[cfg(test)]
+fn build_request(config: &Config, system: &str, payload: &str, key: Option<&str>) -> std::result::Result<Request, String> {
+    Ok(prepare(config, system, payload)?.authorize(key)?.request)
+}
+
+// The preview binds one exact literal URL. Disable curl URL expansion and
+// path normalization as defense in depth; malformed dot-segment or glob
+// spellings are rejected by Config::validate before preparing the request.
+fn curl_config(request: &Request) -> String {
+    let mut text =
+        format!("url = \"{}\"\ngloboff\npath-as-is\nsilent\nshow-error\nfail-with-body\nmax-time = 60\nmax-filesize = {MAX_BODY}\n", request.url);
+    for (name, value) in &request.headers {
+        text.push_str(&format!("header = \"{name}: {value}\"\n"));
+    }
+    text
+}
+
+fn request_http(request: &Request, cancel: &AtomicBool, credential: Option<&str>) -> std::result::Result<String, String> {
     let dir = tempfile::tempdir().map_err(|error| format!("could not create a temporary directory: {error}"))?;
     let config = dir.path().join("curl.conf");
     let stdout = dir.path().join("stdout.json");
@@ -386,10 +433,7 @@ fn request_http(request: &Request, cancel: &AtomicBool) -> std::result::Result<S
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&body_path, fs::Permissions::from_mode(0o600)).map_err(|error| format!("could not protect the request: {error}"))?;
     }
-    let mut text = format!("url = \"{}\"\nsilent\nshow-error\nfail-with-body\nmax-time = 60\nmax-filesize = {MAX_BODY}\n", request.url);
-    for (name, value) in &request.headers {
-        text.push_str(&format!("header = \"{name}: {value}\"\n"));
-    }
+    let text = curl_config(request);
     #[cfg(unix)]
     let mut config_file = {
         use std::os::unix::fs::OpenOptionsExt;
@@ -401,6 +445,9 @@ fn request_http(request: &Request, cancel: &AtomicBool) -> std::result::Result<S
     config_file.write_all(text.as_bytes()).map_err(|error| format!("could not write the request configuration: {error}"))?;
     let out = fs::File::create(&stdout).map_err(|error| format!("could not capture the response: {error}"))?;
     let err = fs::File::create(&stderr).map_err(|error| format!("could not capture the response: {error}"))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err("cancelled".into());
+    }
     let mut child = Command::new("curl")
         // `-q` first: curl must not read the user's `~/.curlrc`, which could add `--trace` or
         // `--verbose` and write the request (an API key, for AI) to a file or the terminal.
@@ -434,7 +481,7 @@ fn request_http(request: &Request, cancel: &AtomicBool) -> std::result::Result<S
                     let detail = fs::read(&stderr).unwrap_or_default();
                     let detail = String::from_utf8_lossy(&detail).trim().to_string();
                     let detail = if detail.is_empty() { text } else { detail };
-                    return Err(format!("the AI request failed: {}", clip(&detail, 500)));
+                    return Err(request_failure(&detail, credential));
                 }
                 return Ok(text);
             }
@@ -448,10 +495,30 @@ fn request_http(request: &Request, cancel: &AtomicBool) -> std::result::Result<S
     }
 }
 
+// Redact before clipping: truncating first could expose most of a key
+// that straddles the displayed error limit. Only error text is handled here;
+// the provider's successful reply remains the untrusted model output.
+fn redacted_error_detail(detail: &str, credential: Option<&str>) -> String {
+    let detail = match credential.filter(|key| !key.is_empty()) {
+        Some(key) => std::borrow::Cow::Owned(detail.replace(key, "[redacted]")),
+        None => std::borrow::Cow::Borrowed(detail),
+    };
+    clip(&detail, 500)
+}
+
+fn request_failure(detail: &str, credential: Option<&str>) -> String {
+    format!("the AI request failed: {}", redacted_error_detail(detail, credential))
+}
+
+#[cfg(test)]
 fn parse(provider: Provider, text: &str) -> std::result::Result<String, String> {
+    parse_response(provider, text, None)
+}
+
+fn parse_response(provider: Provider, text: &str, credential: Option<&str>) -> std::result::Result<String, String> {
     let value: Value = serde_json::from_str(text).map_err(|_| "the AI response was not valid JSON".to_string())?;
     if let Some(message) = value.pointer("/error/message").and_then(Value::as_str) {
-        return Err(format!("the AI request failed: {}", clip(message, 500)));
+        return Err(request_failure(message, credential));
     }
     let reply = match provider {
         Provider::Anthropic => {
@@ -469,7 +536,7 @@ fn parse(provider: Provider, text: &str) -> std::result::Result<String, String> 
         }
         Provider::Gemini => {
             if let Some(reason) = value.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
-                return Err(format!("the provider blocked the request: {reason}"));
+                return Err(format!("the provider blocked the request: {}", redacted_error_detail(reason, credential)));
             }
             if value["candidates"][0]["finishReason"] == "SAFETY" {
                 return Err("the provider blocked the response".into());
@@ -500,14 +567,70 @@ fn safe_value(value: &str) -> std::result::Result<String, String> {
     Ok(value.to_string())
 }
 
+// Dot-only path segments in either literal or percent-encoded spelling
+// are unsupported. Ordinary percent-encoded path text remains literal;
+// server-side decoding/routing is not something this local grant can bind.
+fn dot_segment(segment: &str) -> bool {
+    let mut rest = segment;
+    let mut dots = 0;
+    while !rest.is_empty() {
+        if let Some(next) = rest.strip_prefix('.') {
+            rest = next;
+        } else if let Some(next) = rest.strip_prefix("%2e").or_else(|| rest.strip_prefix("%2E")) {
+            rest = next;
+        } else {
+            return false;
+        }
+        dots += 1;
+        if dots > 2 {
+            return false;
+        }
+    }
+    matches!(dots, 1 | 2)
+}
+
+fn literal_host(host: &str) -> bool {
+    let name = host.strip_suffix('.').unwrap_or(host);
+    if name.parse::<std::net::Ipv4Addr>().is_ok() {
+        return true;
+    }
+    if name.is_empty() || name.len() > 253 {
+        return false;
+    }
+    // Avoid curl interpreting a non-canonical numeric hostname as a
+    // different IPv4 address (single decimal, octal/hex, short forms).
+    let numeric = |label: &str| {
+        !label.is_empty()
+            && (label.bytes().all(|byte| byte.is_ascii_digit())
+                || label
+                    .strip_prefix("0x")
+                    .or_else(|| label.strip_prefix("0X"))
+                    .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit())))
+    };
+    !name.split('.').all(numeric)
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+}
+
 fn validate_base(base: &str) -> std::result::Result<(), String> {
-    let base = base.trim();
+    // Config is already normalized at the caller boundary. Validate the
+    // exact stored spelling used by endpoint(), never a trimmed surrogate.
     let (scheme, rest) = base.split_once("://").ok_or("enter a full base URL, including https://")?;
     if scheme != "https" && scheme != "http" {
         return Err("the base URL must use https, or http on this computer".into());
     }
-    let authority = rest.split('/').next().unwrap_or("");
-    if authority.is_empty() || rest.contains([' ', '\t', '\n', '?', '#', '"', '\\']) || authority.contains('@') {
+    let (authority, path) = rest.split_once('/').map_or((rest, ""), |(authority, path)| (authority, path));
+    if authority.is_empty()
+        || base.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '?' | '#' | '\"' | '\\' | '{' | '}'))
+        || authority.contains('@')
+        || path.contains(['[', ']'])
+        || path.split('/').any(dot_segment)
+    {
         return Err("the base URL is not valid".into());
     }
     let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
@@ -521,6 +644,9 @@ fn validate_base(base: &str) -> std::result::Result<(), String> {
             return Err("the base URL is not valid".into());
         }
         let (host, port) = authority.split_once(':').map_or((authority, None), |(h, p)| (h, Some(p)));
+        if !literal_host(host) {
+            return Err("the base URL is not valid".into());
+        }
         (host, port)
     };
     if host.is_empty()
@@ -559,6 +685,34 @@ mod tests {
 
     fn config(provider: Provider, model: &str, base: &str) -> Config {
         Config { provider, model: model.into(), base_url: base.into() }
+    }
+
+    #[test]
+    fn fp6_provider_and_curl_error_redaction_precedes_display_clipping() {
+        let secret = "synthetic-private-key";
+        let detail = format!("{}{} again {}", "x".repeat(493), secret, secret);
+        let curl_error = request_failure(&detail, Some(secret));
+        assert!(!curl_error.contains("synthe"));
+        let exact = request_failure(&format!("Bad key: {secret}, {secret}"), Some(secret));
+        assert_eq!(exact, "the AI request failed: Bad key: [redacted], [redacted]");
+        let provider_error = json!({"error":{"message":detail}}).to_string();
+        assert_eq!(parse_response(Provider::OpenAi, &provider_error, Some(secret)).unwrap_err(), curl_error);
+        assert!(request_failure("nothing secret", None).contains("nothing secret"));
+    }
+
+    #[test]
+    fn fp6_gemini_block_reason_redacts_before_clipping() {
+        let secret = "synthetic-private-key";
+        let detail = format!("{}{} again {}", "x".repeat(493), secret, secret);
+        let blocked = json!({"promptFeedback":{"blockReason":detail}}).to_string();
+        assert_eq!(
+            parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(),
+            format!("the provider blocked the request: {}[redact…", "x".repeat(493))
+        );
+        let blocked = json!({"promptFeedback":{"blockReason":format!("{secret}, {secret}")}}).to_string();
+        assert_eq!(parse_response(Provider::Gemini, &blocked, Some(secret)).unwrap_err(), "the provider blocked the request: [redacted], [redacted]");
+        let blocked = json!({"promptFeedback":{"blockReason":"SAFETY"}}).to_string();
+        assert_eq!(parse_response(Provider::Gemini, &blocked, None).unwrap_err(), "the provider blocked the request: SAFETY");
     }
 
     #[test]
@@ -601,6 +755,68 @@ mod tests {
         }
         assert!(config(Provider::OpenAi, "", "").validate().is_err());
         assert!(config(Provider::OpenAi, "bad model", "").validate().is_err());
+    }
+
+    #[test]
+    fn fp6_literal_endpoint_and_curl_config_disable_expansion_and_normalization() {
+        for invalid in [
+            "https://{one.invalid,two.invalid}/v1",
+            "https://host[1-2].invalid/v1",
+            "https://one.invalid/v{1,2}",
+            "https://one.invalid/v[1-2]",
+            "https://[2001:db8::1]/v1[1-2]",
+            "https://one.invalid]/v1",
+            "https://one.invalid/v1/../other",
+            "https://one.invalid/v1/./other",
+            "https://one.invalid/v1/%2E./other",
+            "https://one.invalid/v1/%2e/other",
+            "https://one.invalid/v\r1",
+            "https://one.invalid/v\0",
+            "https://one.invalid/v\u{7f}",
+            "https://one.invalid/v1\n",
+            "https://one.invalid/v1 ",
+            "https://one.invalid/v1?query",
+            "https://one.invalid/v1#fragment",
+            "https://one.invalid/v\\1",
+            "https://user@one.invalid/v1",
+            "https://one..invalid/v1",
+            "https://%6fne.invalid/v1",
+            "https://0x7f000001/v1",
+            "https://127.1/v1",
+        ] {
+            assert!(config(Provider::Compatible, "model", invalid).validate().is_err(), "accepted invalid synthetic endpoint");
+        }
+        for valid in [
+            "https://api.one.invalid:8443/custom/v1",
+            "https://xn--bcher-kva.invalid/v1",
+            "https://[2001:db8::1]:443/v1",
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:11434/v1",
+            "http://[::ffff:127.0.0.1]:8080/v1",
+            "https://one.invalid/v1/ordinary%20text",
+        ] {
+            let cfg = config(Provider::Compatible, "model", valid);
+            let request = build_request(&cfg, "sys", "payload", Some("synthetic-key")).unwrap();
+            assert_eq!(request.url, format!("{valid}/chat/completions"));
+            let generated = curl_config(&request);
+            assert_eq!(generated.lines().filter(|line| line.starts_with("url = ")).count(), 1);
+            assert!(generated.lines().any(|line| line == "globoff"));
+            assert!(generated.lines().any(|line| line == "path-as-is"));
+            // Exact synthetic config, including the two protections and
+            // only one URL: no redirect, next transfer, or additional
+            // endpoint directives. Never print the authorization header
+            // (even a test credential) in an assertion failure.
+            let expected = format!(
+                "url = \"{valid}/chat/completions\"\ngloboff\npath-as-is\nsilent\nshow-error\nfail-with-body\nmax-time = 60\nmax-filesize = {MAX_BODY}\nheader = \"content-type: application/json\"\nheader = \"authorization: Bearer synthetic-key\"\n"
+            );
+            assert!(generated == expected, "unexpected synthetic curl config shape");
+        }
+        assert!(config(Provider::Gemini, "m/../other", "").validate().is_err());
+        assert!(config(Provider::Gemini, "m/./other", "").validate().is_err());
+        assert!(config(Provider::Gemini, "m/submodel-1", "").validate().is_ok());
+        // Non-URL provider model names retain their existing JSON-only grammar.
+        assert!(config(Provider::OpenAi, "m/../other", "").validate().is_ok());
     }
 
     #[test]
