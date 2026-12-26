@@ -345,8 +345,8 @@ mod tests {
         assert!(portable_path(&exact_path, Spelling::Literal));
         let too_long_path = format!("{prefix}/{}.png", "x".repeat(17));
         assert!(!portable_path(&too_long_path, Spelling::Literal));
-        let exact_depth = format!("{}/a.png", vec!["dir"; MAX_PARENT_COMPONENTS].join("/"));
-        let too_deep = format!("{}/a.png", vec!["dir"; MAX_PARENT_COMPONENTS + 1].join("/"));
+        let exact_depth = format!("{}/a.png", ["dir"; MAX_PARENT_COMPONENTS].join("/"));
+        let too_deep = format!("{}/a.png", ["dir"; MAX_PARENT_COMPONENTS + 1].join("/"));
         assert!(portable_path(&exact_depth, Spelling::Literal));
         assert!(!portable_path(&too_deep, Spelling::Literal));
     }
