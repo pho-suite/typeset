@@ -4801,6 +4801,174 @@ fn fp6_agent_session(app: &mut PhoTypesetApp) -> AgentSession {
     session.clone()
 }
 
+// Test the actual Craft dialog host and egui input, with a fake result sink.
+// No Session, model provider, credential lookup or command execution is involved.
+fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppDialog {
+    match kind {
+        "diagnostic" => dialogs::AppDialog::Diagnostic {
+            help: DiagnosticHelp {
+                file: PathBuf::from("main.tex"),
+                path: PathBuf::from("main.tex"),
+                line: 1,
+                index: 0,
+                line_text: "Synthetic source".into(),
+                explanation: "Synthetic problem".into(),
+                suggestion: None,
+            },
+            ai: AiState::Preview {
+                content: content.into(),
+                provider: "Synthetic".into(),
+                model: "model".into(),
+                grant: grant.into(),
+                credential: "unverified".into(),
+            },
+            focus: true,
+        },
+        "rewrite" => dialogs::AppDialog::Rewrite {
+            session: RewriteSession {
+                feedback_scope: None,
+                path: PathBuf::from("main.tex"),
+                start: 0,
+                end: 5,
+                original: "Hello".into(),
+                action: "grammar".into(),
+                provider: "Synthetic".into(),
+                model: "model".into(),
+                grant: grant.into(),
+                credential: "unverified".into(),
+                stage: RewriteStage::Preview(content.into()),
+            },
+            focus: true,
+        },
+        "agent" => dialogs::AppDialog::AiAgent {
+            session: AgentSession {
+                feedback_scope: None,
+                prompt: "Check".into(),
+                files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
+                stage: AgentStage::Preview {
+                    content: content.into(),
+                    provider: "Synthetic".into(),
+                    model: "model".into(),
+                    grant: grant.into(),
+                    credential: "unverified".into(),
+                },
+            },
+            focus: true,
+        },
+        _ => panic!("unknown synthetic dialog"),
+    }
+}
+
+fn fp6_fake_send_frame(
+    ctx: &egui::Context,
+    host: &mut pho_ui::dialog::DialogHost,
+    events: Vec<egui::Event>,
+) -> (egui::accesskit::TreeUpdate, Vec<String>) {
+    use dialogs::{AgentAction, AppDialogResult, DiagnosticAction};
+    crate::fonts::pho_input(ctx);
+    let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0)));
+    let mut output = ctx.run_ui(egui::RawInput { events, screen_rect, ..Default::default() }, |ui| host.run(ui));
+    output.textures_delta.clear();
+    let tree = output.platform_output.accesskit_update.unwrap_or_else(|| panic!("missing actual accessibility tree"));
+    let mut sent = Vec::new();
+    while let Some((result, _)) = host.take_keyed::<dialogs::AppDialog>() {
+        match result {
+            pho_ui::dialog::DialogResult::Ok(AppDialogResult::Diagnostic(DiagnosticAction::Send(grant)))
+            | pho_ui::dialog::DialogResult::Ok(AppDialogResult::Rewrite(RewriteAction::Send(grant))) => sent.push(grant),
+            pho_ui::dialog::DialogResult::Ok(AppDialogResult::AiAgent(AgentAction::Send(session))) => {
+                let AgentStage::Preview { grant, .. } = session.stage else { panic!("Send result was not a preview") };
+                sent.push(grant);
+            }
+            pho_ui::dialog::DialogResult::Cancel => (), // queued cancellation of the replaced host
+            pho_ui::dialog::DialogResult::Ok(other) => panic!("unexpected dialog action: {}", other.key()),
+        }
+    }
+    (tree, sent)
+}
+
+fn fp6_fake_send_button(tree: &egui::accesskit::TreeUpdate) -> (egui::accesskit::NodeId, egui::Pos2) {
+    let (id, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Send request") && !node.is_disabled())
+        .unwrap_or_else(|| panic!("missing enabled Send: {:?}", tree.nodes.iter().filter_map(|(_, n)| n.label()).collect::<Vec<_>>()));
+    let bounds = node.bounds().unwrap_or_else(|| panic!("Send has no bounds"));
+    (*id, egui::pos2(((bounds.x0 + bounds.x1) / 2.0) as f32, ((bounds.y0 + bounds.y1) / 2.0) as f32))
+}
+
+#[test]
+fn fp6_send_old_accesskit_event_cannot_authorize_replacement_preview() {
+    let mut failures = Vec::new();
+    for kind in ["diagnostic", "rewrite", "agent"] {
+        let ctx = host_context();
+        let mut host = pho_ui::dialog::DialogHost::new();
+        let click = |target_node| {
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        host.open(fp6_fake_send_dialog(kind, "fixture-A", "Synthetic preview A"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (old, _) = fp6_fake_send_button(&tree);
+        host.open(fp6_fake_send_dialog(kind, "fixture-B", "Synthetic preview B"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (current, _) = fp6_fake_send_button(&tree);
+        let (_, stale) = fp6_fake_send_frame(&ctx, &mut host, click(old));
+        if !stale.is_empty() {
+            failures.push(format!("{kind}: stale A AccessKit click emitted {} fake Send(s) for B={}", stale.len(), stale == ["fixture-B"]));
+            continue;
+        }
+        if old == current {
+            failures.push(format!("{kind}: recycled Send accessibility identity"));
+        }
+        assert_eq!(fp6_fake_send_frame(&ctx, &mut host, click(current)).1, ["fixture-B"], "{kind}: fresh current Send");
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty(), "{kind}: duplicate Send");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn fp6_send_held_pointer_cannot_authorize_replacement_preview() {
+    let mut failures = Vec::new();
+    for kind in ["diagnostic", "rewrite", "agent"] {
+        let ctx = host_context();
+        let mut host = pho_ui::dialog::DialogHost::new();
+        let pointer =
+            |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        host.open(fp6_fake_send_dialog(kind, "fixture-A", "Synthetic preview A"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (old, pos) = fp6_fake_send_button(&tree);
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![egui::Event::PointerMoved(pos), pointer(pos, true)]).1.is_empty());
+        host.open(fp6_fake_send_dialog(kind, "fixture-B", "Synthetic preview B"));
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty());
+        let (tree, sent) = fp6_fake_send_frame(&ctx, &mut host, vec![]);
+        assert!(sent.is_empty());
+        let (current, new_pos) = fp6_fake_send_button(&tree);
+        assert!(pos.distance(new_pos) < 1.0, "{kind}: fixture moved, not the same visible button position");
+        let (_, stale) = fp6_fake_send_frame(&ctx, &mut host, vec![pointer(pos, false)]);
+        if !stale.is_empty() {
+            failures.push(format!("{kind}: old A pointer release emitted {} fake Send(s) for B={}", stale.len(), stale == ["fixture-B"]));
+            continue;
+        }
+        if old == current {
+            failures.push(format!("{kind}: recycled Send pointer identity"));
+        }
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![egui::Event::PointerMoved(new_pos), pointer(new_pos, true)]).1.is_empty());
+        assert_eq!(fp6_fake_send_frame(&ctx, &mut host, vec![pointer(new_pos, false)]).1, ["fixture-B"], "{kind}: fresh current Send");
+        assert!(fp6_fake_send_frame(&ctx, &mut host, vec![]).1.is_empty(), "{kind}: duplicate Send");
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn fp6_preview_actual_frames_held_enter_back_stale_pointer_send_and_escape() {
     let ctx = host_context();
