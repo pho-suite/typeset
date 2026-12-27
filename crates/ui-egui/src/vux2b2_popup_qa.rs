@@ -103,7 +103,10 @@ fn vux2b2_owned_popup_width_and_escape_focus_reopen() {
             (ToolbarState::LatexNarrowMore, 900, 600, 100),
             (ToolbarState::LatexNarrowMore, 900, 600, 150),
             (ToolbarState::TypstNarrowMore, 1024, 768, 125),
-            (ToolbarState::LatexWideMore, 1920, 1080, 100),
+            // The full-width toolbar now fits every insertion at 1920.
+            // Use the same intermediate split verified by VUX-0b2 so
+            // More and Heading both remain genuine owned popup openers.
+            (ToolbarState::LatexWideMore, 1366, 768, 100),
         ] {
             matrix.push((state, Case { width, height, percent, language, theme: egui::Theme::Light }));
         }
@@ -115,6 +118,10 @@ fn vux2b2_owned_popup_width_and_escape_focus_reopen() {
         let before = prepare_toolbar(&mut h, state, case);
         let active = h.state().session.active_document().unwrap().relative.clone();
         let direct = DirectInventory::observe(&h, case);
+        assert!(direct.controls.contains_key("more"), "{}: actual split must overflow into More", case.name());
+        if state == ToolbarState::LatexWideMore {
+            assert!(direct.groups.heading, "{}: intermediate split must also retain direct Heading", case.name());
+        }
         let kinds = if direct.groups.heading { &[PopupKind::More, PopupKind::Heading][..] } else { &[PopupKind::More][..] };
         for &kind in kinds {
             let opener = opener_id(&h, kind);
