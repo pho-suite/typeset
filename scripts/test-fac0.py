@@ -158,6 +158,91 @@ class SmokeCompletion(unittest.TestCase):
         self.assertIsNone(failure["cells"][0]["timing_ms"])
 
 
+
+class PlannedMatrixProtocol(unittest.TestCase):
+    def setUp(self):
+        sample = row()
+        self.manifest = {
+            "schema": 1, "identity": {key: sample[key] for key in report.PILOT_IDENTITY},
+            "fixture_sha_by_pages": {str(n): f"{n:064x}" for n in report.PILOT_PAGES},
+            "config_sha": "9" * 64, "oracle_version": "synthetic-no-actual-oracle",
+        }
+
+    def sample(self, pages, state, attempt):
+        return dict(row(attempt, state=state), requested_pages=pages, actual_pages=pages,
+                    fixture_sha=self.manifest["fixture_sha_by_pages"][str(pages)])
+
+    def receipt(self, sample):
+        identity = (sample["requested_pages"] * 100 + sample["attempt"] * 2 + (sample["state"] == "warm"))
+        return {
+            "requested_pages": sample["requested_pages"], "state": sample["state"], "attempt": sample["attempt"],
+            "config_sha": self.manifest["config_sha"], "oracle_version": self.manifest["oracle_version"],
+            "source_sha": sample["source_fingerprint_sha"], "clean_source_sha": sample["source_fingerprint_sha"],
+            "candidate_pdf_sha": sample["pdf_sha"], "candidate_generation": sample["display_generation"],
+            "clean_pdf_sha": "8" * 64, "clean_pages": sample["actual_pages"], "clean_exit": 0,
+            "receipt_sha": f"{identity:064x}",
+            "comparisons": {name: ["7" * 64, "7" * 64] for name in report.ORACLE_CHECKS},
+        }
+
+    def evaluate(self, samples=(), receipts=(), exits=(0,)):
+        return report.planned_matrix_protocol(samples, exits, self.manifest, receipts)
+
+    def test_all_six_expected_cells_explicit_not_run(self):
+        result = self.evaluate()
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["metadata_complete"])
+        self.assertEqual(len(result["cells"]), 6)
+        self.assertTrue(all(set(cell["attempt_statuses"].values()) == {"NOT_RUN"} for cell in result["cells"]))
+        self.assertTrue(all(cell["timing_ms"] is None for cell in result["cells"]))
+
+    def test_missing_receipt_and_raw_failure_never_qualify(self):
+        cold = self.sample(100, "cold", 1)
+        failure = dict(self.sample(100, "cold", 2), outcome="timeout", oracle="not_verified")
+        result = self.evaluate([cold, failure], exits=[124])
+        self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "unverified_receipt")
+        self.assertEqual(result["cells"][0]["attempt_statuses"]["2"], "timeout")
+        self.assertEqual(result["exit_statuses"], [124])
+        self.assertFalse(result["metadata_complete"])
+
+    def test_metadata_complete_still_no_real_timing_claim(self):
+        samples = [self.sample(pages, state, attempt) for pages in report.PILOT_PAGES
+                   for state in report.SMOKE_PHASES for attempt in range(1, 21)]
+        receipts = [self.receipt(sample) for sample in samples]
+        result = self.evaluate(samples, receipts)
+        self.assertTrue(result["metadata_complete"])
+        self.assertFalse(result["complete"])
+        self.assertTrue(all(c["metadata_qualified"] == 20 and c["timing_ms"] is None for c in result["cells"]))
+        self.assertFalse(self.evaluate(samples, receipts, exits=[1])["metadata_complete"])
+        self.assertFalse(self.evaluate(samples[:-1], receipts[:-1])["metadata_complete"])
+        self.assertFalse(self.evaluate(samples, receipts[:-1])["metadata_complete"])
+
+    def test_rejects_duplicate_extra_or_mismatched_evidence(self):
+        sample = self.sample(100, "cold", 1)
+        receipt = self.receipt(sample)
+        for samples, receipts in (([sample, sample], []), ([dict(sample, fixture_sha="0" * 64)], []),
+                                  ([sample], [receipt, receipt]), ([], [receipt]),
+                                  ([sample], [dict(receipt, clean_pages=99)]),
+                                  ([sample], [dict(receipt, candidate_pdf_sha="0" * 64)]),
+                                  ([sample], [dict(receipt, clean_exit=1)]),
+                                  ([sample], [dict(receipt, config_sha="0" * 64)]),
+                                  ([sample], [dict(receipt, comparisons={})]),
+                                  ([sample], [dict(receipt, comparisons={**receipt["comparisons"], "page_rasters": ["0" * 64, "1" * 64]})])):
+            with self.subTest(samples=samples, receipts=receipts), self.assertRaises(ValueError):
+                self.evaluate(samples, receipts)
+        with self.assertRaises(ValueError):
+            report.planned_cells(dict(self.manifest, fixture_sha_by_pages={"100": "a" * 64}))
+
+    def test_warm_requires_new_generation_source_and_pdf(self):
+        cold = self.sample(100, "cold", 1)
+        warm = self.sample(100, "warm", 1)
+        result = self.evaluate([warm], [self.receipt(warm)])
+        self.assertEqual(result["cells"][1]["attempt_statuses"]["1"], "unverified_pair")
+        for key in ("display_generation", "source_fingerprint_sha", "pdf_sha"):
+            bad = dict(warm, **{key: cold[key]})
+            result = self.evaluate([cold, bad], [self.receipt(cold), self.receipt(bad)])
+            self.assertEqual(result["cells"][1]["attempt_statuses"]["1"], "unverified_pair")
+
+
 class CheckedEvidence(unittest.TestCase):
     @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "checked local reader")
     def test_regular_bounded_read_and_status(self):

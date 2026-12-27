@@ -321,6 +321,120 @@ def matrix_report(rows, exits):
     }
 
 
+
+# Pure protocol validator only: the real matrix runner/receipt reader and
+# independent correctness oracle are intentionally not implemented here.
+PILOT_PAGES = (100, 200, 300)
+PILOT_IDENTITY = ("backend", "engine", "engine_version", "machine", "build_sha", "observer")
+ORACLE_CHECKS = (
+    "page_count_order_boxes", "page_text_positions", "page_rasters",
+    "references_numbering_links", "synctex_anchors", "normalized_diagnostics",
+)
+
+
+def planned_cells(manifest):
+    """One engine/config, exactly six cells, no omitted/extra sizes or phases."""
+    if not isinstance(manifest, dict) or set(manifest) != {"schema", "identity", "fixture_sha_by_pages", "config_sha", "oracle_version"} or type(manifest["schema"]) is not int or manifest["schema"] != 1:
+        raise ValueError("invalid planned matrix manifest")
+    identity = manifest["identity"]
+    fixtures = manifest["fixture_sha_by_pages"]
+    if not isinstance(identity, dict) or set(identity) != set(PILOT_IDENTITY):
+        raise ValueError("invalid pilot identity")
+    if not isinstance(fixtures, dict) or set(fixtures) != set(map(str, PILOT_PAGES)) or not all(hex_digest(v, 64) for v in fixtures.values()) or len(set(fixtures.values())) != len(PILOT_PAGES):
+        raise ValueError("invalid pilot fixture identities")
+    if not hex_digest(manifest["config_sha"], 64) or not isinstance(manifest["oracle_version"], str) or not 1 <= len(manifest["oracle_version"]) <= 200:
+        raise ValueError("invalid configuration/oracle identity")
+    cells = {}
+    for pages in PILOT_PAGES:
+        for state, edit in SMOKE_PHASES.items():
+            cell = {**identity, "kind": "matrix", "requested_pages": pages, "fixture_sha": fixtures[str(pages)], "state": state, "edit": edit}
+            # Reuse exact sample identity validation without claiming a run.
+            validate({**cell, "schema": 1, "attempt": 1, "actual_pages": None, "outcome": "failed", "oracle": "not_verified", "build_inclusive_ms": None, "timestamps_ms": dict.fromkeys(TIMES), "source_fingerprint_sha": None, "pdf_sha": None, "display_generation": None})
+            cells[(pages, state)] = cell
+    return cells
+
+
+def verified_receipt_metadata(receipt, row, manifest):
+    """Validate bindings and comparison metadata, not PDF bytes or provenance."""
+    fields = {"requested_pages", "state", "attempt", "config_sha", "oracle_version", "source_sha", "candidate_pdf_sha", "candidate_generation", "clean_source_sha", "clean_pdf_sha", "clean_pages", "clean_exit", "receipt_sha", "comparisons"}
+    if not isinstance(receipt, dict) or set(receipt) != fields:
+        raise ValueError("invalid oracle receipt schema")
+    for key in ("requested_pages", "attempt", "candidate_generation", "clean_pages", "clean_exit"):
+        if type(receipt[key]) is not int:
+            raise ValueError("invalid oracle integer")
+    for key in ("requested_pages", "state", "attempt"):
+        if receipt[key] != row[key]:
+            raise ValueError("oracle receipt attempt mismatch")
+    if receipt["config_sha"] != manifest["config_sha"] or receipt["oracle_version"] != manifest["oracle_version"]:
+        raise ValueError("oracle configuration mismatch")
+    if receipt["candidate_pdf_sha"] != row["pdf_sha"] or receipt["candidate_generation"] != row["display_generation"] or receipt["source_sha"] != row["source_fingerprint_sha"] or receipt["clean_source_sha"] != receipt["source_sha"]:
+        raise ValueError("oracle source/result mismatch")
+    if not hex_digest(receipt["clean_pdf_sha"], 64) or not hex_digest(receipt["receipt_sha"], 64) or receipt["clean_exit"] != 0 or receipt["clean_pages"] != row["actual_pages"]:
+        raise ValueError("clean oracle failed or page count differs")
+    comparisons = receipt["comparisons"]
+    if not isinstance(comparisons, dict) or set(comparisons) != set(ORACLE_CHECKS):
+        raise ValueError("incomplete oracle comparisons")
+    for pair in comparisons.values():
+        if not isinstance(pair, list) or len(pair) != 2 or not all(hex_digest(v, 64) for v in pair) or pair[0] != pair[1]:
+            raise ValueError("oracle comparison mismatch")
+
+
+def planned_matrix_protocol(rows, exits, manifest, receipts):
+    """Synthetic protocol summary; never a real benchmark or oracle attestation.
+
+    A future separately reviewed reader must verify receipt bytes and real oracle
+    output, runner identity, process/log associations, and resource evidence.
+    Until then even metadata-complete observations never produce timings here.
+    """
+    cells = planned_cells(manifest)
+    if len(rows) > 120 or len(receipts) > 120 or len(exits) > MAX_RUNS or any(type(code) is not int or not 0 <= code <= 255 for code in exits):
+        raise ValueError("invalid protocol evidence bounds")
+    by_attempt = {}
+    for row in rows:
+        validate(row)
+        key = (row["requested_pages"], row["state"])
+        if key not in cells or any(row[field] != value for field, value in cells[key].items()):
+            raise ValueError("unexpected matrix cell")
+        attempt = (*key, row["attempt"])
+        if attempt in by_attempt:
+            raise ValueError("duplicate attempt")
+        by_attempt[attempt] = row
+    receipt_attempts = set()
+    receipt_hashes = set()
+    for receipt in receipts:
+        if not isinstance(receipt, dict):
+            raise ValueError("invalid oracle receipt")
+        key = (receipt.get("requested_pages"), receipt.get("state"), receipt.get("attempt"))
+        if type(key[0]) is not int or not isinstance(key[1], str) or type(key[2]) is not int or key not in by_attempt or key in receipt_attempts or by_attempt[key]["outcome"] != "qualified":
+            raise ValueError("unexpected/duplicate oracle receipt")
+        verified_receipt_metadata(receipt, by_attempt[key], manifest)
+        if receipt["receipt_sha"] in receipt_hashes:
+            raise ValueError("reused oracle receipt identity")
+        receipt_hashes.add(receipt["receipt_sha"])
+        receipt_attempts.add(key)
+    summary = []
+    for key, cell in cells.items():
+        statuses = {}
+        for attempt in range(1, 21):
+            row = by_attempt.get((*key, attempt))
+            status = "NOT_RUN" if row is None else row["outcome"]
+            if status == "qualified" and (*key, attempt) not in receipt_attempts:
+                status = "unverified_receipt"
+            if status == "qualified" and key[1] == "warm":
+                cold_key = (key[0], "cold", attempt)
+                cold = by_attempt.get(cold_key)
+                if cold_key not in receipt_attempts or cold is None or row["display_generation"] <= cold["display_generation"] or row["source_fingerprint_sha"] == cold["source_fingerprint_sha"] or row["pdf_sha"] == cold["pdf_sha"]:
+                    status = "unverified_pair"
+            statuses[str(attempt)] = status
+        summary.append({"cell": cell, "attempt_statuses": statuses, "metadata_qualified": sum(s == "qualified" for s in statuses.values()), "timing_ms": None})
+    return {
+        "schema": 1, "mode": "planned_matrix_protocol", "complete": False,
+        "metadata_complete": bool(exits) and all(code == 0 for code in exits) and all(c["metadata_qualified"] == 20 for c in summary),
+        "exit_statuses": exits, "cells": summary,
+        "qualification": "synthetic metadata protocol only; no verified oracle bytes, resources, native display, or timing claims",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("smoke", "matrix"))
