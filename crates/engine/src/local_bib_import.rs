@@ -648,19 +648,28 @@ impl Session {
         }
         let written = before.bytes != desired.as_bytes();
         if written {
-            let mut stage = parent.stage().map_err(io_error)?;
-            stage.file.write_all(desired.as_bytes()).map_err(io_error)?;
-            stage.file.set_permissions(before.permissions.clone()).map_err(io_error)?;
-            root.verify().map_err(io_error)?;
-            parent.verify_identity(&pending.parent_pin).map_err(io_error)?;
-            let outcome = stage.replace(name, before, desired.as_bytes(), LOCAL_BIB_MAX_BYTES as u64).map_err(io_error)?;
-            if !outcome.committed || outcome.warning.is_some() {
-                return Err(error("reference Save not verified; source may have changed, draft remains manual-only"));
+            let mut attempted = false;
+            let result = (|| -> Result<()> {
+                let mut stage = parent.stage().map_err(io_error)?;
+                stage.file.write_all(desired.as_bytes()).map_err(io_error)?;
+                stage.file.set_permissions(before.permissions.clone()).map_err(io_error)?;
+                root.verify().map_err(io_error)?;
+                parent.verify_identity(&pending.parent_pin).map_err(io_error)?;
+                let outcome =
+                    stage.replace_tracked(name, before, desired.as_bytes(), LOCAL_BIB_MAX_BYTES as u64, &mut attempted).map_err(io_error)?;
+                if !outcome.committed || outcome.warning.is_some() {
+                    return Err(error("reference Save not verified; source may have changed, draft remains manual-only"));
+                }
+                root.verify().map_err(|_| error("reference Save not verified after publication; source may have changed"))?;
+                parent
+                    .verify_identity(&pending.parent_pin)
+                    .map_err(|_| error("reference Save not verified after publication; source may have changed"))?;
+                Ok(())
+            })();
+            if attempted {
+                self.note_checked_source_attempt();
             }
-            root.verify().map_err(|_| error("reference Save not verified after publication; source may have changed"))?;
-            parent
-                .verify_identity(&pending.parent_pin)
-                .map_err(|_| error("reference Save not verified after publication; source may have changed"))?;
+            result?;
         }
         let bibliography = sample.bibliography(None);
         let document = &mut self.documents[index];

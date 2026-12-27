@@ -2234,6 +2234,11 @@ impl Session {
             .map(|doc| history::DirtyText { path: &doc.path, original: &doc.original, text: &doc.text })
             .collect();
         let outcome = history.restore(id, project, &unsaved).map_err(|error| EngineError::Io(error.to_string()))?;
+        // A rolled-back or failed canonical attempt can still retire a pending worker,
+        // independently of which files are safe to reconcile below.
+        if outcome.source_attempted {
+            self.note_checked_source_attempt();
+        }
         self.last_history_capture = Some(Instant::now());
         // A failure after an earlier replacement must reconcile that committed prefix. A
         // target whose post-commit bytes cannot be verified must NOT replace an open buffer.
