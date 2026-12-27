@@ -237,67 +237,91 @@ def observation_receipt(observed, manifest, uid):
             "request_sha": manifest["request_sha"], "tools": manifest["tools"], "roles": roles}
 
 
+def _observed_dir_ids(observed):
+    def pair(root):
+        return (root["dev"], root["ino"])
+    candidate = tuple(pair(observed["candidate"][key]) for key in ("fixture_root", "project_root"))
+    fresh = frozenset((pair(observed["snapshot_root"]), pair(observed["output_root"]),
+                       *(pair(observed["clean"][key]) for key in ("fixture_root", "project_root"))))
+    require(len(fresh) == 4 and len(set(candidate)) == 2 and not (fresh & set(candidate)), "overlapping directory identities")
+    return candidate, fresh
+
+
 class SupervisorContract:
     """One request/ACK per live phase; caller must supply independent observations.
 
     This is pure state, not a runner. Failed or interrupted instances are not
     reused. There is no path execution, timeout mechanism or filesystem cleanup.
+    Pinned input state is serialized immutable bytes; callers receive detached
+    manifest/receipt objects. The independently pinned tool provenance is fixed
+    at admission, not accepted from a mutable later request.
     """
-    def __init__(self, expected, admission_raw, uid):
+    def __init__(self, expected, admission_raw, uid, tools):
         require(integer(uid, 1), "nonroot namespace owner required")
         require(expected == admission_expected(expected["build_sha"], expected["toolchain_sha"], expected["challenge"]) and type(expected["schema"]) is int
                 and json_object(admission_raw) == expected and type(json_object(admission_raw)["schema"]) is int, "admission mismatch")
-        self.expected, self.admission_raw, self.uid = expected, admission_raw, uid
-        self.pending, self.previous, self.failed = None, None, False
-        self.count = 0
+        self._expected = canonical_json(expected)
+        self._tools = canonical_json(layout.tool_identity(tools))
+        self._admission_raw, self._uid = admission_raw, uid
+        self._pending, self._previous, self._failed = None, None, False
+        self._candidate_ids, self._fresh_ids = None, frozenset()
+        self._count = 0
 
     def request(self, request_raw, observed, tools):
         try:
-            require(not self.failed and self.pending is None and self.count < 2, "request duplicate or after terminal")
-            request, _ = _phase_request(self.admission_raw, self.expected, request_raw, observed, self.uid)
-            require(request["state"] == PHASES[self.count], "request out of sequence")
-            if self.previous:
-                require(request["candidate"]["run_id"] == self.previous["candidate"]["run_id"] and request["clean"]["run_id"] not in (self.previous["candidate"]["run_id"], self.previous["clean"]["run_id"])
-                        and request["candidate"]["generation"] > self.previous["candidate"]["generation"] and request["candidate"]["build_id"] != self.previous["candidate"]["build_id"]
-                        and request["expected_source_sha"] != self.previous["expected_source_sha"] and request["snapshot_root"] != self.previous["snapshot_root"], "warm ownership/generation not advanced")
-            manifest = capture_manifest(self.admission_raw, self.expected, request_raw, observed, self.uid, tools)
-            if self.previous:
-                require((manifest["output_dev"], manifest["output_ino"]) != self.previous_output, "phase output reused")
-            receipt = observation_receipt(observed, manifest, self.uid)
-            self.pending = (request, manifest, request_raw, canonical_json(receipt))
-            return manifest, receipt
+            require(not self._failed and self._pending is None and self._count < 2, "request duplicate or after terminal")
+            expected, pinned_tools = json_object(self._expected), json_object(self._tools)
+            require(canonical_json(layout.tool_identity(tools)) == self._tools, "capture tool provenance changed")
+            request, _ = _phase_request(self._admission_raw, expected, request_raw, observed, self._uid)
+            require(request["state"] == PHASES[self._count], "request out of sequence")
+            candidate_ids, fresh_ids = _observed_dir_ids(observed)
+            if self._previous:
+                previous = json_object(self._previous)
+                require(request["candidate"]["run_id"] == previous["candidate"]["run_id"] and request["clean"]["run_id"] not in (previous["candidate"]["run_id"], previous["clean"]["run_id"])
+                        and request["candidate"]["generation"] > previous["candidate"]["generation"] and request["candidate"]["build_id"] != previous["candidate"]["build_id"]
+                        and request["expected_source_sha"] != previous["expected_source_sha"] and request["snapshot_root"] != previous["snapshot_root"], "warm ownership/generation not advanced")
+                require(candidate_ids == self._candidate_ids and not (fresh_ids & self._fresh_ids), "warm candidate identity changed or phase roots overlap")
+            manifest = capture_manifest(self._admission_raw, expected, request_raw, observed, self._uid, pinned_tools)
+            receipt = observation_receipt(observed, manifest, self._uid)
+            manifest_raw, receipt_raw = canonical_json(manifest), canonical_json(receipt)
+            self._pending = (request_raw, manifest_raw, receipt_raw, candidate_ids, fresh_ids)
+            return json_object(manifest_raw), json_object(receipt_raw)
         except (ValueError, TypeError, KeyError):
-            self.failed = True
+            self._failed = True
             raise
 
-    def acknowledge(self, ack_raw, outputs, observed_admission_raw, observed_after, capture_completed):
+    def acknowledge(self, ack_raw, outputs, observed_admission_raw, observed_after, capture_completed, tools_after):
         try:
-            require(not self.failed and self.pending is not None and capture_completed is True, "capture did not finish successfully")
-            request, manifest, request_raw, receipt_raw = self.pending
-            require(observed_admission_raw == self.admission_raw, "admission changed before ACK")
+            require(not self._failed and self._pending is not None and capture_completed is True, "capture did not finish successfully")
+            request_raw, manifest_raw, receipt_raw, candidate_ids, fresh_ids = self._pending
+            request, manifest = json_object(request_raw), json_object(manifest_raw)
+            require(observed_admission_raw == self._admission_raw and canonical_json(layout.tool_identity(tools_after)) == self._tools, "admission or independently observed tools changed before ACK")
             require(type(observed_after["output_names"]) is list and len(observed_after["output_names"]) == len(OUTPUT_NAMES)
                     and set(observed_after["output_names"]) == OUTPUT_NAMES, "actual output inventory incomplete")
             after = {**observed_after, "output_names": []}
-            _, post_manifest = _phase_request(self.admission_raw, self.expected, request_raw, after, self.uid)
-            require({**post_manifest, "tools": manifest["tools"]} == manifest
-                    and canonical_json(observation_receipt(after, manifest, self.uid)) == receipt_raw, "observed input/root identity changed before ACK")
+            _, post_manifest = _phase_request(self._admission_raw, json_object(self._expected), request_raw, after, self._uid)
+            require({**post_manifest, "tools": json_object(self._tools)} == manifest
+                    and _observed_dir_ids(after) == (candidate_ids, fresh_ids)
+                    and canonical_json(observation_receipt(after, manifest, self._uid)) == receipt_raw, "observed input/root identity changed before ACK")
             proof = validate_outputs(manifest, outputs)
             ack = json_object(ack_raw)
             expected = {"schema": 1, "scope": "private_layout_capture_ack", "state": request["state"], "challenge": request["challenge"],
                         "admission_sha": manifest["admission_sha"], "request_sha": manifest["request_sha"], "status": "partial_layout_bytes_match",
                         **proof, "observed_admission_sha": digest(receipt_raw)}
+            require(len({expected[k] for k in ("observed_admission_sha", "capture_manifest_sha", "result_sha")}) == 3, "aliased success receipt digests")
             require(type(ack["schema"]) is int and ack == expected, "invalid or failed ACK")
-            self.previous, self.previous_output = request, (manifest["output_dev"], manifest["output_ino"])
-            self.pending = None
-            self.count += 1
+            self._previous, self._candidate_ids = request_raw, candidate_ids
+            self._fresh_ids = self._fresh_ids | fresh_ids
+            self._pending = None
+            self._count += 1
         except (ValueError, TypeError, KeyError):
-            self.failed = True
+            self._failed = True
             raise
 
     def abort(self):
-        self.failed = True
+        self._failed = True
 
     def finish(self, producer_exit):
-        require(not self.failed and self.pending is None and self.count == 2 and type(producer_exit) is int and producer_exit == 0, "incomplete producer/capture sequence")
+        require(not self._failed and self._pending is None and self._count == 2 and type(producer_exit) is int and producer_exit == 0, "incomplete producer/capture sequence")
         return {"scope": "partial_layout_contract_only", "execution": "NOT_RUN", "complete": False, "qualified": 0, "timing_ms": None,
                 "unverified": list(layout.UNVERIFIED)}

@@ -199,6 +199,47 @@ def _capture_job(root_fd, output_fd, role, job, pdf_fd, pdf_pin, tools, overall_
     return bytes(data["stdout"])
 
 
+def _root_pin(meta):
+    return (meta.st_dev, meta.st_ino, meta.st_mode, meta.st_uid)
+
+
+def _check_root_binding(held, named, expected, uid):
+    _require(type(uid) is int and uid > 0 and stat.S_ISDIR(held.st_mode) and stat.S_IMODE(held.st_mode) == 0o700
+             and held.st_uid == uid and _root_pin(held) == _root_pin(named) and (held.st_dev, held.st_ino) == expected, "unowned or changed capture root")
+
+
+def _check_root_pair(input_held, input_named, output_held, output_named, manifest, uid):
+    input_id = (manifest["root_dev"], manifest["root_ino"])
+    output_id = (manifest["output_dev"], manifest["output_ino"])
+    _require(all(type(v) is int and v > 0 for v in (*input_id, *output_id)) and input_id != output_id, "capture roots not independently pinned")
+    _check_root_binding(input_held, input_named, input_id, uid)
+    _check_root_binding(output_held, output_named, output_id, uid)
+
+
+def _check_output_members(members, expected, uid):
+    remaining = set(expected)
+    for name, meta in members:
+        _require(name in remaining and stat.S_ISREG(meta.st_mode) and meta.st_uid == uid
+                 and meta.st_nlink == 1 and stat.S_IMODE(meta.st_mode) == 0o600, "unowned or unexpected capture output")
+        remaining.remove(name)
+    _require(not remaining, "missing capture output")
+
+
+def _verify_roots(root_fd, root, output_fd, output_root, manifest):
+    _check_root_pair(os.fstat(root_fd), os.lstat(root), os.fstat(output_fd), os.lstat(output_root), manifest, os.getuid())
+    with os.scandir(root_fd) as entries:
+        names = set()
+        for entry in entries:
+            _require(entry.name in {"candidate.pdf", "clean.pdf"} and entry.name not in names, "snapshot must remain exact two")
+            names.add(entry.name)
+        _require(names == {"candidate.pdf", "clean.pdf"}, "missing snapshot PDF")
+
+
+def _verify_output_inventory(output_fd, expected):
+    with os.scandir(output_fd) as entries:
+        _check_output_members(((entry.name, entry.stat(follow_symlinks=False)) for entry in entries), expected, os.getuid())
+
+
 def capture_private_layout_fixture(root, output_root, manifest, expected_manifest_sha):
     """Private source-only entry for separately approved capture of two copies.
 
@@ -239,14 +280,8 @@ def capture_private_layout_fixture(root, output_root, manifest, expected_manifes
         for name in tools:
             _tool_snapshot(name, tools[name])
         output_fd = os.open(output_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        output_meta = os.fstat(output_fd)
-        _require(stat.S_ISDIR(output_meta.st_mode) and output_meta.st_uid == os.getuid() and stat.S_IMODE(output_meta.st_mode) == 0o700
-                 and _identity(os.lstat(output_root)) == _identity(output_meta), "capture directory identity mismatch")
-        _require(all(type(manifest[k]) is int for k in ("output_dev", "output_ino"))
-                 and (output_meta.st_dev, output_meta.st_ino) == (manifest["output_dev"], manifest["output_ino"])
-                 and (output_meta.st_dev, output_meta.st_ino) != (root_meta.st_dev, root_meta.st_ino), "capture root not independently pinned")
-        with os.scandir(output_fd) as entries:
-            _require(next(entries, None) is None, "capture output root is not empty")
+        _verify_roots(root_fd, root, output_fd, output_root, manifest)
+        _verify_output_inventory(output_fd, set())
         _json_receipt(output_fd, "capture-manifest.json", manifest)
         layout_checks = ("page_count_order_boxes", "page_text_positions", "page_rasters")
         result = {"scope": "partial_layout_capture_only", "manifest_sha": expected_manifest_sha, "complete": False,
@@ -264,36 +299,21 @@ def capture_private_layout_fixture(root, output_root, manifest, expected_manifes
             _require(layouts["candidate"] == layouts["clean"], "partial layout mismatch")
             for role in ROLES:
                 _require(_pdf_snapshot(root_fd, role, pdf_fds[role]) == pins[role], "PDF changed after capture")
-            named = os.lstat(root)
-            _require((named.st_dev, named.st_ino, named.st_mode) == (root_meta.st_dev, root_meta.st_ino, root_meta.st_mode), "fixture root changed")
-            named_output = os.lstat(output_root)
-            _require((named_output.st_dev, named_output.st_ino, named_output.st_mode) == (output_meta.st_dev, output_meta.st_ino, output_meta.st_mode), "capture directory replaced")
-            with os.scandir(root_fd) as entries:
-                _require({entry.name for entry in entries} == {"candidate.pdf", "clean.pdf"}, "fixture root changed during capture")
+            _verify_roots(root_fd, root, output_fd, output_root, manifest)
             expected_names = {"capture-manifest.json", *(f"{role}-{job}.{suffix}" for role in ROLES for job in JOBS for suffix in ("stdout", "stderr", "json"))}
-            with os.scandir(output_fd) as entries:
-                for entry in entries:
-                    _require(entry.name in expected_names and entry.is_file(follow_symlinks=False), "unexpected capture output")
-                    expected_names.remove(entry.name)
-            _require(not expected_names, "missing capture output")
+            _verify_output_inventory(output_fd, expected_names)
             result["capture_status"] = "partial_layout_bytes_match"
             for name in layout_checks:
                 result["check_execution"][name] = "PARTIAL_CAPTURE_ONLY"
-            return result
         finally:
             _json_receipt(output_fd, "result.json", result)
-            if result["capture_status"] == "partial_layout_bytes_match":
-                expected_names = {"capture-manifest.json", "result.json", *(f"{role}-{job}.{suffix}" for role in ROLES for job in JOBS for suffix in ("stdout", "stderr", "json"))}
-                with os.scandir(output_fd) as entries:
-                    for entry in entries:
-                        _require(entry.name in expected_names and entry.is_file(follow_symlinks=False), "unexpected final capture output")
-                        meta = entry.stat(follow_symlinks=False)
-                        _require(meta.st_uid == os.getuid() and meta.st_nlink == 1 and stat.S_IMODE(meta.st_mode) == 0o600, "unowned capture output")
-                        expected_names.remove(entry.name)
-                _require(not expected_names, "missing final capture output")
-                _require((os.lstat(output_root).st_dev, os.lstat(output_root).st_ino) == (output_meta.st_dev, output_meta.st_ino), "capture output root changed")
-                with os.scandir(root_fd) as entries:
-                    _require({entry.name for entry in entries} == {"candidate.pdf", "clean.pdf"}, "snapshot root did not remain exact two")
+        # A post-publication mismatch raises: preserve raw files (including a
+        # success-looking result), never return success or allow a success ACK.
+        _verify_roots(root_fd, root, output_fd, output_root, manifest)
+        _verify_output_inventory(output_fd, expected_names | {"result.json"})
+        for role in ROLES:
+            _require(_pdf_snapshot(root_fd, role, pdf_fds[role]) == pins[role], "PDF changed after result publication")
+        return result
     finally:
         for fd in pdf_fds.values():
             os.close(fd)

@@ -4,6 +4,8 @@ import copy
 import importlib.util
 from pathlib import Path
 import sys
+import stat
+from types import SimpleNamespace
 import unittest
 
 sys.dont_write_bytecode = True
@@ -18,6 +20,7 @@ def load(name, file):
 
 s = load("supervisor", "fac0-layout-supervisor.py")
 bytes_fixture = load("layout_test_fixture", "test-fac0-layout-contract.py")
+capture = load("capture_prep_only", "fac0-layout-capture.py")
 UID = 1001
 TOOLS = {name: {"path": path, "sha256": str(i + 1) * 64, "version": "synthetic only"} for i, (name, path) in enumerate(s.layout.TOOLS.items())}
 EXPECTED = s.admission_expected("a" * 40, "b" * 64, {"cold": "c" * 64, "warm": "d" * 64})
@@ -100,7 +103,7 @@ def prepared(supervisor, phase):
 
 class Supervisor(unittest.TestCase):
     def new(self):
-        return s.SupervisorContract(EXPECTED, ADMISSION, UID)
+        return s.SupervisorContract(EXPECTED, ADMISSION, UID, TOOLS)
 
     def test_two_ordered_live_phases_still_not_run(self):
         controller = self.new()
@@ -108,20 +111,20 @@ class Supervisor(unittest.TestCase):
             ack, out, after = prepared(controller, phase)
             self.assertEqual(set(out), s.OUTPUT_NAMES)
             self.assertEqual(len(out), 32)
-            controller.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True)
+            controller.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True, TOOLS)
         self.assertEqual(controller.finish(0), {"scope": "partial_layout_contract_only", "execution": "NOT_RUN", "complete": False,
             "qualified": 0, "timing_ms": None, "unverified": s.layout.UNVERIFIED})
 
     def test_independent_admission_and_strict_json(self):
         for raw in (b'{"schema":1,"schema":1}', b'{"schema":true}', ADMISSION.replace(b'"schema":1', b'"schema":true')):
             with self.subTest(raw=raw[:30]), self.assertRaises(ValueError):
-                s.SupervisorContract(EXPECTED, raw, UID)
+                s.SupervisorContract(EXPECTED, raw, UID, TOOLS)
         with self.assertRaises(ValueError):
-            s.SupervisorContract(EXPECTED, ADMISSION, 0)
+            s.SupervisorContract(EXPECTED, ADMISSION, 0, TOOLS)
         wrong = copy.deepcopy(EXPECTED)
         wrong["expected_source_sha"]["cold"] = "0" * 64
         with self.assertRaises(ValueError):
-            s.SupervisorContract(wrong, s.canonical_json(wrong), UID)
+            s.SupervisorContract(wrong, s.canonical_json(wrong), UID, TOOLS)
 
     def test_request_refuses_mismatched_observation_or_generic_fields(self):
         for name in ("path", "source", "pdf", "inode", "extra", "uid", "root", "role", "generation"):
@@ -166,21 +169,84 @@ class Supervisor(unittest.TestCase):
             if name == "timeout": complete = False
             if name == "admission": admission += b"\n"
             with self.subTest(name=name), self.assertRaises(ValueError):
-                c.acknowledge(s.canonical_json(ack), out, admission, after, complete)
+                c.acknowledge(s.canonical_json(ack), out, admission, after, complete, TOOLS)
             with self.assertRaises(ValueError): c.finish(0)
 
     def test_warm_new_generation_and_exit_required(self):
         c = self.new(); ack, out, after = prepared(c, "cold")
-        c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True)
+        c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True, TOOLS)
         with self.assertRaises(ValueError): c.finish(0)
         req, obs = phase_data("warm"); req["candidate"]["generation"] = 3
         with self.assertRaises(ValueError): c.request(s.canonical_json(req), obs, TOOLS)
         c = self.new()
         for phase in s.PHASES:
             ack, out, after = prepared(c, phase)
-            c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True)
+            c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True, TOOLS)
         for exit_status in (None, True, 101):
             with self.assertRaises(ValueError): c.finish(exit_status)
+
+
+    def test_pinned_state_no_mutable_aliases(self):
+        expected, tools = copy.deepcopy(EXPECTED), copy.deepcopy(TOOLS)
+        c = s.SupervisorContract(expected, ADMISSION, UID, tools)
+        expected["challenge"]["cold"] = "0" * 64
+        tools["pdfinfo"]["sha256"] = "0" * 64
+        req, obs = phase_data("cold")
+        manifest, receipt = c.request(s.canonical_json(req), obs, TOOLS)
+        out = outputs_fixture(manifest)
+        after = copy.deepcopy(obs); after["output_names"] = sorted(out)
+        ack = {"schema": 1, "scope": "private_layout_capture_ack", "state": "cold", "challenge": req["challenge"], "admission_sha": manifest["admission_sha"],
+               "request_sha": manifest["request_sha"], "status": "partial_layout_bytes_match", "capture_manifest_sha": s.digest(out["capture-manifest.json"]),
+               "result_sha": s.digest(out["result.json"]), "observed_admission_sha": s.digest(s.canonical_json(receipt))}
+        manifest["tools"]["pdfinfo"]["sha256"] = "0" * 64
+        receipt["roles"]["candidate"]["pdfs"]["copy"]["sha256"] = "0" * 64
+        obs["snapshot_root"]["ino"] = 999
+        c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True, TOOLS)
+        req, obs = phase_data("warm")
+        with self.assertRaises(ValueError): c.request(s.canonical_json(req), obs, tools)
+
+    def test_warm_independent_directory_identity_and_cross_overlap(self):
+        for mutation in ("candidate", "project", "snapshot", "output", "clean", "cross"):
+            c = self.new(); ack, out, after = prepared(c, "cold")
+            c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, True, TOOLS)
+            req, obs = phase_data("warm")
+            if mutation == "candidate": obs["candidate"]["fixture_root"]["ino"] = 900
+            if mutation == "project": obs["candidate"]["project_root"]["ino"] = 901
+            if mutation == "snapshot": obs["snapshot_root"]["ino"] = req["snapshot_root"]["ino"] = 10
+            if mutation == "output": obs["output_root"]["ino"] = 11
+            if mutation == "clean": obs["clean"]["project_root"]["ino"] = 31
+            if mutation == "cross": obs["output_root"]["ino"] = 10
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                c.request(s.canonical_json(req), obs, TOOLS)
+
+    def test_post_capture_tool_change_and_success_looking_result_refused(self):
+        for change in ("tool", "capture_failed", "aliased_acks"):
+            c = self.new(); ack, out, after = prepared(c, "cold")
+            tools = copy.deepcopy(TOOLS); success = True
+            if change == "tool": tools["pdfinfo"]["version"] = "changed"
+            if change == "capture_failed": success = False
+            if change == "aliased_acks": ack["result_sha"] = ack["capture_manifest_sha"]
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                c.acknowledge(s.canonical_json(ack), out, ADMISSION, after, success, tools)
+            with self.assertRaises(ValueError): c.finish(0)
+
+    def test_pure_root_and_output_pre_post_metadata_validation(self):
+        def meta(ino, mode, uid=UID, nlink=1):
+            return SimpleNamespace(st_dev=11, st_ino=ino, st_mode=mode, st_uid=uid, st_nlink=nlink)
+        first, second = meta(10, stat.S_IFDIR | 0o700), meta(11, stat.S_IFDIR | 0o700)
+        manifest = {"root_dev": 11, "root_ino": 10, "output_dev": 11, "output_ino": 11}
+        capture._check_root_pair(first, first, second, second, manifest, UID)
+        for wrong in (meta(11, stat.S_IFDIR | 0o755), meta(11, stat.S_IFDIR | 0o700, 0), meta(10, stat.S_IFDIR | 0o700)):
+            with self.assertRaises(ValueError): capture._check_root_pair(first, first, second, wrong, manifest, UID)
+        good = meta(100, stat.S_IFREG | 0o600)
+        names = s.OUTPUT_NAMES - {"result.json"}
+        rows = [(name, good) for name in names]
+        capture._check_output_members(rows, names, UID)
+        capture._check_output_members(rows + [("result.json", good)], s.OUTPUT_NAMES, UID)
+        for bad in (meta(100, stat.S_IFLNK | 0o600), meta(100, stat.S_IFREG | 0o644), meta(100, stat.S_IFREG | 0o600, 0), meta(100, stat.S_IFREG | 0o600, nlink=2)):
+            with self.assertRaises(ValueError): capture._check_output_members(rows + [("result.json", bad)], s.OUTPUT_NAMES, UID)
+        with self.assertRaises(ValueError): capture._check_output_members(rows, s.OUTPUT_NAMES, UID)
+        with self.assertRaises(ValueError): capture._check_output_members(rows + [("unknown", good)], names, UID)
 
 
 if __name__ == "__main__":
