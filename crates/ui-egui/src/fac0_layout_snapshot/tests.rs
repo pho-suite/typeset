@@ -124,8 +124,10 @@ fn layout_snapshot_refuses_tamper_and_receipt_no_overwrite() {
     fs::set_permissions(copies.dir.path.join("clean.pdf"), fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(copies.dir.path.join("candidate.pdf"), B).unwrap();
     assert!(copies.verify_pair(A, B).is_err());
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).tempdir().unwrap();
     let dir = FixedDir::open(&root.path().canonicalize().unwrap()).unwrap();
+    assert_eq!(dir.mode & 0o7777, 0o700);
+    dir.verify_private(owner(root.path())).unwrap();
     let receipt = b"{\"capture_status\":\"NOT_RUN\"}\n";
     write_receipt(&dir, Phase::Cold, receipt).unwrap();
     assert_eq!(fs::read(dir.path.join("layout-cold-snapshot.json")).unwrap(), receipt);
@@ -169,9 +171,12 @@ fn layout_snapshot_refuses_changed_private_root_mode_and_no_receipt() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
     drop(copies);
     assert!(!path.exists());
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).tempdir().unwrap();
     let dir = FixedDir::open(&root.path().canonicalize().unwrap()).unwrap();
+    assert_eq!(dir.mode & 0o7777, 0o700);
+    dir.verify_private(owner(root.path())).unwrap();
     fs::set_permissions(&dir.path, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(fs::symlink_metadata(&dir.path).unwrap().mode() & 0o7777, 0o755);
     assert!(write_receipt(&dir, Phase::Cold, b"NOT_RUN").is_err());
     assert!(!dir.path.join("layout-cold-snapshot.json").exists());
     assert!(!dir.path.join(".layout-cold-snapshot.tmp").exists());
