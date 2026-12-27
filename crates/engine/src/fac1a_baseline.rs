@@ -130,6 +130,164 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2b3 residual direct closed bibliography writes and a directory-only
+    // side effect. No archive, conflict-copy, private staging or compiler change.
+    mod fac1b2b3 {
+        use super::*;
+        use std::os::unix::fs::MetadataExt as _;
+
+        const EXISTING: &str = "@misc{existing, title={Old}}";
+        const UPDATED: &str = "@misc{existing,\n  title = {Updated},\n}\n";
+        const ORIGINAL: &str = "@misc{existing, title={Old}}\n@misc{neighbor, title={Keep}}\n";
+        const ADDITION: &str = "@misc{added, title={Added}}";
+
+        fn setup() -> (Fixture, Session, PathBuf, (u64, u64)) {
+            let (fixture, mut session) = Fixture::new();
+            let bib = fixture.plan.cwd.join("references.bib");
+            fs::write(&bib, ORIGINAL).unwrap();
+            session.refresh_project().unwrap();
+            assert_eq!(session.bibliography().find("existing").unwrap().1.title(), Some("Old"));
+            assert!(session.documents().iter().all(|document| document.path != bib));
+            let main = main_identity(&fixture);
+            (fixture, session, bib, main)
+        }
+
+        fn main_identity(fixture: &Fixture) -> (u64, u64) {
+            let meta = fs::metadata(fixture.plan.cwd.join("main.tex")).unwrap();
+            (meta.dev(), meta.ino())
+        }
+
+        fn assert_before_poll(fixture: &Fixture, session: &Session, main: (u64, u64), id: u64) {
+            fixture.assert_source_unchanged();
+            assert_eq!(main_identity(fixture), main);
+            assert_eq!(session.project().unwrap().main(), fixture.plan.cwd.join("main.tex"));
+            assert_eq!(session.next_id, id + 1, "this operation did not request a build");
+            assert!(session.verified_save_event.is_none(), "these operations must not mint a Save event");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_previous_state(session);
+        }
+
+        fn assert_retired(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a later residual source attempt must not publish the older private candidate");
+            fixture.assert_previous_state(session);
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded());
+            assert!(!session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(session.build_progress(), None);
+        }
+
+        fn assert_candidate(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.last_good_pdf(), Some(fixture.plan.pdf_path.as_path()));
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap().page, 2);
+            assert!(!session.build_publication_unverified() && !session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        #[test]
+        fn fac1b2b3_closed_bibliography_append_retires_completed_worker() {
+            let (fixture, mut session, bib, main) = setup();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            let result = session.execute("bib.add_entry", &json!({"entry": ADDITION, "key": "added"})).unwrap();
+            assert_eq!(result["relative"], "references.bib");
+            assert_eq!(result["key"], "added");
+            assert!(result.get("dirty").is_none());
+            assert_eq!(fs::read_to_string(&bib).unwrap(), format!("{ORIGINAL}\n{ADDITION}\n"));
+            assert_eq!(session.bibliography().find("added").unwrap().1.title(), Some("Added"));
+            assert_eq!(session.bibliography().find("neighbor").unwrap().1.title(), Some("Keep"));
+            assert!(session.documents().iter().all(|document| document.path != bib));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b3_closed_bibliography_update_retires_completed_worker() {
+            let (fixture, mut session, bib, main) = setup();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            let result = session.execute("bib.update_entry", &json!({"key": "existing", "fields": {"title": "Updated"}})).unwrap();
+            assert_eq!(result["key"], "existing");
+            assert!(result.get("dirty").is_none());
+            assert_eq!(fs::read_to_string(&bib).unwrap(), ORIGINAL.replace(EXISTING, UPDATED));
+            assert_eq!(session.bibliography().find("existing").unwrap().1.title(), Some("Updated"));
+            assert_eq!(session.bibliography().find("neighbor").unwrap().1.title(), Some("Keep"));
+            assert!(session.documents().iter().all(|document| document.path != bib));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b3_open_bibliography_buffer_only_actions_preserve_owner() {
+            let (fixture, mut session, bib, main) = setup();
+            session.open_file(&bib).unwrap();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            let added = session.execute("bib.add_entry", &json!({"entry": ADDITION, "key": "added"})).unwrap();
+            let updated = session.execute("bib.update_entry", &json!({"key": "existing", "fields": {"title": "Updated"}})).unwrap();
+            assert_eq!(added["dirty"], true);
+            assert_eq!(updated["dirty"], true);
+            let document = session.active_document().unwrap();
+            assert_eq!(document.path, bib);
+            assert!(document.dirty && document.original == ORIGINAL);
+            assert_eq!(document.text, format!("{}\n{ADDITION}\n", ORIGINAL.replace(EXISTING, UPDATED)));
+            assert_eq!(fs::read_to_string(&bib).unwrap(), ORIGINAL);
+            assert_eq!(session.current_build, Some(a));
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert!(!cancel.load(Ordering::Relaxed));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+            assert!(session.active_document().unwrap().dirty);
+        }
+
+        #[test]
+        fn fac1b2b3_bibliography_preflight_refusals_preserve_owner() {
+            let (fixture, mut session, bib, main) = setup();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            assert!(session.execute("bib.add_entry", &json!({"entry": ADDITION, "key": "existing"})).is_err());
+            assert!(session.execute("bib.add_entry", &json!({"entry": ADDITION, "key": "invalid key"})).is_err());
+            assert!(session.execute("bib.update_entry", &json!({"key": "missing", "fields": {"title": "Updated"}})).is_err());
+            assert_eq!(fs::read_to_string(&bib).unwrap(), ORIGINAL);
+            assert_eq!(session.current_build, Some(a));
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert!(!cancel.load(Ordering::Relaxed));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b3_failed_main_rename_after_parent_creation_retires_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let main = main_identity(&fixture);
+            let folder = fixture.plan.cwd.join("new-folder");
+            let target = folder.join("main.txt");
+            assert!(!folder.exists());
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            let failure = session.execute("project.file.rename", &json!({"from": "main.tex", "to": "new-folder/main.txt"})).unwrap_err();
+            assert!(failure.to_string().contains("the main document must have a TeX or Typst extension"));
+            // The current route creates this parent before rejecting the
+            // main extension. The canonical main file itself was not moved.
+            assert!(folder.is_dir() && !target.exists());
+            assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+    }
+
     // FAC1b2a: distinguish a known checked source write from an unsaved
     // buffer revision. Reuse the FAC1a real fake-worker staging boundary;
     // neither source events nor worker ownership are manufactured here.
