@@ -232,6 +232,35 @@ class PlannedMatrixProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.planned_cells(dict(self.manifest, fixture_sha_by_pages={"100": "a" * 64}))
 
+    def test_rejects_reused_receipt_across_distinct_attempts(self):
+        first = self.sample(100, "cold", 1)
+        second = self.sample(100, "cold", 2)
+        one = self.receipt(first)
+        two = dict(self.receipt(second), receipt_sha=one["receipt_sha"])
+        with self.assertRaises(ValueError):
+            self.evaluate([first, second], [one, two])
+
+    def test_rejects_bool_and_wrong_cell_or_receipt_fields(self):
+        sample = self.sample(100, "cold", 1)
+        receipt = self.receipt(sample)
+        for key in ("requested_pages", "attempt", "candidate_generation", "clean_pages", "clean_exit"):
+            with self.subTest(receipt_key=key), self.assertRaises(ValueError):
+                self.evaluate([sample], [dict(receipt, **{key: True})])
+        for key in ("attempt", "requested_pages", "display_generation"):
+            with self.subTest(sample_key=key), self.assertRaises(ValueError):
+                self.evaluate([dict(sample, **{key: True})])
+        with self.assertRaises(ValueError):
+            self.evaluate([sample], [receipt], exits=[False])
+        for bad in (dict(sample, requested_pages=200), dict(sample, edit="leaf_paragraph_insert"),
+                    dict(sample, state="warm"), dict(sample, requested_pages=400)):
+            with self.subTest(bad_cell=bad), self.assertRaises(ValueError):
+                self.evaluate([bad])
+        for bad in ({k: v for k, v in receipt.items() if k != "clean_exit"}, dict(receipt, unexpected="x"),
+                    dict(receipt, comparisons={**receipt["comparisons"], "extra": ["7" * 64] * 2}),
+                    dict(receipt, comparisons={k: v for k, v in receipt["comparisons"].items() if k != "synctex_anchors"})):
+            with self.subTest(bad_receipt=bad), self.assertRaises(ValueError):
+                self.evaluate([sample], [bad])
+
     def test_warm_requires_new_generation_source_and_pdf(self):
         cold = self.sample(100, "cold", 1)
         warm = self.sample(100, "warm", 1)
