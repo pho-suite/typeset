@@ -9,6 +9,11 @@
 
 The source-only protocol enumerates exactly six planned cells (100/200/300 pages × cold initial saved / warm leaf paragraph edit), 20 attempts each. Missing attempts are `NOT_RUN`; duplicate/foreign cells or receipts are errors, and failed process exits cannot qualify a success line. A bounded private fixture reader binds an independently supplied manifest SHA-256 to exact log, exit and comparison-receipt bytes, refuses extra artifacts and links, and validates receipt identity/metadata. Comparison digests are synthetic fixture data: neither helper verifies actual PDF content, renderer/SyncTeX correctness, real oracle provenance or native presentation. The protocol always reports `complete=false` and no timing; the existing command-line smoke/matrix interface is unchanged. No real matrix producer, page-count pilot, 120 qualifying attempts, or resource measurements have run (**NOT_RUN**). Real engine/benchmark execution and a full independent oracle remain separately scoped.
 
+
+### Next correctness-pilot text receipt stage (source only)
+
+The separately ignored `fac0_external_latex_pilot_text_receipts` entry is planned for the same offline isolated Linux runner and the existing three-page fixture, using a distinct `FAC0_RUN=approved-synthetic-offline-pilot-text-v1` acknowledgement only after explicit execution review. It shares the existing smoke's candidate/clean builds and `pdftotext` layout comparison, but emits `FAC0_PILOT_TEXT_RECEIPT` with distinct private run IDs, fixed source-file byte manifest hashes, before/after PDF hashes and actual extracted synthetic text, toolchain/config identity and clean exit. It emits no `FAC0_SAMPLE` timings; the actual outer process exit must still be preserved. This is an intentionally partial text receipt, not the six-check full oracle: page boxes/text positions, rasters, link targets, SyncTeX and diagnostic equivalence are explicitly unverified. The producer has not been executed (**NOT_RUN**); the synthetic receipt contract cannot promote this to full equivalence. No new dependency or production runtime is added.
+
 ## Reproduce the inputs, without building
 
 ```sh

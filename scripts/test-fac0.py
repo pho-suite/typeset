@@ -450,6 +450,10 @@ class PilotOracleFixtureContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.evaluate(candidate_exit=False)
         with self.assertRaises(ValueError):
+            report.pilot_oracle_fixture_contract(self.manifest, None, 0, self.receipts)
+        with self.assertRaises(ValueError):
+            report.pilot_oracle_fixture_contract(self.manifest, self.samples, 0, {"cold": 1, "warm": 2})
+        with self.assertRaises(ValueError):
             self.evaluate(samples=self.samples[:1])
         with self.assertRaises(ValueError):
             self.evaluate(receipts=self.receipts[:1])

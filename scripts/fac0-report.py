@@ -568,7 +568,7 @@ def pilot_oracle_fixture_contract(manifest, samples, candidate_exit, clean_recei
             raise ValueError("invalid pilot identity digest")
     if len({manifest["candidate_run_id"], *clean_ids.values()}) != 3 or not isinstance(manifest["oracle_version"], str) or not 1 <= len(manifest["oracle_version"]) <= 200:
         raise ValueError("reused pilot owner or invalid oracle version")
-    if type(candidate_exit) is not int or candidate_exit != 0 or len(samples) != 2 or len(clean_receipts) != 2:
+    if type(candidate_exit) is not int or candidate_exit != 0 or not isinstance(samples, (list, tuple)) or not isinstance(clean_receipts, (list, tuple)) or len(samples) != 2 or len(clean_receipts) != 2:
         raise ValueError("incomplete pilot pair")
     phases = {}
     for expected, row in zip(SMOKE_PHASES, samples):

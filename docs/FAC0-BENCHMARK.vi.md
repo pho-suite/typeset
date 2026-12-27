@@ -9,6 +9,11 @@
 
 Giao thức chỉ mã nguồn xác định đúng sáu ô dự kiến (100/200/300 trang × lần lạnh từ bản đã lưu / lần ấm sau sửa đoạn văn), mỗi ô 20 lượt. Lượt thiếu là `NOT_RUN`; ô/receipt trùng hoặc ngoài phạm vi là lỗi, mã thoát tiến trình lỗi không thể biến dòng log thành kết quả đạt. Bộ đọc fixture riêng có giới hạn ràng buộc SHA-256 manifest cung cấp độc lập với chính xác byte log, exit và receipt đối chiếu, từ chối tệp thừa/liên kết, kiểm tra danh tính và metadata receipt. Digest đối chiếu là dữ liệu fixture tổng hợp: helper chưa xác minh nội dung PDF thật, độ đúng renderer/SyncTeX, nguồn gốc oracle thật hay hiển thị native. Giao thức luôn báo `complete=false`, không công bố timing; giao diện CLI smoke/matrix hiện có không đổi. Bộ chạy ma trận thật, pilot số trang, 120 lượt đạt chuẩn và đo tài nguyên đều chưa chạy (**NOT_RUN**). Chạy engine/benchmark thật và oracle độc lập đầy đủ cần phạm vi riêng.
 
+
+### Bước receipt văn bản pilot tiếp theo (chỉ mã nguồn)
+
+Test ignored riêng `fac0_external_latex_pilot_text_receipts` dự kiến dùng cùng runner Linux offline biệt lập và fixture ba trang sẵn có, với xác nhận riêng `FAC0_RUN=approved-synthetic-offline-pilot-text-v1` chỉ sau review phạm vi chạy tường minh. Cùng bản build candidate/clean và đối chiếu layout `pdftotext` của smoke, nhưng xuất `FAC0_PILOT_TEXT_RECEIPT` gồm ID lượt chạy riêng, SHA manifest byte các tệp nguồn cố định, SHA PDF trước/sau và văn bản tổng hợp trích xuất, danh tính toolchain/config và mã thoát clean. Không xuất timing `FAC0_SAMPLE`; vẫn phải giữ mã thoát thực tế của runner ngoài. Đây chỉ là receipt văn bản một phần, không phải oracle đầy đủ sáu nhóm: page box/vị trí chữ, raster, đích liên kết, SyncTeX và tương đương diagnostics chưa xác minh. Bộ tạo receipt chưa được chạy (**NOT_RUN**); contract fixture tổng hợp không thể nâng nó thành tương đương đầy đủ. Không thêm dependency hay runtime sản phẩm.
+
 ## Tái tạo đầu vào, không biên dịch
 
 ```sh
