@@ -78,9 +78,9 @@ printf 'pass=%s first=%s input=%s branch=%s\naux=%s\nstage=%s\n' "$pass" "$first
 fn receipt(stdout: &str, pass: usize, first: &str, input: &str, branch: &str, aux: &[u8]) -> PathBuf {
     let mut lines = stdout.lines();
     assert_eq!(lines.next(), Some(format!("pass={pass} first={first} input={input} branch={branch}").as_str()));
-    let actual_aux = lines.next().and_then(|line| line.strip_prefix("aux=")).unwrap();
+    let actual_aux = lines.next().and_then(|line| line.strip_prefix("aux=")).unwrap_or_else(|| panic!("missing synthetic aux receipt"));
     assert_eq!(format!("{actual_aux}\n").as_bytes(), aux);
-    let stage = PathBuf::from(lines.next().and_then(|line| line.strip_prefix("stage=")).unwrap());
+    let stage = PathBuf::from(lines.next().and_then(|line| line.strip_prefix("stage=")).unwrap_or_else(|| panic!("missing synthetic stage receipt")));
     assert!(lines.next().is_none());
     stage
 }
@@ -91,8 +91,8 @@ fn fresh_receipt(outcome: &BuildOutcome, plan: &BuildPlan, branch: &str, aux: &[
     assert_eq!(outcome.log.as_deref(), Some(LOG));
     assert!(outcome.stderr.is_empty());
     assert!(!log_asks_rerun(LOG));
-    assert_eq!(fs::read(&plan.pdf_path).unwrap(), marker);
-    assert_eq!(fs::read_to_string(&plan.log_path).unwrap(), LOG);
+    assert_eq!(fs::read(&plan.pdf_path).unwrap_or_else(|error| panic!("read fresh PDF marker: {error}")), marker);
+    assert_eq!(fs::read_to_string(&plan.log_path).unwrap_or_else(|error| panic!("read fresh log: {error}")), LOG);
     // The actual second pass read the exact first-pass aux and wrote it
     // again. The existing direct builder therefore reached its stable state.
     let stage = receipt(&outcome.stdout, 2, "missing", branch, branch, aux);
@@ -110,9 +110,9 @@ fn fresh_receipt(outcome: &BuildOutcome, plan: &BuildPlan, branch: &str, aux: &[
 /// working directory and explicit TeX environment as the actual direct run.
 fn simulated_stable(plan: &BuildPlan, stage: &Path, seed: Option<&[u8]>, first: &str, branch: &str, aux: &[u8]) -> Vec<u8> {
     assert!(stage.is_dir() && stage.parent() == Some(plan.cwd.as_path()));
-    assert!(fs::read_dir(stage).unwrap().next().is_none());
+    assert!(fs::read_dir(stage).unwrap_or_else(|error| panic!("read simulation stage: {error}")).next().is_none());
     if let Some(seed) = seed {
-        fs::write(stage.join("main.aux"), seed).unwrap();
+        fs::write(stage.join("main.aux"), seed).unwrap_or_else(|error| panic!("write simulated aux seed: {error}"));
     }
     let mut args: Vec<_> = plan.args.iter().map(OsString::from).collect();
     let mut stage_arg = OsString::from("-output-directory=");
@@ -133,13 +133,14 @@ fn simulated_stable(plan: &BuildPlan, stage: &Path, seed: Option<&[u8]>, first: 
         if let Some(path) = plan.program.parent().and_then(path_with) {
             command.env("PATH", path);
         }
-        let (exit, stdout, stderr) = run_captured(&mut command, &plan.program, &cancel).unwrap();
+        let (exit, stdout, stderr) =
+            run_captured(&mut command, &plan.program, &cancel).unwrap_or_else(|error| panic!("capture simulation pass: {error}"));
         assert_eq!(exit, Some(0));
         assert!(stderr.is_empty());
         assert_eq!(receipt(&stdout, pass, first, if pass == 1 { first } else { branch }, branch, aux), stage);
-        assert_eq!(fs::read(stage.join("main.aux")).unwrap(), aux);
-        assert_eq!(fs::read_to_string(stage.join("main.log")).unwrap(), LOG);
-        markers.push(fs::read(stage.join("main.pdf")).unwrap());
+        assert_eq!(fs::read(stage.join("main.aux")).unwrap_or_else(|error| panic!("read simulated aux: {error}")), aux);
+        assert_eq!(fs::read_to_string(stage.join("main.log")).unwrap_or_else(|error| panic!("read simulated log: {error}")), LOG);
+        markers.push(fs::read(stage.join("main.pdf")).unwrap_or_else(|error| panic!("read simulated PDF marker: {error}")));
         for line in stdout.lines().take(2) {
             println!("FAC3_R0 simulation ({first}): {line}");
         }
@@ -147,7 +148,7 @@ fn simulated_stable(plan: &BuildPlan, stage: &Path, seed: Option<&[u8]>, first: 
     assert!(!log_asks_rerun(LOG));
     assert!(!trivial_auxiliary(&auxiliary_files(stage)));
     assert_eq!(markers[0], markers[1], "both isolated simulation passes have identical marker content");
-    markers.pop().unwrap()
+    markers.pop().unwrap_or_else(|| panic!("missing final simulation marker"))
 }
 
 #[test]
