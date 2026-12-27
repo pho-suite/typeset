@@ -32,6 +32,8 @@ fn setup() -> (tempfile::TempDir, FixedDir, CaptureExchange) {
     (root, dir, exchange)
 }
 fn ack(phase: Phase, admission_sha: &str, request_sha: &str) -> Value {
+    // Literal digest shapes exercise only the Rust mailbox contract, not
+    // independent Python observation or actual Poppler provenance.
     json!({"schema":1,"scope":"private_layout_capture_ack","state":phase.label(),
         "challenge":hex(if phase==Phase::Cold {'1'} else {'2'},64),
         "admission_sha":admission_sha,"request_sha":request_sha,"status":"partial_layout_bytes_match",
@@ -278,4 +280,53 @@ fn capture_mailbox_request_basename_is_fixed_and_ack_postcheck_failure_not_succe
     assert!(result.is_err());
     assert!(exchange.next.is_none());
     assert!(absent(&dir, disposition_names(Phase::Cold).1).unwrap());
+}
+
+#[test]
+fn capture_mailbox_partial_ack_requires_distinct_proof_digests() {
+    let admission_sha = hex('a', 64);
+    let request_sha = source_digest(b"synthetic request");
+    let good = ack(Phase::Cold, &admission_sha, &request_sha);
+    let verify =
+        |value: &Value| decode::<Ack>(&serde_json::to_vec(value).unwrap()).unwrap().verify(Phase::Cold, &hex('1', 64), &admission_sha, &request_sha);
+    assert!(verify(&good).is_ok());
+    for (target, source) in
+        [("observed_admission_sha", "capture_manifest_sha"), ("observed_admission_sha", "result_sha"), ("capture_manifest_sha", "result_sha")]
+    {
+        let mut duplicate = good.clone();
+        duplicate[target] = good[source].clone();
+        assert!(verify(&duplicate).is_err(), "{target} aliases {source}");
+    }
+}
+
+#[test]
+fn capture_mailbox_early_invalid_exchange_consumes_phase_without_request() {
+    for bad_phase in [false, true] {
+        let (_root, dir, mut exchange) = setup();
+        let copies = fake_pair(&dir);
+        let candidate = Path::new("fac0-fixture-abc123_x");
+        let clean = Path::new("fac0-fixture-def456_y");
+        let phase = if bad_phase { Phase::Warm } else { Phase::Cold };
+        let mut receipt = fake_receipt(phase);
+        if !bad_phase {
+            receipt["fixture_sha"] = json!(hex('0', 64));
+        }
+        assert!(
+            exchange
+                .exchange_bounded(&dir, phase, &receipt, candidate, clean, &copies, Duration::ZERO, || panic!(
+                    "early invalid exchange must not recheck"
+                ))
+                .is_err()
+        );
+        assert!(exchange.next.is_none());
+        assert!(absent(&dir, request_names(Phase::Cold).1).unwrap());
+        assert!(absent(&dir, request_names(Phase::Warm).1).unwrap());
+        // A valid subsequent request on the original cold phase is blocked,
+        // rather than reaching the zero-time ACK wait or creating a request.
+        let retry = exchange
+            .exchange_bounded(&dir, Phase::Cold, &fake_receipt(Phase::Cold), candidate, clean, &copies, Duration::ZERO, || Ok(()))
+            .unwrap_err();
+        assert_ne!(retry.kind(), io::ErrorKind::TimedOut);
+        assert!(absent(&dir, request_names(Phase::Cold).1).unwrap());
+    }
 }

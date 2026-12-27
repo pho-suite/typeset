@@ -166,7 +166,9 @@ impl Ack {
         let hashes = [&self.observed_admission_sha, &self.capture_manifest_sha, &self.result_sha];
         let valid = |value: &Value| value.as_str().is_some_and(digest);
         match self.status.as_str() {
-            "partial_layout_bytes_match" => require(hashes.into_iter().all(valid)),
+            "partial_layout_bytes_match" => {
+                require(hashes.into_iter().all(valid) && hashes[0] != hashes[1] && hashes[0] != hashes[2] && hashes[1] != hashes[2])
+            }
             "NOT_RUN" | "failed" => {
                 require(hashes.into_iter().all(|value| value.is_null() || valid(value)))?;
                 Err(io::Error::other(format!("synthetic layout capture supervisor {}", self.status)))
@@ -207,10 +209,22 @@ impl CaptureExchange {
         toolchain_sha: &str,
         source_sha: &str,
     ) -> io::Result<()> {
+        require(self.next == Some(phase))?;
+        self.verify_admitted_identity(dir, phase, fixture_sha, config_sha, toolchain_sha, source_sha)
+    }
+
+    fn verify_admitted_identity(
+        &self,
+        dir: &FixedDir,
+        phase: Phase,
+        fixture_sha: &str,
+        config_sha: &str,
+        toolchain_sha: &str,
+        source_sha: &str,
+    ) -> io::Result<()> {
         self.pinned.verify(dir, ADMISSION)?;
         require(
-            self.next == Some(phase)
-                && self.admission.fixture_sha == fixture_sha
+            self.admission.fixture_sha == fixture_sha
                 && self.admission.config_sha == config_sha
                 && self.admission.toolchain_sha == toolchain_sha
                 && self.admission.expected_source_sha.get(phase) == source_sha,
@@ -245,9 +259,12 @@ impl CaptureExchange {
         timeout: Duration,
         recheck: impl FnOnce() -> io::Result<()>,
     ) -> io::Result<Value> {
+        // Entering an exchange consumes the phase even if the first
+        // validation fails. Only a fully verified cold response advances.
+        require(self.next.take() == Some(phase))?;
         require(timeout <= WAIT)?;
         let str_field = |key: &str| receipt[key].as_str().ok_or_else(invalid);
-        self.verify_expected(
+        self.verify_admitted_identity(
             dir,
             phase,
             str_field("fixture_sha")?,
@@ -256,8 +273,6 @@ impl CaptureExchange {
             str_field("expected_source_sha")?,
         )?;
         require(self.admission.build_sha == str_field("build_sha")?)?;
-        // Poison on any further error; no retry or second request.
-        self.next = None;
         let mut candidate = receipt["candidate"].clone();
         let mut clean = receipt["clean"].clone();
         let candidate_name = basename(candidate_parent, "fac0-fixture-")?;
