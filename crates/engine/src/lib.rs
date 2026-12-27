@@ -221,6 +221,13 @@ impl BuildInputEvidence {
         self.compare_spawn(Self::sample(session))
     }
 
+    /// The successful current owner receives one more bounded sample only while
+    /// its evidence is still complete. A mismatch or unavailable input observed
+    /// at either boundary is sticky; this cannot detect transient post-spawn ABA.
+    fn at_completion(&self, session: &Session) -> Self {
+        if matches!(self, Self::Complete(_)) { self.compare_spawn(Self::sample(session)) } else { self.clone() }
+    }
+
     fn compare_spawn(&self, current: Self) -> Self {
         match (self, current) {
             (Self::Changed, _) => Self::Changed,
@@ -2963,7 +2970,8 @@ impl Session {
                     } else if report.success {
                         self.build_publication_unverified = false;
                         if report.pdf.is_some() {
-                            self.accepted_build_evidence = Some(AcceptedBuildEvidence { id: job.id, inputs: job.input_evidence.clone() });
+                            let inputs = job.input_evidence.at_completion(self);
+                            self.accepted_build_evidence = Some(AcceptedBuildEvidence { id: job.id, inputs });
                         }
                     }
                     self.apply_report(report);

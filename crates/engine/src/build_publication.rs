@@ -885,6 +885,55 @@ mod tests {
     }
 
     #[test]
+    fn fac1b3_accepted_completion_mismatch_stays_changed_after_source_restoration() {
+        use crate::BuildInputEvidence::{Changed, Complete, InputsUnavailable};
+        let mut rig = Rig::new(false, true);
+        let root = rig.session.project().unwrap().root().to_path_buf();
+        let source = root.join("section.tex");
+        fs::write(&source, b"X").unwrap();
+        let accepted_x = rig.prepare(8, true, false, None);
+        let expected = accepted_x.authority.input_sample.clone();
+        assert!(matches!(&expected, Complete(value) if !value.is_empty()));
+        rig.handoff(accepted_x);
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts(), (8, expected.clone()));
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+
+        // The fake worker prepared its successful candidate while X was the
+        // accepted sample. Y is observed only at the actual owner publication.
+        let candidate = rig.prepare(9, true, false, None);
+        assert_eq!(candidate.authority.input_sample, expected);
+        rig.handoff(candidate);
+        fs::write(&source, b"Y").unwrap();
+        assert_ne!(crate::BuildInputEvidence::sample(&rig.session), expected);
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Succeeded);
+        assert!(!rig.session.build_publication_unverified());
+        assert_eq!(rig.session.last_good_pdf(), Some(rig.paths.pdf_path.as_path()));
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"candidate PDF marker");
+        fs::write(&source, b"X").unwrap();
+        assert_eq!(crate::BuildInputEvidence::sample(&rig.session), expected);
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts(), (9, Changed));
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+
+        // A completion sample can also fail without changing publication
+        // success/taint; recovering the sample is not a new accepted build.
+        let candidate = rig.prepare(10, true, false, None);
+        assert_eq!(candidate.authority.input_sample, expected);
+        rig.handoff(candidate);
+        let config = root.join("pho-typeset.toml");
+        fs::create_dir(&config).unwrap();
+        assert!(rig.session.pdf_source_fingerprint().is_err());
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Succeeded);
+        assert!(!rig.session.build_publication_unverified());
+        fs::remove_dir(&config).unwrap();
+        assert_eq!(crate::BuildInputEvidence::sample(&rig.session), expected);
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts(), (10, InputsUnavailable));
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+    }
+
+    #[test]
     fn fac1a_redirected_retex_candidate_current_and_stop() {
         let mut rig = Rig::new(false, true);
         let prepared = rig.prepare(1, true, false, None);
