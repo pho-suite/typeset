@@ -218,6 +218,7 @@ fn fac1b3_child() {
         if app.pdf_freshness != PdfFreshness::UpToDate {
             app.sync_forward();
             assert!(app.toast.as_ref().is_some_and(|toast| toast.error && toast.message.contains("not current")));
+            assert!(app.can_export_preview(), "stale source with intact accepted PDF bytes remains deliberately exportable");
             app.export_pdf(&ctx);
             assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::ExportStalePdf { .. })));
             app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
