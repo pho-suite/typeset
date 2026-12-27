@@ -351,11 +351,13 @@ fn toolbar_generation_exhaustion_permanently_rejects_actions() {
         assert!(previous.generation_exhausted, "a new owner or partition cannot revive an exhausted target");
         let mut frame = ToolbarFrame { intent: None, popups: previous, transitioning_popup: false, return_focus: None };
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             assert!(!frame.choose(ui, ToolbarIntent::Undo(false), false));
             assert!(!frame.choose(ui, ToolbarIntent::Symbol, true));
         });
         assert!(frame.intent.is_none(), "even a stale activation must not dispatch an action");
+        // This headless activation assertion does not submit textures to a renderer.
+        output.textures_delta.clear();
     }
 }
 

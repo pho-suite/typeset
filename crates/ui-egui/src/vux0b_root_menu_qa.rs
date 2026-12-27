@@ -564,9 +564,10 @@ fn grouped_inventory(h: &mut MenuHarness, root: RootMenu, state: MenuState) -> V
         RootMenu::View => assert_eq!(
             leaf_count,
             match state {
-                MenuState::Typst => 27,
-                MenuState::NoProject => 24,
-                _ => 28,
+                // The toolbar no longer has the obsolete Show breadcrumbs command.
+                MenuState::Typst => 26,
+                MenuState::NoProject => 23,
+                _ => 27,
             }
         ),
         RootMenu::Format => assert_eq!(leaf_count, if state == MenuState::Typst { 12 } else { 15 }),
