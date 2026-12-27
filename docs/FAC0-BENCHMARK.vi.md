@@ -4,6 +4,11 @@
 
 **Trạng thái: bộ đo và quy trình, chưa có kết quả benchmark.** Lát đầu tiên gồm unit test bộ sinh dữ liệu/báo cáo và smoke LaTeX ba trang trên harness ứng dụng thật, mặc định bỏ qua. Ma trận đo 100/200/300 trang đầy đủ **đang được lên kế hoạch**, chưa triển khai bộ chạy hoặc đo thực tế trong lát này. Không chạy compiler khi sinh fixture/lập báo cáo hay trong test/CI thông thường. Không đổi runtime, dependency, cài đặt, cache, quyền hay dữ liệu dự án người dùng. Xem [Fast Auto Compile](FAST-AUTO-COMPILE.vi.md) khi PR roadmap riêng được tích hợp.
 
+
+## Giao thức fixture bằng chứng ma trận dự kiến (chỉ dữ liệu tổng hợp)
+
+Giao thức chỉ mã nguồn xác định đúng sáu ô dự kiến (100/200/300 trang × lần lạnh từ bản đã lưu / lần ấm sau sửa đoạn văn), mỗi ô 20 lượt. Lượt thiếu là `NOT_RUN`; ô/receipt trùng hoặc ngoài phạm vi là lỗi, mã thoát tiến trình lỗi không thể biến dòng log thành kết quả đạt. Bộ đọc fixture riêng có giới hạn ràng buộc SHA-256 manifest cung cấp độc lập với chính xác byte log, exit và receipt đối chiếu, từ chối tệp thừa/liên kết, kiểm tra danh tính và metadata receipt. Digest đối chiếu là dữ liệu fixture tổng hợp: helper chưa xác minh nội dung PDF thật, độ đúng renderer/SyncTeX, nguồn gốc oracle thật hay hiển thị native. Giao thức luôn báo `complete=false`, không công bố timing; giao diện CLI smoke/matrix hiện có không đổi. Bộ chạy ma trận thật, pilot số trang, 120 lượt đạt chuẩn và đo tài nguyên đều chưa chạy (**NOT_RUN**). Chạy engine/benchmark thật và oracle độc lập đầy đủ cần phạm vi riêng.
+
 ## Tái tạo đầu vào, không biên dịch
 
 ```sh

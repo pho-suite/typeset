@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate FAC0_SAMPLE JSONL; report measured cells without inventing percentiles."""
 import argparse
+import hashlib
 import json
 import io
 import math
@@ -319,6 +320,229 @@ def matrix_report(rows, exits):
         "cells": cells,
         "qualification": "observed cells only; full expected-cell manifest not implemented; schema/exit validation is not an oracle",
     }
+
+
+
+# Pure protocol validator only: the real matrix runner/receipt reader and
+# independent correctness oracle are intentionally not implemented here.
+PILOT_PAGES = (100, 200, 300)
+PILOT_IDENTITY = ("backend", "engine", "engine_version", "machine", "build_sha", "observer")
+ORACLE_CHECKS = (
+    "page_count_order_boxes", "page_text_positions", "page_rasters",
+    "references_numbering_links", "synctex_anchors", "normalized_diagnostics",
+)
+
+
+def planned_cells(manifest):
+    """One engine/config, exactly six cells, no omitted/extra sizes or phases."""
+    if not isinstance(manifest, dict) or set(manifest) != {"schema", "identity", "fixture_sha_by_pages", "config_sha", "oracle_version"} or type(manifest["schema"]) is not int or manifest["schema"] != 1:
+        raise ValueError("invalid planned matrix manifest")
+    identity = manifest["identity"]
+    fixtures = manifest["fixture_sha_by_pages"]
+    if not isinstance(identity, dict) or set(identity) != set(PILOT_IDENTITY):
+        raise ValueError("invalid pilot identity")
+    if not isinstance(fixtures, dict) or set(fixtures) != set(map(str, PILOT_PAGES)) or not all(hex_digest(v, 64) for v in fixtures.values()) or len(set(fixtures.values())) != len(PILOT_PAGES):
+        raise ValueError("invalid pilot fixture identities")
+    if not hex_digest(manifest["config_sha"], 64) or not isinstance(manifest["oracle_version"], str) or not 1 <= len(manifest["oracle_version"]) <= 200:
+        raise ValueError("invalid configuration/oracle identity")
+    cells = {}
+    for pages in PILOT_PAGES:
+        for state, edit in SMOKE_PHASES.items():
+            cell = {**identity, "kind": "matrix", "requested_pages": pages, "fixture_sha": fixtures[str(pages)], "state": state, "edit": edit}
+            # Reuse exact sample identity validation without claiming a run.
+            validate({**cell, "schema": 1, "attempt": 1, "actual_pages": None, "outcome": "failed", "oracle": "not_verified", "build_inclusive_ms": None, "timestamps_ms": dict.fromkeys(TIMES), "source_fingerprint_sha": None, "pdf_sha": None, "display_generation": None})
+            cells[(pages, state)] = cell
+    return cells
+
+
+def verified_receipt_metadata(receipt, row, manifest):
+    """Validate bindings and comparison metadata, not PDF bytes or provenance."""
+    fields = {"requested_pages", "state", "attempt", "config_sha", "oracle_version", "source_sha", "candidate_pdf_sha", "candidate_generation", "clean_source_sha", "clean_pdf_sha", "clean_pages", "clean_exit", "receipt_sha", "comparisons"}
+    if not isinstance(receipt, dict) or set(receipt) != fields:
+        raise ValueError("invalid oracle receipt schema")
+    for key in ("requested_pages", "attempt", "candidate_generation", "clean_pages", "clean_exit"):
+        if type(receipt[key]) is not int:
+            raise ValueError("invalid oracle integer")
+    for key in ("requested_pages", "state", "attempt"):
+        if receipt[key] != row[key]:
+            raise ValueError("oracle receipt attempt mismatch")
+    if receipt["config_sha"] != manifest["config_sha"] or receipt["oracle_version"] != manifest["oracle_version"]:
+        raise ValueError("oracle configuration mismatch")
+    if receipt["candidate_pdf_sha"] != row["pdf_sha"] or receipt["candidate_generation"] != row["display_generation"] or receipt["source_sha"] != row["source_fingerprint_sha"] or receipt["clean_source_sha"] != receipt["source_sha"]:
+        raise ValueError("oracle source/result mismatch")
+    if not hex_digest(receipt["clean_pdf_sha"], 64) or not hex_digest(receipt["receipt_sha"], 64) or receipt["clean_exit"] != 0 or receipt["clean_pages"] != row["actual_pages"]:
+        raise ValueError("clean oracle failed or page count differs")
+    comparisons = receipt["comparisons"]
+    if not isinstance(comparisons, dict) or set(comparisons) != set(ORACLE_CHECKS):
+        raise ValueError("incomplete oracle comparisons")
+    for pair in comparisons.values():
+        if not isinstance(pair, list) or len(pair) != 2 or not all(hex_digest(v, 64) for v in pair) or pair[0] != pair[1]:
+            raise ValueError("oracle comparison mismatch")
+
+
+def planned_matrix_protocol(rows, exits, manifest, receipts):
+    """Synthetic protocol summary; never a real benchmark or oracle attestation.
+
+    A future separately reviewed reader must verify receipt bytes and real oracle
+    output, runner identity, process/log associations, and resource evidence.
+    Until then even metadata-complete observations never produce timings here.
+    """
+    cells = planned_cells(manifest)
+    if len(rows) > 120 or len(receipts) > 120 or len(exits) > 120 or any(type(code) is not int or not 0 <= code <= 255 for code in exits):
+        raise ValueError("invalid protocol evidence bounds")
+    by_attempt = {}
+    for row in rows:
+        validate(row)
+        key = (row["requested_pages"], row["state"])
+        if key not in cells or any(row[field] != value for field, value in cells[key].items()):
+            raise ValueError("unexpected matrix cell")
+        attempt = (*key, row["attempt"])
+        if attempt in by_attempt:
+            raise ValueError("duplicate attempt")
+        by_attempt[attempt] = row
+    receipt_attempts = set()
+    receipt_hashes = set()
+    for receipt in receipts:
+        if not isinstance(receipt, dict):
+            raise ValueError("invalid oracle receipt")
+        key = (receipt.get("requested_pages"), receipt.get("state"), receipt.get("attempt"))
+        if type(key[0]) is not int or not isinstance(key[1], str) or type(key[2]) is not int or key not in by_attempt or key in receipt_attempts or by_attempt[key]["outcome"] != "qualified":
+            raise ValueError("unexpected/duplicate oracle receipt")
+        verified_receipt_metadata(receipt, by_attempt[key], manifest)
+        if receipt["receipt_sha"] in receipt_hashes:
+            raise ValueError("reused oracle receipt identity")
+        receipt_hashes.add(receipt["receipt_sha"])
+        receipt_attempts.add(key)
+    summary = []
+    for key, cell in cells.items():
+        statuses = {}
+        for attempt in range(1, 21):
+            row = by_attempt.get((*key, attempt))
+            status = "NOT_RUN" if row is None else row["outcome"]
+            if status == "qualified" and (*key, attempt) not in receipt_attempts:
+                status = "unverified_receipt"
+            if status == "qualified" and key[1] == "warm":
+                cold_key = (key[0], "cold", attempt)
+                cold = by_attempt.get(cold_key)
+                if cold_key not in receipt_attempts or cold is None or row["display_generation"] <= cold["display_generation"] or row["source_fingerprint_sha"] == cold["source_fingerprint_sha"] or row["pdf_sha"] == cold["pdf_sha"]:
+                    status = "unverified_pair"
+            statuses[str(attempt)] = status
+        summary.append({"cell": cell, "attempt_statuses": statuses, "metadata_qualified": sum(s == "qualified" for s in statuses.values()), "timing_ms": None})
+    return {
+        "schema": 1, "mode": "planned_matrix_protocol", "complete": False,
+        "metadata_complete": bool(exits) and all(code == 0 for code in exits) and all(c["metadata_qualified"] == 20 for c in summary),
+        "exit_statuses": exits, "cells": summary,
+        "qualification": "synthetic metadata protocol only; no verified oracle bytes, resources, native display, or timing claims",
+    }
+
+
+
+# Bounded offline reader for a private synthetic evidence fixture only. The
+# manifest digest is supplied independently, not trusted from inside the root.
+PLAN_MANIFEST_BYTES = 256 * 1024
+PLAN_LOG_BYTES = 256 * 1024
+PLAN_RECEIPT_BYTES = 64 * 1024
+PLAN_TOTAL_BYTES = 32 * 1024 * 1024
+
+
+def read_planned_matrix_fixture(root, expected_manifest_sha):
+    """Verify actual fixture bytes, but never attest a real oracle or benchmark."""
+    if not hex_digest(expected_manifest_sha, 64):
+        raise ValueError("invalid expected manifest digest")
+    root = Path(os.path.abspath(root))
+    if root.resolve(strict=True) != root:
+        raise ValueError("linked evidence root")
+    root_meta = os.lstat(root)
+    if not stat.S_ISDIR(root_meta.st_mode):
+        raise ValueError("not an evidence directory")
+    remaining = PLAN_TOTAL_BYTES
+    seen_inodes = set()
+
+    def checked(name, expected, limit):
+        nonlocal remaining
+        # Names are fixed or derived from validated integer/state attempt keys;
+        # no file path comes from the manifest itself.
+        if not hex_digest(expected, 64) or Path(name).name != name:
+            raise ValueError("invalid artifact identity")
+        path = root / name
+        before = os.lstat(path)
+        identity = (before.st_dev, before.st_ino)
+        if before.st_nlink != 1 or identity in seen_inodes:
+            raise ValueError("linked or reused evidence file")
+        data = read_bounded(path, min(limit, remaining))
+        after = os.lstat(path)
+        if source_identity(before) != source_identity(after) or after.st_nlink != 1 or hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError("changed evidence or digest mismatch")
+        seen_inodes.add(identity)
+        remaining -= len(data)
+        return data
+
+    def json_file(name, expected, limit):
+        return json.loads(checked(name, expected, limit).decode("utf-8"), object_pairs_hook=no_duplicate_keys)
+
+    envelope = json_file("manifest.json", expected_manifest_sha, PLAN_MANIFEST_BYTES)
+    if not isinstance(envelope, dict) or set(envelope) != {"schema", "plan", "attempts"} or type(envelope["schema"]) is not int or envelope["schema"] != 1:
+        raise ValueError("invalid fixture manifest envelope")
+    cells = planned_cells(envelope["plan"])
+    entries = envelope["attempts"]
+    if not isinstance(entries, list) or len(entries) > 120:
+        raise ValueError("invalid fixture attempt count")
+    expected_names = {"manifest.json"}
+    seen_keys = set()
+    rows, exits, receipts, raw_status = [], [], [], []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"requested_pages", "state", "attempt", "log_sha", "status_sha", "oracle_sha"}:
+            raise ValueError("invalid fixture attempt entry")
+        pages, state, attempt = (entry[k] for k in ("requested_pages", "state", "attempt"))
+        if type(pages) is not int or not isinstance(state, str) or type(attempt) is not int or (pages, state) not in cells or not 1 <= attempt <= 20:
+            raise ValueError("unexpected fixture attempt")
+        key = (pages, state, attempt)
+        if key in seen_keys:
+            raise ValueError("duplicate fixture attempt")
+        seen_keys.add(key)
+        stem = f"{pages}-{state}-{attempt:02d}"
+        names = [stem + suffix for suffix in (".log", ".exit", ".oracle.json")]
+        expected_names.update(names[:2])
+        log = checked(names[0], entry["log_sha"], PLAN_LOG_BYTES)
+        code = exit_status(checked(names[1], entry["status_sha"], MAX_EXIT_BYTES))
+        samples = list(parse(io.StringIO(log.decode("utf-8"))))
+        if len(samples) > 1 or not samples and code == 0:
+            raise ValueError("attempt log lacks a unique sample")
+        if samples:
+            row = samples[0]
+            if row["attempt"] != attempt or any(row[field] != value for field, value in cells[(pages, state)].items()):
+                raise ValueError("fixture sample identity mismatch")
+        else:
+            row = {**cells[(pages, state)], "schema": 1, "attempt": attempt, "actual_pages": None, "outcome": "failed", "oracle": "not_verified", "build_inclusive_ms": None, "timestamps_ms": dict.fromkeys(TIMES), "source_fingerprint_sha": None, "pdf_sha": None, "display_generation": None}
+        if code != 0:
+            # Preserve the claimed log outcome as raw metadata, but the actual
+            # failed process cannot qualify even if a success line preceded it.
+            if entry["oracle_sha"] is not None:
+                raise ValueError("failed process cannot carry a qualifying receipt")
+            raw_status.append({"cell": list(key), "exit": code, "logged_outcome": row["outcome"] if samples else None})
+            row = dict(row, outcome="failed", oracle="not_verified")
+        else:
+            raw_status.append({"cell": list(key), "exit": code, "logged_outcome": row["outcome"]})
+        if entry["oracle_sha"] is not None:
+            expected_names.add(names[2])
+            receipt = json_file(names[2], entry["oracle_sha"], PLAN_RECEIPT_BYTES)
+            if not isinstance(receipt, dict) or "receipt_sha" in receipt:
+                raise ValueError("unexpected oracle receipt identity field")
+            # Bind the receipt identity to its actual bytes, not a purported
+            # self hash embedded in those bytes.
+            receipts.append({**receipt, "receipt_sha": entry["oracle_sha"]})
+        rows.append(row)
+        exits.append(code)
+    with os.scandir(root) as files:
+        for file in files:
+            if file.name not in expected_names or not file.is_file(follow_symlinks=False):
+                raise ValueError("unexpected evidence artifact")
+    if source_identity(os.lstat(root)) != source_identity(root_meta) or root.resolve(strict=True) != root:
+        raise ValueError("evidence root changed")
+    result = planned_matrix_protocol(rows, exits, envelope["plan"], receipts)
+    result["raw_attempt_statuses"] = raw_status
+    result["manifest_sha"] = expected_manifest_sha
+    return result
 
 
 def main():

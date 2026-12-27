@@ -2,6 +2,7 @@
 """Lightweight FAC-0 tests; no compiler, subprocess, or network."""
 import importlib.util
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -156,6 +157,218 @@ class SmokeCompletion(unittest.TestCase):
         failure = report.matrix_report(rows, [1])
         self.assertFalse(failure["observed_cells_complete"])
         self.assertIsNone(failure["cells"][0]["timing_ms"])
+
+
+
+class PlannedMatrixProtocol(unittest.TestCase):
+    def setUp(self):
+        sample = row()
+        self.manifest = {
+            "schema": 1, "identity": {key: sample[key] for key in report.PILOT_IDENTITY},
+            "fixture_sha_by_pages": {str(n): f"{n:064x}" for n in report.PILOT_PAGES},
+            "config_sha": "9" * 64, "oracle_version": "synthetic-no-actual-oracle",
+        }
+
+    def sample(self, pages, state, attempt):
+        return dict(row(attempt, state=state), requested_pages=pages, actual_pages=pages,
+                    fixture_sha=self.manifest["fixture_sha_by_pages"][str(pages)])
+
+    def receipt(self, sample):
+        identity = (sample["requested_pages"] * 100 + sample["attempt"] * 2 + (sample["state"] == "warm"))
+        return {
+            "requested_pages": sample["requested_pages"], "state": sample["state"], "attempt": sample["attempt"],
+            "config_sha": self.manifest["config_sha"], "oracle_version": self.manifest["oracle_version"],
+            "source_sha": sample["source_fingerprint_sha"], "clean_source_sha": sample["source_fingerprint_sha"],
+            "candidate_pdf_sha": sample["pdf_sha"], "candidate_generation": sample["display_generation"],
+            "clean_pdf_sha": "8" * 64, "clean_pages": sample["actual_pages"], "clean_exit": 0,
+            "receipt_sha": f"{identity:064x}",
+            "comparisons": {name: ["7" * 64, "7" * 64] for name in report.ORACLE_CHECKS},
+        }
+
+    def evaluate(self, samples=(), receipts=(), exits=(0,)):
+        return report.planned_matrix_protocol(samples, exits, self.manifest, receipts)
+
+    def test_all_six_expected_cells_explicit_not_run(self):
+        result = self.evaluate()
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["metadata_complete"])
+        self.assertEqual(len(result["cells"]), 6)
+        self.assertTrue(all(set(cell["attempt_statuses"].values()) == {"NOT_RUN"} for cell in result["cells"]))
+        self.assertTrue(all(cell["timing_ms"] is None for cell in result["cells"]))
+
+    def test_missing_receipt_and_raw_failure_never_qualify(self):
+        cold = self.sample(100, "cold", 1)
+        failure = dict(self.sample(100, "cold", 2), outcome="timeout", oracle="not_verified")
+        result = self.evaluate([cold, failure], exits=[124])
+        self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "unverified_receipt")
+        self.assertEqual(result["cells"][0]["attempt_statuses"]["2"], "timeout")
+        self.assertEqual(result["exit_statuses"], [124])
+        self.assertFalse(result["metadata_complete"])
+
+    def test_metadata_complete_still_no_real_timing_claim(self):
+        samples = [self.sample(pages, state, attempt) for pages in report.PILOT_PAGES
+                   for state in report.SMOKE_PHASES for attempt in range(1, 21)]
+        receipts = [self.receipt(sample) for sample in samples]
+        result = self.evaluate(samples, receipts)
+        self.assertTrue(result["metadata_complete"])
+        self.assertFalse(result["complete"])
+        self.assertTrue(all(c["metadata_qualified"] == 20 and c["timing_ms"] is None for c in result["cells"]))
+        self.assertFalse(self.evaluate(samples, receipts, exits=[1])["metadata_complete"])
+        self.assertFalse(self.evaluate(samples[:-1], receipts[:-1])["metadata_complete"])
+        self.assertFalse(self.evaluate(samples, receipts[:-1])["metadata_complete"])
+
+    def test_rejects_duplicate_extra_or_mismatched_evidence(self):
+        sample = self.sample(100, "cold", 1)
+        receipt = self.receipt(sample)
+        for samples, receipts in (([sample, sample], []), ([dict(sample, fixture_sha="0" * 64)], []),
+                                  ([sample], [receipt, receipt]), ([], [receipt]),
+                                  ([sample], [dict(receipt, clean_pages=99)]),
+                                  ([sample], [dict(receipt, candidate_pdf_sha="0" * 64)]),
+                                  ([sample], [dict(receipt, clean_exit=1)]),
+                                  ([sample], [dict(receipt, config_sha="0" * 64)]),
+                                  ([sample], [dict(receipt, comparisons={})]),
+                                  ([sample], [dict(receipt, comparisons={**receipt["comparisons"], "page_rasters": ["0" * 64, "1" * 64]})])):
+            with self.subTest(samples=samples, receipts=receipts), self.assertRaises(ValueError):
+                self.evaluate(samples, receipts)
+        with self.assertRaises(ValueError):
+            report.planned_cells(dict(self.manifest, fixture_sha_by_pages={"100": "a" * 64}))
+
+    def test_rejects_reused_receipt_across_distinct_attempts(self):
+        first = self.sample(100, "cold", 1)
+        second = self.sample(100, "cold", 2)
+        one = self.receipt(first)
+        two = dict(self.receipt(second), receipt_sha=one["receipt_sha"])
+        with self.assertRaises(ValueError):
+            self.evaluate([first, second], [one, two])
+
+    def test_rejects_bool_and_wrong_cell_or_receipt_fields(self):
+        sample = self.sample(100, "cold", 1)
+        receipt = self.receipt(sample)
+        for key in ("requested_pages", "attempt", "candidate_generation", "clean_pages", "clean_exit"):
+            with self.subTest(receipt_key=key), self.assertRaises(ValueError):
+                self.evaluate([sample], [dict(receipt, **{key: True})])
+        for key in ("attempt", "requested_pages", "display_generation"):
+            with self.subTest(sample_key=key), self.assertRaises(ValueError):
+                self.evaluate([dict(sample, **{key: True})])
+        with self.assertRaises(ValueError):
+            self.evaluate([sample], [receipt], exits=[False])
+        for bad in (dict(sample, requested_pages=200), dict(sample, edit="leaf_paragraph_insert"),
+                    dict(sample, state="warm"), dict(sample, requested_pages=400)):
+            with self.subTest(bad_cell=bad), self.assertRaises(ValueError):
+                self.evaluate([bad])
+        for bad in ({k: v for k, v in receipt.items() if k != "clean_exit"}, dict(receipt, unexpected="x"),
+                    dict(receipt, comparisons={**receipt["comparisons"], "extra": ["7" * 64] * 2}),
+                    dict(receipt, comparisons={k: v for k, v in receipt["comparisons"].items() if k != "synctex_anchors"})):
+            with self.subTest(bad_receipt=bad), self.assertRaises(ValueError):
+                self.evaluate([sample], [bad])
+
+    def test_warm_requires_new_generation_source_and_pdf(self):
+        cold = self.sample(100, "cold", 1)
+        warm = self.sample(100, "warm", 1)
+        result = self.evaluate([warm], [self.receipt(warm)])
+        self.assertEqual(result["cells"][1]["attempt_statuses"]["1"], "unverified_pair")
+        for key in ("display_generation", "source_fingerprint_sha", "pdf_sha"):
+            bad = dict(warm, **{key: cold[key]})
+            result = self.evaluate([cold, bad], [self.receipt(cold), self.receipt(bad)])
+            self.assertEqual(result["cells"][1]["attempt_statuses"]["1"], "unverified_pair")
+
+
+
+    def write_fixture(self, root, sample=None, code=0, oracle=True):
+        entries = []
+        if sample is not None:
+            stem = f'{sample["requested_pages"]}-{sample["state"]}-{sample["attempt"]:02d}'
+            def put(suffix, data):
+                (root / (stem + suffix)).write_bytes(data)
+                return hashlib.sha256(data).hexdigest()
+            entry = {key: sample[key] for key in ("requested_pages", "state", "attempt")}
+            entry["log_sha"] = put(".log", (report.PREFIX + json.dumps(sample) + "\n").encode())
+            entry["status_sha"] = put(".exit", f"{code}\n".encode())
+            entry["oracle_sha"] = None
+            if oracle:
+                receipt = self.receipt(sample)
+                del receipt["receipt_sha"]
+                entry["oracle_sha"] = put(".oracle.json", json.dumps(receipt).encode())
+            entries.append(entry)
+        envelope = {"schema": 1, "plan": self.manifest, "attempts": entries}
+        return envelope, self.write_envelope(root, envelope)
+
+    @staticmethod
+    def write_envelope(root, envelope):
+        data = json.dumps(envelope).encode()
+        (root / "manifest.json").write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_actual_bytes_and_raw_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+            result = report.read_planned_matrix_fixture(root, digest)
+            self.assertEqual(result["raw_attempt_statuses"], [{"cell": [100, "cold", 1], "exit": 0, "logged_outcome": "qualified"}])
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "qualified")
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["2"], "NOT_RUN")
+            self.assertFalse(result["complete"])
+            self.assertIsNone(result["cells"][0]["timing_ms"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _, digest = self.write_fixture(root, self.sample(100, "cold", 1), code=124, oracle=False)
+            result = report.read_planned_matrix_fixture(root, digest)
+            self.assertEqual(result["raw_attempt_statuses"][0]["exit"], 124)
+            self.assertEqual(result["raw_attempt_statuses"][0]["logged_outcome"], "qualified")
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "failed")
+            self.assertFalse(result["metadata_complete"])
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_missing_bad_digest_duplicate_extra_bounds(self):
+        for modification in ("missing", "digest", "manifest_digest", "duplicate", "extra", "oversize", "wrong_sample", "duplicate_json"):
+            with self.subTest(modification=modification), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                envelope, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+                log = root / "100-cold-01.log"
+                if modification == "missing":
+                    log.unlink()
+                elif modification == "digest":
+                    log.write_bytes(b"changed")
+                elif modification == "manifest_digest":
+                    digest = "0" * 64
+                elif modification == "duplicate":
+                    envelope["attempts"].append(envelope["attempts"][0])
+                    digest = self.write_envelope(root, envelope)
+                elif modification == "extra":
+                    (root / "unexpected").write_bytes(b"extra")
+                elif modification == "wrong_sample":
+                    data = (report.PREFIX + json.dumps(self.sample(100, "cold", 2))).encode()
+                    log.write_bytes(data)
+                    envelope["attempts"][0]["log_sha"] = hashlib.sha256(data).hexdigest()
+                    digest = self.write_envelope(root, envelope)
+                elif modification == "duplicate_json":
+                    data = b'{"schema":1,"schema":1}'
+                    oracle = root / "100-cold-01.oracle.json"
+                    oracle.write_bytes(data)
+                    envelope["attempts"][0]["oracle_sha"] = hashlib.sha256(data).hexdigest()
+                    digest = self.write_envelope(root, envelope)
+                with mock.patch.object(report, "PLAN_LOG_BYTES", 1 if modification == "oversize" else report.PLAN_LOG_BYTES):
+                    with self.assertRaises((ValueError, OSError)):
+                        report.read_planned_matrix_fixture(root, digest)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_refuses_symlink_and_hardlink_outside_root(self):
+        for hard in (False, True):
+            with self.subTest(hard=hard), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp).resolve()
+                root = parent / "fixture"
+                root.mkdir()
+                _, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+                log = root / "100-cold-01.log"
+                outside = parent / "outside"
+                log.rename(outside)
+                if hard:
+                    os.link(outside, log)
+                else:
+                    log.symlink_to(outside)
+                with self.assertRaises(ValueError):
+                    report.read_planned_matrix_fixture(root, digest)
 
 
 class CheckedEvidence(unittest.TestCase):
