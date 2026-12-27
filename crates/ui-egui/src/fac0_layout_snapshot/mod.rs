@@ -67,6 +67,8 @@ pub(super) struct FixedDir {
     path: PathBuf,
     file: File,
     identity: (u64, u64),
+    uid: u32,
+    mode: u32,
 }
 impl FixedDir {
     fn open(path: &Path) -> io::Result<Self> {
@@ -74,7 +76,7 @@ impl FixedDir {
         let file = File::from(open(path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
         let meta = file.metadata()?;
         require(meta.is_dir())?;
-        let result = Self { path: path.to_owned(), identity: identity(&meta), file };
+        let result = Self { path: path.to_owned(), identity: identity(&meta), uid: meta.uid(), mode: meta.mode(), file };
         result.verify()?;
         Ok(result)
     }
@@ -86,17 +88,32 @@ impl FixedDir {
                 && named.is_dir()
                 && identity(&held) == self.identity
                 && identity(&named) == self.identity
+                && held.uid() == self.uid
+                && named.uid() == self.uid
+                && held.mode() == self.mode
+                && named.mode() == self.mode
                 && self.path.canonicalize()? == self.path,
         )
+    }
+    fn open_owned(path: &Path, owner: u32) -> io::Result<Self> {
+        let dir = Self::open(path)?;
+        require(dir.uid == owner)?;
+        Ok(dir)
+    }
+    fn verify_private(&self, owner: u32) -> io::Result<()> {
+        self.verify()?;
+        require(self.uid == owner && self.mode & 0o7777 == 0o700)
     }
     fn open_file(&self, name: &str) -> io::Result<File> {
         self.verify()?;
         require(fixed_name(name))?;
         let before = statat(&self.file, name, AtFlags::SYMLINK_NOFOLLOW)?;
-        require(FileType::from_raw_mode(before.st_mode) == FileType::RegularFile)?;
+        require(FileType::from_raw_mode(before.st_mode) == FileType::RegularFile && before.st_uid == self.uid && before.st_nlink == 1)?;
         let file = File::from(openat(&self.file, name, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
         let actual = file.metadata()?;
-        require(actual.is_file() && actual.dev() == before.st_dev && actual.ino() == before.st_ino)?;
+        require(
+            actual.is_file() && actual.dev() == before.st_dev && actual.ino() == before.st_ino && actual.uid() == self.uid && actual.nlink() == 1,
+        )?;
         self.verify()?;
         Ok(file)
     }
@@ -143,8 +160,10 @@ impl FixedDir {
 // Smoke/Text do not call this extra test-only boundary.
 pub(super) fn pin_private_root(path: &Path) -> io::Result<FixedDir> {
     let private = FixedDir::open(path)?;
-    let meta = private.file.metadata()?;
-    require(meta.mode() & 0o777 == 0o700 && meta.uid() != 0)?;
+    // The reviewed runner creates this private directory. Its held owner
+    // is the trusted reference (not a claim about process UID).
+    require(private.uid != 0)?;
+    private.verify_private(private.uid)?;
     Ok(private)
 }
 
@@ -172,10 +191,11 @@ struct HeldPdf {
     stamp: FileStamp,
 }
 impl HeldPdf {
-    fn open(path: &Path, name: PdfName) -> io::Result<Self> {
-        let dir = FixedDir::open(path)?;
+    fn open(path: &Path, name: PdfName, owner: u32) -> io::Result<Self> {
+        let dir = FixedDir::open_owned(path, owner)?;
         let file = dir.open_file(name.path())?;
         let stamp = FileStamp::read(&file, MAX_PDF)?;
+        require(stamp.uid == owner)?;
         let result = Self { dir, name, file, stamp };
         result.verify()?;
         Ok(result)
@@ -212,10 +232,11 @@ fn read_exact_bounded(file: &File, stamp: &FileStamp, limit: usize) -> io::Resul
 struct SnapshotRoot {
     parent: FixedDir,
     dir: FixedDir,
+    owner: u32,
     created: Vec<(PdfName, File, Option<FileStamp>)>,
 }
 impl SnapshotRoot {
-    fn new() -> io::Result<Self> {
+    fn new(owner: u32) -> io::Result<Self> {
         // /tmp is the isolated mount of the future reviewed runner. The
         // capture helper accepts this fixed name pattern, not FAC0_PRIVATE_ROOT.
         let parent = FixedDir::open(Path::new("/tmp"))?;
@@ -224,20 +245,38 @@ impl SnapshotRoot {
             .rand_bytes(12)
             .permissions(fs::Permissions::from_mode(0o700))
             .tempdir_in(&parent.path)?;
-        let path = tmp.keep();
-        let dir = FixedDir::open(&path)?;
-        let meta = dir.file.metadata()?;
-        require(path.parent() == Some(parent.path.as_path()) && meta.mode() & 0o777 == 0o700 && dir.names()?.is_empty())?;
+        // If the new root cannot be identified, preserve the uncertain
+        // name instead of recursively deleting whatever now occupies it.
+        let dir = match FixedDir::open(tmp.path()) {
+            Ok(dir) => dir,
+            Err(error) => {
+                let _ = tmp.keep();
+                return Err(error);
+            }
+        };
+        // Install the guarded, nonrecursive cleanup immediately when taking
+        // ownership, before any fallible validation of the fresh root.
+        let _ = tmp.keep();
+        let result = Self { parent, dir, owner, created: Vec::new() };
+        result.verify_private()?;
+        require(result.dir.path.parent() == Some(result.parent.path.as_path()) && result.dir.names()?.is_empty())?;
         require(
-            path.file_name()
+            result
+                .dir
+                .path
+                .file_name()
                 .and_then(|name| name.to_str())
                 .and_then(|name| name.strip_prefix("pho-fac0-layout-"))
                 .is_some_and(|suffix| (8..=48).contains(&suffix.len()) && suffix.bytes().all(|b| b.is_ascii_alphanumeric())),
         )?;
-        parent.verify()?;
-        Ok(Self { parent, dir, created: Vec::new() })
+        Ok(result)
+    }
+    fn verify_private(&self) -> io::Result<()> {
+        self.parent.verify()?;
+        self.dir.verify_private(self.owner)
     }
     fn write_copy(&mut self, name: PdfName, bytes: &[u8]) -> io::Result<()> {
+        self.verify_private()?;
         require(name != PdfName::Main && !self.created.iter().any(|(n, _, _)| *n == name) && bytes.starts_with(b"%PDF-") && bytes.len() <= MAX_PDF)?;
         let file = self.dir.new_file(name.path())?;
         // Record the actual new descriptor before any fallible write.
@@ -247,30 +286,34 @@ impl SnapshotRoot {
         file.sync_all()?;
         self.dir.verify_file(name.path(), file)?;
         let stamp = FileStamp::read(file, MAX_PDF)?;
-        require(stamp.mode & 0o777 == 0o600 && stamp.uid == self.dir.file.metadata()?.uid() && read_exact_bounded(file, &stamp, MAX_PDF)? == bytes)?;
+        require(stamp.mode & 0o7777 == 0o600 && stamp.uid == self.owner && read_exact_bounded(file, &stamp, MAX_PDF)? == bytes)?;
         self.dir.verify_file(name.path(), file)?;
         *saved_stamp = Some(stamp);
-        Ok(())
+        self.verify_private()
     }
     fn write_pair(&mut self, candidate: &[u8], clean: &[u8]) -> io::Result<()> {
+        self.verify_private()?;
         require(self.dir.names()?.is_empty())?;
         self.write_copy(PdfName::Candidate, candidate)?;
         self.write_copy(PdfName::Clean, clean)?;
         Ok(())
     }
     fn verify_pair(&self, candidate: &[u8], clean: &[u8]) -> io::Result<(String, String)> {
+        self.verify_private()?;
         require(self.dir.names()? == ["candidate.pdf", "clean.pdf"] && self.created.len() == 2)?;
         let mut digests = Vec::new();
         let mut ids = Vec::new();
         for (name, expected) in [(PdfName::Candidate, candidate), (PdfName::Clean, clean)] {
             let (_, created, saved_stamp) = self.created.iter().find(|(n, _, _)| *n == name).ok_or_else(invalid)?;
-            let held = HeldPdf::open(&self.dir.path, name)?;
+            let held = HeldPdf::open(&self.dir.path, name, self.owner)?;
             require(
                 held.dir.identity == self.dir.identity
+                    && held.dir.uid == self.owner
+                    && held.dir.mode == self.dir.mode
                     && saved_stamp.as_ref() == Some(&held.stamp)
                     && held.stamp.identity == identity(&created.metadata()?)
-                    && held.stamp.mode & 0o777 == 0o600
-                    && held.stamp.uid == self.dir.file.metadata()?.uid(),
+                    && held.stamp.mode & 0o7777 == 0o600
+                    && held.stamp.uid == self.owner,
             )?;
             let actual = held.read()?;
             require(actual == expected)?;
@@ -278,6 +321,7 @@ impl SnapshotRoot {
             digests.push(source_digest(&actual));
         }
         require(ids[0] != ids[1] && self.dir.names()? == ["candidate.pdf", "clean.pdf"])?;
+        self.verify_private()?;
         Ok((digests.remove(0), digests.remove(0)))
     }
 }
@@ -285,6 +329,13 @@ impl Drop for SnapshotRoot {
     fn drop(&mut self) {
         // Do not recursively clean a path or delete unknown entries. A
         // mismatched name/root is preserved rather than risking cleanup.
+        if self.dir.uid != self.owner
+            || self.dir.path.parent() != Some(self.parent.path.as_path())
+            || self.dir.verify().is_err()
+            || self.parent.verify().is_err()
+        {
+            return;
+        }
         for (name, file, _) in &self.created {
             let _ = self.dir.remove_owned(name.path(), file);
         }
@@ -317,6 +368,7 @@ impl Phase {
     }
 }
 fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
+    dir.verify_private(dir.uid)?;
     require(!bytes.is_empty() && bytes.len() <= MAX_RECEIPT)?;
     let (temp, final_name) = phase.receipt();
     let mut file = dir.new_file(temp)?;
@@ -325,7 +377,7 @@ fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
         let stamp = FileStamp::read(&file, MAX_RECEIPT)?;
-        require(stamp.mode & 0o777 == 0o600 && stamp.uid == dir.file.metadata()?.uid() && read_exact_bounded(&file, &stamp, MAX_RECEIPT)? == bytes)?;
+        require(stamp.mode & 0o7777 == 0o600 && stamp.uid == dir.uid && read_exact_bounded(&file, &stamp, MAX_RECEIPT)? == bytes)?;
         dir.verify_file(temp, &file)?;
         renameat_with(&dir.file, temp, &dir.file, final_name, RenameFlags::NOREPLACE)?;
         renamed = true;
@@ -342,7 +394,8 @@ fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
         )?;
         dir.verify_file(final_name, &file)?;
         dir.file.sync_all()?;
-        dir.verify_file(final_name, &file)
+        dir.verify_file(final_name, &file)?;
+        dir.verify_private(dir.uid)
     })();
     if result.is_err() {
         let _ = dir.remove_owned(if renamed { final_name } else { temp }, &file);
@@ -351,6 +404,7 @@ fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
 }
 
 struct Candidate {
+    fixture_parent: FixedDir,
     held: HeldPdf,
     pin: Arc<PreviewFile>,
     generation: u64,
@@ -359,7 +413,10 @@ struct Candidate {
     bytes: Vec<u8>,
 }
 impl Candidate {
-    fn capture(fixture: &Synthetic, app: &PhoTypesetApp, expected_source: &str) -> io::Result<Self> {
+    fn capture(fixture: &Synthetic, app: &PhoTypesetApp, expected_source: &str, owner: u32) -> io::Result<Self> {
+        let fixture_parent = FixedDir::open_owned(&fixture.parent, owner)?;
+        fixture_parent.verify_private(owner)?;
+        require(fixture.project == fixture.parent.join("project"))?;
         let (build_id, evidence) = app.pdf_input_evidence.as_ref().ok_or_else(invalid)?;
         let BuildInputEvidence::Complete(fingerprint) = evidence else { return Err(invalid()) };
         require(
@@ -375,16 +432,26 @@ impl Candidate {
                 && pilot_source_sha(fixture) == expected_source,
         )?;
         let pin = app.loaded_pdf_file.clone().ok_or_else(invalid)?;
-        let held = HeldPdf::open(&fixture.project, PdfName::Main)?;
+        let held = HeldPdf::open(&fixture.project, PdfName::Main, owner)?;
         pin.verify_intended(&app.session)?;
         require(pin.session_built() && pin.path() == fixture.project.join("main.pdf") && pin.is_same_open_file(&held.file)?)?;
         let bytes = held.read()?;
-        let result = Self { held, pin, generation: app.pdf.display_generation(), build_id: *build_id, fingerprint: fingerprint.clone(), bytes };
+        let result = Self {
+            fixture_parent,
+            held,
+            pin,
+            generation: app.pdf.display_generation(),
+            build_id: *build_id,
+            fingerprint: fingerprint.clone(),
+            bytes,
+        };
         result.verify(fixture, app, expected_source)?;
         Ok(result)
     }
     fn verify(&self, fixture: &Synthetic, app: &PhoTypesetApp, expected_source: &str) -> io::Result<()> {
+        self.fixture_parent.verify_private(self.held.dir.uid)?;
         let path = fixture.project.join("main.pdf");
+        require(fixture.project == self.fixture_parent.path.join("project"))?;
         require(
             pilot_source_sha(fixture) == expected_source
                 && self.build_id != 0
@@ -408,7 +475,8 @@ impl Candidate {
         )?;
         self.pin.verify_intended(&app.session)?;
         require(self.pin.is_same_open_file(&self.held.file)? && self.held.read()? == self.bytes)?;
-        self.pin.verify_intended(&app.session)
+        self.pin.verify_intended(&app.session)?;
+        self.fixture_parent.verify_private(self.held.dir.uid)
     }
 }
 
@@ -424,15 +492,18 @@ pub(super) fn oracle(
 ) -> io::Result<()> {
     let phase = if edit.is_some() { Phase::Warm } else { Phase::Cold };
     let private = run.layout_private.as_ref().ok_or_else(invalid)?;
-    private.verify()?;
-    let candidate = Candidate::capture(fixture, app, expected_source)?;
+    private.verify_private(private.uid)?;
+    let owner = private.uid;
+    let candidate = Candidate::capture(fixture, app, expected_source, owner)?;
     let clean = generate(run);
-    require(clean.manifest_sha == fixture.manifest_sha && clean.project != fixture.project)?;
+    require(clean.manifest_sha == fixture.manifest_sha && clean.project != fixture.project && clean.project == clean.parent.join("project"))?;
+    let clean_parent = FixedDir::open_owned(&clean.parent, owner)?;
+    clean_parent.verify_private(owner)?;
     if let Some(text) = edit {
         fs::write(clean.project.join(super::CHAPTER), text)?;
     }
     require(pilot_source_sha(&clean) == expected_source)?;
-    let clean_root = FixedDir::open(&clean.project)?;
+    let clean_root = FixedDir::open_owned(&clean.project, owner)?;
     let project = pho_typeset_project::Project::open(&clean.project).map_err(io::Error::other)?;
     let plan = pho_typeset_build::plan_trusted(&project, toolchain, Some(pho_typeset_project::Engine::Latexmk)).map_err(io::Error::other)?;
     require(plan.pdf_path == clean.project.join("main.pdf"))?;
@@ -440,18 +511,19 @@ pub(super) fn oracle(
     let outcome = run_clean(&plan);
     require(outcome.success && outcome.pdf_ready && !outcome.cancelled && outcome.exit_code == Some(0))?;
     clean_root.verify()?;
-    let clean_held = HeldPdf::open(&clean.project, PdfName::Main)?;
+    let clean_held = HeldPdf::open(&clean.project, PdfName::Main, owner)?;
     require(clean_held.dir.identity == clean_root.identity && clean_held.stamp.identity != candidate.held.stamp.identity)?;
     let clean_bytes = clean_held.read()?;
-    let mut copies = SnapshotRoot::new()?;
+    let mut copies = SnapshotRoot::new(owner)?;
     copies.write_pair(&candidate.bytes, &clean_bytes)?;
     let (candidate_sha, clean_sha) = copies.verify_pair(&candidate.bytes, &clean_bytes)?;
     candidate.verify(fixture, app, expected_source)?;
     require(pilot_source_sha(&clean) == expected_source && clean_held.read()? == clean_bytes)?;
     require(pilot_run_id(fixture) != pilot_run_id(&clean))?;
-    private.verify()?;
-    let private_meta = private.file.metadata()?;
-    require(private_meta.mode() & 0o777 == 0o700 && private_meta.uid() != 0 && private_meta.uid() == copies.dir.file.metadata()?.uid())?;
+    private.verify_private(owner)?;
+    require(owner != 0)?;
+    copies.verify_private()?;
+    clean_parent.verify_private(owner)?;
     let candidate_source_after = pilot_source_sha(fixture);
     let clean_source_after = pilot_source_sha(&clean);
     require(candidate_source_after == expected_source && clean_source_after == expected_source)?;
@@ -468,6 +540,7 @@ pub(super) fn oracle(
         "clean":{"run_id":pilot_run_id(&clean),"source_sha_before":expected_source,"source_sha_after":clean_source_after,
             "pdf_sha_before":source_digest(&clean_bytes),"pdf_sha_after":clean_sha,"exit":outcome.exit_code},
         "snapshot_root_dev":copies.dir.identity.0,"snapshot_root_ino":copies.dir.identity.1,
+        "trusted_runner_owner_uid":owner,"snapshot_root_uid":copies.dir.uid,"snapshot_root_mode":copies.dir.mode & 0o7777,
         "capture_status":"NOT_RUN","check_execution":{"page_count_order_boxes":"NOT_RUN","page_text_positions":"NOT_RUN","page_rasters":"NOT_RUN", "link_targets":"NOT_RUN","synctex_anchors":"NOT_RUN","diagnostic_equivalence":"NOT_RUN"},
         "complete":false,"qualified":0,"timing_ms":null});
     let bytes = serde_json::to_vec(&receipt).map_err(io::Error::other)?;
@@ -475,6 +548,8 @@ pub(super) fn oracle(
     require(pilot_source_sha(&clean) == expected_source && clean_held.read()? == clean_bytes)?;
     copies.verify_pair(&candidate.bytes, &clean_bytes)?;
     clean_root.verify()?;
+    clean_parent.verify_private(owner)?;
+    private.verify_private(owner)?;
     write_receipt(private, phase, &bytes)?;
     // Both owned copies live through this oracle; a future independently
     // reviewed capture entry must run here before cleanup, not on later paths.
