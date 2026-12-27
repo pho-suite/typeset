@@ -2961,7 +2961,7 @@ impl Session {
                     self.status = BuildStatus::Cancelled;
                 } else {
                     let (report, uncertain, artifacts) = match job.authority.verify_session(self) {
-                        Ok(()) => prepared.publish(),
+                        Ok(()) => prepared.publish(&mut self.accepted_artifacts),
                         Err(error) => prepared.reject(error),
                     };
                     if uncertain {

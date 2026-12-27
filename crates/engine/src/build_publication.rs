@@ -569,7 +569,11 @@ impl Stage {
         Ok(())
     }
 
-    fn publish(&mut self, report: &BuildReport) -> std::result::Result<Option<AcceptedArtifacts>, CommitError> {
+    fn publish(
+        &mut self,
+        report: &BuildReport,
+        _prior_artifacts: &mut Option<AcceptedArtifacts>,
+    ) -> std::result::Result<Option<AcceptedArtifacts>, CommitError> {
         self.verify_prior().map_err(|error| CommitError { error, uncertain: true })?;
         let (parent, stage) = self.directories().map_err(|error| self.before_failure(error, false))?;
         self.verify_all(&parent, &stage).map_err(|error| self.before_failure(error, false))?;
@@ -609,6 +613,14 @@ impl Stage {
             // delete sharing; release only after its final checked comparison.
             #[cfg(windows)]
             if replace {
+                // A prior successful publication also retains its own PDF
+                // and optional SyncTeX handles. Release those only at this
+                // checked replacement boundary, never on an earlier refusal
+                // or diagnostics-only publication. Windows move failure is
+                // already uncertain; success installs the new exact receipt.
+                if index >= 2 {
+                    drop(_prior_artifacts.take());
+                }
                 self.entries[index].destination = Destination::Absent;
             }
             let entry = &self.entries[index];
@@ -760,7 +772,7 @@ impl PreparedJob {
         (self.report, true, None)
     }
 
-    pub(super) fn publish(mut self) -> (BuildReport, bool, Option<AcceptedArtifacts>) {
+    pub(super) fn publish(mut self, prior_artifacts: &mut Option<AcceptedArtifacts>) -> (BuildReport, bool, Option<AcceptedArtifacts>) {
         if self.report.timed_out {
             self.report.success = false;
             self.report.pdf = None;
@@ -781,7 +793,7 @@ impl PreparedJob {
                 return (self.report, true, None);
             }
             if self.publishable {
-                match stage.publish(&self.report) {
+                match stage.publish(&self.report, prior_artifacts) {
                     Ok(accepted) => artifacts = accepted,
                     Err(failure) => {
                         fail_report(&mut self.report, failure.error);
@@ -1114,6 +1126,33 @@ mod tests {
         assert!(disk.verify_intended(&rig.session).is_ok());
         assert_eq!(disk.read(|| false).unwrap().unwrap(), b"changed fixture PDF marker");
         assert!(rig.session.synctex().is_none());
+    }
+
+    #[test]
+    fn fac1b3_artifact_successive_publications_without_retained_preview_pin() {
+        let mut rig = fac1b3_artifact_fixture();
+        assert_eq!(rig.session.accepted_artifacts.as_ref().unwrap().owner.id, 1);
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts().0, 1);
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        {
+            let first = rig.session.pin_preview_pdf().unwrap().unwrap();
+            assert!(first.session_built() && first.verify_intended(&rig.session).is_ok());
+            assert_eq!(first.read(|| false).unwrap().unwrap(), b"candidate PDF marker");
+            assert!(rig.session.sync_inverse(2, 15.0, 30.0).found().is_some());
+        } // no UI or caller-owned file handle spans the second publication
+        let second = rig.prepare(2, true, false, None);
+        rig.handoff(second);
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Succeeded);
+        assert!(!rig.session.build_publication_unverified());
+        assert_eq!(rig.session.accepted_artifacts.as_ref().unwrap().owner.id, 2);
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts().0, 2);
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        let pin = rig.session.pin_preview_pdf().unwrap().unwrap();
+        assert!(pin.session_built() && pin.verify_intended(&rig.session).is_ok());
+        assert_eq!(pin.read(|| false).unwrap().unwrap(), b"candidate PDF marker");
+        assert_eq!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7).found().unwrap().page, 2);
+        assert!(rig.session.sync_inverse(2, 15.0, 30.0).found().is_some());
     }
 
     #[test]
