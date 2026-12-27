@@ -275,18 +275,24 @@ fn pdf_text(path: &Path) -> String {
 
 // Test-only exact byte identity for the six fixed generated source files.
 // This is not a compiler-wide dependency proof or a user-project scanner.
-fn pilot_source_sha(fixture: &Synthetic) -> String {
+fn pilot_source_sha_with_chapter(fixture: &Synthetic, chapter: Option<&[u8]>) -> String {
     let mut members = Vec::new();
     for name in ["chapters/ch001.tex", "images/grid.png", "main.tex", "pho-typeset.toml", "refs.bib", "shared.tex"] {
         let path = fixture.project.join(name);
         assert_eq!(path.canonicalize().unwrap(), path);
         let meta = fs::symlink_metadata(&path).unwrap();
         assert!(meta.is_file() && meta.len() <= 2 * 1024 * 1024);
-        let bytes = fs::read(&path).unwrap();
-        assert_eq!(bytes.len() as u64, meta.len());
-        members.push(json!({"path":name,"bytes":bytes.len(),"sha256":source_digest(&bytes)}));
+        let actual = fs::read(&path).unwrap();
+        assert_eq!(actual.len() as u64, meta.len());
+        let bytes = if name == CHAPTER { chapter.unwrap_or(&actual) } else { &actual };
+        assert!(bytes.len() <= 2 * 1024 * 1024);
+        members.push(json!({"path":name,"bytes":bytes.len(),"sha256":source_digest(bytes)}));
     }
     source_digest(&serde_json::to_vec(&members).unwrap())
+}
+
+fn pilot_source_sha(fixture: &Synthetic) -> String {
+    pilot_source_sha_with_chapter(fixture, None)
 }
 
 fn pilot_pdf_sha(path: &Path) -> String {
@@ -296,6 +302,14 @@ fn pilot_pdf_sha(path: &Path) -> String {
     let bytes = fs::read(path).unwrap();
     assert_eq!(bytes.len() as u64, meta.len());
     source_digest(&bytes)
+}
+
+fn pilot_current_pdf(app: &PhoTypesetApp) -> (PathBuf, u64, String, String) {
+    assert!(app.pending_pdf_load.is_none() && app.pdf_freshness == PdfFreshness::UpToDate && app.loaded_pdf_is_current_file());
+    let path = app.loaded_pdf.as_ref().unwrap();
+    let fingerprint = app.session.pdf_source_fingerprint().unwrap();
+    assert_eq!(app.pdf_fingerprint.as_ref(), Some(&fingerprint));
+    (path.clone(), app.pdf.display_generation(), fingerprint, pilot_pdf_sha(path))
 }
 
 fn pilot_run_id(fixture: &Synthetic) -> String {
@@ -314,8 +328,12 @@ fn pilot_toolchain_sha(toolchain: &Toolchain) -> String {
     source_digest(&serde_json::to_vec(&tools).unwrap())
 }
 
-fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&str>, app: &PhoTypesetApp, pilot: bool) {
-    let candidate_before = pilot.then(|| pilot_source_sha(fixture));
+fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&str>, app: &PhoTypesetApp, expected_source: Option<&str>) {
+    let pilot = expected_source.is_some();
+    let candidate_before = pilot.then(|| {
+        assert_eq!(pilot_source_sha(fixture), expected_source.unwrap());
+        pilot_current_pdf(app)
+    });
     let clean = generate(run);
     assert_eq!(fixture.manifest_sha, clean.manifest_sha);
     if let Some(text) = edit {
@@ -323,11 +341,14 @@ fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&s
     }
     let project = pho_typeset_project::Project::open(&clean.project).unwrap();
     let plan = pho_typeset_build::plan_trusted(&project, toolchain, Some(pho_typeset_project::Engine::Latexmk)).unwrap();
-    let before = pilot.then(|| pilot_source_sha(&clean));
+    let before = pilot.then(|| {
+        let source = pilot_source_sha(&clean);
+        assert_eq!(source, expected_source.unwrap());
+        source
+    });
     let result = run_clean(&plan);
     assert!(result.success && result.pdf_ready && !result.cancelled);
     let candidate = app.loaded_pdf.as_ref().unwrap();
-    let candidate_pdf_before = pilot.then(|| pilot_pdf_sha(candidate));
     let clean_pdf_before = pilot.then(|| pilot_pdf_sha(&plan.pdf_path));
     let expected = pdf_text(&plan.pdf_path);
     let actual = pdf_text(candidate);
@@ -345,12 +366,12 @@ fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&s
         // Keep candidate and clean identities separate. Actual source-byte
         // digests cover this fixed fixture only; app freshness is distinct.
         let source = pilot_source_sha(fixture);
-        assert_eq!(candidate_before.as_ref(), Some(&source));
+        assert_eq!(source, expected_source.unwrap());
         assert_eq!(before.as_ref(), Some(&source));
         assert_eq!(pilot_source_sha(&clean), source);
-        let candidate_pdf = pilot_pdf_sha(candidate);
+        let current = pilot_current_pdf(app);
+        assert_eq!(candidate_before.as_ref(), Some(&current));
         let clean_pdf = pilot_pdf_sha(&plan.pdf_path);
-        assert_eq!(candidate_pdf_before.as_ref(), Some(&candidate_pdf));
         assert_eq!(clean_pdf_before.as_ref(), Some(&clean_pdf));
         assert_eq!(result.exit_code, Some(0));
         assert!(actual.len() <= 64 * 1024 && expected.len() <= 64 * 1024);
@@ -364,8 +385,8 @@ fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&s
                 "schema":1,"scope":"text_only_not_qualified","state":state,
                 "build_sha":run.sha,"fixture_sha":fixture.manifest_sha,"toolchain_sha":pilot_toolchain_sha(toolchain),
                 "config_sha":source_digest(&fs::read(fixture.project.join("pho-typeset.toml")).unwrap()),
-                "candidate":{"run_id":candidate_id,"source_sha":source,"pdf_sha":candidate_pdf,
-                    "generation":app.pdf.display_generation(),"app_fingerprint_sha":source_digest(app.session.pdf_source_fingerprint().unwrap().as_bytes()),
+                "candidate":{"run_id":candidate_id,"source_sha":source,"pdf_sha":current.3,
+                    "generation":current.1,"app_fingerprint_sha":source_digest(current.2.as_bytes()),
                     "pages":app.pdf.page_count(),"text_sha":source_digest(actual.as_bytes()),"text":actual},
                 "clean":{"run_id":clean_id,"source_sha":pilot_source_sha(&clean),"pdf_sha":clean_pdf,
                     "exit":result.exit_code,"pages":PAGES,"text_sha":source_digest(expected.as_bytes()),"text":expected},
@@ -399,6 +420,7 @@ fn run_external_latex(pilot: bool) {
     let run = preflight(if pilot { PILOT_TEXT_ACK } else { ACK });
     assert!(Command::new("pdftotext").arg("-v").output().is_ok_and(|output| output.status.success()), "pdftotext must already be installed");
     let fixture = generate(&run);
+    let cold_source = pilot.then(|| pilot_source_sha(&fixture));
     let mut harness = app_harness(&fixture);
     let toolchain = harness.state_mut().session.toolchain().clone();
     let version = toolchain.latexmk.as_ref().expect("latexmk is not installed; do not install automatically").version.clone();
@@ -407,10 +429,13 @@ fn run_external_latex(pilot: bool) {
     let ctx = harness.ctx.clone();
     assert!(harness.state().command_enabled(palette::Command::Compile));
     let old = harness.state().pdf.display_generation();
+    if let Some(expected) = cold_source.as_ref() {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+    }
     let start = Instant::now();
     harness.state_mut().run_command(&ctx, palette::Command::Compile);
     let cold = wait_for_preview(&mut harness, start, old, None);
-    oracle(&run, &fixture, &toolchain, None, harness.state(), pilot);
+    oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref());
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "cold", cold);
     }
@@ -420,16 +445,23 @@ fn run_external_latex(pilot: bool) {
     let byte = edited.find(EDIT).unwrap() + EDIT.len();
     let offset = edited[..byte].chars().count();
     edited.insert(byte, 'Z');
+    let warm_source = cold_source.as_ref().map(|expected| {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+        pilot_source_sha_with_chapter(&fixture, Some(edited.as_bytes()))
+    });
     harness.state_mut().session.open_file(&path).unwrap();
     step(&mut harness);
     let old = harness.state().pdf.display_generation();
     harness.state_mut().autosave = true;
     harness.state_mut().build_on_save = true;
+    if let Some(expected) = cold_source.as_ref() {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+    }
     let start = Instant::now();
     harness.state_mut().session.execute("file.insert", &json!({"offset":offset,"text":"Z"})).unwrap();
     let warm = wait_for_preview(&mut harness, start, old, Some((&path, edited.as_bytes())));
     assert_eq!(fs::read(&path).unwrap(), edited.as_bytes());
-    oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), pilot);
+    oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref());
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "warm", warm);
     }
