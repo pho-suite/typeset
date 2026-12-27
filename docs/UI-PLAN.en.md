@@ -1665,6 +1665,8 @@ or replace existing compiler/trust rules.
 
 ## 10. Progress log
 
+Current merged scope after PR127 and separate native/benchmark acceptance: [roadmap status](ROADMAP-STATUS.en.md). Historical progress entries below retain their original tested source.
+
 Recorded in time order, to know why the code looks as it does. Parts still true moved into
 [DESIGN-SYSTEM.en.md](DESIGN-SYSTEM.en.md) and [ARCHITECTURE.en.md](ARCHITECTURE.en.md).
 

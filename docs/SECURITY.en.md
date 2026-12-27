@@ -569,6 +569,8 @@ to test. The workflow is in [SECURE-SDLC.en.md](SECURE-SDLC.en.md); report secur
 
 ## 5. Known gaps to improve (from the 2026-12-17 review)
 
+Current narrow controls since this audit: FAC1 request-bound publication/source-attempt retirement and accepted PDF/SyncTeX identity (#114–125) and FAC2 same-generation raster authority (#116/#123) are merged. These do not establish compiler-wide attestation, cross-process CAS or blanket closure of the legacy gaps below. FAC0 test-only preparation (#126/127) grants no tool authority: actual capture/benchmark NOT_RUN, default strict UID0 guard unchanged. See [current roadmap audit](ROADMAP-STATUS.en.md).
+
 The items below do not yet meet the invariants in §3 and need a regression test when fixed:
 
 The Unicode completion range issue is addressed by the focused R2 control and regressions

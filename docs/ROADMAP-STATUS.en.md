@@ -2,6 +2,76 @@
 
 [Tiếng Việt](ROADMAP-STATUS.vi.md) · [UI plan](UI-PLAN.en.md) · [Security](SECURITY.en.md) · [AI plan](AI-PLAN.en.md) · [Visual roadmap](OVERLEAF-UX-ROADMAP.en.md) · [Feature roadmap](OVERLEAF-FEATURE-ROADMAP.en.md) · [M0 ledger](OVERLEAF-MENU-LEDGER.en.md)
 
+## Current acceptance audit (27 December 2026)
+
+Audited product main `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PRs #81–127 below are merged, not proposed. The final exact reviewed PR127 head `456394044d79780a334ffd90ca3a7a83fc3469b9` has the identical tree: full local gate 1,353 ordinary Rust passes + 2 nested F01 child passes, 0 failures, 41 ignored; fmt/strict/MSRV/deny and both official CI jobs passed. Its separate focused gate passed 18 Rust + 47 pure Python tests (65), including no-run compilation; those are not native or actual FAC0 execution. Previous scoped gates and logs remain historical evidence.
+
+| Scope | Current decision and limit |
+|---|---|
+| UI/UX | VUX4–6/M2/Word Count/Layout/About synthetic routes and evidence delivered. Keep logo-violet/lavender, rounded separate panes and **Code / Visual**. No page-perfect general WYSIWYG, exact Overleaf visual or native QA claim. |
+| Features | FP2 regex Find, FP3a saved-source Copy, FP3b preserve-only fresh staging; FP4 checked simple table/caption/image/equation actions with Undo (unsupported → Code); FP5 explicit labels, FP6 exact Preview Send and reviewed A5 Apply/Undo, FP7a fullscreen Presenter. No new automatic network, general editable TeX tree or cloud collaboration. |
+| Export | #111 removed Markdown/HTML/DOCX from the active roadmap, **not deferred**. PDF, source ZIP and Presenter stay in scope; #125 in-project new ZIP allowed, existing in-project destination refused; outside behavior unchanged. Extra secondary native viewer remains optional R3. |
+| Fast Auto Compile | FAC1 request-bound publication, Save/source-attempt retirement and accepted artifact/SyncTeX identity through #124/#125; FAC2 visible-first render and exact-scale texture reuse within the same generation #116/#123. Not compiler-wide atomic attestation or cross-generation cache; no speed claim. |
+| FAC0 | #101 historical 3-page smoke, #119 matrix protocol, #126/#127 checked snapshot and synchronous capture handoff/pure parser/supervisor. Actual new pilot capture, complete six-check oracle, 100/200/300 page counts, 20 qualified phase observations per cell (60 cold/warm pairs total), p50/p95/CPU/RSS/disk/native display **NOT_RUN**. Trusted tool/namespace execution channel could not be proven in current isolation. Separate pure metadata-verifier checkpoint (54/54 synthetic) is private, unmerged and does not grant authority. Existing strict UID0 tool-owner guard unchanged. |
+| FAC3–5 | FAC3 R0 #118 establishes a logical counterexample, not real same-engine equivalence. Keep fresh external full-document fallback; no production incremental cache. Long-lived Typst/retex evaluation (FAC4) and optional current-page provisional preview (FAC5) are conditional, not shipped or a page-only/full-output promise. |
+| Native release | Linux candidate package static verification passed (details below); staged read-only CLI smoke passed, real GUI/native Linux acceptance not established. Windows/macOS native QA **NOT_RUN**. W01–08, QA-01/02 (P0), QA-03 (P1), real IME/AT/WM/DPI, crash/recovery and actual filesystem/PDF export remain separate. Synthetic/CI/package-static is not a release sign-off. |
+
+**Linux package candidate (static verification only, 27 December 2026):** source `48f58bca2685a868be95f7cc35268fcd7bd6ce95` and tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`; Debian package version 0.1.0 amd64, 35,739,060 bytes, SHA-256 `5c58dce693054b10ec2c71817005a286266d81979e3da7b232de7d5b1054e85c`. Both payloads are ELF64 x86-64 and require at most GLIBC 2.39; GUI SHA-256 `77d45899706c55d957d426c74d3ed8dcf3e797d958cc7c35d54efc58474b0d87`, CLI `aa56f33ce9b274344f70a0fce059e4b84f47e4edb635d922f0a007880d541ca2`. All 13 declared dependencies, desktop entry, icon and five licence files were checked; the original multiarch verifier failure is retained, corrected verifier exit 0 independently reviewed. Installed binary hashes unchanged. Staged read-only CLI smoke of that exact payload hash passed: `--version`, `--help` and synthetic bibliography JSON from both folder (`--main main.tex`) and file. All four commands exit 0, empty stderr; folder/file return the same source-defined one-entry book JSON without issues. Fixture and original installation unchanged; actual raw/outer/post status 0, receipt manifest SHA-256 `15c2268b42f2c5f934c59a34c051e92c03e250e23a7e6a87df2000ef9135c063`. No GUI launch, installation, rollback, published release, compiler exercise, native GUI/IME/AT/WM acceptance or benchmark evidence.
+
+### Merged change ledger (PR81–127)
+
+| PR | Main commit | Scope |
+|---|---|---|
+| [#81](https://github.com/pho-suite/typeset/pull/81) | `bc7ec55` | Typeset: reconcile bilingual UI roadmap with merged PR62–80 |
+| [#82](https://github.com/pho-suite/typeset/pull/82) | `51276b3` | Typeset: establish Review pane interactions and visual baseline |
+| [#83](https://github.com/pho-suite/typeset/pull/83) | `425bb7d` | Typeset: establish History comparison and visual baseline |
+| [#84](https://github.com/pho-suite/typeset/pull/84) | `57175a6` | Typeset: cancel focused History label on Escape |
+| [#85](https://github.com/pho-suite/typeset/pull/85) | `921492c` | Typeset: establish Project Search interaction and visual baseline |
+| [#86](https://github.com/pho-suite/typeset/pull/86) | `2a415ab` | Typeset: preserve editor focus after Project Search pointer navigation |
+| [#87](https://github.com/pho-suite/typeset/pull/87) | `c755752` | Typeset: distinguish dirty edits from external file conflicts (R2) |
+| [#88](https://github.com/pho-suite/typeset/pull/88) | `0a1c6ef` | Typeset: establish Settings dialog interaction and visual baseline |
+| [#89](https://github.com/pho-suite/typeset/pull/89) | `6241517` | Typeset: fit Settings controls in compact windows |
+| [#90](https://github.com/pho-suite/typeset/pull/90) | `b21800c` | Typeset: establish Log and PDF guarded interaction baseline |
+| [#91](https://github.com/pho-suite/typeset/pull/91) | `16259d3` | Typeset: disable Copy when the raw compile log is empty |
+| [#92](https://github.com/pho-suite/typeset/pull/92) | `1ffb3b2` | Typeset: M2 synthetic command and route verification |
+| [#93](https://github.com/pho-suite/typeset/pull/93) | `95776f0` | Typeset: VUX6 final synthetic workspace and PDF QA |
+| [#94](https://github.com/pho-suite/typeset/pull/94) | `ecad4cc` | Typeset: isolate repeated Word Count measuring widget IDs |
+| [#95](https://github.com/pho-suite/typeset/pull/95) | `5a5575b` | Typeset: restore Layout opener focus on Escape |
+| [#96](https://github.com/pho-suite/typeset/pull/96) | `2375095` | Typeset: isolate repeated About measuring widget IDs |
+| [#97](https://github.com/pho-suite/typeset/pull/97) | `13bf303` | Typeset: bounded regex project search (FP2 R2) |
+| [#98](https://github.com/pho-suite/typeset/pull/98) | `938d799` | Docs: Fast Auto Compile and Current Page Preview roadmap (FP3c R0) |
+| [#99](https://github.com/pho-suite/typeset/pull/99) | `6527292` | Build: preserve unverified staging and document fresh compile (FP3b R2) |
+| [#100](https://github.com/pho-suite/typeset/pull/100) | `0dedd95` | Typeset: copy saved project sources safely (FP3a) |
+| [#101](https://github.com/pho-suite/typeset/pull/101) | `80bc2c2` | Typeset: add FAC-0 synthetic benchmark harness and smoke baseline |
+| [#102](https://github.com/pho-suite/typeset/pull/102) | `5ef3b68` | Typeset: harden existing Table cells edit and Undo boundary (FP4a-0) |
+| [#103](https://github.com/pho-suite/typeset/pull/103) | `e39c279` | Typeset: add scoped Visual Table cells action (FP4a-1) |
+| [#104](https://github.com/pho-suite/typeset/pull/104) | `4b7f467` | Typeset: checked existing figure captions in Visual (FP4b1) |
+| [#105](https://github.com/pho-suite/typeset/pull/105) | `4d34299` | FP4b2-R2a: read exact indexed figure thumbnails through retained pins (Linux) |
+| [#106](https://github.com/pho-suite/typeset/pull/106) | `449fe73` | FP4b2: checked Visual Change Image with safe Undo |
+| [#107](https://github.com/pho-suite/typeset/pull/107) | `519fce4` | FP4c: checked Visual simple equation edits with source-only Undo |
+| [#108](https://github.com/pho-suite/typeset/pull/108) | `a215505` | Typeset: clarify existing reference labels and empty bibliography states |
+| [#109](https://github.com/pho-suite/typeset/pull/109) | `29ce2c3` | Typeset: clarify local Git metadata and explicit network operation labels |
+| [#110](https://github.com/pho-suite/typeset/pull/110) | `39878d8` | FP6: bind AI Preview Send to exact one-shot consent |
+| [#111](https://github.com/pho-suite/typeset/pull/111) | `f519b47` | docs: remove rich export proposal from Typeset roadmap |
+| [#112](https://github.com/pho-suite/typeset/pull/112) | `f6d4ac8` | AI: bind reviewed multi-file proposals to atomic Apply/Undo |
+| [#113](https://github.com/pho-suite/typeset/pull/113) | `d9c521e` | Presenter: bind fullscreen window to accepted project/PDF lifecycle |
+| [#114](https://github.com/pho-suite/typeset/pull/114) | `8d1eec5` | Bind Session build artifact publication to the active request (FAC1a) |
+| [#115](https://github.com/pho-suite/typeset/pull/115) | `6a8c361` | FAC1b1: consume an exact verified Save event before auto compile |
+| [#116](https://github.com/pho-suite/typeset/pull/116) | `cadaea6` | FAC2a: prioritize visible PDF rasters and reject obsolete render work |
+| [#117](https://github.com/pho-suite/typeset/pull/117) | `3216f00` | FAC1b2a: retire pending builds after ordinary checked source writes |
+| [#118](https://github.com/pho-suite/typeset/pull/118) | `cbaa6a3` | FAC3 R0: document clean-build equivalence and test a cache counterexample |
+| [#119](https://github.com/pho-suite/typeset/pull/119) | `371d601` | FAC0: add planned benchmark evidence protocol foundation |
+| [#120](https://github.com/pho-suite/typeset/pull/120) | `92870a3` | FAC1b2b1: retire stale builds after checked Reference and History source attempts |
+| [#121](https://github.com/pho-suite/typeset/pull/121) | `e80a77d` | FAC1b2: retire obsolete compile owners after known source file attempts |
+| [#122](https://github.com/pho-suite/typeset/pull/122) | `e5c3020` | FAC1b3: bind PDF freshness evidence to the accepted build request |
+| [#123](https://github.com/pho-suite/typeset/pull/123) | `fe9f071` | FAC2b: retain adopted exact-scale PDF textures within a generation |
+| [#124](https://github.com/pho-suite/typeset/pull/124) | `e8cccac` | F01 phase 2: bind accepted PDF and SyncTeX artifact identity |
+| [#125](https://github.com/pho-suite/typeset/pull/125) | `7bdec3e` | FAC1b2 B4: safe archive import and ZIP publication |
+| [#126](https://github.com/pho-suite/typeset/pull/126) | `3af6d70` | FAC0 P0/P1a: checked snapshot handoff and partial PDF oracle preparation |
+| [#127](https://github.com/pho-suite/typeset/pull/127) | `48f58bc` | FAC0 P1a: bounded capture handoff and pure supervisor validation |
+
+## Historical audit through PR80 (retained; superseded by current audit above)
+
 **As of the audited main:** `e30e678de4f27cbe647efb059b8cedfb863db473` (25 December 2026, PR22–80). R0 status index, not a live PR query, new implementation, release sign-off or authorization for future changes. The earlier PR22–59 audit was on `50a831a5076cac040ee41ad067fb4ee72afa617c` (24 December); historical source/evidence logs below retain their original provenance.
 
 ## 1. Delivered on main

@@ -134,9 +134,9 @@ thước thật, không viết lại command. Splitter mảnh có vùng kéo/res
 | VUX-1 palette + button | P1 R1 | **Merge PR63** (`2e51427`); pin ngữ nghĩa tím/lavender/neutral logo riêng Typeset, primary/split/outline/ghost/toggle/segmented, contrast/focus/disabled. [Bằng chứng thật](VUX1-STYLE-EVIDENCE.vi.md): 9 focused, 24+32 đối chiếu, tám phép so ảnh thường; owner đã review palette. Không đổi dependency chung/logo. |
 | VUX-2 editor chrome, density | P1 R1 | **R1 theo phạm vi đã merge:** [2a](VUX2A-REFINED.vi.md) PR66 giữ pane bo góc tách biệt, rail/palette, chỉ nối hai nét rule (48 cặp, không đổi golden); toolbar thích ứng [2b1](VUX2B1-TOOLBAR.vi.md) PR71, [Heading/More 2b2](VUX2B2-POPUPS.vi.md) PR73, compact PDF Find 2c1 PR70, [PDF Zoom 2c2](VUX2C2-PDF-ZOOM.vi.md) PR78 (28/28 trả focus Escape, 36 cặp ảnh). Giữ Code/Visual, split/focus/titlebar, dirty close, bàn phím/source. Insert rộng thêm/breadcrumb tùy chọn, I/O chậm/performance/native QA riêng; không đổi semantics stale Export. |
 | VUX-3 dashboard | P1 R1 | [Baseline PR79](VUX0B-DASHBOARD.vi.md) đã merge. **Sửa nhãn/layout CTA lúc rỗng [VUX-3a](VUX3A-DASHBOARD-CTA.vi.md) hẹp đã duyệt merge PR80** (`e30e678`): 24 shell/2 component hẹp, 32 PNG đối chiếu, 22 test snapshot thường, không đổi golden; giữ control cũ, geometry có dữ liệu và guard. Giữ table/header/nav/tag/card lúc có dữ liệu, semantics registry. Redesign rộng hay mutation metadata phải tách phạm vi; không suy từ CTA rỗng đã đo. |
-| VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | **Còn mở, duyệt phạm vi riêng.** Panel hierarchy, line/tab/timeline/diff, separator/selection shortcut, scroll/overflow. Gom menu root M1b đã merge PR75/76; không làm style trùng. Chụp state synthetic có guard hiện tại, giữ stale generation, Accept/Reject/Undo/Restore, không đổi format portable. |
-| VUX-5 Settings, PDF/Logs | P1 R1 visual, R2 nếu đổi hành vi | **Còn mở, duyệt phạm vi riêng.** Nhóm field/tab/toggle/scroll/footer, log và toolbar PDF/count/back/affordance; compact Find/Zoom đã sửa trong VUX-2. Giữ F07 trust build, warning, Stop/freshness, receipt-first/no-clobber export, guard canceled-stale. |
-| VUX-6 QA và evidence | P0/P1 R0 | **Còn mở.** Render đối chiếu ma trận synthetic rộng hơn, kiểm đường vào M2, gate đúng source và native QA W01–08, QA-01/02/03 gồm trợ năng/IME/window manager. Đối chiếu cùng state/content/capture area; không nói 1:1/native từ headless. Package và performance thật tách riêng. |
+| VUX-4 Search, Review, History + menu | P1 R1 visual, R2 nếu đổi hành vi | **Đã giao synthetic theo phạm vi (#82–86):** Review, History, Search và sửa Escape/focus. Giữ guard; native còn mở. |
+| VUX-5 Settings, PDF/Logs | P1 R1 visual, R2 nếu đổi hành vi | **Đã giao synthetic theo phạm vi (#88–91):** Settings hẹp, Log/PDF có guard và Copy log rỗng bị tắt. QA native/output thật riêng. |
+| VUX-6 QA và evidence | P0/P1 R0 | **Đã giao synthetic (#92–96):** Ma trận M2, VUX6, sửa Word Count/Layout/About. W01–08, QA-01/02/03 native và hiệu năng thực còn mở. |
 
 **Phần toolbar editor thích ứng VUX-2b1 (ghi nhận triển khai R1 lịch sử, nay PR71):** thay ngưỡng rộng đo sau
 Undo/Redo bằng ngân sách điểm logic xác định từ đo icon, mặt menu Heading và switch Code|Visual
@@ -162,6 +162,8 @@ copy riêng từng file. Candidate đúng sau rebase PR69 pass 22/22 snapshot th
 Người dùng yêu cầu roadmap, không mặc nhiên duyệt feature R2/R3 mới. Backend/dependency/
 shared-theme rev, PDF cửa sổ phụ, account/network, AI auto-send, đổi semantics ghi source hay
 field settings/registry mới phải scope và xin duyệt riêng. P3 tùy chọn giữ trong UI-PLAN.
+
+Xem [kiểm kê roadmap](ROADMAP-STATUS.vi.md) về triển khai hiện tại và gate native riêng.
 
 ## 5. Nghiệm thu và rubric review
 
