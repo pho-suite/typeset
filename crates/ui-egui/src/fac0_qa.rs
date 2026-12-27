@@ -14,6 +14,31 @@ use std::{
 };
 
 const ACK: &str = "approved-synthetic-offline-smoke-v1";
+const PILOT_TEXT_ACK: &str = "approved-synthetic-offline-pilot-text-v1";
+#[cfg(target_os = "linux")]
+const PILOT_LAYOUT_ACK: &str = "approved-synthetic-offline-pilot-layout-snapshot-v1";
+#[cfg(target_os = "linux")]
+#[path = "fac0_layout_snapshot/mod.rs"]
+mod layout_snapshot;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PilotMode {
+    Smoke,
+    Text,
+    #[cfg(target_os = "linux")]
+    LayoutSnapshot,
+}
+impl PilotMode {
+    fn ack(self) -> &'static str {
+        match self {
+            Self::Smoke => ACK,
+            Self::Text => PILOT_TEXT_ACK,
+            #[cfg(target_os = "linux")]
+            Self::LayoutSnapshot => PILOT_LAYOUT_ACK,
+        }
+    }
+}
+
 const POLL: Duration = Duration::from_millis(20);
 const LIMIT: Duration = Duration::from_secs(120);
 const PAGES: usize = 3;
@@ -30,13 +55,15 @@ fn is_sha(text: &str, size: usize) -> bool {
 
 struct Run {
     target: PathBuf,
+    #[cfg(target_os = "linux")]
+    layout_private: Option<layout_snapshot::FixedDir>,
     checkout: PathBuf,
     sha: String,
     machine: String,
 }
 
-fn preflight() -> Run {
-    assert_eq!(required("FAC0_RUN"), ACK);
+fn preflight(ack: &str) -> Run {
+    assert_eq!(required("FAC0_RUN"), ack);
     // The benchmark baseline must not include the retired sibling sweep. This
     // test-only source check blocks smoke on the pre-FP3b branch; it grants no
     // trust, and never substitutes for reviewing/running the integrated main.
@@ -64,7 +91,15 @@ fn preflight() -> Run {
     assert!(is_sha(&sha, 40));
     let machine = required("FAC0_MACHINE");
     assert!(!machine.is_empty() && machine.len() <= 200 && !machine.contains(['\n', '\r']));
-    Run { target, checkout, sha, machine }
+    Run {
+        target,
+        #[cfg(target_os = "linux")]
+        layout_private: (ack == PILOT_LAYOUT_ACK)
+            .then(|| layout_snapshot::pin_private_root(&private).unwrap_or_else(|error| panic!("layout private root: {error}"))),
+        checkout,
+        sha,
+        machine,
+    }
 }
 
 struct Synthetic {
@@ -272,7 +307,71 @@ fn pdf_text(path: &Path) -> String {
     text
 }
 
-fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&str>, app: &PhoTypesetApp) {
+// Test-only exact byte identity for the six fixed generated source files.
+// This is not a compiler-wide dependency proof or a user-project scanner.
+fn pilot_source_sha_with_chapter(fixture: &Synthetic, chapter: Option<&[u8]>) -> String {
+    let mut members = Vec::new();
+    for name in ["chapters/ch001.tex", "images/grid.png", "main.tex", "pho-typeset.toml", "refs.bib", "shared.tex"] {
+        let path = fixture.project.join(name);
+        assert_eq!(path.canonicalize().unwrap(), path);
+        let meta = fs::symlink_metadata(&path).unwrap();
+        assert!(meta.is_file() && meta.len() <= 2 * 1024 * 1024);
+        let actual = fs::read(&path).unwrap();
+        assert_eq!(actual.len() as u64, meta.len());
+        let bytes = if name == CHAPTER { chapter.unwrap_or(&actual) } else { &actual };
+        assert!(bytes.len() <= 2 * 1024 * 1024);
+        members.push(json!({"path":name,"bytes":bytes.len(),"sha256":source_digest(bytes)}));
+    }
+    source_digest(&serde_json::to_vec(&members).unwrap())
+}
+
+fn pilot_source_sha(fixture: &Synthetic) -> String {
+    pilot_source_sha_with_chapter(fixture, None)
+}
+
+fn pilot_pdf_sha(path: &Path) -> String {
+    assert_eq!(path.canonicalize().unwrap(), path);
+    let meta = fs::symlink_metadata(path).unwrap();
+    assert!(meta.is_file() && meta.len() <= 8 * 1024 * 1024);
+    let bytes = fs::read(path).unwrap();
+    assert_eq!(bytes.len() as u64, meta.len());
+    source_digest(&bytes)
+}
+
+fn pilot_current_pdf(app: &PhoTypesetApp) -> (PathBuf, u64, String, String, u64) {
+    assert!(app.pending_pdf_load.is_none() && app.pdf_freshness == PdfFreshness::UpToDate && app.loaded_pdf_is_current_file());
+    let path = app.loaded_pdf.as_ref().unwrap();
+    let fingerprint = app.session.pdf_source_fingerprint().unwrap();
+    // F01 installs this typed receipt only with the accepted raster generation.
+    // Do not manufacture freshness from the independent current source scan.
+    let (build_id, evidence) = app.pdf_input_evidence.as_ref().unwrap();
+    assert!(app.pdf_session_built && *build_id != 0);
+    assert_eq!(evidence, &BuildInputEvidence::Complete(fingerprint.clone()));
+    (path.clone(), app.pdf.display_generation(), fingerprint, pilot_pdf_sha(path), *build_id)
+}
+
+fn pilot_run_id(fixture: &Synthetic) -> String {
+    source_digest(fixture.parent.file_name().unwrap().to_str().unwrap().as_bytes())
+}
+
+fn pilot_toolchain_sha(toolchain: &Toolchain) -> String {
+    let tools: Vec<_> = [&toolchain.latexmk, &toolchain.pdflatex, &toolchain.bibtex]
+        .into_iter()
+        .map(|tool| {
+            let tool = tool.as_ref().expect("pilot tools must already be installed");
+            assert!(!tool.version.is_empty());
+            json!({"path":tool.path,"version":tool.version})
+        })
+        .collect();
+    source_digest(&serde_json::to_vec(&tools).unwrap())
+}
+
+fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&str>, app: &PhoTypesetApp, expected_source: Option<&str>) {
+    let pilot = expected_source.is_some();
+    let candidate_before = pilot.then(|| {
+        assert_eq!(pilot_source_sha(fixture), expected_source.unwrap());
+        pilot_current_pdf(app)
+    });
     let clean = generate(run);
     assert_eq!(fixture.manifest_sha, clean.manifest_sha);
     if let Some(text) = edit {
@@ -280,11 +379,18 @@ fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&s
     }
     let project = pho_typeset_project::Project::open(&clean.project).unwrap();
     let plan = pho_typeset_build::plan_trusted(&project, toolchain, Some(pho_typeset_project::Engine::Latexmk)).unwrap();
+    let before = pilot.then(|| {
+        let source = pilot_source_sha(&clean);
+        assert_eq!(source, expected_source.unwrap());
+        source
+    });
     let result = run_clean(&plan);
     assert!(result.success && result.pdf_ready && !result.cancelled);
     let candidate = app.loaded_pdf.as_ref().unwrap();
+    let clean_pdf_before = pilot.then(|| pilot_pdf_sha(&plan.pdf_path));
     let expected = pdf_text(&plan.pdf_path);
-    assert_eq!(pdf_text(candidate), expected, "clean same-engine per-page text differs");
+    let actual = pdf_text(candidate);
+    assert_eq!(actual, expected, "clean same-engine per-page text differs");
     if edit.is_some() {
         assert!(expected.contains("FAC-EDIT-ALPHAZ"), "accepted page must contain the warm edit");
     }
@@ -294,6 +400,39 @@ fn oracle(run: &Run, fixture: &Synthetic, toolchain: &Toolchain, edit: Option<&s
     assert!(app.session.diagnostics().iter().all(|d| d.severity != pho_typeset_log::Severity::Error));
     // This smoke is intentionally not full page/link/SyncTeX/diagnostic
     // equivalence, so it never supplies a correctness-qualified matrix row.
+    if pilot {
+        // Keep candidate and clean identities separate. Actual source-byte
+        // digests cover this fixed fixture only; app freshness is distinct.
+        let source = pilot_source_sha(fixture);
+        assert_eq!(source, expected_source.unwrap());
+        assert_eq!(before.as_ref(), Some(&source));
+        assert_eq!(pilot_source_sha(&clean), source);
+        let current = pilot_current_pdf(app);
+        assert_eq!(candidate_before.as_ref(), Some(&current));
+        let clean_pdf = pilot_pdf_sha(&plan.pdf_path);
+        assert_eq!(clean_pdf_before.as_ref(), Some(&clean_pdf));
+        assert_eq!(result.exit_code, Some(0));
+        assert!(actual.len() <= 64 * 1024 && expected.len() <= 64 * 1024);
+        let state = if edit.is_some() { "warm" } else { "cold" };
+        let candidate_id = pilot_run_id(fixture);
+        let clean_id = pilot_run_id(&clean);
+        assert_ne!(candidate_id, clean_id);
+        println!(
+            "FAC0_PILOT_TEXT_RECEIPT {}",
+            json!({
+                "schema":1,"scope":"text_only_not_qualified","state":state,
+                "build_sha":run.sha,"fixture_sha":fixture.manifest_sha,"toolchain_sha":pilot_toolchain_sha(toolchain),
+                "config_sha":source_digest(&fs::read(fixture.project.join("pho-typeset.toml")).unwrap()),
+                "candidate":{"run_id":candidate_id,"source_sha":source,"pdf_sha":current.3,
+                    "generation":current.1,"app_fingerprint_sha":source_digest(current.2.as_bytes()),
+                    "pages":app.pdf.page_count(),"text_sha":source_digest(actual.as_bytes()),"text":actual},
+                "clean":{"run_id":clean_id,"source_sha":pilot_source_sha(&clean),"pdf_sha":clean_pdf,
+                    "exit":result.exit_code,"pages":PAGES,"text_sha":source_digest(expected.as_bytes()),"text":expected},
+                "unverified":["page_boxes","text_positions","page_rasters","link_targets","synctex_anchors","diagnostic_equivalence"],
+                "complete":false,"timing_ms":null
+            })
+        );
+    }
 }
 
 fn emit(run: &Run, fixture: &Synthetic, app: &PhoTypesetApp, version: &str, state: &str, stamp: Stamps) {
@@ -315,12 +454,14 @@ fn emit(run: &Run, fixture: &Synthetic, app: &PhoTypesetApp, version: &str, stat
     );
 }
 
-#[test]
-#[ignore = "explicit approved offline synthetic FAC-0 smoke; launches real compilers, not a normal or CI test"]
-fn fac0_external_latex_smoke() {
-    let run = preflight();
-    assert!(Command::new("pdftotext").arg("-v").output().is_ok_and(|output| output.status.success()), "pdftotext must already be installed");
+fn run_external_latex(mode: PilotMode) {
+    let run = preflight(mode.ack());
+    let pilot = mode != PilotMode::Smoke;
+    if matches!(mode, PilotMode::Smoke | PilotMode::Text) {
+        assert!(Command::new("pdftotext").arg("-v").output().is_ok_and(|output| output.status.success()), "pdftotext must already be installed");
+    }
     let fixture = generate(&run);
+    let cold_source = pilot.then(|| pilot_source_sha(&fixture));
     let mut harness = app_harness(&fixture);
     let toolchain = harness.state_mut().session.toolchain().clone();
     let version = toolchain.latexmk.as_ref().expect("latexmk is not installed; do not install automatically").version.clone();
@@ -329,26 +470,75 @@ fn fac0_external_latex_smoke() {
     let ctx = harness.ctx.clone();
     assert!(harness.state().command_enabled(palette::Command::Compile));
     let old = harness.state().pdf.display_generation();
+    if let Some(expected) = cold_source.as_ref() {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+    }
     let start = Instant::now();
     harness.state_mut().run_command(&ctx, palette::Command::Compile);
     let cold = wait_for_preview(&mut harness, start, old, None);
-    oracle(&run, &fixture, &toolchain, None, harness.state());
-    emit(&run, &fixture, harness.state(), &version, "cold", cold);
+    match mode {
+        PilotMode::Smoke | PilotMode::Text => oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref()),
+        #[cfg(target_os = "linux")]
+        PilotMode::LayoutSnapshot => layout_snapshot::oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref().unwrap())
+            .unwrap_or_else(|error| panic!("layout snapshot cold NOT_RUN: {error}")),
+    }
+    let cold_build_id = pilot.then(|| harness.state().pdf_input_evidence.as_ref().unwrap().0);
+    if !pilot {
+        emit(&run, &fixture, harness.state(), &version, "cold", cold);
+    }
 
     let path = fixture.project.join(CHAPTER);
     let mut edited = fs::read_to_string(&path).unwrap();
     let byte = edited.find(EDIT).unwrap() + EDIT.len();
     let offset = edited[..byte].chars().count();
     edited.insert(byte, 'Z');
+    let warm_source = cold_source.as_ref().map(|expected| {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+        pilot_source_sha_with_chapter(&fixture, Some(edited.as_bytes()))
+    });
     harness.state_mut().session.open_file(&path).unwrap();
     step(&mut harness);
     let old = harness.state().pdf.display_generation();
     harness.state_mut().autosave = true;
     harness.state_mut().build_on_save = true;
+    if let Some(expected) = cold_source.as_ref() {
+        assert_eq!(&pilot_source_sha(&fixture), expected);
+    }
     let start = Instant::now();
     harness.state_mut().session.execute("file.insert", &json!({"offset":offset,"text":"Z"})).unwrap();
     let warm = wait_for_preview(&mut harness, start, old, Some((&path, edited.as_bytes())));
     assert_eq!(fs::read(&path).unwrap(), edited.as_bytes());
-    oracle(&run, &fixture, &toolchain, Some(&edited), harness.state());
-    emit(&run, &fixture, harness.state(), &version, "warm", warm);
+    if let Some(cold_id) = cold_build_id {
+        assert_ne!(harness.state().pdf_input_evidence.as_ref().unwrap().0, cold_id, "warm text receipt must belong to a new accepted build");
+    }
+    match mode {
+        PilotMode::Smoke | PilotMode::Text => oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref()),
+        #[cfg(target_os = "linux")]
+        PilotMode::LayoutSnapshot => {
+            layout_snapshot::oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref().unwrap())
+                .unwrap_or_else(|error| panic!("layout snapshot warm NOT_RUN: {error}"))
+        }
+    }
+    if !pilot {
+        emit(&run, &fixture, harness.state(), &version, "warm", warm);
+    }
+}
+
+#[test]
+#[ignore = "explicit approved offline synthetic FAC-0 smoke; launches real compilers, not a normal or CI test"]
+fn fac0_external_latex_smoke() {
+    run_external_latex(PilotMode::Smoke);
+}
+
+#[test]
+#[ignore = "separately approved offline FAC-0 pilot text receipts; launches real compilers, not a normal or CI test"]
+fn fac0_external_latex_pilot_text_receipts() {
+    run_external_latex(PilotMode::Text);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "separately approved offline FAC-0 layout snapshot only; launches real compilers, no Poppler/capture/benchmark"]
+fn fac0_external_latex_pilot_layout_snapshots() {
+    run_external_latex(PilotMode::LayoutSnapshot);
 }

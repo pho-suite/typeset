@@ -2,6 +2,7 @@
 """Lightweight FAC-0 tests; no compiler, subprocess, or network."""
 import importlib.util
 import contextlib
+import copy
 import hashlib
 import io
 import json
@@ -369,6 +370,199 @@ class PlannedMatrixProtocol(unittest.TestCase):
                     log.symlink_to(outside)
                 with self.assertRaises(ValueError):
                     report.read_planned_matrix_fixture(root, digest)
+
+
+
+class PilotOracleFixtureContract(unittest.TestCase):
+    def setUp(self):
+        self.samples = [row(kind="smoke", outcome="smoke_only", state=state) for state in report.SMOKE_PHASES]
+        self.manifest = {
+            "schema": 1, "identity": {key: self.samples[0][key] for key in report.PILOT_IDENTITY},
+            "fixture_sha": self.samples[0]["fixture_sha"], "candidate_run_id": "1" * 64,
+            "clean_run_ids": {"cold": "2" * 64, "warm": "3" * 64},
+            "config_sha": "4" * 64, "toolchain_sha": "5" * 64, "oracle_version": "synthetic-fixture-v1",
+        }
+        self.receipts = []
+        for sample in self.samples:
+            state = sample["state"]
+            clean_pdf = ("6" if state == "cold" else "7") * 64
+            source = sample["source_fingerprint_sha"]
+            clean_run_id = self.manifest["clean_run_ids"][state]
+            owners = {
+                "candidate": {"role": "candidate", "run_id": self.manifest["candidate_run_id"], "state": state, "source_sha": source, "pdf_sha": sample["pdf_sha"], "generation": sample["display_generation"]},
+                "clean": {"role": "clean", "run_id": clean_run_id, "state": state, "source_sha": source, "pdf_sha": clean_pdf, "generation": None},
+            }
+            checks = {check: {role: {"owner": dict(owner), "bytes": f"synthetic:{state}:{check}".encode()} for role, owner in owners.items()} for check in report.ORACLE_CHECKS}
+            self.receipts.append({"state": state, "clean_run_id": clean_run_id, "clean_exit": 0, "clean_pages": 3, "clean_source_sha": source, "clean_pdf_sha": clean_pdf, "checks": checks, **{key: self.manifest[key] for key in ("config_sha", "toolchain_sha", "oracle_version")}})
+
+    def evaluate(self, manifest=None, samples=None, receipts=None, candidate_exit=0):
+        return report.pilot_oracle_fixture_contract(self.manifest if manifest is None else manifest, self.samples if samples is None else samples, candidate_exit, self.receipts if receipts is None else receipts)
+
+    def test_complete_fixture_has_bound_bytes_but_no_real_claim(self):
+        result = self.evaluate()
+        self.assertTrue(result["metadata_complete"])
+        self.assertFalse(result["complete"])
+        self.assertIsNone(result["timing_ms"])
+        self.assertEqual([p["state"] for p in result["phases"]], ["cold", "warm"])
+        for phase in result["phases"]:
+            self.assertEqual(set(phase["checks"]), set(report.ORACLE_CHECKS))
+            for check, hashes in phase["checks"].items():
+                expected = hashlib.sha256(f'synthetic:{phase["state"]}:{check}'.encode()).hexdigest()
+                self.assertEqual(hashes, {"candidate": expected, "clean": expected})
+
+    def test_missing_unsupported_mismatched_and_oversized_check(self):
+        check = report.ORACLE_CHECKS[0]
+        for mode in ("missing", "extra", "missing_role", "empty", "oversized", "different"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                receipts = copy.deepcopy(self.receipts)
+                checks = receipts[0]["checks"]
+                if mode == "missing":
+                    del checks[check]
+                elif mode == "extra":
+                    checks["unknown"] = checks[check]
+                elif mode == "missing_role":
+                    del checks[check]["clean"]
+                else:
+                    checks[check]["clean"]["bytes"] = {"empty": b"", "oversized": b"x" * (report.PILOT_CHECK_BYTES + 1), "different": b"different"}[mode]
+                self.evaluate(receipts=receipts)
+
+    def test_rejects_stale_cross_phase_and_swapped_comparison_owners(self):
+        check = report.ORACLE_CHECKS[0]
+        for role, key, value in (("candidate", "generation", 1), ("candidate", "source_sha", "c" * 64), ("candidate", "role", "clean"), ("clean", "run_id", "2" * 64), ("clean", "state", "cold"), ("clean", "pdf_sha", "6" * 64)):
+            with self.subTest(role=role, key=key), self.assertRaises(ValueError):
+                receipts = copy.deepcopy(self.receipts)
+                receipts[1]["checks"][check][role]["owner"][key] = value
+                self.evaluate(receipts=receipts)
+        receipts = copy.deepcopy(self.receipts)
+        receipts[0]["checks"][check]["candidate"]["owner"] = receipts[0]["checks"][check]["clean"]["owner"]
+        with self.assertRaises(ValueError):
+            self.evaluate(receipts=receipts)
+
+    def test_rejects_incomplete_pair_config_source_or_failed_exit(self):
+        for manifest in (dict(self.manifest, clean_run_ids={"cold": "1" * 64, "warm": "3" * 64}), dict(self.manifest, config_sha="0" * 64)):
+            with self.assertRaises(ValueError):
+                self.evaluate(manifest=manifest)
+        for key, value in (("clean_pages", 2), ("clean_exit", 1), ("clean_exit", False), ("clean_source_sha", "0" * 64), ("toolchain_sha", "0" * 64), ("oracle_version", "wrong")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.evaluate(receipts=[dict(self.receipts[0], **{key: value}), self.receipts[1]])
+        with self.assertRaises(ValueError):
+            self.evaluate(candidate_exit=124)
+        with self.assertRaises(ValueError):
+            self.evaluate(candidate_exit=False)
+        with self.assertRaises(ValueError):
+            report.pilot_oracle_fixture_contract(self.manifest, None, 0, self.receipts)
+        with self.assertRaises(ValueError):
+            report.pilot_oracle_fixture_contract(self.manifest, self.samples, 0, {"cold": 1, "warm": 2})
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=self.samples[:1])
+        with self.assertRaises(ValueError):
+            self.evaluate(receipts=self.receipts[:1])
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=list(reversed(self.samples)))
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=[self.samples[0], dict(self.samples[1], display_generation=1)])
+
+
+
+class PilotTextReceiptReader(unittest.TestCase):
+    def setUp(self):
+        self.manifest = {"schema": 1, "build_sha": "a" * 40, "fixture_sha": "b" * 64, "toolchain_sha": "c" * 64, "config_sha": "d" * 64,
+                         "expected_source_sha": {"cold": "1" * 64, "warm": "2" * 64}, "expected_text_sha": {}}
+        self.receipts = []
+        for i, state in enumerate(report.SMOKE_PHASES, 1):
+            edit = "FAC-EDIT-ALPHA" + ("Z" if state == "warm" else "")
+            text = f"FAC-PAGE-001 {edit}\fFAC-PAGE-002\fFAC-PAGE-003 Generated Reference\f"
+            sha = hashlib.sha256(text.encode()).hexdigest()
+            self.manifest["expected_text_sha"][state] = sha
+            artifact = {"source_sha": self.manifest["expected_source_sha"][state], "pages": 3, "text": text, "text_sha": sha}
+            self.receipts.append({"schema": 1, "scope": "text_only_not_qualified", "state": state,
+                                  **{k: self.manifest[k] for k in ("build_sha", "fixture_sha", "toolchain_sha", "config_sha")},
+                                  "candidate": {**artifact, "run_id": "e" * 64, "pdf_sha": f"{i + 10:064x}", "generation": i, "app_fingerprint_sha": f"{i + 20:064x}"},
+                                  "clean": {**artifact, "run_id": f"{i + 30:064x}", "pdf_sha": f"{i + 40:064x}", "exit": 0},
+                                  "unverified": list(report.PILOT_TEXT_UNVERIFIED), "complete": False, "timing_ms": None})
+
+    def evidence(self, receipts=None, log=None, status=b"0\n"):
+        if log is None:
+            receipts = self.receipts if receipts is None else receipts
+            log = ("test module::pilot ... " + "\n".join(report.PILOT_TEXT_PREFIX + json.dumps(r) for r in receipts) + "\n").encode()
+        return dict(self.manifest, log_sha=hashlib.sha256(log).hexdigest(), status_sha=hashlib.sha256(status).hexdigest()), log, status
+
+    def test_valid_receipt_pair_remains_partial(self):
+        manifest, log, status = self.evidence()
+        result = report.pilot_text_receipt_report(manifest, log, status)
+        self.assertTrue(result["receipt_pair_verified"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["qualified"], 0)
+        self.assertIsNone(result["timing_ms"])
+        self.assertEqual([r["state"] for r in result["phases"]], ["cold", "warm"])
+        self.assertEqual(result["phases"][1]["text_sha"], manifest["expected_text_sha"]["warm"])
+
+    def test_missing_extra_duplicate_malformed_failed_or_wrong_hash(self):
+        _, valid_log, _ = self.evidence()
+        cases = [self.evidence(receipts=self.receipts[:1]), self.evidence(receipts=self.receipts + self.receipts[:1]),
+                 self.evidence(receipts=list(reversed(self.receipts))), self.evidence(status=b"124\n"),
+                 self.evidence(log=valid_log + b"FAC0_SAMPLE {}\n"),
+                 self.evidence(log=valid_log + b'FAC0_PILOT_TEXT_RECEIPT {"schema":1,"schema":1}\n'),
+                 self.evidence(log=b"FAC0_PILOT_TEXT_RECEIPT invalid\n")]
+        valid = self.evidence()
+        cases.extend([(dict(valid[0], log_sha="0" * 64), valid[1], valid[2]),
+                      (dict(valid[0], status_sha="0" * 64), valid[1], valid[2])])
+        for manifest, log, status in cases:
+            with self.subTest(receipt_count=log.count(report.PILOT_TEXT_PREFIX.encode()), status=status), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(manifest, log, status)
+
+    def test_rejects_wrong_owners_generation_scope_source_and_text(self):
+        for role, key, value in (("candidate", "run_id", "f" * 64), ("clean", "run_id", self.receipts[0]["clean"]["run_id"]),
+                                 ("candidate", "generation", 1), ("candidate", "generation", True),
+                                 ("candidate", "app_fingerprint_sha", self.receipts[0]["candidate"]["app_fingerprint_sha"]),
+                                 ("candidate", "pdf_sha", self.receipts[0]["candidate"]["pdf_sha"]),
+                                 ("clean", "exit", 1), ("clean", "exit", False), ("clean", "source_sha", "0" * 64),
+                                 ("clean", "text_sha", "0" * 64), ("clean", "text", "wrong"), ("clean", "text", "x" * (report.PILOT_CHECK_BYTES + 1))):
+            receipts = copy.deepcopy(self.receipts)
+            receipts[1][role][key] = value
+            with self.subTest(role=role, key=key), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(*self.evidence(receipts=receipts))
+        for key, value in (("complete", True), ("timing_ms", 0), ("unverified", []), ("config_sha", "0" * 64)):
+            receipts = copy.deepcopy(self.receipts)
+            receipts[1][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(*self.evidence(receipts=receipts))
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded pilot reader")
+    def test_actual_three_files_manifest_digest_and_flat_root(self):
+        for mode in ("valid", "missing", "extra", "bad_manifest", "changed_log", "link", "hardlink"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp).resolve()
+                root = parent / "fixture"
+                root.mkdir()
+                manifest, log, status = self.evidence()
+                data = json.dumps(manifest).encode()
+                digest = hashlib.sha256(data).hexdigest()
+                (root / "manifest.json").write_bytes(data)
+                (root / "pilot.log").write_bytes(log)
+                (root / "pilot.exit").write_bytes(status)
+                if mode == "valid":
+                    result = report.read_pilot_text_fixture(root, digest)
+                    self.assertEqual(result["manifest_sha"], digest)
+                    self.assertEqual(result["qualified"], 0)
+                    continue
+                if mode == "missing":
+                    (root / "pilot.exit").unlink()
+                elif mode == "extra":
+                    (root / "extra").write_bytes(b"extra")
+                elif mode == "bad_manifest":
+                    digest = "0" * 64
+                elif mode == "changed_log":
+                    (root / "pilot.log").write_bytes(log + b"changed")
+                else:
+                    outside = parent / "outside"
+                    (root / "pilot.log").rename(outside)
+                    if mode == "link":
+                        (root / "pilot.log").symlink_to(outside)
+                    else:
+                        os.link(outside, root / "pilot.log")
+                with self.assertRaises((ValueError, OSError)):
+                    report.read_pilot_text_fixture(root, digest)
 
 
 class CheckedEvidence(unittest.TestCase):
