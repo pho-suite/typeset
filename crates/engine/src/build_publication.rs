@@ -933,6 +933,80 @@ mod tests {
         assert!(rig.session.take_accepted_build_evidence().is_none());
     }
 
+    // FAC1b3 phase2: characterize the identity handoff after actual
+    // successful product publication. All artifacts are private fixture
+    // markers; no compiler or PDF renderer participates.
+    fn fac1b3_artifact_fixture() -> Rig {
+        let mut rig = Rig::new(false, false);
+        let prepared = rig.prepare(1, true, false, None);
+        rig.handoff(prepared);
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Succeeded);
+        assert!(!rig.session.build_publication_unverified());
+        assert_eq!(rig.session.last_good_pdf(), Some(rig.paths.pdf_path.as_path()));
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"candidate PDF marker");
+        assert_eq!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7).found().unwrap().page, 2);
+        rig
+    }
+
+    #[test]
+    fn fac1b3_artifact_stable_success_preserves_pin_and_sync() {
+        let rig = fac1b3_artifact_fixture();
+        let pin = rig.session.pin_preview_pdf().unwrap().unwrap();
+        assert!(pin.session_built());
+        assert!(pin.verify_intended(&rig.session).is_ok());
+        assert_eq!(pin.read(|| false).unwrap().unwrap(), b"candidate PDF marker");
+        assert_eq!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7).found().unwrap().page, 2);
+        assert!(rig.session.sync_inverse(2, 15.0, 30.0).found().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fac1b3_artifact_changed_pdf_after_publication_refuses_built_pin() {
+        let rig = fac1b3_artifact_fixture();
+        let previous = rig.session.pin_preview_pdf().unwrap().unwrap();
+        // An ordinary replacement of this test's own output, after the
+        // successful stage has been accepted. It is not another build.
+        let mut replacement = tempfile::NamedTempFile::new_in(rig.paths.pdf_path.parent().unwrap()).unwrap();
+        std::io::Write::write_all(&mut replacement, b"later fixture PDF marker").unwrap();
+        replacement.persist(&rig.paths.pdf_path).unwrap();
+        assert_eq!(fs::read(&rig.paths.pdf_path).unwrap(), b"later fixture PDF marker");
+        assert!(previous.verify_project_session(&rig.session).is_ok());
+        assert!(previous.verify_session(&rig.session).is_err());
+        assert!(rig.session.pin_preview_pdf().is_err(), "a changed fixture output must not acquire the accepted build's PDF identity");
+    }
+
+    #[test]
+    fn fac1b3_artifact_changed_sync_after_publication_refuses_lookup_only() {
+        let rig = fac1b3_artifact_fixture();
+        let pin = rig.session.pin_preview_pdf().unwrap().unwrap();
+        let previous_sync = fs::read(&rig.paths.synctex_path).unwrap();
+        let changed_sync = pho_typeset_tex::gzip(OLD_SYNC.as_bytes()).unwrap();
+        assert_ne!(previous_sync, changed_sync);
+        fs::write(&rig.paths.synctex_path, &changed_sync).unwrap();
+        assert_eq!(fs::read(&rig.paths.synctex_path).unwrap(), changed_sync);
+        assert!(pin.verify_intended(&rig.session).is_ok(), "the PDF bytes did not change");
+        assert_eq!(pin.read(|| false).unwrap().unwrap(), b"candidate PDF marker");
+        assert!(
+            matches!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7), crate::SyncResult::IndexMissing),
+            "changed sidecar has no current accepted SyncTeX identity"
+        );
+        assert!(matches!(rig.session.sync_inverse(2, 15.0, 30.0), crate::SyncResult::IndexMissing));
+    }
+
+    #[test]
+    fn fac1b3_artifact_manual_disk_preview_remains_unverified() {
+        let mut rig = Rig::new(false, false);
+        fs::create_dir_all(rig.paths.pdf_path.parent().unwrap()).unwrap();
+        fs::write(&rig.paths.pdf_path, b"manual fixture PDF marker").unwrap();
+        let pin = rig.session.pin_preview_pdf().unwrap().unwrap();
+        assert!(!pin.session_built());
+        assert!(pin.verify_intended(&rig.session).is_ok());
+        assert_eq!(pin.read(|| false).unwrap().unwrap(), b"manual fixture PDF marker");
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        assert!(matches!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7), crate::SyncResult::IndexMissing));
+    }
+
     #[test]
     fn fac1a_redirected_retex_candidate_current_and_stop() {
         let mut rig = Rig::new(false, true);
