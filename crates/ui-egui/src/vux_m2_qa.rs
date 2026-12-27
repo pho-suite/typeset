@@ -108,7 +108,9 @@ impl State {
             // availability is a static code audit, not an executed branch.
             running: false,
             pdf: !matches!(self, Self::Empty | Self::NoPdf),
-            export: !matches!(self, Self::Empty | Self::NoPdf | Self::PendingPdf),
+            // Replaced artifact bytes are not exportable even while the old
+            // painted preview survives a cancelled replacement load.
+            export: !matches!(self, Self::Empty | Self::NoPdf | Self::PendingPdf | Self::StalePdf),
             current_pdf: !matches!(self, Self::Empty | Self::NoPdf | Self::PendingPdf | Self::StalePdf),
             pending: self == Self::PendingPdf,
         }
@@ -230,6 +232,9 @@ fn setup(case: Case, state: State) -> (Fixture, MenuHarness) {
         State::PendingPdf | State::StalePdf => {
             // Existing actual PDF worker pause/cancel test path. This is
             // never a compiler or a fabricated running BuildStatus.
+            let previous = (h.raw.state().pdf.page_count(), h.raw.state().loaded_pdf_fingerprint.clone(), h.raw.state().pdf.display_generation());
+            assert_eq!(previous.0, 1);
+            assert!(previous.1.is_some() && h.raw.state().current_pdf_key().is_some());
             h.raw.state_mut().pdf.pause_load_for_test(true);
             let pdf = super::super::super::synthetic_preview_pdf(2);
             fs::write(f.project.join("main.pdf"), &pdf).unwrap();
@@ -242,6 +247,13 @@ fn setup(case: Case, state: State) -> (Fixture, MenuHarness) {
                 access(&mut h, &target, Action::Click);
                 assert!(h.raw.state().pending_pdf_load.is_none());
                 h.raw.state_mut().pdf.pause_load_for_test(false);
+                h.frames();
+                let app = h.raw.state();
+                assert_eq!(app.pdf.page_count(), previous.0);
+                assert_eq!(app.loaded_pdf_fingerprint, previous.1);
+                assert_eq!(app.pdf.display_generation(), previous.2);
+                assert!(app.loaded_pdf.is_some() && app.pending_pdf_load.is_none());
+                assert!(app.current_pdf_key().is_none() && !app.can_export_preview());
             }
         }
         _ => (),
@@ -566,6 +578,22 @@ fn catalog_matrix() {
                 assert!(h.raw.state_mut().run_command_json(&ctx, "ui.zoom_in").is_err());
                 assert!(h.raw.state_mut().run_command_json(&ctx, "no.such.command").is_err());
                 h.frames();
+            }
+            if state == State::StalePdf {
+                // The typed JSON route rejects before dispatching Export;
+                // unlike stale source with intact bytes, no confirmation or
+                // native picker may be reached for this replaced artifact.
+                assert!(!h.raw.state().command_enabled(C::ExportPdf));
+                assert!(h.raw.state().pending.is_none() && !h.raw.state().dialog_open());
+                let before = tree(f.root.path());
+                let ctx = h.raw.ctx.clone();
+                let refused = h.raw.state_mut().run_command_json(&ctx, &C::ExportPdf.as_json());
+                assert_eq!(refused.unwrap_err(), "command `ui.export_pdf` is not available now");
+                h.frames();
+                assert!(h.raw.state().pending.is_none() && !h.raw.state().dialog_open());
+                assert_eq!(tree(f.root.path()), before, "disabled export must not write fixture output bytes");
+                assert!(h.raw.state().current_pdf_key().is_none() && !h.raw.state().can_export_preview());
+                proof.unchanged(&h, &f, false);
             }
             eprintln!("M2_CATALOG_CHECKED {}", json!({"state":state.name(),"locale":locale,"commands":records.len()}));
             // Compare actual visible legacy alias predicates without

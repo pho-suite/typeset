@@ -137,7 +137,11 @@ impl PreviewFile {
             return Err(invalid());
         }
         self.verify_project_session(session)?;
-        self.verify()
+        self.verify()?;
+        if self.session_built {
+            session.accepted_artifacts.as_ref().ok_or_else(invalid)?.verify_pdf_handle(session, &self.file)?;
+        }
+        Ok(())
     }
 
     /// A candidate must still be the intended artifact of this exact session,
@@ -147,7 +151,7 @@ impl PreviewFile {
         let project = session.project().ok_or_else(invalid)?;
         let intended = match session.last_good_pdf() {
             Some(path) if self.session_built => path.to_owned(),
-            None if !self.session_built => pho_typeset_build::artifact_paths(project).map_err(io::Error::other)?.pdf_path,
+            _ if !self.session_built => pho_typeset_build::artifact_paths(project).map_err(io::Error::other)?.pdf_path,
             _ => return Err(invalid()),
         };
         if intended != self.path {
@@ -193,13 +197,22 @@ impl Session {
     /// output path. No arbitrary PDF path, fallback to a different path on an
     /// unsafe output, or source-file scanning.
     pub fn pin_preview_pdf(&self) -> io::Result<Option<PreviewFile>> {
+        self.pin_preview_pdf_inner(self.last_good_pdf().is_some())
+    }
+
+    /// Explicit disk reload, never a successful-build identity. Only the
+    /// normal output of this checked project may be adopted as Unverified.
+    pub fn pin_unverified_disk_preview_pdf(&self) -> io::Result<Option<PreviewFile>> {
+        self.pin_preview_pdf_inner(false)
+    }
+
+    fn pin_preview_pdf_inner(&self, session_built: bool) -> io::Result<Option<PreviewFile>> {
         if self.build_publication_unverified() {
             return Err(invalid());
         }
         let Some(project) = self.project() else { return Ok(None) };
-        let session_built = self.last_good_pdf().is_some();
-        let path = if let Some(built) = self.last_good_pdf() {
-            built.to_owned()
+        let path = if session_built {
+            self.last_good_pdf().ok_or_else(invalid)?.to_owned()
         } else {
             pho_typeset_build::artifact_paths(project).map_err(io::Error::other)?.pdf_path
         };
