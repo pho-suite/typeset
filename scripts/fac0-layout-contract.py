@@ -141,6 +141,19 @@ def text_box(element, extent):
     return [canonical(v) for v in coords]
 
 
+def marker_tokens(text, prefix):
+    # The fixed fixture uses ASCII marker tokens. Match every occurrence of a
+    # reserved prefix, including malformed/foreign suffixes, not just expected
+    # substrings. Boundary checks prevent an embedded token from counting.
+    hits = []
+    for match in re.finditer(re.escape(prefix) + r"[A-Za-z0-9_-]*", text):
+        before = text[match.start() - 1] if match.start() else ""
+        after = text[match.end()] if match.end() < len(text) else ""
+        require(not (before.isalnum() or before in ("_", "-")) and not (after.isalnum() or after in ("_", "-")), "embedded fixture marker")
+        hits.append(match.group())
+    return hits
+
+
 def parse_positions(data, geometry, state):
     """pdftotext -bbox-layout XML: ordered hierarchy of exact positioned words.
 
@@ -202,8 +215,9 @@ def parse_positions(data, geometry, state):
                 blocks.append([text_box(block, extent), lines])
             flows.append(blocks)
         joined = " ".join(words)
-        require(f"FAC-PAGE-{page_no:03d}" in joined and "??" not in joined, "missing page marker/unresolved text")
-        require(joined.count("FAC-EDIT-ALPHAZ") == (1 if state == "warm" and page_no == 1 else 0), "wrong edit marker")
+        require(marker_tokens(joined, "FAC-PAGE-") == [f"FAC-PAGE-{page_no:03d}"] and "??" not in joined, "missing/duplicate/foreign page marker or unresolved text")
+        expected_edit = "FAC-EDIT-ALPHAZ" if state == "warm" and page_no == 1 else "FAC-EDIT-ALPHA"
+        require(marker_tokens(joined, "FAC-EDIT-") == [expected_edit], "missing/duplicate/foreign edit marker or wrong phase/page")
         result.append({"size": [canonical(v) for v in extent], "flows": flows})
     return result
 

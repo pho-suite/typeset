@@ -98,6 +98,32 @@ class Contract(unittest.TestCase):
             with self.subTest(value=value[:80]), self.assertRaises(ValueError):
                 layout.parse_positions(value, geo, "cold")
 
+    def test_exact_page_and_edit_marker_uniqueness_placement_and_phase(self):
+        geo = layout.parse_geometry(geometry())
+        cold, warm = positions("cold"), positions("warm")
+        bad = [
+            ("cold", cold.replace(b"FAC-PAGE-001", b"FAC-PAGE-001 FAC-PAGE-001", 1)),
+            ("cold", cold.replace(b"FAC-PAGE-001", b"FAC-PAGE-001 FAC-PAGE-999", 1)),
+            ("cold", cold.replace(b"FAC-PAGE-001", b"FAC-PAGE-001X", 1)),
+            ("cold", cold.replace(b"FAC-PAGE-001", b"prefixFAC-PAGE-001", 1)),
+            ("cold", cold.replace(b"FAC-EDIT-ALPHA", b"removed", 1)),
+            ("cold", cold.replace(b"FAC-EDIT-ALPHA", b"FAC-EDIT-ALPHA FAC-EDIT-ALPHA", 1)),
+            ("cold", cold.replace(b"FAC-EDIT-ALPHA", b"FAC-EDIT-ALPHAZ", 1)),
+            ("cold", cold.replace(b"FAC-EDIT-ALPHA", b"FAC-EDIT-ALPHA FAC-EDIT-OTHER", 1)),
+            ("warm", warm.replace(b"FAC-EDIT-ALPHAZ", b"FAC-EDIT-ALPHA", 1)),
+            ("warm", warm.replace(b"FAC-EDIT-ALPHAZ", b"FAC-EDIT-ALPHAZ FAC-EDIT-ALPHAZ", 1)),
+            ("warm", warm.replace(b"FAC-EDIT-ALPHAZ", b"FAC-EDIT-ALPHAZ FAC-EDIT-ALPHA", 1)),
+            ("warm", warm.replace(b"FAC-EDIT-ALPHA</word>", b"FAC-EDIT-ALPHAZ</word>", 1)),
+            ("warm", warm.replace(b"FAC-EDIT-ALPHA</word>", b"removed</word>", 1)),
+        ]
+        for state, value in bad:
+            with self.subTest(state=state, value=value[:90]), self.assertRaises(ValueError):
+                layout.parse_positions(value, geo, state)
+        # The real template places punctuation immediately after the edit token.
+        for state, data in (("cold", cold), ("warm", warm)):
+            with self.subTest(state=state):
+                self.assertEqual(len(layout.parse_positions(data.replace(b"ALPHA</word>", b"ALPHA,</word>").replace(b"ALPHAZ</word>", b"ALPHAZ,</word>"), geo, state)), 3)
+
     def test_raster_requires_exact_decoded_pixels_no_trailing_or_stripping(self):
         raw = raster()
         geo = layout.parse_geometry(geometry())[0]
