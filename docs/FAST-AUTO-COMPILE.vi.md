@@ -6,6 +6,8 @@
 
 **Mục tiêu:** soạn tài liệu LaTeX và Typst dài vẫn phản hồi nhanh, đưa bản PDF đúng của phiên bản vừa lưu lên màn hình sớm hơn. Giữ chính xác toàn tài liệu, an toàn dữ liệu và tài nguyên có giới hạn. Render trang nhanh không đồng nghĩa compiler nhanh; trang cũ hoặc tạm thời không được coi là bản toàn tài liệu đúng vừa biên dịch.
 
+**Trạng thái hiện tại (27/12/2026):** #114–125 đã giao publication đúng request, Save/retire thao tác source và danh tính PDF/SyncTeX đã nhận; ưu tiên raster trang thấy và giữ texture đúng scale cùng generation (#116/#123). #101/#119/#126/#127 giao smoke/giao thức và chuẩn bị snapshot/capture một phần test-only. Capture mới thực tế, oracle clean cùng engine đầy đủ, matrix 100/200/300 và thời gian/tài nguyên/native **NOT_RUN**; chưa chứng minh kênh thực thi công cụ/namespace đáng tin trong sandbox hiện tại, guard owner nghiêm ngặt không đổi. FAC3 #118 chỉ bằng chứng logic R0: giữ biên dịch ngoài sạch, không cache runtime. FAC4/5 có điều kiện, không backend chạy lâu dài mới hay compile chỉ trang. Không tuyên bố tăng tốc compiler. [Trạng thái hiện tại](ROADMAP-STATUS.vi.md). Pipeline/tiêu chí theo ngày dưới đây giữ nguyên thiết kế lịch sử.
+
 ## 1. Pipeline hiện có (main quan sát `23750955b7d5dc1c480c3b1f2976a9d19c291152`; chỉnh an toàn FP3b bên dưới)
 
 | Giai đoạn | Mã nguồn và hành vi hiện tại |

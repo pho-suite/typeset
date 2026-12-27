@@ -2,7 +2,7 @@
 
 **English:** [PRODUCT.en.md](PRODUCT.en.md)
 
-**Cập nhật:** 2026-12-24. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
+**Cập nhật:** 2026-12-27. **Trạng thái:** prototype cá nhân, chạy được, có test. File này nói
 PHO Typeset *là gì*, *làm được gì hôm nay* và *cố ý không làm gì*. Kế hoạch giao diện ở
 [UI-PLAN.vi.md](UI-PLAN.vi.md); kiến trúc ở [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
 
@@ -31,7 +31,7 @@ dòng, sửa trên đó giữ nguyên lệnh. Không có mô hình tài liệu r
 và bỏ list đơn giản theo ngữ nghĩa (môi trường `itemize`/`enumerate` hoặc marker `-`/`+` của
 Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc bỏ wrapper
 `center`/`flushleft`/`flushright` (chỉ LaTeX), giữ nguyên list/fold/vùng chọn phức tạp. Khai báo
-`\centering` và nội dung figure/table vẫn cần Code. Thiết lập và snapshot cũ lưu Visual hoặc WYSIWYG đều mở thành Visual; Code vẫn là mặc định.
+`\centering` và cấu trúc figure/table phức tạp hoặc không hỗ trợ vẫn cần Code; thao tác Visual có kiểm cho cấu trúc đơn giản được liệt kê ở §3. Thiết lập và snapshot cũ lưu Visual hoặc WYSIWYG đều mở thành Visual; Code vẫn là mặc định.
 
 ## 2. Hai màn hình
 
@@ -48,11 +48,13 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
 
 ## 3. Tính năng đã có
 
+Bổ sung đã merge: Regex Find có giới hạn; Copy project từ source đã lưu; Visual có thao tác ô bảng đơn giản, caption hình hiện có, đổi hình/công thức đơn giản với guard và Undo (phần phức tạp dùng Code); AI Preview Send consent một lần và A5 Apply/Undo đã review; Presenter gắn vòng đời PDF đã nhận. Biên dịch ngoài staging mới, Save/thao tác source đã biết retire request cũ và danh tính artifact PDF/SyncTeX có kiểm tra; ưu tiên raster trang thấy, giữ texture đúng scale cùng generation. ZIP mới trong project được phép, điểm đến trong project đã có bị từ chối; ngoài project không đổi. Không tuyên bố tăng tốc compiler.
+
 | Nhóm | Có gì | Giới hạn đã biết |
 |---|---|---|
 | Project | Phát hiện file main (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → duy nhất); tạo/đổi tên/xoá/nhập file; kéo thả file vào; đổi tên project; tải mã nguồn `.zip` (bỏ output build); tuỳ chọn ghim `typst-version`/`tex-version` trong `pho-typeset.toml` được kiểm trước khi build | Một instance app (registry có khoá); tối đa 16 tab dự án mỗi cửa sổ |
 | Soạn thảo | Tô màu LaTeX/Typst, số dòng, tab, outline toàn project, breadcrumbs, đi tới định nghĩa (`F12`), gợi ý lệnh/môi trường/citation/label/file, xem trước công thức khi rê chuột, snippet Insert, bảng ký hiệu toán, toolbar định dạng (`Ctrl+B`, `Ctrl+I`), bảng lệnh `Ctrl+K`, phím Vim cho editor Code (Normal/Insert/Visual, thanh ghi, macro, tìm `/` `?`; View → Vim keys, `--vim` hoặc `TYPESETCRAFT_VIM`), chế độ Visual: sửa nguồn tại chỗ, tiêu đề/danh sách/tham chiếu định dạng, Visual sửa dòng có con trỏ và vùng chọn nhiều dòng trên dòng ngữ nghĩa qua ký tự hiển thị và giữ markup ẩn, IME và Copy/Cut dùng chữ hiển thị, preamble/công thức/bảng/hình gập thành khối (công thức dựng bằng TeX sau khi cho phép biên dịch; hình PNG/JPEG/PDF); Insert → Figure/Table/Equation designer dựng mã LaTeX/Typst cho hình, bảng (booktabs, dán CSV/TSV) và công thức (có xem trước TeX) | File 5.000 dòng: gõ ~3,5 ms/frame (median), p95 ~5 ms, chưa đạt ngân sách 4 ms (UI-PLAN P2b) |
-| Tìm kiếm | Find/Replace trong file (`Ctrl+F`, `Ctrl+Shift+F`), tìm trong project (`Ctrl+Shift+G`) dùng cả buffer chưa lưu, Phân biệt hoa/thường (Aa, mặc định bật), Nguyên từ (mặc định tắt), số kết quả trả về theo tệp và điều hướng bàn phím; replace toàn project có xem trước/xác nhận (chỉ replace hỗ trợ regex) | ≤ 500 kết quả / 64 MiB; ngân sách biên dịch mẫu 10 MiB; không bỏ dấu hay chuẩn hoá Unicode |
+| Tìm kiếm | Find/Replace trong file (`Ctrl+F`, `Ctrl+Shift+F`), tìm trong project (`Ctrl+Shift+G`) dùng cả buffer chưa lưu, Phân biệt hoa/thường (Aa, mặc định bật), Nguyên từ (mặc định tắt), số kết quả trả về theo tệp và điều hướng bàn phím; replace toàn project có xem trước/xác nhận (Regex Find có giới hạn, Replace qua xem trước/xác nhận riêng) | ≤ 500 kết quả / 64 MiB; ngân sách biên dịch mẫu 10 MiB; không bỏ dấu hay chuẩn hoá Unicode |
 | Lưu và an toàn dữ liệu | Autosave 1,5 s (tắt được), ghi atomic, từ chối ghi đè khi file trên đĩa đã đổi, bản nháp khôi phục sau crash, lịch sử snapshot đầy đủ có giới hạn (≤ 50 snapshot không nhãn; snapshot có nhãn không bị dọn) lọc nhãn, diff hai bản chụp bất kỳ hoặc mã nguồn hiện tại đã kiểm tra, bản sao được kiểm tra trước khi khôi phục; báo tiến độ từng tệp khi khôi phục dừng giữa chừng | Sửa sau checkpoint cuối không khôi phục được; snapshot cũ không chứng minh tính đầy đủ tại thời điểm chụp |
 | Biên dịch | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; chạy nền, dừng được; giữ PDF tốt gần nhất; biên dịch khi lưu (tuỳ chọn); phải xác nhận tin cậy project trước lần biên dịch đầu; `-shell-escape` tắt trừ khi project tin cậy và bật; log thô tìm được; chế độ nháp (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` cho latexmk); retex thử nghiệm opt-in trên Unix và hiển thị trạng thái sandbox | Typst có thể tải package qua mạng; retex không có trên Windows; chế độ nháp chỉ có tác dụng với latexmk |
 | Trình chiếu | View → Present mở cửa sổ toàn màn hình riêng cho PDF hiện tại (editor vẫn ở cửa sổ chính); mũi tên/PageUp/PageDown/Space đổi trang, Home/End tới đầu/cuối, Esc thoát; với Beamer đọc `\note{…}` của frame qua SyncTeX và hiện số overlay (ví dụ 2/4) khi trang có nhiều overlay | Cần PDF đã biên dịch; chú thích/overlay cần SyncTeX LaTeX |
@@ -60,11 +62,15 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
 | PDF | Render bằng `craft-pdf`/hayro, nét 1:1 pixel; zoom, fit width, trang, thumbnails, đảo màu, tìm chữ, chọn chữ qua nhiều trang bằng chuột hoặc bàn phím và copy, xuất bản sao; chú thích vùng PDF kèm ghi chú, lưu theo dự án; SyncTeX xuôi/ngược (LaTeX); chữ từng dòng cho trình đọc màn hình; kiểm tra PDF/A-2b/2u/3b/1b & PDF/UA-1 theo luật (không phải chứng nhận) | PDF không có lớp chữ thì không tìm hay đọc được |
 | Bibliography | Đọc `.bib`, kiểm tra trùng/thiếu trường, sửa title/author/year/venue, chèn `\cite`; tìm tài liệu trên OpenAlex/DBLP/arXiv; nhập DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | Không có API Mendeley |
 | Chính tả | Qua `aspell` cục bộ (tuỳ chọn), từ điển người dùng | Grammar nâng cao chưa có (chỉ mẫu preflight cục bộ); ≤ 1 MiB |
-| AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; chỉnh sửa nhiều tệp nguồn được chọn với duyệt diff từng thay đổi và Undo; luôn xem trước request và bấm Send | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
+| AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; chỉnh sửa nhiều tệp nguồn được chọn với duyệt diff từng thay đổi và Undo; preview đúng nội dung và consent Send một lần; A5 Apply/Undo theo proposal đã review | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
 | Khác | Đếm từ; panel Góp ý bên cạnh nguồn (tệp này/toàn dự án, đã/chưa xử lý, đoạn trích và diff, đi tới nguồn có kiểm tra, Chấp nhận/Từ chối cục bộ với Lưu rõ ràng và Undo theo giao dịch); hộp thoại Bình luận hiện có (reply, suggestion, export/import); chế độ đề xuất từ vùng chọn hoặc kết quả AI với diff trực tiếp và Chấp nhận/Bỏ; Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); xem trạng thái/check PR/MR GitHub/GitLab (chỉ đọc) qua CLI `gh`/`glab` đã cài sau khi hiện lệnh; MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
 
 ## 4. Chưa có (có thể làm sau)
+
+- Matrix đầy đủ tính đúng đắn và thời gian tài liệu 100/200/300 trang, capture FAC0 mới thực tế và hiển thị native **NOT_RUN**. Giữ biên dịch ngoài sạch; chưa có cache incremental runtime đã xác minh, backend chạy lâu dài mới hay preview chỉ trang hiện tại.
+- Markdown/HTML/DOCX Export đã loại khỏi roadmap, không phải hoãn. Giữ PDF, ZIP và Presenter toàn màn hình. Viewer PDF native phụ và đề xuất AI A3/A4 cần quyết định riêng.
+- Trạng thái/evidence đã merge: [chỉ mục roadmap](ROADMAP-STATUS.vi.md).
 
 - **Acceptance native thanh tiêu đề tích hợp (roadmap R1):** đã triển khai và test
   headless tập trung, gồm nút Linux/Windows bên phải Layout (và hàng trên Dashboard),
@@ -78,6 +84,8 @@ Typst); menu Format mục Center/Flush left/Flush right tạo, đổi hoặc b�
 - In ấn nâng cao.
 
 ## 5. Tiêu chí chất lượng
+
+CI/evidence synthetic không thay thế nghiệm thu native hoặc đo tốc độ compiler thực tế.
 
 - Không mất dữ liệu: mọi thao tác ghi đều atomic; không thao tác UI nào xoá file người dùng mà
   không xác nhận.

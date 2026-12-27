@@ -2,6 +2,73 @@
 
 [English](ROADMAP-STATUS.en.md) · [Kế hoạch UI](UI-PLAN.vi.md) · [Bảo mật](SECURITY.vi.md) · [Kế hoạch AI](AI-PLAN.vi.md) · [Roadmap giao diện](OVERLEAF-UX-ROADMAP.vi.md) · [Roadmap tính năng](OVERLEAF-FEATURE-ROADMAP.vi.md) · [Bảng M0](OVERLEAF-MENU-LEDGER.vi.md)
 
+## Kiểm kê nghiệm thu hiện tại (27/12/2026)
+
+Main sản phẩm đã rà `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PR #82–127 bên dưới đã merge, không phải đề xuất. Head PR127 được review đúng `456394044d79780a334ffd90ca3a7a83fc3469b9` có tree đồng nhất: full gate local 1.353 test Rust thường + 2 test con F01 đạt, 0 lỗi, 41 ignore; fmt/strict/MSRV/deny và cả hai job CI chính thức đạt. Gate tập trung riêng 18 Rust + 47 Python thuần (65), gồm biên dịch no-run; không phải native hoặc thực thi FAC0. Gate/log trước đó giữ nguyên là bằng chứng lịch sử.
+
+| Phạm vi | Quyết định hiện tại và giới hạn |
+|---|---|
+| UI/UX | Đã giao đường vào/evidence synthetic VUX4–6/M2/Word Count/Layout/About. Giữ tím theo logo/lavender, pane bo góc tách biệt và **Code / Visual**. Không khẳng định WYSIWYG mọi trang, giống Overleaf tuyệt đối hay nghiệm thu native. |
+| Tính năng | FP2 regex Find, FP3a Copy source đã lưu, FP3b giữ staging/biên dịch sạch; FP4 bảng/caption/hình/công thức đơn giản có kiểm và Undo (không hỗ trợ → Code); FP5 nhãn rõ, FP6 Preview Send đúng consent và A5 Apply/Undo đã review, FP7a Presenter fullscreen. Không thêm mạng tự động, cây TeX sửa tự do hay cloud. |
+| Xuất | #111 bỏ Markdown/HTML/DOCX khỏi roadmap, **không phải hoãn**. Giữ PDF, ZIP source và Presenter; #125 cho ZIP mới trong project, từ chối điểm đến trong project đã tồn tại; ngoài project không đổi. Viewer native phụ tùy chọn vẫn R3 riêng. |
+| Fast Auto Compile | FAC1 publication đúng request, Save/retire thao tác source và danh tính artifact/SyncTeX đã nhận tới #124/#125; FAC2 ưu tiên render trang thấy và giữ texture đúng scale cùng generation #116/#123. Không attestation nguyên tử toàn compiler hay cache xuyên generation; chưa đo tốc độ. |
+| FAC0 | #101 smoke lịch sử 3 trang, #119 giao thức matrix, #126/#127 snapshot đã kiểm và handoff capture đồng bộ/parser/supervisor thuần. Pilot capture mới thực tế, oracle đủ sáu kiểm tra, đếm trang 100/200/300, 20 cặp đạt/cell, p50/p95/CPU/RSS/disk/hiển thị native **NOT_RUN**. Chưa chứng minh được kênh thực thi công cụ/namespace đáng tin trong sandbox hiện tại. Checkpoint verifier metadata thuần 54/54 synthetic là riêng tư, chưa merge, không cấp quyền. Guard owner UID0 nghiêm ngặt hiện có không đổi. |
+| FAC3–5 | FAC3 R0 #118 có phản ví dụ logic, chưa chứng minh tương đương clean cùng engine thực. Giữ biên dịch ngoài sạch cả tài liệu; không cache incremental runtime. Đánh giá Typst/retex chạy lâu dài (FAC4) và preview trang tạm tùy chọn (FAC5) có điều kiện, chưa giao và không cam kết biên dịch chỉ trang hay output đầy đủ. |
+| Native release | Linux chờ nghiệm thu độc lập; Windows/macOS native **NOT_RUN**. W01–08, QA-01/02 (P0), QA-03 (P1), package sạch, IME/AT/WM/DPI thật, crash/recovery và filesystem/xuất PDF thực là riêng. Synthetic/CI không phải ký nghiệm thu release. |
+
+### Bảng thay đổi đã merge (PR82–127)
+
+| PR | Commit main | Phạm vi |
+|---|---|---|
+| [#82](https://github.com/pho-suite/typeset/pull/82) | `5323426` | Review: baseline tương tác và hình ảnh |
+| [#83](https://github.com/pho-suite/typeset/pull/83) | `a98b26e` | History: baseline so sánh và hình ảnh |
+| [#84](https://github.com/pho-suite/typeset/pull/84) | `2e6bdee` | History: Escape hủy nhãn đang focus |
+| [#85](https://github.com/pho-suite/typeset/pull/85) | `921492c` | Search: baseline tương tác và hình ảnh |
+| [#86](https://github.com/pho-suite/typeset/pull/86) | `2a415ab` | Search: trả focus editor khi điều hướng |
+| [#87](https://github.com/pho-suite/typeset/pull/87) | `c755752` | Phân biệt chỉnh sửa chưa lưu và xung đột ngoài |
+| [#88](https://github.com/pho-suite/typeset/pull/88) | `0a1c6ef` | Settings: baseline tương tác |
+| [#89](https://github.com/pho-suite/typeset/pull/89) | `6241517` | Settings vừa cửa sổ hẹp |
+| [#90](https://github.com/pho-suite/typeset/pull/90) | `b21800c` | Log/PDF: baseline guard tương tác |
+| [#91](https://github.com/pho-suite/typeset/pull/91) | `16259d3` | Vô hiệu Copy log rỗng |
+| [#92](https://github.com/pho-suite/typeset/pull/92) | `1ffb3b2` | M2: kiểm kê lệnh/đường vào synthetic |
+| [#93](https://github.com/pho-suite/typeset/pull/93) | `95776f0` | VUX6: QA workspace/PDF synthetic |
+| [#94](https://github.com/pho-suite/typeset/pull/94) | `ecad4cc` | Word Count: ID widget đo riêng |
+| [#95](https://github.com/pho-suite/typeset/pull/95) | `5a5575b` | Layout: Escape trả focus |
+| [#96](https://github.com/pho-suite/typeset/pull/96) | `2375095` | About: ID widget đo riêng |
+| [#97](https://github.com/pho-suite/typeset/pull/97) | `13bf303` | Regex tìm dự án có giới hạn |
+| [#98](https://github.com/pho-suite/typeset/pull/98) | `938d799` | Roadmap Fast Auto Compile/Page Preview (tài liệu) |
+| [#99](https://github.com/pho-suite/typeset/pull/99) | `6527292` | Giữ staging chưa xác minh, biên dịch sạch |
+| [#100](https://github.com/pho-suite/typeset/pull/100) | `0dedd95` | Copy project từ source đã lưu |
+| [#101](https://github.com/pho-suite/typeset/pull/101) | `80bc2c2` | FAC0: harness và smoke 3 trang |
+| [#102](https://github.com/pho-suite/typeset/pull/102) | `5ef3b68` | Table cells: guard chỉnh sửa/Undo |
+| [#103](https://github.com/pho-suite/typeset/pull/103) | `e39c279` | Visual: thao tác ô bảng hỗ trợ |
+| [#104](https://github.com/pho-suite/typeset/pull/104) | `4b7f467` | Visual: caption hình có kiểm tra |
+| [#105](https://github.com/pho-suite/typeset/pull/105) | `4d34299` | Visual: thumbnail hình từ pin đã kiểm (Linux) |
+| [#106](https://github.com/pho-suite/typeset/pull/106) | `449fe73` | Visual: đổi hình có Undo an toàn |
+| [#107](https://github.com/pho-suite/typeset/pull/107) | `519fce4` | Visual: công thức đơn giản có kiểm và Undo |
+| [#108](https://github.com/pho-suite/typeset/pull/108) | `a215505` | Nhãn References/local bibliography |
+| [#109](https://github.com/pho-suite/typeset/pull/109) | `29ce2c3` | Nhãn Git và thao tác mạng chủ động |
+| [#110](https://github.com/pho-suite/typeset/pull/110) | `39878d8` | AI: Preview Send đúng consent một lần |
+| [#111](https://github.com/pho-suite/typeset/pull/111) | `f519b47` | Loại rich export khỏi roadmap (tài liệu) |
+| [#112](https://github.com/pho-suite/typeset/pull/112) | `f6d4ac8` | AI: proposal nhiều tệp Apply/Undo đã review |
+| [#113](https://github.com/pho-suite/typeset/pull/113) | `d9c521e` | Presenter: gắn vòng đời project/PDF |
+| [#114](https://github.com/pho-suite/typeset/pull/114) | `8d1eec5` | FAC1a: publication đúng request active |
+| [#115](https://github.com/pho-suite/typeset/pull/115) | `6a8c361` | FAC1b1: sự kiện Save đã xác minh |
+| [#116](https://github.com/pho-suite/typeset/pull/116) | `cadaea6` | FAC2a: raster trang thấy trước, bỏ render cũ |
+| [#117](https://github.com/pho-suite/typeset/pull/117) | `3216f00` | FAC1b2a: retire build sau ghi source có kiểm |
+| [#118](https://github.com/pho-suite/typeset/pull/118) | `cbaa6a3` | FAC3 R0: phản ví dụ cache, thiết kế |
+| [#119](https://github.com/pho-suite/typeset/pull/119) | `371d601` | FAC0: giao thức bằng chứng benchmark |
+| [#120](https://github.com/pho-suite/typeset/pull/120) | `92870a3` | FAC1b2b1: retire build sau Reference/History |
+| [#121](https://github.com/pho-suite/typeset/pull/121) | `e80a77d` | FAC1b2: retire build sau thao tác source đã biết |
+| [#122](https://github.com/pho-suite/typeset/pull/122) | `e5c3020` | FAC1b3: freshness đúng request |
+| [#123](https://github.com/pho-suite/typeset/pull/123) | `fe9f071` | FAC2b: giữ raster đúng scale cùng generation |
+| [#124](https://github.com/pho-suite/typeset/pull/124) | `e8cccac` | F01 phase2: danh tính PDF/SyncTeX đã nhận |
+| [#125](https://github.com/pho-suite/typeset/pull/125) | `7bdec3e` | FAC1b2 B4: import archive và xuất ZIP an toàn |
+| [#126](https://github.com/pho-suite/typeset/pull/126) | `3af6d70` | FAC0: snapshot đã kiểm và chuẩn bị oracle |
+| [#127](https://github.com/pho-suite/typeset/pull/127) | `48f58bc` | FAC0: handoff capture giới hạn, supervisor thuần |
+
+## Kiểm kê lịch sử tới PR80 (giữ nguyên; trạng thái mới ở trên thay thế)
+
 **Theo main đã rà soát:** `e30e678de4f27cbe647efb059b8cedfb863db473` (25/12/2026, PR22–80). Chỉ mục R0 tại một mốc, không tra PR trực tiếp, triển khai mới, nghiệm thu release hay cấp quyền cho việc sau. Kiểm kê PR22–59 trước đây trên `50a831a5076cac040ee41ad067fb4ee72afa617c` (24/12); giữ nguồn gốc lịch sử của code/bằng chứng dưới đây.
 
 ## 1. Đã giao trên main

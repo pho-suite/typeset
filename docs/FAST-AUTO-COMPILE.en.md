@@ -6,6 +6,8 @@
 
 **Goal:** make editing long LaTeX and Typst documents feel responsive by showing the first correct PDF preview of the latest saved revision sooner. Keep full-document correctness, data safety and predictable resource use. A faster page raster is not a faster compiler; a stale or provisional page is never a newly compiled correct full-document result.
 
+**Current disposition (27 December 2026):** #114–125 implemented scoped request-bound publication, verified Save/source-attempt retirement and accepted PDF/SyncTeX identity, plus visible-first raster and same-generation exact-scale texture reuse (#116/#123). #101/#119/#126/#127 delivered smoke/protocol and test-only partial snapshot/capture preparation. Actual new capture, complete same-engine oracle, 100/200/300-page matrix and resource/native timings are **NOT_RUN**; trusted tool/namespace execution channel not established in current isolation, strict owner guard unchanged. FAC3 #118 is logical R0 evidence only: keep fresh external fallback, no production cache. FAC4/5 conditional, no new persistent backend or page-only compile. No compiler speed claim. [Current status](ROADMAP-STATUS.en.md). The dated pipeline and proposed criteria below remain historical design.
+
 ## 1. Existing pipeline (observed main `23750955b7d5dc1c480c3b1f2976a9d19c291152`; FP3b safety correction below)
 
 | Stage | Source and present behavior |

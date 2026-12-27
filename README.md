@@ -20,7 +20,7 @@ version history all run on your machine. Native Rust, built on the storytold egu
   unsaved changes.
 - **Editor:** tabs, file tree and outline, syntax colours, completion for commands, environments,
   citations, labels and files, go to definition (`F12`), equation preview, find/replace, project
-  search, formatting toolbar (`Ctrl+B`, `Ctrl+I`), word count, command palette (`Ctrl+K`).
+  search (bounded literal or regex Find), formatting toolbar (`Ctrl+B`, `Ctrl+I`), word count, command palette (`Ctrl+K`).
 - **Code / Visual editor:** Code shows the LaTeX/Typst source. Visual edits that same source in place
   with rich text, including the active line; headings, lists, references and the title draw formatted,
   while display formulas (typeset by your TeX after approving compilation), tables and figures
@@ -36,15 +36,23 @@ version history all run on your machine. Native Rust, built on the storytold egu
   list without exposing raw environment markers; the Format menu's Center/Flush left/Flush right
   actions similarly create, convert or remove `center`/`flushleft`/`flushright` wrappers (LaTeX),
   leaving lists/folds/complex selections unchanged. The `\centering` declaration and
-  figure/table internals still need Code. Code remains the default; older saved Visual and WYSIWYG modes both reopen as Visual.
+  unsupported or complex figure/table internals still need Code. Checked supported simple table
+  cells, existing figure captions, image changes and simple equations have explicit Visual actions
+  and Undo. No general editable TeX tree. Code remains the default; older saved Visual and
+  WYSIWYG modes both reopen as Visual.
 - **Compile** (`Ctrl+Enter`): `latexmk`, pdfLaTeX, XeLaTeX, LuaLaTeX or `typst` as external
   processes, in the background, cancellable; optional `typst-version`/`tex-version` pins in
   `pho-typeset.toml` are checked before building; the last good PDF is kept; problems are clickable
   and explained locally; the raw log is searchable. An experimental in-process retex backend is
-  available opt-in on Unix, with sandbox status shown before building.
+  available opt-in on Unix, with sandbox status shown before building. External builds retain fresh
+  staging; verified new Save/source-attempt ownership and accepted PDF/SyncTeX identity guard current
+  output. Visible-first raster scheduling and same-generation exact-scale texture reuse improve
+  preview handling, but no measured long-document compiler speedup is claimed.
 - **PDF:** zoom, thumbnails, colour inversion, text search and selection (mouse or keyboard),
   local region annotations with notes, SyncTeX both ways (LaTeX), text exposed line by line to
-  screen readers.
+  screen readers. Fullscreen Presenter is available for the accepted PDF; PDF export and source ZIP
+  remain supported. Make a copy uses checked saved project sources; a new in-project ZIP is allowed,
+  but an existing in-project destination is refused.
 - **Safety:** autosave, atomic writes, crash-draft recovery, local snapshots with diff and restore,
   explicit approval before a project's first build, `-shell-escape` off by default.
 - **Bibliography:** read and check `.bib` files, edit entries, search OpenAlex, DBLP or arXiv and
@@ -59,13 +67,17 @@ version history all run on your machine. Native Rust, built on the storytold egu
   confirmed build tools.
 - **Optional AI** (off by default): explain a problem, check grammar or rewrite a selection, or
   propose edits across checked source files with per-change diff approval and Undo, always after
-  showing the exact request. Keys come from environment variables or, after explicit opt-in, the
+  showing the exact request and explicit one-shot Send consent. Reviewed multi-file proposals have
+  checked Apply/Undo. Keys come from environment variables or, after explicit opt-in, the
   system keychain; they are never written to project files or logs.
 - English and Vietnamese UI, light and dark themes, keyboard access and screen-reader names for the controls.
 
 Not included: real-time collaboration, cloud sync, automatic tracking of every keystroke, and
-TeX-level page layout editing.
-Details and limits: [docs/PRODUCT.en.md](docs/PRODUCT.en.md).
+TeX-level page layout editing. Markdown/HTML/DOCX export was removed from the Typeset
+roadmap. No verified incremental compiler cache, long-lived new backend or current-page-only
+compile is shipped. The 100/200/300-page full benchmark and native acceptance are not established.
+Details and limits: [docs/PRODUCT.en.md](docs/PRODUCT.en.md). Current merged work and outstanding
+acceptance: [roadmap status (EN)](docs/ROADMAP-STATUS.en.md) / [roadmap (VI)](docs/ROADMAP-STATUS.vi.md).
 
 ## Run it
 

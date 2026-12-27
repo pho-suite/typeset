@@ -146,9 +146,9 @@ width without reimplementing commands. Slim splitters keep larger disjoint drag/
 | VUX-1 palette + buttons | P1 R1 | **Merged PR63** (`2e51427`); Typeset logo-violet/lavender/neutral semantic pins, primary/split/outline/ghost/toggle/segmented states and contrast/focus/disabled. [Actual evidence](VUX1-STYLE-EVIDENCE.en.md): 9 focused checks, 24+32 matched, eight ordinary image comparisons; owner-reviewed palette. No shared dependency or logo change. |
 | VUX-2 editor chrome and density | P1 R1 | **Scoped R1 work merged:** [2a](VUX2A-REFINED.en.md) PR66 retains rounded separated panes/original rail/palette and extends only two rule paints (48 pairs, no golden update); adaptive toolbar [2b1](VUX2B1-TOOLBAR.en.md) PR71, [Heading/More 2b2](VUX2B2-POPUPS.en.md) PR73, compact PDF Find 2c1 PR70, [PDF Zoom 2c2](VUX2C2-PDF-ZOOM.en.md) PR78 (28/28 Escape focus and 36 matched images). Keep Code/Visual, split/focus/titlebar, dirty close, keyboard and source semantics. Optional wider insert promotion/breadcrumb coverage, slow-I/O/performance/native QA remain separate; no stale Export semantics changed. |
 | VUX-3 dashboard | P1 R1 | [Baseline PR79](VUX0B-DASHBOARD.en.md) merged. **Approved narrow [VUX-3a](VUX3A-DASHBOARD-CTA.en.md) empty CTA label/layout correction merged PR80** (`e30e678`): 24 shell/2 constrained, 32 matched PNGs, 22 ordinary snapshot tests, no golden updates; existing controls, populated geometry and guards retained. Preserve populated table/header, nav, tags, card and registry semantics. Larger redesign or any metadata mutation is a separate scope; do not infer from measured empty CTA issue. |
-| VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | **Open, separate scope approval.** Panel hierarchy, thin rules, tabs, timeline/diff, separators, selection shortcuts, scroll/overflow. M1b root menu grouping already merged PR75/76; no duplicate styling PR. Capture current guarded synthetic states; preserve stale generations, Accept/Reject/Undo/Restore, no portable format changes. |
-| VUX-5 settings and PDFs/logs | P1 R1 visual, R2 if behavior changes | **Open, separate scope approval.** Grouped fields/tabs/toggles/scroll/footer, log and PDF toolbar counts/back/affordances; compact Find/Zoom already addressed under VUX-2. Preserve F07 build trust, warnings, stop/freshness, receipt-first/no-clobber exports and cancelled-stale guards. |
-| VUX-6 QA and evidence | P0/P1 R0 | **Open.** Broader matched synthetic state rerender, M2 route verification, exact gate and native QA W01–08, QA-01/02/03 incl accessibility/IME/window manager. Compare same-state content/capture area; no 1:1/native claim from headless. Real performance/package acceptance remain separate. |
+| VUX-4 search, Review, History + menus | P1 R1 visual, R2 if behavior changes | **Scoped synthetic delivered (#82–86):** Review, History and Search state evidence and focused Escape/focus fixes. Keep guarded semantics; native remains open. |
+| VUX-5 settings and PDFs/logs | P1 R1 visual, R2 if behavior changes | **Scoped synthetic delivered (#88–91):** Settings compact fit, Log/PDF guarded states and empty-log Copy disabled. Native and real output QA separate. |
+| VUX-6 QA and evidence | P0/P1 R0 | **Synthetic delivered (#92–96):** M2 actual route matrix, VUX6, Word Count/Layout/About fixes. W01–08, QA-01/02/03 actual native and real performance remain open. |
 
 **VUX-2b1 adaptive editor-toolbar slice (historical R1 implementation record, now PR71):** replace the previous
 post-Undo/Redo width threshold with a deterministic logical-point budget from the existing icon,
@@ -177,6 +177,8 @@ The Owner approved the scoped R1 visual/menu slices above, not permission to add
 dependency, shared-theme package rev, native extra PDF window, network/account service,
 AI automatic send, source-write semantic change, or new settings/registry field is separate
 scope and required approval. Optional P3 remains in the existing UI plan.
+
+For the current audited implementation and separate native gates, see [roadmap status](ROADMAP-STATUS.en.md).
 
 ## 5. Acceptance and review rubric
 

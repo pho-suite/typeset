@@ -2,7 +2,7 @@
 
 **Tiếng Việt:** [PRODUCT.vi.md](PRODUCT.vi.md)
 
-**Updated:** 2026-12-24. **Status:** personal prototype, works, tested. This file says what PHO
+**Updated:** 2026-12-27. **Status:** personal prototype, works, tested. This file says what PHO
 Typeset *is*, *what it can do today* and *what it deliberately does not do*. The UI plan is in
 [UI-PLAN.vi.md](UI-PLAN.vi.md); architecture is in [ARCHITECTURE.en.md](ARCHITECTURE.en.md).
 
@@ -33,7 +33,7 @@ typesetting (see UI-PLAN, phase V). In Visual, the Bullet list/Numbered list too
 create, convert and remove simple list environments/markers semantically; Format menu's
 Center/Flush left/Flush right create, convert and remove `center`/`flushleft`/`flushright`
 wrappers (LaTeX only) while leaving lists, folds and complex selections untouched. The `\centering`
-declaration and figure/table internals still require Code. Older saved Visual/WYSIWYG settings and workspace snapshots both open in Visual; Code remains the default.
+declaration and unsupported/complex figure/table internals still require Code; checked simple table cells, existing figure captions, image changes and simple equations have explicit Visual actions and Undo. Older saved Visual/WYSIWYG settings and workspace snapshots both open in Visual; Code remains the default.
 
 ## 2. Two screens
 
@@ -52,21 +52,25 @@ declaration and figure/table internals still require Code. Older saved Visual/WY
 
 | Area | What it does | Known limits |
 |---|---|---|
-| Project | Main-file detection (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; download source `.zip` (without build output); optional `typst-version`/`tex-version` pins in `pho-typeset.toml` checked before building | One app instance (locked registry); up to 16 project tabs per window |
+| Project | Main-file detection (`pho-typeset.toml` → `--main` → `main.tex`/`main.typ` → single source); create/rename/delete/import files; drag files in; rename project; Make a copy of checked saved sources; download source `.zip` (without build output; new in-project ZIP allowed, existing in-project destination refused); optional `typst-version`/`tex-version` pins in `pho-typeset.toml` checked before building | One app instance (locked registry); up to 16 project tabs per window |
 | Editing | LaTeX/Typst syntax colours, line numbers, tabs, project-wide outline, breadcrumbs, go to definition (`F12`), completion for commands/environments/citations/labels/files, equation preview on hover, Insert snippets, math symbol table, formatting toolbar (`Ctrl+B`, `Ctrl+I`), command palette `Ctrl+K`, Vim keys for the Code editor (Normal/Insert/Visual, registers, macros, `/` `?` search; View → Vim keys, `--vim` or `TYPESETCRAFT_VIM`), Visual mode: edit source in place, formatted headings/lists/references, Visual edits the caret's formatted line and semantic-line selections through displayed characters while preserving hidden markup, IME and Copy/Cut use visible text, preamble/equations/tables/figures folded into blocks (equations typeset by TeX after approving compiling; PNG/JPEG/PDF figures); Insert → Figure/Table/Equation designer builds LaTeX/Typst source for a figure, table (booktabs, paste CSV/TSV) and equation (with TeX preview) | 5,000-line file: typing ~3.5 ms/frame (median), p95 ~5 ms, not yet within the 4 ms budget (UI-PLAN P2b) |
-| Search | Find/Replace in file (`Ctrl+F`, `Ctrl+Shift+F`), find in project (`Ctrl+Shift+G`) including unsaved buffers, Match case (Aa, on by default), Whole word (off), per-file returned-hit counts and keyboard navigation; replace across the project with preview/confirm (regex supported only for replace) | ≤ 500 results / 64 MiB; pattern compile budget 10 MiB; no accent stripping or Unicode normalization |
+| Search | Find/Replace in file (`Ctrl+F`, `Ctrl+Shift+F`), find in project (`Ctrl+Shift+G`) including unsaved buffers, Match case (Aa, on by default), Whole word (off), per-file returned-hit counts and keyboard navigation; replace across the project with preview/confirm (bounded regex Find is also supported) | ≤ 500 results / 64 MiB; pattern compile budget 10 MiB; no accent stripping or Unicode normalization |
 | Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, complete bounded snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with label filtering, arbitrary snapshot-to-snapshot or checked current-source diff and verified backup before restore; per-file restore reports partial progress | Edits after the last checkpoint cannot be recovered; old snapshots do not prove historical completeness |
-| Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |
+| Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; fresh external staging, exact Save event and known source-attempt retirement, accepted request/PDF/SyncTeX identity; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |
 | Present | View → Present opens a separate fullscreen window for the current PDF (editor stays in the main window); arrows/PageUp/PageDown/Space change pages, Home/End jump to first/last, Esc exits; with Beamer, reads `\note{…}` of the frame through SyncTeX and shows an overlay counter (e.g. 2/4) when a page has several overlays | Needs a compiled PDF; notes/overlays need LaTeX SyncTeX |
 | Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
-| PDF | Rendered with `craft-pdf`/hayro, 1:1 pixel crispness; zoom, fit width, page, thumbnails, invert colours, text search, select text across pages by mouse or keyboard and copy, export a copy; local region annotations with note hover, stored per project; SyncTeX forward/inverse (LaTeX); line-by-line text for screen readers; rule-based PDF/A-2b/2u/3b/1b & PDF/UA-1 check (not certification) | A PDF without a text layer cannot be searched or read |
+| PDF | Rendered with `craft-pdf`/hayro, 1:1 pixel crispness; visible-first raster scheduling, same-generation exact-scale texture retention, zoom, fit width, page, thumbnails, invert colours, text search, select text across pages by mouse or keyboard and copy, export a copy; local region annotations with note hover, stored per project; SyncTeX forward/inverse (LaTeX); line-by-line text for screen readers; rule-based PDF/A-2b/2u/3b/1b & PDF/UA-1 check (not certification) | A PDF without a text layer cannot be searched or read |
 | Bibliography | Read `.bib`, check duplicates/missing fields, edit title/author/year/venue, insert `\cite`; search OpenAlex/DBLP/arXiv for references; import DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | No Mendeley API |
 | Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
-| AI (off by default) | Explain a problem; fix grammar or make a selection concise; multi-file edit of checked source files with per-change diff approval and Undo; always preview the request and press Send | See [AI-PLAN.en.md](AI-PLAN.en.md) |
+| AI (off by default) | Explain a problem; fix grammar or make a selection concise; multi-file edit of checked source files with per-change diff approval and Undo; exact one-shot preview and explicit Send; reviewed A5 proposal Apply/Undo | See [AI-PLAN.en.md](AI-PLAN.en.md) |
 | Other | Word count; nonmodal Review sidebar (this file/project, resolved/unresolved, quote and diff, guarded source jump, local Accept/Reject with explicit Save and transaction-scoped Undo); existing Comments dialog (reply, suggestion, export/import); suggestion mode from a selection or AI result with live diff and Accept/Reject; local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); read-only GitHub/GitLab PR/MR status and checks through installed `gh`/`glab` CLI after showing the command; MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
 
 ## 4. Not there yet (possible later)
+
+- Long-document 100/200/300-page full correctness and timing matrix, actual new FAC0 capture and native display measurement **NOT_RUN**. Existing fresh external compilation remains; no verified production incremental cache, new persistent backend or current-page-only preview.
+- Markdown/HTML/DOCX export is removed from the active Typeset roadmap, not deferred. PDF, ZIP and fullscreen Presenter remain. Optional secondary native PDF viewer and A3/A4 AI proposals require separate decisions.
+- Current acceptance and merged evidence: [roadmap status](ROADMAP-STATUS.en.md).
 
 - **Native acceptance of integrated title bar (R1 roadmap):** implemented and covered by
   focused headless tests, including Linux/Windows caption buttons to the right of Layout
@@ -85,4 +89,5 @@ declaration and figure/table internals still require Code. Older saved Visual/WY
 - No data loss: every write is atomic; no UI action deletes user files without confirmation.
 - Every control is keyboard usable and has an AccessKit name; both themes meet contrast (tested).
 - Nothing is sent over the network unless the user reviews it and presses send.
+- Synthetic/CI checks are not native release acceptance or measured compiler speed.
 - Performance follows the budgets in [UI-PLAN.vi.md](UI-PLAN.vi.md) §5.

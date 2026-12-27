@@ -527,6 +527,8 @@
 
 ## 5. Việc cần cải thiện đã biết (rút từ review 2026-12-17)
 
+Các kiểm soát hẹp đã merge sau kiểm kê này: FAC1 publication đúng request/retire thao tác source và danh tính PDF/SyncTeX đã nhận (#114–125), FAC2 quyền raster cùng generation (#116/#123). Không chứng minh attestation toàn compiler, CAS liên tiến trình hay đóng mọi lỗ hổng lịch sử dưới đây. Chuẩn bị FAC0 test-only (#126/127) không cấp quyền tool: capture/benchmark thực tế NOT_RUN, guard UID0 nghiêm ngặt không đổi. Xem [kiểm kê hiện tại](ROADMAP-STATUS.vi.md).
+
 Các điểm dưới đây chưa đạt bất biến ở mục 3 và cần regression test khi sửa:
 
 Lỗi khoảng completion Unicode đã được xử lý bằng kiểm tra R2 tập trung và regression

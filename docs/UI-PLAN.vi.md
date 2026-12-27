@@ -1658,6 +1658,8 @@ hoặc thay quy định compiler/trust hiện có.
 
 ## 10. Nhật ký tiến độ
 
+Phạm vi đã merge tới PR127 và nghiệm thu native/benchmark riêng: [kiểm kê roadmap](ROADMAP-STATUS.vi.md). Các mục tiến độ lịch sử bên dưới giữ nguồn đã test ban đầu.
+
 Ghi theo thời điểm, để biết vì sao code như hiện nay. Phần còn đúng đã chuyển vào
 [DESIGN-SYSTEM.vi.md](DESIGN-SYSTEM.vi.md) và [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md).
 
