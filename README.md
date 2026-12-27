@@ -9,7 +9,11 @@ distribution or `typst` you already have, and the PDF preview, SyncTeX, bibliogr
 version history all run on your machine. Native Rust, built on the storytold egui fork and
 `craft-ui`.
 
-![Editor](docs/images/editor.png)
+![PHO Typeset Code editor with file tree and PDF preview in dark theme](docs/images/editor.png)
+
+Actual packaged app on a private Linux virtual display, with the public sample PDF adopted from
+disk (shown as unverified). [Dashboard](docs/images/dashboard.png) ·
+[Visual editor](docs/images/visual.png) · [Screenshot provenance](docs/README.md#screenshots).
 
 ## Features
 
