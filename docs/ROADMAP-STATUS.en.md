@@ -4,7 +4,7 @@
 
 ## Current acceptance audit (27 December 2026)
 
-Audited product main `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PRs #82–127 below are merged, not proposed. The final exact reviewed PR127 head `456394044d79780a334ffd90ca3a7a83fc3469b9` has the identical tree: full local gate 1,353 ordinary Rust passes + 2 nested F01 child passes, 0 failures, 41 ignored; fmt/strict/MSRV/deny and both official CI jobs passed. Its separate focused gate passed 18 Rust + 47 pure Python tests (65), including no-run compilation; those are not native or actual FAC0 execution. Previous scoped gates and logs remain historical evidence.
+Audited product main `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PRs #81–127 below are merged, not proposed. The final exact reviewed PR127 head `456394044d79780a334ffd90ca3a7a83fc3469b9` has the identical tree: full local gate 1,353 ordinary Rust passes + 2 nested F01 child passes, 0 failures, 41 ignored; fmt/strict/MSRV/deny and both official CI jobs passed. Its separate focused gate passed 18 Rust + 47 pure Python tests (65), including no-run compilation; those are not native or actual FAC0 execution. Previous scoped gates and logs remain historical evidence.
 
 | Scope | Current decision and limit |
 |---|---|
@@ -16,13 +16,14 @@ Audited product main `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf
 | FAC3–5 | FAC3 R0 #118 establishes a logical counterexample, not real same-engine equivalence. Keep fresh external full-document fallback; no production incremental cache. Long-lived Typst/retex evaluation (FAC4) and optional current-page provisional preview (FAC5) are conditional, not shipped or a page-only/full-output promise. |
 | Native release | Linux acceptance pending independently; Windows/macOS native QA **NOT_RUN**. W01–08, QA-01/02 (P0), QA-03 (P1), clean packages, real IME/AT/WM/DPI, crash/recovery and actual filesystem/PDF export remain separate. Synthetic/CI is not a release sign-off. |
 
-### Merged change ledger (PR82–127)
+### Merged change ledger (PR81–127)
 
 | PR | Main commit | Scope |
 |---|---|---|
-| [#82](https://github.com/pho-suite/typeset/pull/82) | `5323426` | Fix P2 audit findings across build, setup, MCP and UI |
-| [#83](https://github.com/pho-suite/typeset/pull/83) | `a98b26e` | Finish UI/UX and docs follow-ups |
-| [#84](https://github.com/pho-suite/typeset/pull/84) | `2e6bdee` | Balance dialog close button icon size |
+| [#81](https://github.com/pho-suite/typeset/pull/81) | `bc7ec55` | Typeset: reconcile bilingual UI roadmap with merged PR62–80 |
+| [#82](https://github.com/pho-suite/typeset/pull/82) | `51276b3` | Typeset: establish Review pane interactions and visual baseline |
+| [#83](https://github.com/pho-suite/typeset/pull/83) | `425bb7d` | Typeset: establish History comparison and visual baseline |
+| [#84](https://github.com/pho-suite/typeset/pull/84) | `57175a6` | Typeset: cancel focused History label on Escape |
 | [#85](https://github.com/pho-suite/typeset/pull/85) | `921492c` | Typeset: establish Project Search interaction and visual baseline |
 | [#86](https://github.com/pho-suite/typeset/pull/86) | `2a415ab` | Typeset: preserve editor focus after Project Search pointer navigation |
 | [#87](https://github.com/pho-suite/typeset/pull/87) | `c755752` | Typeset: distinguish dirty edits from external file conflicts (R2) |

@@ -4,7 +4,7 @@
 
 ## Kiểm kê nghiệm thu hiện tại (27/12/2026)
 
-Main sản phẩm đã rà `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PR #82–127 bên dưới đã merge, không phải đề xuất. Head PR127 được review đúng `456394044d79780a334ffd90ca3a7a83fc3469b9` có tree đồng nhất: full gate local 1.353 test Rust thường + 2 test con F01 đạt, 0 lỗi, 41 ignore; fmt/strict/MSRV/deny và cả hai job CI chính thức đạt. Gate tập trung riêng 18 Rust + 47 Python thuần (65), gồm biên dịch no-run; không phải native hoặc thực thi FAC0. Gate/log trước đó giữ nguyên là bằng chứng lịch sử.
+Main sản phẩm đã rà `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c093b0abf8b442bbf11a67a50eb69f2d6c2ebc56`); PR #81–127 bên dưới đã merge, không phải đề xuất. Head PR127 được review đúng `456394044d79780a334ffd90ca3a7a83fc3469b9` có tree đồng nhất: full gate local 1.353 test Rust thường + 2 test con F01 đạt, 0 lỗi, 41 ignore; fmt/strict/MSRV/deny và cả hai job CI chính thức đạt. Gate tập trung riêng 18 Rust + 47 Python thuần (65), gồm biên dịch no-run; không phải native hoặc thực thi FAC0. Gate/log trước đó giữ nguyên là bằng chứng lịch sử.
 
 | Phạm vi | Quyết định hiện tại và giới hạn |
 |---|---|
@@ -16,13 +16,14 @@ Main sản phẩm đã rà `48f58bca2685a868be95f7cc35268fcd7bd6ce95` (tree `c09
 | FAC3–5 | FAC3 R0 #118 có phản ví dụ logic, chưa chứng minh tương đương clean cùng engine thực. Giữ biên dịch ngoài sạch cả tài liệu; không cache incremental runtime. Đánh giá Typst/retex chạy lâu dài (FAC4) và preview trang tạm tùy chọn (FAC5) có điều kiện, chưa giao và không cam kết biên dịch chỉ trang hay output đầy đủ. |
 | Native release | Linux chờ nghiệm thu độc lập; Windows/macOS native **NOT_RUN**. W01–08, QA-01/02 (P0), QA-03 (P1), package sạch, IME/AT/WM/DPI thật, crash/recovery và filesystem/xuất PDF thực là riêng. Synthetic/CI không phải ký nghiệm thu release. |
 
-### Bảng thay đổi đã merge (PR82–127)
+### Bảng thay đổi đã merge (PR81–127)
 
 | PR | Commit main | Phạm vi |
 |---|---|---|
-| [#82](https://github.com/pho-suite/typeset/pull/82) | `5323426` | Review: baseline tương tác và hình ảnh |
-| [#83](https://github.com/pho-suite/typeset/pull/83) | `a98b26e` | History: baseline so sánh và hình ảnh |
-| [#84](https://github.com/pho-suite/typeset/pull/84) | `2e6bdee` | History: Escape hủy nhãn đang focus |
+| [#81](https://github.com/pho-suite/typeset/pull/81) | `bc7ec55` | Đồng bộ roadmap UI song ngữ với PR62–80 đã merge (tài liệu) |
+| [#82](https://github.com/pho-suite/typeset/pull/82) | `51276b3` | Review pane: baseline tương tác và hình ảnh |
+| [#83](https://github.com/pho-suite/typeset/pull/83) | `425bb7d` | History: baseline so sánh và hình ảnh |
+| [#84](https://github.com/pho-suite/typeset/pull/84) | `57175a6` | History: Escape hủy nhãn đang focus |
 | [#85](https://github.com/pho-suite/typeset/pull/85) | `921492c` | Search: baseline tương tác và hình ảnh |
 | [#86](https://github.com/pho-suite/typeset/pull/86) | `2a415ab` | Search: trả focus editor khi điều hướng |
 | [#87](https://github.com/pho-suite/typeset/pull/87) | `c755752` | Phân biệt chỉnh sửa chưa lưu và xung đột ngoài |
