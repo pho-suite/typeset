@@ -635,11 +635,9 @@ impl PdfPane {
         if (zoom - self.zoom).abs() > 0.001 {
             self.zoom = zoom;
             self.center_after_zoom = true;
-            // A retired decoder cannot supply a replacement scale. Keep
-            // only already accepted pixels for its explicit previous view.
+            // Revoke pending page tickets, not adopted exact-scale textures.
+            // A retired decoder still keeps its previous scale for fallback.
             if self.revoke_rasters(true) {
-                self.textures.clear();
-                self.texture_order.clear();
                 self.scale_milli = 0;
             }
         }
@@ -1616,9 +1614,9 @@ impl PdfPane {
         // Stretch the current texture while dragging instead of queuing a raster per pixel.
         let resizing = self.scale_milli != 0 && self.fit_width && ui.input(|input| input.pointer.primary_down());
         if !retired && !ui.is_sizing_pass() && !resizing && scale_milli != self.scale_milli && self.revoke_rasters(true) {
+            // Adopted scales share the existing bounded texture cache.
+            // Only current exact-key pixels are eligible in a healthy view.
             self.scale_milli = scale_milli;
-            self.textures.clear();
-            self.texture_order.clear();
         }
         // If retirement raced with the healthy cue sample, keeping the
         // old cache must not silently draw a different-scale fallback in
