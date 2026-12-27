@@ -15,6 +15,30 @@ use std::{
 
 const ACK: &str = "approved-synthetic-offline-smoke-v1";
 const PILOT_TEXT_ACK: &str = "approved-synthetic-offline-pilot-text-v1";
+#[cfg(target_os = "linux")]
+const PILOT_LAYOUT_ACK: &str = "approved-synthetic-offline-pilot-layout-snapshot-v1";
+#[cfg(target_os = "linux")]
+#[path = "fac0_layout_snapshot/mod.rs"]
+mod layout_snapshot;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PilotMode {
+    Smoke,
+    Text,
+    #[cfg(target_os = "linux")]
+    LayoutSnapshot,
+}
+impl PilotMode {
+    fn ack(self) -> &'static str {
+        match self {
+            Self::Smoke => ACK,
+            Self::Text => PILOT_TEXT_ACK,
+            #[cfg(target_os = "linux")]
+            Self::LayoutSnapshot => PILOT_LAYOUT_ACK,
+        }
+    }
+}
+
 const POLL: Duration = Duration::from_millis(20);
 const LIMIT: Duration = Duration::from_secs(120);
 const PAGES: usize = 3;
@@ -31,6 +55,8 @@ fn is_sha(text: &str, size: usize) -> bool {
 
 struct Run {
     target: PathBuf,
+    #[cfg(target_os = "linux")]
+    layout_private: Option<layout_snapshot::FixedDir>,
     checkout: PathBuf,
     sha: String,
     machine: String,
@@ -65,7 +91,15 @@ fn preflight(ack: &str) -> Run {
     assert!(is_sha(&sha, 40));
     let machine = required("FAC0_MACHINE");
     assert!(!machine.is_empty() && machine.len() <= 200 && !machine.contains(['\n', '\r']));
-    Run { target, checkout, sha, machine }
+    Run {
+        target,
+        #[cfg(target_os = "linux")]
+        layout_private: (ack == PILOT_LAYOUT_ACK)
+            .then(|| layout_snapshot::pin_private_root(&private).unwrap_or_else(|error| panic!("layout private root: {error}"))),
+        checkout,
+        sha,
+        machine,
+    }
 }
 
 struct Synthetic {
@@ -420,9 +454,12 @@ fn emit(run: &Run, fixture: &Synthetic, app: &PhoTypesetApp, version: &str, stat
     );
 }
 
-fn run_external_latex(pilot: bool) {
-    let run = preflight(if pilot { PILOT_TEXT_ACK } else { ACK });
-    assert!(Command::new("pdftotext").arg("-v").output().is_ok_and(|output| output.status.success()), "pdftotext must already be installed");
+fn run_external_latex(mode: PilotMode) {
+    let run = preflight(mode.ack());
+    let pilot = mode != PilotMode::Smoke;
+    if matches!(mode, PilotMode::Smoke | PilotMode::Text) {
+        assert!(Command::new("pdftotext").arg("-v").output().is_ok_and(|output| output.status.success()), "pdftotext must already be installed");
+    }
     let fixture = generate(&run);
     let cold_source = pilot.then(|| pilot_source_sha(&fixture));
     let mut harness = app_harness(&fixture);
@@ -439,7 +476,12 @@ fn run_external_latex(pilot: bool) {
     let start = Instant::now();
     harness.state_mut().run_command(&ctx, palette::Command::Compile);
     let cold = wait_for_preview(&mut harness, start, old, None);
-    oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref());
+    match mode {
+        PilotMode::Smoke | PilotMode::Text => oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref()),
+        #[cfg(target_os = "linux")]
+        PilotMode::LayoutSnapshot => layout_snapshot::oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref().unwrap())
+            .unwrap_or_else(|error| panic!("layout snapshot cold NOT_RUN: {error}")),
+    }
     let cold_build_id = pilot.then(|| harness.state().pdf_input_evidence.as_ref().unwrap().0);
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "cold", cold);
@@ -469,7 +511,14 @@ fn run_external_latex(pilot: bool) {
     if let Some(cold_id) = cold_build_id {
         assert_ne!(harness.state().pdf_input_evidence.as_ref().unwrap().0, cold_id, "warm text receipt must belong to a new accepted build");
     }
-    oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref());
+    match mode {
+        PilotMode::Smoke | PilotMode::Text => oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref()),
+        #[cfg(target_os = "linux")]
+        PilotMode::LayoutSnapshot => {
+            layout_snapshot::oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref().unwrap())
+                .unwrap_or_else(|error| panic!("layout snapshot warm NOT_RUN: {error}"))
+        }
+    }
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "warm", warm);
     }
@@ -478,11 +527,18 @@ fn run_external_latex(pilot: bool) {
 #[test]
 #[ignore = "explicit approved offline synthetic FAC-0 smoke; launches real compilers, not a normal or CI test"]
 fn fac0_external_latex_smoke() {
-    run_external_latex(false);
+    run_external_latex(PilotMode::Smoke);
 }
 
 #[test]
 #[ignore = "separately approved offline FAC-0 pilot text receipts; launches real compilers, not a normal or CI test"]
 fn fac0_external_latex_pilot_text_receipts() {
-    run_external_latex(true);
+    run_external_latex(PilotMode::Text);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "separately approved offline FAC-0 layout snapshot only; launches real compilers, no Poppler/capture/benchmark"]
+fn fac0_external_latex_pilot_layout_snapshots() {
+    run_external_latex(PilotMode::LayoutSnapshot);
 }
