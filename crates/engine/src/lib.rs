@@ -390,6 +390,7 @@ pub struct Session {
     build_publication_unverified: bool,
     /// Not a standing claim about disk bytes; consumed by the successful UI load event.
     accepted_build_evidence: Option<AcceptedBuildEvidence>,
+    accepted_artifacts: Option<build_publication::AcceptedArtifacts>,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
     /// The retex worker, kept between builds so its preamble snapshot survives.
@@ -473,6 +474,7 @@ impl Default for Session {
             verified_save_event: None,
             build_publication_unverified: false,
             accepted_build_evidence: None,
+            accepted_artifacts: None,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
             retex_symbols: None,
@@ -1837,6 +1839,7 @@ impl Session {
         self.diagnostics.clear();
         self.log_text.clear();
         self.last_good_pdf = None;
+        self.accepted_artifacts = None;
         self.synctex = None;
         self.bibliography = Bibliography::default();
         self.last_error = None;
@@ -2352,6 +2355,7 @@ impl Session {
         if affected {
             self.last_good_pdf = None;
             self.accepted_build_evidence = None;
+            self.accepted_artifacts = None;
             self.synctex = None;
             self.last_transaction = None;
             self.last_structured_transaction = None;
@@ -2707,7 +2711,7 @@ impl Session {
     }
 
     pub fn synctex(&self) -> Option<&SyncIndex> {
-        self.synctex.as_ref()
+        self.synctex.as_ref().filter(|_| self.accepted_artifacts.as_ref().is_some_and(|receipt| receipt.verify_sync(self).is_ok()))
     }
 
     pub fn recovery_warning_path(&self) -> Option<&Path> {
@@ -2956,20 +2960,22 @@ impl Session {
                 } else if prepared.report.cancelled || job.cancel.load(Ordering::Relaxed) {
                     self.status = BuildStatus::Cancelled;
                 } else {
-                    let (report, uncertain) = match job.authority.verify_session(self) {
+                    let (report, uncertain, artifacts) = match job.authority.verify_session(self) {
                         Ok(()) => prepared.publish(),
                         Err(error) => prepared.reject(error),
                     };
                     if uncertain {
                         self.build_publication_unverified = true;
                         self.accepted_build_evidence = None;
+                        self.accepted_artifacts = None;
                         self.synctex = None;
                         self.retex_symbols = None;
                         self.retex_provider = None;
                         self.retex_provider_path = None;
                     } else if report.success {
                         self.build_publication_unverified = false;
-                        if report.pdf.is_some() {
+                        self.accepted_artifacts = artifacts;
+                        if report.pdf.is_some() && self.accepted_artifacts.is_some() {
                             let inputs = job.input_evidence.at_completion(self);
                             self.accepted_build_evidence = Some(AcceptedBuildEvidence { id: job.id, inputs });
                         }
@@ -3026,14 +3032,14 @@ impl Session {
     }
 
     pub fn sync_forward(&self, file: &Path, line: u32) -> SyncResult<ForwardPoint> {
-        match &self.synctex {
+        match self.synctex() {
             Some(index) => index.forward(file, line),
             None => SyncResult::IndexMissing,
         }
     }
 
     pub fn sync_inverse(&self, page: u32, x: f32, y: f32) -> SyncResult<InversePoint> {
-        match &self.synctex {
+        match self.synctex() {
             Some(index) => index.inverse(page, x, y),
             None => SyncResult::IndexMissing,
         }
@@ -7985,7 +7991,12 @@ mod tests {
         let text = "Input:1:./main.tex\nContent:\n{1\nh1,3:1000000,2000000:300000,100000,0\n}1\n";
         let mut index = pho_typeset_synctex::SyncIndex::parse_text(text).unwrap();
         index.resolve_inputs(root.path());
+        let paths = pho_typeset_build::artifact_paths(session.project().unwrap()).unwrap();
+        fs::write(&paths.pdf_path, b"synthetic accepted PDF marker").unwrap();
+        fs::write(&paths.synctex_path, text).unwrap();
+        session.last_good_pdf = Some(paths.pdf_path);
         session.synctex = Some(index);
+        build_publication::seal_seeded_test_artifacts(&mut session).unwrap();
         assert!(session.sync_forward(&main, 3).is_found());
         assert_eq!(session.sync_forward(Path::new("/outside/other.tex"), 3).reason(), Some("no_record_for_file"));
         assert_eq!(session.sync_inverse(2, 0.0, 0.0).reason(), Some("no_record_for_page"));

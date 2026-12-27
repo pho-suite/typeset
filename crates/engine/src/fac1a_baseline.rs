@@ -81,6 +81,7 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
             session.log_text = OLD_LOG.into();
             session.diagnostics = vec![Diagnostic::error("accepted prior diagnostic")];
             session.synctex = Some(load_synctex(&plan.synctex_path, &plan.cwd).unwrap());
+            crate::build_publication::seal_seeded_test_artifacts(&mut session).unwrap();
             session.status = BuildStatus::Succeeded;
             assert_eq!(session.sync_forward(&root_path.join("main.tex"), 3).found().unwrap().page, 1);
             (Self { root, _tools: tools, plan, paths, prior, candidate }, session)
@@ -578,6 +579,7 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
             session.diagnostics = vec![Diagnostic::error("accepted prior diagnostic")];
             session.synctex =
                 Some(load_synctex(&fixture.plan.synctex_path, &fixture.plan.cwd).unwrap_or_else(|error| panic!("old fixture index: {error}")));
+            crate::build_publication::seal_seeded_test_artifacts(&mut session).unwrap_or_else(|error| panic!("old fixture identity: {error}"));
             session.status = BuildStatus::Succeeded;
             fixture.assert_previous_state(&session);
             (fixture, state, session)

@@ -193,6 +193,58 @@ impl Receipt {
     }
 }
 
+/// The accepted canonical identities are transferred from the successful
+/// stage, never reconstructed from a later pathname. Source freshness is a
+/// separate F01 observation; an ordinary later Save does not relabel old pixels.
+pub(super) struct AcceptedArtifacts {
+    owner: Arc<Authority>,
+    parent_pin: RootIdentity,
+    pdf: Receipt,
+    sync: Option<Receipt>,
+}
+
+impl AcceptedArtifacts {
+    fn parent(&self, session: &Session) -> io::Result<Directory> {
+        let project = session.project().ok_or_else(invalid)?;
+        if session.build_publication_unverified()
+            || !Arc::ptr_eq(&self.owner.activation, &session.build_activation)
+            || project.root() != self.owner.root
+            || project.main() != self.owner.main
+            || session.last_good_pdf() != Some(self.owner.paths.pdf_path.as_path())
+        {
+            return Err(invalid());
+        }
+        // Compare the configured output directory without opening unrelated
+        // sidecars. Losing SyncTeX must not invalidate an unchanged PDF.
+        let output = project.config().output_dir.as_deref().map_or_else(|| project.root().to_owned(), |dir| project.root().join(dir));
+        if self.owner.paths.pdf_path.parent() != Some(output.as_path()) {
+            return Err(invalid());
+        }
+        let root = self.owner.root_directory()?;
+        root.verify_file_identity(session.review_root_pin.as_ref().ok_or_else(invalid)?)?;
+        let parent = root.subdirectory(relative_parent(&self.owner.root, &self.owner.paths.pdf_path)?)?;
+        parent.verify_identity(&self.parent_pin)?;
+        Ok(parent)
+    }
+
+    pub(super) fn verify_pdf_handle(&self, session: &Session, file: &File) -> io::Result<()> {
+        let parent = self.parent(session)?;
+        let name = basename(&self.owner.paths.pdf_path)?;
+        self.pdf.verify(&parent, name)?;
+        if !same_regular_handle(&self.pdf.file, file)? || Stamp::read(file)? != self.pdf.stamp {
+            return Err(invalid());
+        }
+        parent.verify_regular_handle(name, file)
+    }
+
+    pub(super) fn verify_sync(&self, session: &Session) -> io::Result<()> {
+        let parent = self.parent(session)?;
+        self.pdf.verify(&parent, basename(&self.owner.paths.pdf_path)?)?;
+        self.sync.as_ref().ok_or_else(invalid)?.verify(&parent, basename(&self.owner.paths.synctex_path)?)?;
+        parent.verify_identity(&self.parent_pin)
+    }
+}
+
 enum Destination {
     Absent,
     Regular(Receipt),
@@ -517,7 +569,7 @@ impl Stage {
         Ok(())
     }
 
-    fn publish(&mut self, report: &BuildReport) -> std::result::Result<(), CommitError> {
+    fn publish(&mut self, report: &BuildReport) -> std::result::Result<Option<AcceptedArtifacts>, CommitError> {
         self.verify_prior().map_err(|error| CommitError { error, uncertain: true })?;
         let (parent, stage) = self.directories().map_err(|error| self.before_failure(error, false))?;
         self.verify_all(&parent, &stage).map_err(|error| self.before_failure(error, false))?;
@@ -527,6 +579,9 @@ impl Stage {
         {
             return Err(self.before_failure(invalid(), false));
         }
+        // Clone the existing parent identity before any canonical write.
+        let accepted_parent =
+            if report.success { Some(self.parent_pin.try_clone().map_err(|error| self.before_failure(error, false))?) } else { None };
         let mut changed = false;
         let mut moved: [Option<Stamp>; 4] = std::array::from_fn(|_| None);
         for index in 0..self.entries.len() {
@@ -577,7 +632,19 @@ impl Stage {
         self.replace_sync_for_fixture(4).map_err(|error| self.before_failure(error, changed))?;
         self.verify_committed(&moved).map_err(|error| CommitError { error, uncertain: true })?;
         self.verify_main().map_err(|error| CommitError { error, uncertain: changed })?;
-        Ok(())
+        let Some(parent_pin) = accepted_parent else { return Ok(None) };
+        let missing = || CommitError { error: invalid(), uncertain: true };
+        let mut pdf = self.entries[3].prepared.take().ok_or_else(missing)?;
+        pdf.stamp = moved[3].take().ok_or_else(missing)?;
+        // A retained/malformed sidecar is never a current index receipt.
+        let sync = if report.synctex.is_some() {
+            let mut receipt = self.entries[2].prepared.take().ok_or_else(missing)?;
+            receipt.stamp = moved[2].take().ok_or_else(missing)?;
+            Some(receipt)
+        } else {
+            None
+        };
+        Ok(Some(AcceptedArtifacts { owner: self.owner.clone(), parent_pin, pdf, sync }))
     }
 }
 
@@ -688,12 +755,12 @@ impl PreparedJob {
 
     /// Called only for an active owner after an actual session/root identity
     /// rejection; previous canonical authority is no longer established.
-    pub(super) fn reject(mut self, error: io::Error) -> (BuildReport, bool) {
+    pub(super) fn reject(mut self, error: io::Error) -> (BuildReport, bool, Option<AcceptedArtifacts>) {
         fail_report(&mut self.report, error);
-        (self.report, true)
+        (self.report, true, None)
     }
 
-    pub(super) fn publish(mut self) -> (BuildReport, bool) {
+    pub(super) fn publish(mut self) -> (BuildReport, bool, Option<AcceptedArtifacts>) {
         if self.report.timed_out {
             self.report.success = false;
             self.report.pdf = None;
@@ -705,17 +772,21 @@ impl PreparedJob {
             self.report.pdf = None;
             self.report.synctex = None;
             self.report.symbols = None;
-            return (self.report, false);
+            return (self.report, false, None);
         }
+        let mut artifacts = None;
         if let Some(stage) = &mut self.stage {
             if let Err(error) = stage.verify_prior() {
                 fail_report(&mut self.report, error);
-                return (self.report, true);
+                return (self.report, true, None);
             }
             if self.publishable {
-                if let Err(failure) = stage.publish(&self.report) {
-                    fail_report(&mut self.report, failure.error);
-                    return (self.report, failure.uncertain);
+                match stage.publish(&self.report) {
+                    Ok(accepted) => artifacts = accepted,
+                    Err(failure) => {
+                        fail_report(&mut self.report, failure.error);
+                        return (self.report, failure.uncertain, None);
+                    }
                 }
             } else if self.report.success {
                 fail_report(&mut self.report, invalid());
@@ -724,10 +795,32 @@ impl PreparedJob {
             fail_report(&mut self.report, invalid());
         }
         if self.report.success {
+            if artifacts.is_none() {
+                fail_report(&mut self.report, invalid());
+                return (self.report, true, None);
+            }
             self.report.pdf = Some(self.authority.paths.pdf_path.clone());
         }
-        (self.report, false)
+        (self.report, false, artifacts)
     }
+}
+
+// Legacy fixtures seed a previous accepted marker state without a prior
+// worker. Only those fixture setups use this explicit test-only seal; the
+// production path cannot capture a later canonical file as a build receipt.
+#[cfg(test)]
+pub(super) fn seal_seeded_test_artifacts(session: &mut Session) -> io::Result<()> {
+    let owner = Authority::new(session, 0)?; // fixture-only sentinel, no F01 input receipt
+    if session.last_good_pdf() != Some(owner.paths.pdf_path.as_path()) {
+        return Err(invalid());
+    }
+    let root = owner.root_directory()?;
+    let parent = root.subdirectory(relative_parent(&owner.root, &owner.paths.pdf_path)?)?;
+    let parent_pin = parent.pin_identity()?;
+    let pdf = Receipt::capture(&parent, basename(&owner.paths.pdf_path)?)?;
+    let sync = if session.synctex.is_some() { Some(Receipt::capture(&parent, basename(&owner.paths.synctex_path)?)?) } else { None };
+    session.accepted_artifacts = Some(AcceptedArtifacts { owner, parent_pin, pdf, sync });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -777,6 +870,7 @@ mod tests {
                 }
                 session.last_good_pdf = Some(paths.pdf_path.clone());
                 session.synctex = Some(load_synctex(&paths.synctex_path, session.project().unwrap().root()).unwrap());
+                seal_seeded_test_artifacts(&mut session).unwrap();
                 session.retex_symbols = Some(serde_json::json!({"previous":true}));
                 session.status = BuildStatus::Succeeded;
             }
@@ -1005,6 +1099,21 @@ mod tests {
         assert_eq!(pin.read(|| false).unwrap().unwrap(), b"manual fixture PDF marker");
         assert!(rig.session.take_accepted_build_evidence().is_none());
         assert!(matches!(rig.session.sync_forward(rig.session.project().unwrap().main(), 7), crate::SyncResult::IndexMissing));
+    }
+
+    #[test]
+    fn fac1b3_artifact_absent_sidecar_leaves_pdf_and_explicit_disk_reload_unverified() {
+        let rig = fac1b3_artifact_fixture();
+        fs::remove_file(&rig.paths.synctex_path).unwrap();
+        assert!(rig.session.synctex().is_none());
+        assert!(rig.session.pin_preview_pdf().unwrap().unwrap().session_built());
+        fs::write(&rig.paths.pdf_path, b"changed fixture PDF marker").unwrap();
+        assert!(rig.session.pin_preview_pdf().is_err());
+        let disk = rig.session.pin_unverified_disk_preview_pdf().unwrap().unwrap();
+        assert!(!disk.session_built());
+        assert!(disk.verify_intended(&rig.session).is_ok());
+        assert_eq!(disk.read(|| false).unwrap().unwrap(), b"changed fixture PDF marker");
+        assert!(rig.session.synctex().is_none());
     }
 
     #[test]

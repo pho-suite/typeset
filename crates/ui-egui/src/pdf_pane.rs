@@ -614,15 +614,15 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn load_pdf(&mut self) {
-        self.request_pdf_load(None);
+        self.request_pdf_load(None, true);
     }
 
     pub(crate) fn load_built_pdf(&mut self) {
         let evidence = self.session.take_accepted_build_evidence().map(|receipt| receipt.into_parts());
-        self.request_pdf_load(evidence);
+        self.request_pdf_load(evidence, false);
     }
 
-    fn request_pdf_load(&mut self, evidence: Option<(u64, BuildInputEvidence)>) {
+    fn request_pdf_load(&mut self, evidence: Option<(u64, BuildInputEvidence)>, disk_only: bool) {
         if self.sync_pdf_publication_taint() {
             return;
         }
@@ -639,7 +639,8 @@ impl PhoTypesetApp {
         self.pending_pdf_load = None;
         self.pdf.cancel_load();
         self.pdf_load_notice = None;
-        match self.session.pin_preview_pdf() {
+        let candidate = if disk_only { self.session.pin_unverified_disk_preview_pdf() } else { self.session.pin_preview_pdf() };
+        match candidate {
             Ok(Some(file)) => {
                 let produced_by_build = evidence.is_some() && file.session_built();
                 let file = Arc::new(file);
@@ -721,7 +722,9 @@ impl PhoTypesetApp {
     /// The old rendered preview may remain visible during failure or cancellation.
     /// Actions reading bytes must independently check its still-current actual file.
     pub(crate) fn can_export_preview(&self) -> bool {
-        !self.pdf_publication_unverified() && self.pending_pdf_load.is_none() && self.loaded_pdf_file.is_some()
+        !self.pdf_publication_unverified()
+            && self.pending_pdf_load.is_none()
+            && self.loaded_pdf_file.as_ref().is_some_and(|file| file.verify_session(&self.session).is_ok())
     }
 
     pub(crate) fn loaded_pdf_is_current_file(&self) -> bool {
