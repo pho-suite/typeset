@@ -721,7 +721,14 @@ mod tests {
         let (_tx, rx) = std::sync::mpsc::channel();
         let (_progress_tx, progress) = std::sync::mpsc::channel();
         let authority = crate::build_publication::Authority::new(&fresh, 1).unwrap();
-        fresh.job = Some(crate::BuildJob { id: 1, authority, rx, progress, cancel: std::sync::Arc::new(AtomicBool::new(false)) });
+        fresh.job = Some(crate::BuildJob {
+            id: 1,
+            input_evidence: authority.input_sample.clone(),
+            authority,
+            rx,
+            progress,
+            cancel: std::sync::Arc::new(AtomicBool::new(false)),
+        });
         f.session = fresh;
         assert!(f.preview(&f.parent, "copy").is_err());
         assert!(!f.parent.join("copy").exists());

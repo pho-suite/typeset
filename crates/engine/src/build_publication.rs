@@ -39,6 +39,7 @@ fn output_paths(paths: &ArtifactPaths) -> [&Path; 4] {
 #[derive(Debug)]
 pub(super) struct Authority {
     pub(super) id: u64,
+    pub(super) input_sample: crate::BuildInputEvidence,
     activation: Arc<()>,
     saved_source_epoch: Arc<()>,
     root: PathBuf,
@@ -57,6 +58,7 @@ impl Authority {
         let paths = pho_typeset_build::artifact_paths(project).map_err(io::Error::other)?;
         Ok(Arc::new(Self {
             id,
+            input_sample: crate::BuildInputEvidence::sample(session),
             activation: session.build_activation.clone(),
             saved_source_epoch: session.saved_source_epoch.clone(),
             root,
@@ -835,7 +837,14 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             let cancel = Arc::new(AtomicBool::new(false));
             tx.send(prepared).unwrap();
-            self.session.job = Some(BuildJob { id, authority, rx, progress: mpsc::channel().1, cancel: cancel.clone() });
+            self.session.job = Some(BuildJob {
+                id,
+                input_evidence: authority.input_sample.clone(),
+                authority,
+                rx,
+                progress: mpsc::channel().1,
+                cancel: cancel.clone(),
+            });
             self.session.current_build = Some(id);
             self.session.status = BuildStatus::Running;
             self.session.next_id = id + 1;
@@ -845,6 +854,34 @@ mod tests {
         fn bytes(&self) -> [Vec<u8>; 4] {
             output_paths(&self.paths).map(|path| fs::read(path).unwrap())
         }
+    }
+
+    #[test]
+    fn fac1b3_input_receipt_only_current_success_and_consumed_once() {
+        let mut rig = Rig::new(false, true);
+        let cancelled = rig.prepare(5, true, false, None);
+        rig.handoff(cancelled);
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        assert!(rig.session.cancel_build());
+        assert!(rig.session.poll_build());
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        assert_eq!(rig.bytes(), rig.prior);
+
+        let accepted = rig.prepare(6, true, false, None);
+        let input = accepted.authority.input_sample.clone();
+        assert!(matches!(&input, crate::BuildInputEvidence::Complete(value) if !value.is_empty()));
+        rig.handoff(accepted);
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Succeeded);
+        assert_eq!(rig.session.take_accepted_build_evidence().unwrap().into_parts(), (6, input));
+        assert!(rig.session.take_accepted_build_evidence().is_none());
+
+        let failed = rig.prepare(7, false, false, None);
+        rig.handoff(failed);
+        assert!(rig.session.poll_build());
+        assert_eq!(rig.session.status(), BuildStatus::Failed);
+        assert!(rig.session.take_accepted_build_evidence().is_none());
     }
 
     #[test]

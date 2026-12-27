@@ -82,7 +82,7 @@ impl Proof {
         assert!(!app.session.has_build_worker());
         assert!(app.session.diagnostics().is_empty() && app.session.log_text().is_empty());
         assert!(app.session.build_progress().is_none() && app.session.retex_confinement().is_none() && !app.session.build_timed_out());
-        assert!(app.session.synctex().is_none() && !app.pdf_session_built && app.pdf_fingerprint.is_none() && app.pdf_build_fingerprint.is_none());
+        assert!(app.session.synctex().is_none() && !app.pdf_session_built && app.pdf_input_evidence.is_none());
         assert!(app.pending.is_none() && !app.host_has_dialog(dialogs::CONFIRMATION));
         assert!(app.log_filter == LogFilter::All && app.log_query.is_empty());
         assert_eq!(app.pdf_freshness, PdfFreshness::Unverified);
@@ -507,7 +507,7 @@ impl LogHarness {
     fn export_guard(&mut self, pointer: bool) {
         let app = self.raw.state();
         assert!(app.session.status() == BuildStatus::Idle && !app.session.has_build_worker());
-        assert!(!app.pdf_session_built && app.pdf_fingerprint.is_none() && app.pdf_build_fingerprint.is_none());
+        assert!(!app.pdf_session_built && app.pdf_input_evidence.is_none());
         assert!(app.current_pdf_key().is_some() && app.pdf_freshness == PdfFreshness::Unverified && app.pending.is_none());
         let generation = app.pdf.display_generation();
         self.button("Export PDF", pointer);

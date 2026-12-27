@@ -155,9 +155,8 @@ fn fac1b3_child() {
     app.session.set_engine(Some(Engine::Latexmk));
     // Verify every resolved executable before starting any real BuildRun.
     let tools = app.session.toolchain();
-    for (name, tool) in PROBES
-        .into_iter()
-        .zip([&tools.latexmk, &tools.pdflatex, &tools.xelatex, &tools.lualatex, &tools.bibtex, &tools.biber, &tools.typst])
+    for (name, tool) in
+        PROBES.into_iter().zip([&tools.latexmk, &tools.pdflatex, &tools.xelatex, &tools.lualatex, &tools.bibtex, &tools.biber, &tools.typst])
     {
         assert_eq!(tool.as_ref().unwrap().path, bin.join(name));
     }

@@ -459,8 +459,7 @@ impl PhoTypesetApp {
                                 self.pdf_inspection = None;
                                 self.pdf_validation = None;
                                 self.pdf_session_built = false;
-                                self.pdf_fingerprint = None;
-                                self.pdf_build_fingerprint = None;
+                                self.pdf_input_evidence = None;
                                 self.pdf_freshness = if self.loaded_pdf.is_some() { PdfFreshness::Unverified } else { PdfFreshness::Unknown };
                                 self.pdf_freshness_revision = self.session.revision();
                                 self.history_view = None;

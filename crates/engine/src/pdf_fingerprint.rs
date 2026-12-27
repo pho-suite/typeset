@@ -221,6 +221,26 @@ mod tests {
     }
 
     #[test]
+    fn request_input_evidence_queued_mismatch_and_unavailable_are_sticky() {
+        use crate::BuildInputEvidence::{self, Changed, Complete, InputsUnavailable};
+        let (temp, session) = fixture();
+        let initial = BuildInputEvidence::sample(&session);
+        assert!(matches!(&initial, Complete(value) if !value.is_empty()));
+        assert_eq!(initial.at_queued_spawn(&session), initial);
+        let source = temp.path().join("section.tex");
+        fs::write(&source, b"later").unwrap();
+        let changed = initial.at_queued_spawn(&session);
+        assert_eq!(changed, Changed);
+        fs::write(&source, b"section").unwrap();
+        assert_eq!(BuildInputEvidence::sample(&session), initial);
+        assert_eq!(changed.at_queued_spawn(&session), Changed);
+        // Failed request or spawn samples cannot become complete later.
+        assert_eq!(InputsUnavailable.at_queued_spawn(&session), InputsUnavailable);
+        assert_eq!(initial.compare_spawn(InputsUnavailable), InputsUnavailable);
+        assert_eq!(Complete(String::new()).compare_spawn(initial), InputsUnavailable);
+    }
+
+    #[test]
     fn pdf_fingerprint_scanned_input_disappearance_is_not_complete_evidence() {
         let (temp, session) = fixture();
         let project = session.project().unwrap();
