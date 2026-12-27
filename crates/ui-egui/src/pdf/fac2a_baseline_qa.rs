@@ -1144,3 +1144,157 @@ fn fac2a_obsolete_actual_active_call_keeps_wake_until_late_fatal_then_stops() {
     drain_replies(&mut pane, &ctx, vec![fatal]);
     assert!(ledger.lock().unwrap().is_empty(), "no recurring retired repaint");
 }
+
+// FAC2b: actual previously adopted pixels only, within one accepted PDF.
+// No changed-generation reuse, disk cache, real compiler or timing claim.
+fn fac2b_adopt_current(pane: &mut PdfPane, ctx: &egui::Context) -> (Arc<RenderTicket>, TextureHandle) {
+    let (reply, ticket, size) = rendered_reply(pane, false);
+    drain_replies(pane, ctx, vec![reply]);
+    assert_adopted(pane, &ticket, size);
+    assert!(tickets(pane).is_empty());
+    assert!(pane.textures.len() <= MAX_PAGE_TEXTURES);
+    // Retain the actual handle in this fixture so a freed texture ID could
+    // not be recycled and confused with a newly allocated renderer result.
+    let texture = pane.textures[&key_of(&ticket)].clone();
+    (ticket, texture)
+}
+
+fn fac2b_assert_same_scale_return(
+    pane: &mut PdfPane,
+    ctx: &egui::Context,
+    viewport: Vec2,
+    first: &Arc<RenderTicket>,
+    first_texture: &TextureHandle,
+    second_texture: &TextureHandle,
+    diagnostic: &str,
+) {
+    let returned = surface_frame(pane, ctx, viewport, false);
+    assert_eq!(pane.display_generation, first.key.generation);
+    assert_eq!(pane.scale_milli, first.key.scale_milli);
+    assert_eq!(pane.current_page, first.key.page + 1);
+    let cached = pane.page_texture(first.key.page, first.key.scale_milli, 4096, false).map(TextureHandle::id);
+    let drew_first = paints_texture(&returned, first_texture.id());
+    let drew_second = paints_texture(&returned, second_texture.id());
+    let wanted = tickets(pane);
+    // The known-red branch requests the same raster again. Drain the exact
+    // genuine extra worker before testing the retained-handle assertion.
+    if !wanted.is_empty() {
+        assert_eq!(wanted.len(), 1);
+        assert_eq!(wanted[0].key, first.key);
+        assert!(!Arc::ptr_eq(&wanted[0], first));
+        let (reply, redundant, size) = rendered_reply(pane, false);
+        assert!(Arc::ptr_eq(&redundant, &wanted[0]));
+        drain_replies(pane, ctx, vec![reply]);
+        assert_adopted(pane, &redundant, size);
+    }
+    assert!(pane.textures.len() <= MAX_PAGE_TEXTURES);
+    pane.clear();
+    assert_eq!(cached, Some(first_texture.id()), "{diagnostic}");
+    assert!(drew_first && !drew_second, "the healthy returning viewport draws only its exact previous-scale texture");
+    assert!(wanted.is_empty(), "an already adopted exact texture must not request another worker raster");
+}
+
+#[test]
+fn fac2b_same_generation_manual_zoom_return_reuses_adopted_texture() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    let viewport = vec2(480.0, 320.0);
+    pane.set_zoom(1.0);
+    let _ = surface_frame(&mut pane, &ctx, viewport, false);
+    let (first, first_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    let steady = surface_frame(&mut pane, &ctx, viewport, false);
+    assert!(paints_texture(&steady, first_texture.id()) && tickets(&pane).is_empty());
+    pane.set_zoom(1.5);
+    let changed = surface_frame(&mut pane, &ctx, viewport, false);
+    assert_eq!(pane.display_generation, first.key.generation);
+    assert_ne!(pane.scale_milli, first.key.scale_milli);
+    assert!(!paints_texture(&changed, first_texture.id()), "healthy changed-scale view never stretches the old raster");
+    let (second, second_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    assert_ne!(second.key, first.key);
+    assert_ne!(second_texture.id(), first_texture.id());
+    let steady = surface_frame(&mut pane, &ctx, viewport, false);
+    assert!(paints_texture(&steady, second_texture.id()) && !paints_texture(&steady, first_texture.id()));
+    assert!(tickets(&pane).is_empty());
+    pane.set_zoom(1.0);
+    fac2b_assert_same_scale_return(
+        &mut pane,
+        &ctx,
+        viewport,
+        &first,
+        &first_texture,
+        &second_texture,
+        "FAC2b manual zoom return must retain the exact previously adopted texture",
+    );
+}
+
+#[test]
+fn fac2b_same_generation_fit_width_return_reuses_adopted_texture() {
+    // An actual wider viewport changes its computed raster scale, without
+    // invoking the manual zoom setter; keep the fixture small enough for the
+    // real bounded raster helper (paper 300 pt, viewport width <=260 pt).
+    let mut pane = accepted_pane(1, 300);
+    let ctx = context();
+    let narrow = vec2(200.0, 380.0);
+    let wide = vec2(260.0, 380.0);
+    pane.fit_width();
+    let _ = surface_frame(&mut pane, &ctx, narrow, false);
+    let (first, first_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    let steady = surface_frame(&mut pane, &ctx, narrow, false);
+    assert!(paints_texture(&steady, first_texture.id()) && tickets(&pane).is_empty());
+    let changed = surface_frame(&mut pane, &ctx, wide, false);
+    assert!(pane.fit_width);
+    assert_eq!(pane.display_generation, first.key.generation);
+    assert_ne!(pane.scale_milli, first.key.scale_milli);
+    assert!(!paints_texture(&changed, first_texture.id()), "healthy changed geometry uses no wrong-scale pixels");
+    let (second, second_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    assert_ne!(second.key, first.key);
+    assert_ne!(second_texture.id(), first_texture.id());
+    let steady = surface_frame(&mut pane, &ctx, wide, false);
+    assert!(paints_texture(&steady, second_texture.id()) && !paints_texture(&steady, first_texture.id()));
+    assert!(tickets(&pane).is_empty());
+    fac2b_assert_same_scale_return(
+        &mut pane,
+        &ctx,
+        narrow,
+        &first,
+        &first_texture,
+        &second_texture,
+        "FAC2b fitted viewport return must retain the exact previously adopted texture",
+    );
+}
+
+#[test]
+fn fac2b_same_scale_hit_and_inversion_generation_invalidation_controls() {
+    let mut pane = accepted_pane(1, 72);
+    let ctx = context();
+    let viewport = vec2(480.0, 320.0);
+    pane.set_zoom(1.0);
+    let _ = surface_frame(&mut pane, &ctx, viewport, false);
+    let (first, first_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    let steady = surface_frame(&mut pane, &ctx, viewport, false);
+    assert!(paints_texture(&steady, first_texture.id()) && tickets(&pane).is_empty());
+    assert!(pane.page_texture(first.key.page, first.key.scale_milli, 1, false).is_none(), "current cap is not bypassed on a hit");
+
+    pane.toggle_invert();
+    assert!(pane.textures.is_empty() && pane.texture_order.is_empty() && pane.thumbnails.is_empty());
+    let inverted = surface_frame(&mut pane, &ctx, viewport, false);
+    assert!(!paints_texture(&inverted, first_texture.id()));
+    let (second, second_texture) = fac2b_adopt_current(&mut pane, &ctx);
+    assert_eq!(second.key, first.key);
+    assert!(!Arc::ptr_eq(&second, &first));
+    assert_ne!(second_texture.id(), first_texture.id());
+
+    pane.load(synthetic_pdf(1, 72));
+    let Message::Loaded(result) = pane.rx.recv_timeout(WAIT).expect("actual new accepted synthetic PDF") else {
+        panic!("expected new load");
+    };
+    assert!(result.error.is_none());
+    pane.accept_load(result);
+    assert_ne!(pane.display_generation, first.key.generation);
+    assert!(pane.textures.is_empty() && pane.texture_order.is_empty() && pane.thumbnails.is_empty());
+    let new = surface_frame(&mut pane, &ctx, viewport, false);
+    assert!(!paints_texture(&new, first_texture.id()) && !paints_texture(&new, second_texture.id()));
+    let (third, _) = fac2b_adopt_current(&mut pane, &ctx);
+    assert_eq!(third.key.generation, pane.display_generation);
+    assert_ne!(third.key.generation, second.key.generation);
+}
