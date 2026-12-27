@@ -880,7 +880,8 @@ pub struct PhoTypesetApp {
     log_raw: bool,
     build_on_save: bool,
     line_wrap: bool,
-    show_breadcrumbs: bool,
+    // Legacy saved preference; the editor toolbar no longer renders breadcrumbs.
+    legacy_breadcrumbs: bool,
     equation_preview: bool,
     /// Vim keys in the code editor (`--vim` or View → Vim keys).
     vim: bool,
@@ -1120,7 +1121,7 @@ impl PhoTypesetApp {
         app.line_wrap = loaded.line_wrap;
         app.pane_layout = loaded.pane_layout;
         app.editor_mode = loaded.editor_view;
-        app.show_breadcrumbs = loaded.breadcrumbs;
+        app.legacy_breadcrumbs = loaded.breadcrumbs;
         app.equation_preview = loaded.equation_preview;
         app.autosave = loaded.autosave;
         app.editor_font_size = loaded.editor_font_size.clamp(10.0, 22.0);
@@ -1187,7 +1188,7 @@ impl PhoTypesetApp {
             log_raw: false,
             build_on_save: false,
             line_wrap: true,
-            show_breadcrumbs: true,
+            legacy_breadcrumbs: true,
             equation_preview: true,
             vim: false,
             ignored_grammar_rules: Vec::new(),
@@ -2567,7 +2568,7 @@ impl PhoTypesetApp {
             line_wrap: self.line_wrap,
             pane_layout: defaults.0,
             editor_view: defaults.1,
-            breadcrumbs: self.show_breadcrumbs,
+            breadcrumbs: self.legacy_breadcrumbs,
             equation_preview: self.equation_preview,
             autosave: self.autosave,
             editor_font_size: self.editor_font_size,

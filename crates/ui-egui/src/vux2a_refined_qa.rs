@@ -210,7 +210,12 @@ fn assert_chrome(harness: &Harness<'_, PhoTypesetApp>) -> Panes {
     let options = rect(harness, egui::Role::Button, i18n::t("Compile options"));
     let code = rect(harness, egui::Role::RadioButton, i18n::t("Code"));
     let visual = rect(harness, egui::Role::RadioButton, i18n::t("Visual"));
-    let more = rect(harness, egui::Role::Button, i18n::t("More editor toolbar items"));
+    let anchor = if harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+        "More editor toolbar items"
+    } else {
+        "Table"
+    };
+    let more = rect(harness, egui::Role::Button, i18n::t(anchor));
     let footer_settings = footer_rect(harness, i18n::t("Settings"));
     let footer_help = footer_rect(harness, i18n::t("Help"));
     let outline = rect(harness, egui::Role::TreeItem, i18n::t("File outline"));

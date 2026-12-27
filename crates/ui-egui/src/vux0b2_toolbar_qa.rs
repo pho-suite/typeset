@@ -15,12 +15,12 @@ enum ToolbarState {
     LatexWideMore,
     TypstNarrowMore,
     TypstWideMore,
-    VisualMore,
+    VisualToolbar,
 }
 
 impl ToolbarState {
     const RASTER: [Self; 6] =
-        [Self::LatexNarrowMore, Self::LatexWideHeading, Self::LatexWideMore, Self::TypstNarrowMore, Self::TypstWideMore, Self::VisualMore];
+        [Self::LatexNarrowMore, Self::LatexWideHeading, Self::LatexWideMore, Self::TypstNarrowMore, Self::TypstWideMore, Self::VisualToolbar];
 
     fn name(self) -> &'static str {
         match self {
@@ -29,7 +29,7 @@ impl ToolbarState {
             Self::LatexWideMore => "latex-wide-more",
             Self::TypstNarrowMore => "typst-narrow-more",
             Self::TypstWideMore => "typst-wide-more",
-            Self::VisualMore => "latex-visual-more",
+            Self::VisualToolbar => "latex-visual-toolbar",
         }
     }
 
@@ -38,7 +38,7 @@ impl ToolbarState {
     }
 
     fn visual(self) -> bool {
-        self == Self::VisualMore
+        self == Self::VisualToolbar
     }
 
     fn wide(self) -> bool {
@@ -157,11 +157,15 @@ struct DirectGroups {
     emphasis: bool,
     settings: bool,
     lists: bool,
+    math: bool,
+    references: bool,
+    media: bool,
 }
 
 impl DirectGroups {
     fn metadata(self) -> Value {
-        json!({"heading":self.heading,"emphasis":self.emphasis,"settings":self.settings,"lists":self.lists})
+        json!({"heading":self.heading,"emphasis":self.emphasis,"settings":self.settings,"lists":self.lists,
+            "math":self.math,"references":self.references,"media":self.media})
     }
 
     fn check_reference_width(self, case: Case, split: bool) {
@@ -181,6 +185,13 @@ const DIRECT_CONTROLS: &[(&str, egui::Role, &str)] = &[
     ("direct_italic", egui::Role::Button, "Italic"),
     ("direct_bullet", egui::Role::Button, "Bullet list"),
     ("direct_numbered", egui::Role::Button, "Numbered list"),
+    ("direct_math", egui::Role::Button, "Math"),
+    ("direct_symbol", egui::Role::Button, "Symbol"),
+    ("direct_link", egui::Role::Button, "Link"),
+    ("direct_crossref", egui::Role::Button, "Cross reference"),
+    ("direct_citation", egui::Role::Button, "Citation"),
+    ("direct_figure", egui::Role::Button, "Figure"),
+    ("direct_table", egui::Role::Button, "Table"),
     ("more", egui::Role::Button, "More editor toolbar items"),
     ("code", egui::Role::RadioButton, "Code"),
     ("visual", egui::Role::RadioButton, "Visual"),
@@ -297,13 +308,15 @@ impl DirectInventory {
     fn observe(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Self {
         assert!(!egui::Popup::is_any_open(&harness.ctx));
         let mut controls = BTreeMap::new();
+        let typst = harness.state().is_typst();
         for &(key, role, label) in DIRECT_CONTROLS {
+            let enabled = !(typst && label == "Citation");
             let label = i18n::t(label);
             if harness.query_by_role_and_label(role, label).is_some() {
-                controls.insert(key, control_geometry(harness, case, role, label, true, true));
+                controls.insert(key, control_geometry(harness, case, role, label, enabled, enabled));
             }
         }
-        for key in ["undo", "redo", "more", "code", "visual", "find"] {
+        for key in ["undo", "redo", "code", "visual", "find"] {
             assert!(controls.contains_key(key), "{}: missing required direct control {key}", case.name());
         }
         let has = |key| controls.contains_key(key);
@@ -312,16 +325,43 @@ impl DirectInventory {
             emphasis: has("direct_bold"),
             settings: has("editor_settings"),
             lists: has("direct_bullet"),
+            math: has("direct_math"),
+            references: has("direct_link"),
+            media: has("direct_figure"),
         };
         assert_eq!(groups.emphasis, has("direct_italic"), "emphasis must move together");
         assert_eq!(groups.lists, has("direct_numbered"), "list pair must move together");
         assert!(!groups.emphasis || groups.heading);
         assert!(!groups.settings || groups.emphasis);
         assert!(!groups.lists || groups.settings);
-        let left = ["undo", "redo", "direct_heading", "direct_bold", "direct_italic", "direct_bullet", "direct_numbered", "more"]
-            .into_iter()
-            .filter_map(|key| controls.get(key).map(|geometry| geometry.actual()))
-            .collect::<Vec<_>>();
+        assert!(!groups.math || groups.lists);
+        assert!(!groups.references || groups.math);
+        assert!(!groups.media || groups.references);
+        assert_eq!(has("direct_symbol"), groups.math && !typst);
+        assert_eq!(has("direct_crossref"), groups.references);
+        assert_eq!(has("direct_citation"), groups.references);
+        assert_eq!(has("direct_table"), groups.media);
+        assert_eq!(has("more"), !(groups.heading && groups.emphasis && groups.lists && groups.math && groups.references && groups.media));
+        let left = [
+            "undo",
+            "redo",
+            "direct_heading",
+            "direct_bold",
+            "direct_italic",
+            "direct_bullet",
+            "direct_numbered",
+            "direct_math",
+            "direct_symbol",
+            "direct_link",
+            "direct_crossref",
+            "direct_citation",
+            "direct_figure",
+            "direct_table",
+            "more",
+        ]
+        .into_iter()
+        .filter_map(|key| controls.get(key).map(|geometry| geometry.actual()))
+        .collect::<Vec<_>>();
         let right = ["code", "visual", "editor_settings", "find"]
             .into_iter()
             .filter_map(|key| controls.get(key).map(|geometry| geometry.actual()))
@@ -349,9 +389,6 @@ impl DirectInventory {
         for label in format::HEADING_LABELS.into_iter().chain(["Bold", "Italic", "Editor settings"]) {
             absent(harness, egui::Role::MenuItem, i18n::t(label));
         }
-        for label in ADVANCED {
-            absent(harness, egui::Role::Button, i18n::t(label));
-        }
         Self { groups, controls }
     }
 
@@ -373,9 +410,11 @@ fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKin
     // the genuinely reachable popup rows. Same-role list controls have one
     // ID on the direct toolbar OR one in More, never both.
     for &(key, role, label) in DIRECT_CONTROLS {
+        let advanced = ADVANCED.contains(&label);
+        let enabled = !(typst && label == "Citation");
         let label = i18n::t(label);
         if let Some(registered) = direct.controls.get(key) {
-            let geometry = control_geometry(harness, case, role, label, true, false);
+            let geometry = control_geometry(harness, case, role, label, enabled, false);
             assert_eq!(geometry.identity, registered.identity, "{}: {label:?} duplicated or retargeted in open popup", case.name());
             assert!(
                 (geometry.at.left() - registered.at.left()).abs() <= 0.5
@@ -387,10 +426,10 @@ fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKin
                 registered.at,
                 geometry.at
             );
-            let mut data = registered.metadata(role, label, true);
+            let mut data = registered.metadata(role, label, enabled);
             data["bounds_while_popup_open"] = bounds_json(geometry.at);
             map.insert(key.into(), data);
-        } else if !(kind == PopupKind::More && !groups.lists && matches!(key, "direct_bullet" | "direct_numbered")) {
+        } else if !(kind == PopupKind::More && (advanced || (!groups.lists && matches!(key, "direct_bullet" | "direct_numbered")))) {
             absent(harness, role, label);
         }
     }
@@ -429,6 +468,10 @@ fn popup_record(harness: &Harness<'_, PhoTypesetApp>, case: Case, kind: PopupKin
 
     let mut buttons = Vec::new();
     for &label in ADVANCED {
+        let is_direct = DIRECT_CONTROLS.iter().any(|(key, _, name)| *name == label && direct.controls.contains_key(key));
+        if is_direct {
+            continue; // already measured above, exactly one live route
+        }
         if kind == PopupKind::More && (!typst || label != "Symbol") {
             let enabled = !(typst && label == "Citation");
             buttons.push(add(label, egui::Role::Button, i18n::t(label), enabled));
@@ -655,11 +698,11 @@ fn explicit_roundtrip(case: Case, typst: bool, action: EditAction) {
 #[test]
 fn vux0b2_toolbar_geometry_and_cancel() {
     let mut matrix = Vec::new();
-    for state in [ToolbarState::LatexNarrowMore, ToolbarState::TypstNarrowMore, ToolbarState::VisualMore] {
+    for state in [ToolbarState::LatexNarrowMore, ToolbarState::TypstNarrowMore, ToolbarState::VisualToolbar] {
         matrix.extend(cases(&COMPACT, &[100, 125, 150]).into_iter().map(|case| (state, case)));
     }
     for state in [ToolbarState::LatexWideMore, ToolbarState::TypstWideMore] {
-        matrix.extend(cases(&[(1920, 1080)], &[100]).into_iter().map(|case| (state, case)));
+        matrix.extend(cases(&[(1366, 768)], &[100]).into_iter().map(|case| (state, case)));
     }
     assert_eq!(matrix.len(), 80);
     for (state, case) in matrix {
@@ -670,7 +713,11 @@ fn vux0b2_toolbar_geometry_and_cancel() {
         let direct = DirectInventory::observe(&harness, case);
         direct.groups.check_reference_width(case, !state.visual());
         let probe = PopupProbe { fixture: &fixture, case, typst: state.typst(), direct: &direct, before: &before, active: &active };
-        probe.check_cancel(&mut harness, PopupKind::More, false);
+        let pointer_kind = if direct.controls.contains_key("more") { PopupKind::More } else { PopupKind::Heading };
+        if matches!(state, ToolbarState::LatexWideMore | ToolbarState::TypstWideMore) {
+            assert_eq!(pointer_kind, PopupKind::More, "intermediate split must retain real More");
+        }
+        probe.check_cancel(&mut harness, pointer_kind, false);
         // Test real keyboard opening/escape as well as the AccessKit route.
         let keyboard_kind = if direct.groups.heading { PopupKind::Heading } else { PopupKind::More };
         probe.check_cancel(&mut harness, keyboard_kind, true);
@@ -713,7 +760,13 @@ fn vux0b2_toolbar_pictures() {
     let out = private_toolbar_output();
     let mut matrix = Vec::new();
     for state in ToolbarState::RASTER {
-        let size = if state.wide() { (1920, 1080) } else { (900, 600) };
+        let size = if state == ToolbarState::LatexWideHeading {
+            (1920, 1080)
+        } else if state.wide() {
+            (1366, 768)
+        } else {
+            (900, 600)
+        };
         matrix.extend(cases(&[size], &[100]).into_iter().map(|case| (state, case)));
     }
     matrix.extend(cases(&[(900, 600)], &[125, 150]).into_iter().map(|case| (ToolbarState::LatexNarrowMore, case)));
@@ -734,7 +787,7 @@ fn vux0b2_toolbar_pictures() {
         let direct = DirectInventory::observe(&harness, case);
         let groups = direct.groups;
         groups.check_reference_width(case, !state.visual());
-        let kind = state.popup();
+        let kind = if state == ToolbarState::VisualToolbar && !direct.controls.contains_key("more") { PopupKind::Heading } else { state.popup() };
         if kind == PopupKind::Heading {
             assert!(groups.heading, "wide direct Heading capture must not silently become More");
         }

@@ -820,7 +820,7 @@ impl PhoTypesetApp {
     }
 
     /// Re-reads the outline from the open buffers, at most every 300 ms while editing; the file
-    /// panel and the breadcrumbs both use it, so it runs whether or not the panel is shown.
+    /// panel uses it, and the cached outline stays current whether or not the panel is shown.
     pub(crate) fn refresh_outline(&mut self, ctx: &egui::Context) {
         let revision = self.session.revision();
         if self.session.project().is_some() && self.outline_revision != Some(revision) {
@@ -874,7 +874,7 @@ impl PhoTypesetApp {
                 let status = self.session.status();
                 let color = theme::status(ui, status);
                 // A small status dot and the status in the bar's own text size; the open file is
-                // already named by its tab and the breadcrumbs.
+                // already named by its tab.
                 let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 3.5, color);
                 let seconds = self.session.last_duration().as_secs_f32();
@@ -1187,7 +1187,6 @@ impl PhoTypesetApp {
                 ("Exit focus mode", Some("Shift+M")),
                 ("Reset layout", None),
                 ("Project and outline", None),
-                ("Show breadcrumbs", None),
                 ("Show equation preview", None),
                 ("Use system title bar", None),
             ],
@@ -1237,7 +1236,6 @@ impl PhoTypesetApp {
         if components::menu_check(ui, &mut self.show_left, i18n::t("Project and outline")) {
             self.focus_mode = false;
         }
-        components::menu_check(ui, &mut self.show_breadcrumbs, i18n::t("Show breadcrumbs"));
         components::menu_check(ui, &mut self.equation_preview, i18n::t("Show equation preview"));
         crate::window_chrome::menu_preference(ui);
     }

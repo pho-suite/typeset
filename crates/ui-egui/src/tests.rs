@@ -3163,7 +3163,7 @@ fn format_commands_edit_the_selection_in_the_buffer() {
 }
 
 #[test]
-fn outline_and_breadcrumbs_follow_the_cursor() {
+fn outline_follows_the_cursor() {
     let mut app = PhoTypesetApp::empty();
     app.open_project(sample_dir().unwrap(), None, false);
     let value = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
@@ -3304,21 +3304,30 @@ fn editor_toolbar_plan_admits_whole_groups_monotonically_at_measured_boundaries(
         EditorToolbarWidths { icon: 24.0, heading: 34.0, switch_min: 84.0, switch_preferred: 124.0 },
         EditorToolbarWidths { icon: 24.0, heading: 42.0, switch_min: 112.0, switch_preferred: 152.0 },
     ] {
-        let direct = |width| {
-            let plan = editor_toolbar_plan(width, widths);
-            [plan.heading, plan.emphasis, plan.settings, plan.lists]
-        };
-        assert!(editor_toolbar_plan(widths.minimum_core() - 1.0, widths).two_rows);
-        assert!(!editor_toolbar_plan(widths.minimum_core(), widths).two_rows);
-        assert_eq!(direct(widths.minimum_core()), [false; 4]);
-        let mut threshold = widths.preferred_core();
-        for (index, cost) in widths.increments().into_iter().enumerate() {
-            threshold += cost;
-            assert_eq!(direct(threshold - 1.0), std::array::from_fn(|group| group < index));
-            assert_eq!(direct(threshold), std::array::from_fn(|group| group <= index));
-            assert_eq!(direct(threshold + 1.0), std::array::from_fn(|group| group <= index));
+        for typst in [false, true] {
+            let direct = |width| {
+                let plan = editor_toolbar_plan(width, widths, typst);
+                [plan.heading, plan.emphasis, plan.settings, plan.lists, plan.math, plan.references, plan.media]
+            };
+            assert!(editor_toolbar_plan(widths.minimum_core() - 1.0, widths, typst).two_rows);
+            assert!(!editor_toolbar_plan(widths.minimum_core(), widths, typst).two_rows);
+            assert_eq!(direct(widths.minimum_core()), [false; 7]);
+            let mut threshold = widths.preferred_core();
+            for (index, cost) in widths.increments(typst).into_iter().enumerate() {
+                threshold += cost;
+                if index == 6 {
+                    // The last group takes the More button's reclaimed width.
+                    threshold = widths.full_width(typst);
+                }
+                assert_eq!(direct(threshold - 1.0), std::array::from_fn(|group| group < index));
+                assert_eq!(direct(threshold), std::array::from_fn(|group| group <= index));
+                assert_eq!(direct(threshold + 1.0), std::array::from_fn(|group| group <= index));
+            }
+            assert!(editor_toolbar_plan(widths.full_width(typst) - 1.0, widths, typst).more());
+            assert!(!editor_toolbar_plan(widths.full_width(typst), widths, typst).more());
+            assert_eq!(direct(1920.0), [true; 7]);
         }
-        assert_eq!(direct(1920.0), [true; 4]);
+        assert!(widths.full_width(true) < widths.full_width(false));
     }
 }
 
@@ -3413,8 +3422,22 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             assert_eq!(harness.state().session.active_document().unwrap().text, source);
             let revision = harness.state().session.revision();
             let dirty = harness.state().session.active_document().unwrap().dirty;
-            // Lists have a direct route when wide; they must not also exist in More.
-            harness.query_by_role_and_label(egui::Role::Button, "Bullet list").unwrap();
+            // Preserve the genuine intermediate partition: Lists are direct,
+            // but Math still belongs in More. A fully wide toolbar has no More.
+            assert!(harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").is_none());
+            let mut intermediate = false;
+            for width in (340..=700).step_by(5) {
+                harness.set_size(vec2(width as f32, 650.0));
+                step(&mut harness);
+                step(&mut harness);
+                if harness.query_by_role_and_label(egui::Role::Button, "Bullet list").is_some()
+                    && harness.query_by_role_and_label(egui::Role::Button, "Math").is_none()
+                {
+                    intermediate = true;
+                    break;
+                }
+            }
+            assert!(intermediate, "measured lists-direct Math-overflow partition");
             open_more(&mut harness);
             assert!(harness.query_by_role_and_label(egui::Role::MenuItem, "Bold").is_none());
             let math = harness.query_by_role_and_label(egui::Role::Button, "Math").unwrap();
@@ -3517,6 +3540,264 @@ fn adaptive_editor_toolbar_actions_resize_cancel_and_undo_without_saving() {
             }
         }
     }
+}
+
+/// The editor's actual toolbar has a full-width direct route, not a title
+/// consuming the available strip, and keeps the same command inventory in
+/// the genuine compact overflow. The old saved breadcrumb flag is inert.
+#[test]
+fn editor_toolbar_promotes_insertions_and_removes_breadcrumbs() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    let insertions = ["Math", "Symbol", "Link", "Cross reference", "Citation", "Figure", "Table"];
+    let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        for _ in 0..3 {
+            crate::fonts::pho_input(&harness.ctx);
+            harness.step();
+        }
+    };
+    for language in ["en", "vi"] {
+        assert!(i18n::set_language(language));
+        for (name, source) in
+            [("chapters/principle.tex", "\\section{UniqueToolbarHeading}\nBody"), ("chapters/principle.typ", "= UniqueToolbarHeading\nBody")]
+        {
+            let typst = name.ends_with(".typ");
+            for mode in [EditorMode::Source, EditorMode::Visual] {
+                let root = tempfile::tempdir().unwrap();
+                let path = root.path().join(name);
+                std::fs::create_dir(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, source).unwrap();
+                let state = tempfile::tempdir().unwrap();
+                let mut app = PhoTypesetApp::empty();
+                app.session = Session::with_recovery(state.path().join("recovery"));
+                app.autosave = false;
+                app.build_on_save = false;
+                app.legacy_breadcrumbs = true;
+                assert!(app.open_project(root.path().into(), Some(name.into()), false));
+                app.editor_mode = mode;
+                let outline = app.session.execute("project.outline", &serde_json::json!({})).unwrap();
+                app.outline = serde_json::from_value(outline["entries"].clone()).unwrap();
+                app.cursor = (2, 1);
+                assert_eq!(app.current_outline().map(|index| app.outline[index].title.as_str()), Some("UniqueToolbarHeading"));
+                let mut harness = Harness::builder()
+                    .with_context(crate::snapshots::context())
+                    .with_size(vec2(1200.0, 650.0))
+                    .build_ui_state(|ui, app| app.show_editor(ui, None), app);
+                step(&mut harness);
+                let revision = harness.state().session.revision();
+                assert!(harness.query_by_role_and_label(egui::Role::Tab, name).is_some());
+                assert!(harness.query_by_role_and_label(egui::Role::Link, "UniqueToolbarHeading").is_none());
+                assert!(harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_none());
+                let mut bounds = Vec::new();
+                for label in ["Undo", "Redo", "H", "Bold", "Italic", "Bullet list", "Numbered list"]
+                    .into_iter()
+                    .chain(insertions)
+                    .chain(["Editor settings", "Find in file"])
+                {
+                    let translated = i18n::t(label);
+                    let count = harness.query_all_by_role_and_label(egui::Role::Button, translated).count();
+                    if typst && label == "Symbol" {
+                        assert_eq!(count, 0);
+                        continue;
+                    }
+                    assert_eq!(count, 1, "{language}/{name}/{mode:?}: {label}");
+                    let command = harness.get_by_role_and_label(egui::Role::Button, translated);
+                    assert_eq!(command.accesskit_node().is_disabled(), typst && label == "Citation");
+                    let rect = command.rect();
+                    assert!(rect.is_finite() && rect.width() > 0.0 && rect.height() > 0.0 && rect.right() <= 1200.5);
+                    bounds.push(rect);
+                }
+                for label in ["Code", "Visual"] {
+                    bounds.push(harness.get_by_role_and_label(egui::Role::RadioButton, i18n::t(label)).rect());
+                }
+                for (index, a) in bounds.iter().enumerate() {
+                    for b in &bounds[..index] {
+                        assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "actual toolbar controls overlap {a:?} {b:?}");
+                    }
+                }
+                if typst {
+                    let (target_node, target_tree) = harness.get_by_role_and_label(egui::Role::Button, i18n::t("Citation")).accesskit_node().locate();
+                    harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                        action: egui::accesskit::Action::Click,
+                        target_node,
+                        target_tree,
+                        data: None,
+                    }));
+                    step(&mut harness);
+                    assert!(!harness.state().cite_open);
+                }
+                harness.set_size(vec2(280.0, 650.0));
+                step(&mut harness);
+                for label in insertions {
+                    assert!(harness.query_by_role_and_label(egui::Role::Button, i18n::t(label)).is_none(), "compact direct {label}");
+                }
+                harness.get_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).click_accesskit();
+                step(&mut harness);
+                for label in insertions {
+                    let count = harness.query_all_by_role_and_label(egui::Role::Button, i18n::t(label)).count();
+                    assert_eq!(count, usize::from(!typst || label != "Symbol"), "compact {language}/{name}: {label}");
+                    if count == 1 {
+                        assert_eq!(
+                            harness.get_by_role_and_label(egui::Role::Button, i18n::t(label)).accesskit_node().is_disabled(),
+                            typst && label == "Citation",
+                        );
+                    }
+                }
+                harness.key_press(egui::Key::Escape);
+                step(&mut harness);
+                assert!(!egui::Popup::is_any_open(&harness.ctx));
+                assert_eq!(harness.state().session.revision(), revision);
+                assert_eq!(harness.state().session.active_document().unwrap().text, source);
+                assert!(!harness.state().session.active_document().unwrap().dirty);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+                assert!(!harness.state().session.status().is_running());
+            }
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// A promoted action and its overflow counterpart retain distinct identities.
+/// Removing/recreating More or a direct group must never revive an old
+/// Accessibility request or a pointer press held across the partition change.
+#[test]
+fn editor_toolbar_promoted_action_retires_stale_targets_and_matches_overflow() {
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT as _, Queryable as _},
+    };
+    assert!(i18n::set_language("en"));
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("main.tex");
+    let source = "Method";
+    let other_path = root.path().join("other.tex");
+    let other_source = "Other document";
+    std::fs::write(&path, source).unwrap();
+    std::fs::write(&other_path, other_source).unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.session = Session::with_recovery(state.path().join("recovery"));
+    app.autosave = false;
+    app.build_on_save = false;
+    app.line_editor = Some(line_editor::LineEditor::default());
+    assert!(app.open_project(root.path().into(), Some("main.tex".into()), false));
+    app.open_file_at(&other_path, 1);
+    app.set_active_document(0);
+    let mut harness = Harness::builder()
+        .with_context(crate::snapshots::context())
+        .with_size(vec2(280.0, 650.0))
+        .build_ui_state(|ui, app| app.show_editor(ui, None), app);
+    let step = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        for _ in 0..3 {
+            crate::fonts::pho_input(&harness.ctx);
+            harness.step();
+        }
+    };
+    let reset_caret = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        let (_, editor) = harness.state().editor_id.clone().unwrap();
+        let mut state = egui::text_edit::TextEditState::load(&harness.ctx, editor).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(0))));
+        state.store(&harness.ctx, editor);
+        harness.ctx.memory_mut(|memory| memory.request_focus(editor));
+        step(harness);
+        assert_eq!(harness.state().cursor_char, 0);
+    };
+    let id = |harness: &Harness<'_, PhoTypesetApp>, label| harness.get_by_role_and_label(egui::Role::Button, label).accesskit_node().locate();
+    let replay = |harness: &mut Harness<'_, PhoTypesetApp>, (target_node, target_tree)| {
+        harness.input_mut().events.push(egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node,
+            target_tree,
+            data: None,
+        }));
+        step(harness);
+    };
+    let open_more = |harness: &mut Harness<'_, PhoTypesetApp>| {
+        harness.get_by_role_and_label(egui::Role::Button, "More editor toolbar items").click_accesskit();
+        step(harness);
+        assert!(egui::Popup::is_any_open(&harness.ctx));
+    };
+    step(&mut harness);
+    let original = harness.state().session.revision();
+    let first_more = id(&harness, "More editor toolbar items");
+    open_more(&mut harness);
+    let old_overflow = id(&harness, "Math");
+    harness.set_size(vec2(1200.0, 650.0));
+    step(&mut harness);
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    assert!(harness.query_by_role_and_label(egui::Role::Button, "More editor toolbar items").is_none());
+    let old_direct = id(&harness, "Math");
+    assert_ne!(old_direct, old_overflow);
+    replay(&mut harness, old_overflow);
+    assert_eq!(harness.state().session.revision(), original);
+    let press_pos = harness.get_by_role_and_label(egui::Role::Button, "Math").rect().center();
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    harness.event(egui::Event::PointerMoved(press_pos));
+    harness.event(button(press_pos, true));
+    step(&mut harness);
+    assert_eq!(harness.state().session.revision(), original);
+    harness.set_size(vec2(280.0, 650.0));
+    step(&mut harness);
+    assert!(harness.query_by_role_and_label(egui::Role::Button, "Math").is_none());
+    harness.set_size(vec2(1200.0, 650.0));
+    step(&mut harness);
+    let fresh_direct = id(&harness, "Math");
+    assert_ne!(fresh_direct, old_direct);
+    let release_pos = harness.get_by_role_and_label(egui::Role::Button, "Math").rect().center();
+    harness.event(egui::Event::PointerMoved(release_pos));
+    harness.event(button(release_pos, false));
+    step(&mut harness);
+    replay(&mut harness, old_direct);
+    assert_eq!(harness.state().session.revision(), original);
+    assert_eq!(harness.state().session.active_document().unwrap().text, source);
+    // A direct action's old target also cannot edit another tab or revive
+    // when the original tab is active again.
+    harness.get_by_role_and_label(egui::Role::Tab, "other.tex").click_accesskit();
+    step(&mut harness);
+    assert_eq!(harness.state().session.active_document().unwrap().relative, "other.tex");
+    assert_ne!(id(&harness, "Math"), fresh_direct);
+    replay(&mut harness, fresh_direct);
+    assert_eq!(harness.state().session.active_document().unwrap().text, other_source);
+    harness.get_by_role_and_label(egui::Role::Tab, "main.tex").click_accesskit();
+    step(&mut harness);
+    assert_eq!(harness.state().session.active_document().unwrap().relative, "main.tex");
+    assert_ne!(id(&harness, "Math"), fresh_direct);
+    assert_eq!(harness.state().session.revision(), original);
+    reset_caret(&mut harness);
+    // A fresh direct activation still performs the existing action once.
+    harness.get_by_role_and_label(egui::Role::Button, "Math").click_accesskit();
+    step(&mut harness);
+    let direct_text = harness.state().session.active_document().unwrap().text.clone();
+    assert_ne!(direct_text, source);
+    assert_eq!(harness.state().session.revision(), original + 1);
+    harness.get_by_role_and_label(egui::Role::Button, "Undo").click_accesskit();
+    step(&mut harness);
+    assert_eq!(harness.state().session.active_document().unwrap().text, source);
+    harness.set_size(vec2(280.0, 650.0));
+    step(&mut harness);
+    assert_ne!(id(&harness, "More editor toolbar items"), first_more);
+    replay(&mut harness, first_more);
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    reset_caret(&mut harness);
+    open_more(&mut harness);
+    let fresh_overflow = id(&harness, "Math");
+    assert_ne!(fresh_overflow, old_overflow);
+    let revision = harness.state().session.revision();
+    replay(&mut harness, old_overflow);
+    assert_eq!(harness.state().session.revision(), revision);
+    if !egui::Popup::is_any_open(&harness.ctx) {
+        open_more(&mut harness);
+    }
+    harness.get_by_role_and_label(egui::Role::Button, "Math").click_accesskit();
+    step(&mut harness);
+    assert_eq!(harness.state().session.active_document().unwrap().text, direct_text);
+    assert_eq!(harness.state().session.revision(), revision + 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(&other_path).unwrap(), other_source);
+    assert_eq!(harness.state().session.documents()[1].text, other_source);
+    assert!(!harness.state().build_trusted && !harness.state().session.status().is_running());
 }
 
 /// Keep a raw overflow node ID across both a changed group partition and a

@@ -228,7 +228,12 @@ fn reveal_tab(harness: &mut Harness<'_, PhoTypesetApp>, case: Case, label: &str)
     if tab_inside(harness, case, label) {
         return;
     }
-    let more = bound(harness, case, egui::Role::Button, i18n::t("More editor toolbar items"));
+    let anchor = if harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+        "More editor toolbar items"
+    } else {
+        "Table"
+    };
+    let more = bound(harness, case, egui::Role::Button, i18n::t(anchor));
     let (left, right) = tab_limits(harness, case);
     // The tab row is immediately above the formatting row. Pointer wheel
     // acts only inside that horizontal tab scroll area, not the source.
@@ -420,7 +425,11 @@ fn geometry(harness: &Harness<'_, PhoTypesetApp>, state: State, case: Case) -> V
     if state.editor_visible() {
         let code = record("code", egui::Role::RadioButton, i18n::t("Code"));
         let visual = record("visual", egui::Role::RadioButton, i18n::t("Visual"));
-        let more = record("more", egui::Role::Button, i18n::t("More editor toolbar items"));
+        let more = if harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+            record("more", egui::Role::Button, i18n::t("More editor toolbar items"))
+        } else {
+            record("direct_table", egui::Role::Button, i18n::t("Table"))
+        };
         aligned(code, visual);
         assert_toolbar_mode_placement(more, code, visual, case);
         let active = if state == State::ExpandedTabs { LONG } else { "main.tex" };
