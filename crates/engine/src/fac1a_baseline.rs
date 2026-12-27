@@ -737,6 +737,224 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2b2 named-source topology only. The fixture uses existing parent
+    // directories; partial directory creation and direct closed bibliography
+    // append are deliberately outside this baseline.
+    mod fac1b2b2 {
+        use super::*;
+        use std::os::unix::fs::MetadataExt as _;
+
+        const OTHER: &str = "Original secondary source\n";
+        const CREATED: &str = "Created secondary source\n";
+        const IMPORTED: &str = "Imported secondary source\n";
+
+        fn setup() -> (Fixture, Session, (u64, u64)) {
+            let (fixture, mut session) = Fixture::new();
+            fs::write(fixture.plan.cwd.join("other.tex"), OTHER).unwrap_or_else(|error| panic!("secondary fixture: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index secondary fixture: {error}"));
+            let main = main_identity(&fixture);
+            (fixture, session, main)
+        }
+
+        fn main_identity(fixture: &Fixture) -> (u64, u64) {
+            let meta = fs::metadata(fixture.plan.cwd.join("main.tex")).unwrap_or_else(|error| panic!("main fixture identity: {error}"));
+            (meta.dev(), meta.ino())
+        }
+
+        fn assert_main(fixture: &Fixture, session: &Session, main: (u64, u64)) {
+            fixture.assert_source_unchanged();
+            assert_eq!(main_identity(fixture), main, "non-main operation must preserve the main pin");
+            assert_eq!(session.project().unwrap_or_else(|| panic!("fixture project")).main(), fixture.plan.cwd.join("main.tex"));
+        }
+
+        fn indexed(session: &Session, path: &Path) -> bool {
+            session.project().unwrap_or_else(|| panic!("fixture project")).files().iter().any(|file| file.path == path)
+        }
+
+        fn assert_retired(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a later named-source operation must not publish the older private candidate");
+            fixture.assert_previous_state(session);
+            assert!(!session.build_publication_unverified());
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(session.build_progress(), None);
+        }
+
+        fn assert_candidate(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.last_good_pdf(), Some(fixture.plan.pdf_path.as_path()));
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("candidate index")).page, 2);
+            assert!(!session.build_publication_unverified() && !session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn receive_current(session: &mut Session, id: u64) {
+            let job = session.job.as_mut().unwrap_or_else(|| panic!("actual fake worker started"));
+            assert_eq!(job.id, id);
+            let completed = job.rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|error| {
+                job.cancel.store(true, Ordering::Relaxed);
+                panic!("fixture worker did not complete: {error}");
+            });
+            assert_eq!(completed.report.id, id);
+            assert!(Arc::ptr_eq(&completed.authority, &job.authority));
+            let (tx, rx) = mpsc::channel();
+            tx.send(completed).unwrap_or_else(|_| panic!("preserve actual fake completion"));
+            job.rx = rx;
+        }
+
+        fn assert_before_poll(fixture: &Fixture, session: &Session, main: (u64, u64), latest: u64) {
+            assert_main(fixture, session, main);
+            assert_eq!(session.next_id, latest + 1, "topology action did not request a build");
+            assert!(session.verified_save_event.is_none(), "topology action must not mint a Save event");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_previous_state(session);
+        }
+
+        #[test]
+        fn fac1b2b2_create_nonmain_retires_completed_worker() {
+            let (fixture, mut session, main) = setup();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            assert!(session.create_file("created.tex", CREATED).unwrap()["warning"].is_null());
+            let created = fixture.plan.cwd.join("created.tex");
+            assert_eq!(fs::read(&created).unwrap(), CREATED.as_bytes());
+            assert!(indexed(&session, &created));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b2_import_nonmain_retires_completed_worker() {
+            let (fixture, mut session, main) = setup();
+            let external = tempfile::tempdir().unwrap();
+            let input = external.path().join("input.tex");
+            fs::write(&input, IMPORTED).unwrap();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            assert!(session.import_file(&input, Some("imported.tex")).unwrap()["warning"].is_null());
+            let imported = fixture.plan.cwd.join("imported.tex");
+            assert_eq!(fs::read(&imported).unwrap(), IMPORTED.as_bytes());
+            assert_eq!(fs::read(&input).unwrap(), IMPORTED.as_bytes());
+            assert!(indexed(&session, &imported));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b2_rename_nonmain_retires_completed_worker_and_preserves_dirty_buffer() {
+            let (fixture, mut session, main) = setup();
+            let old = fixture.plan.cwd.join("other.tex");
+            let moved = fixture.plan.cwd.join("renamed.tex");
+            session.open_file(&old).unwrap();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            let before = session.active_document().unwrap().text.clone();
+            let dirty = "Unsaved secondary edit\n";
+            assert_eq!(session.apply_transaction(vec![BufferEdit { path: old.clone(), before, after: dirty.into() }]).unwrap(), 1);
+            assert!(session.rename_file("other.tex", "renamed.tex").unwrap()["warning"].is_null());
+            assert!(!old.exists());
+            assert_eq!(fs::read(&moved).unwrap(), OTHER.as_bytes());
+            assert!(!indexed(&session, &old) && indexed(&session, &moved));
+            let document = session.active_document().unwrap();
+            assert!(document.path == moved && document.dirty && document.text == dirty && document.original == OTHER);
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b2_delete_nonmain_retires_completed_worker_and_closes_document() {
+            let (fixture, mut session, main) = setup();
+            let old = fixture.plan.cwd.join("other.tex");
+            session.open_file(&old).unwrap();
+            assert!(!session.active_document().unwrap().dirty);
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let diagnostic_epoch = session.ai_diagnostic_epoch;
+            assert!(session.delete_file("other.tex").unwrap()["warning"].is_null());
+            assert!(!old.exists() && !indexed(&session, &old));
+            assert!(session.documents().iter().all(|document| document.path != old));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, diagnostic_epoch);
+        }
+
+        #[test]
+        fn fac1b2b2_queued_request_before_later_named_source_create_never_starts() {
+            let (fixture, mut session, main) = setup();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            assert_ne!(a, b);
+            assert!(cancel.load(Ordering::Relaxed));
+            assert!(session.queued_build.as_ref().is_some_and(|(owner, _)| owner.id == b));
+            assert!(session.create_file("created.tex", CREATED).unwrap()["warning"].is_null());
+            assert_eq!(fs::read(fixture.plan.cwd.join("created.tex")).unwrap(), CREATED.as_bytes());
+            assert_before_poll(&fixture, &session, main, b);
+            assert!(session.poll_build());
+            let spawned = session.job.as_ref().map(|job| job.id);
+            // On the known-red baseline, drain a wrongly spawned worker
+            // without permitting its private candidate to publish.
+            if let Some(id) = spawned {
+                assert!(session.cancel_build());
+                receive_current(&mut session, id);
+                assert!(session.poll_build());
+            }
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert_eq!(spawned, None, "an already superseded queued request must never start");
+            assert_retired(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b2_fresh_request_after_mutation_can_publish_behind_old_worker() {
+            let (fixture, mut session, main) = setup();
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let b = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            assert_ne!(a, b);
+            assert!(session.create_file("created.tex", CREATED).unwrap()["warning"].is_null());
+            assert_eq!(fs::read(fixture.plan.cwd.join("created.tex")).unwrap(), CREATED.as_bytes());
+            assert_before_poll(&fixture, &session, main, b);
+            let c = session.start_build_with_plan(fixture.plan.clone()).unwrap();
+            assert_ne!(b, c);
+            assert_eq!(session.current_build, Some(c));
+            assert!(session.poll_build());
+            receive_current(&mut session, c);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b2_blocked_preflight_preserves_current_owner() {
+            let (fixture, mut session, main) = setup();
+            let external = tempfile::tempdir().unwrap();
+            let input = external.path().join("input.tex");
+            fs::write(&input, IMPORTED).unwrap();
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            assert!(session.create_file("other.tex", CREATED).is_err());
+            assert!(session.import_file(&input, Some("other.tex")).is_err());
+            assert!(session.rename_file("other.tex", "main.tex").is_err());
+            assert!(session.delete_file("main.tex").is_err());
+            assert_eq!(fs::read(fixture.plan.cwd.join("other.tex")).unwrap(), OTHER.as_bytes());
+            assert_eq!(fs::read(&input).unwrap(), IMPORTED.as_bytes());
+            assert_eq!(session.current_build, Some(a));
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert!(!cancel.load(Ordering::Relaxed));
+            assert_before_poll(&fixture, &session, main, a);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+    }
+
     #[test]
     fn fac1b2a_runtime_epoch_reason_and_fresh_owner() {
         let (fixture, mut session) = Fixture::new();
