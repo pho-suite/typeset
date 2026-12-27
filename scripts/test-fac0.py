@@ -2,6 +2,7 @@
 """Lightweight FAC-0 tests; no compiler, subprocess, or network."""
 import importlib.util
 import contextlib
+import copy
 import hashlib
 import io
 import json
@@ -369,6 +370,93 @@ class PlannedMatrixProtocol(unittest.TestCase):
                     log.symlink_to(outside)
                 with self.assertRaises(ValueError):
                     report.read_planned_matrix_fixture(root, digest)
+
+
+
+class PilotOracleFixtureContract(unittest.TestCase):
+    def setUp(self):
+        self.samples = [row(kind="smoke", outcome="smoke_only", state=state) for state in report.SMOKE_PHASES]
+        self.manifest = {
+            "schema": 1, "identity": {key: self.samples[0][key] for key in report.PILOT_IDENTITY},
+            "fixture_sha": self.samples[0]["fixture_sha"], "candidate_run_id": "1" * 64,
+            "clean_run_ids": {"cold": "2" * 64, "warm": "3" * 64},
+            "config_sha": "4" * 64, "toolchain_sha": "5" * 64, "oracle_version": "synthetic-fixture-v1",
+        }
+        self.receipts = []
+        for sample in self.samples:
+            state = sample["state"]
+            clean_pdf = ("6" if state == "cold" else "7") * 64
+            source = sample["source_fingerprint_sha"]
+            clean_run_id = self.manifest["clean_run_ids"][state]
+            owners = {
+                "candidate": {"role": "candidate", "run_id": self.manifest["candidate_run_id"], "state": state, "source_sha": source, "pdf_sha": sample["pdf_sha"], "generation": sample["display_generation"]},
+                "clean": {"role": "clean", "run_id": clean_run_id, "state": state, "source_sha": source, "pdf_sha": clean_pdf, "generation": None},
+            }
+            checks = {check: {role: {"owner": dict(owner), "bytes": f"synthetic:{state}:{check}".encode()} for role, owner in owners.items()} for check in report.ORACLE_CHECKS}
+            self.receipts.append({"state": state, "clean_run_id": clean_run_id, "clean_exit": 0, "clean_pages": 3, "clean_source_sha": source, "clean_pdf_sha": clean_pdf, "checks": checks, **{key: self.manifest[key] for key in ("config_sha", "toolchain_sha", "oracle_version")}})
+
+    def evaluate(self, manifest=None, samples=None, receipts=None, candidate_exit=0):
+        return report.pilot_oracle_fixture_contract(self.manifest if manifest is None else manifest, self.samples if samples is None else samples, candidate_exit, self.receipts if receipts is None else receipts)
+
+    def test_complete_fixture_has_bound_bytes_but_no_real_claim(self):
+        result = self.evaluate()
+        self.assertTrue(result["metadata_complete"])
+        self.assertFalse(result["complete"])
+        self.assertIsNone(result["timing_ms"])
+        self.assertEqual([p["state"] for p in result["phases"]], ["cold", "warm"])
+        for phase in result["phases"]:
+            self.assertEqual(set(phase["checks"]), set(report.ORACLE_CHECKS))
+            for check, hashes in phase["checks"].items():
+                expected = hashlib.sha256(f'synthetic:{phase["state"]}:{check}'.encode()).hexdigest()
+                self.assertEqual(hashes, {"candidate": expected, "clean": expected})
+
+    def test_missing_unsupported_mismatched_and_oversized_check(self):
+        check = report.ORACLE_CHECKS[0]
+        for mode in ("missing", "extra", "missing_role", "empty", "oversized", "different"):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                receipts = copy.deepcopy(self.receipts)
+                checks = receipts[0]["checks"]
+                if mode == "missing":
+                    del checks[check]
+                elif mode == "extra":
+                    checks["unknown"] = checks[check]
+                elif mode == "missing_role":
+                    del checks[check]["clean"]
+                else:
+                    checks[check]["clean"]["bytes"] = {"empty": b"", "oversized": b"x" * (report.PILOT_CHECK_BYTES + 1), "different": b"different"}[mode]
+                self.evaluate(receipts=receipts)
+
+    def test_rejects_stale_cross_phase_and_swapped_comparison_owners(self):
+        check = report.ORACLE_CHECKS[0]
+        for role, key, value in (("candidate", "generation", 1), ("candidate", "source_sha", "c" * 64), ("candidate", "role", "clean"), ("clean", "run_id", "2" * 64), ("clean", "state", "cold"), ("clean", "pdf_sha", "6" * 64)):
+            with self.subTest(role=role, key=key), self.assertRaises(ValueError):
+                receipts = copy.deepcopy(self.receipts)
+                receipts[1]["checks"][check][role]["owner"][key] = value
+                self.evaluate(receipts=receipts)
+        receipts = copy.deepcopy(self.receipts)
+        receipts[0]["checks"][check]["candidate"]["owner"] = receipts[0]["checks"][check]["clean"]["owner"]
+        with self.assertRaises(ValueError):
+            self.evaluate(receipts=receipts)
+
+    def test_rejects_incomplete_pair_config_source_or_failed_exit(self):
+        for manifest in (dict(self.manifest, clean_run_ids={"cold": "1" * 64, "warm": "3" * 64}), dict(self.manifest, config_sha="0" * 64)):
+            with self.assertRaises(ValueError):
+                self.evaluate(manifest=manifest)
+        for key, value in (("clean_pages", 2), ("clean_exit", 1), ("clean_exit", False), ("clean_source_sha", "0" * 64), ("toolchain_sha", "0" * 64), ("oracle_version", "wrong")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.evaluate(receipts=[dict(self.receipts[0], **{key: value}), self.receipts[1]])
+        with self.assertRaises(ValueError):
+            self.evaluate(candidate_exit=124)
+        with self.assertRaises(ValueError):
+            self.evaluate(candidate_exit=False)
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=self.samples[:1])
+        with self.assertRaises(ValueError):
+            self.evaluate(receipts=self.receipts[:1])
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=list(reversed(self.samples)))
+        with self.assertRaises(ValueError):
+            self.evaluate(samples=[self.samples[0], dict(self.samples[1], display_generation=1)])
 
 
 class CheckedEvidence(unittest.TestCase):

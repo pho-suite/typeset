@@ -545,6 +545,77 @@ def read_planned_matrix_fixture(root, expected_manifest_sha):
     return result
 
 
+
+# P0 correctness-pilot receipt contract. Fixture bytes, not actual extracted
+# PDF data; intentionally no producer, CLI, tool invocation, or timing claim.
+PILOT_CHECK_BYTES = 64 * 1024
+
+
+def pilot_oracle_fixture_contract(manifest, samples, candidate_exit, clean_receipts):
+    """Check exact three-page cold/warm ownership and comparison-byte binding.
+
+    Synthetic inputs only. Equal bytes are not proof they came from a PDF or
+    that a real extraction/oracle is complete; no benchmark can qualify here.
+    """
+    fields = {"schema", "identity", "fixture_sha", "candidate_run_id", "clean_run_ids", "config_sha", "toolchain_sha", "oracle_version"}
+    if not isinstance(manifest, dict) or set(manifest) != fields or type(manifest["schema"]) is not int or manifest["schema"] != 1:
+        raise ValueError("invalid pilot manifest")
+    identity, clean_ids = manifest["identity"], manifest["clean_run_ids"]
+    if not isinstance(identity, dict) or set(identity) != set(PILOT_IDENTITY) or not isinstance(clean_ids, dict) or set(clean_ids) != set(SMOKE_PHASES):
+        raise ValueError("invalid pilot run identity")
+    for digest in (manifest["candidate_run_id"], manifest["fixture_sha"], manifest["config_sha"], manifest["toolchain_sha"], *clean_ids.values()):
+        if not hex_digest(digest, 64):
+            raise ValueError("invalid pilot identity digest")
+    if len({manifest["candidate_run_id"], *clean_ids.values()}) != 3 or not isinstance(manifest["oracle_version"], str) or not 1 <= len(manifest["oracle_version"]) <= 200:
+        raise ValueError("reused pilot owner or invalid oracle version")
+    if type(candidate_exit) is not int or candidate_exit != 0 or len(samples) != 2 or len(clean_receipts) != 2:
+        raise ValueError("incomplete pilot pair")
+    phases = {}
+    for expected, row in zip(SMOKE_PHASES, samples):
+        validate(row)
+        if row["kind"] != "smoke" or row["state"] != expected or row["outcome"] != "smoke_only" or row["fixture_sha"] != manifest["fixture_sha"] or any(row[key] != identity[key] for key in PILOT_IDENTITY):
+            raise ValueError("unexpected pilot candidate sample")
+        phases[expected] = row
+    cold, warm = (phases[state] for state in SMOKE_PHASES)
+    if warm["display_generation"] <= cold["display_generation"] or warm["source_fingerprint_sha"] == cold["source_fingerprint_sha"] or warm["pdf_sha"] == cold["pdf_sha"]:
+        raise ValueError("pilot warm result is not a new generation")
+    results = []
+    for expected, receipt in zip(SMOKE_PHASES, clean_receipts):
+        fields = {"state", "clean_run_id", "clean_exit", "clean_pages", "clean_source_sha", "clean_pdf_sha", "config_sha", "toolchain_sha", "oracle_version", "checks"}
+        if not isinstance(receipt, dict) or set(receipt) != fields or receipt["state"] != expected or receipt["clean_run_id"] != clean_ids[expected]:
+            raise ValueError("unexpected clean receipt owner")
+        row = phases[expected]
+        if type(receipt["clean_exit"]) is not int or receipt["clean_exit"] != 0 or type(receipt["clean_pages"]) is not int or receipt["clean_pages"] != 3 or receipt["clean_source_sha"] != row["source_fingerprint_sha"] or not hex_digest(receipt["clean_pdf_sha"], 64):
+            raise ValueError("clean result missing or changed")
+        if any(receipt[key] != manifest[key] for key in ("config_sha", "toolchain_sha", "oracle_version")):
+            raise ValueError("clean configuration mismatch")
+        checks = receipt["checks"]
+        if not isinstance(checks, dict) or set(checks) != set(ORACLE_CHECKS):
+            raise ValueError("unsupported or missing pilot comparison")
+        owners = {
+            "candidate": {"role": "candidate", "run_id": manifest["candidate_run_id"], "state": expected, "source_sha": row["source_fingerprint_sha"], "pdf_sha": row["pdf_sha"], "generation": row["display_generation"]},
+            "clean": {"role": "clean", "run_id": clean_ids[expected], "state": expected, "source_sha": receipt["clean_source_sha"], "pdf_sha": receipt["clean_pdf_sha"], "generation": None},
+        }
+        digests = {}
+        for check, pair in checks.items():
+            if not isinstance(pair, dict) or set(pair) != set(owners):
+                raise ValueError("invalid pilot comparison pair")
+            evidence = {}
+            for role, owner in owners.items():
+                item = pair[role]
+                if not isinstance(item, dict) or set(item) != {"owner", "bytes"} or item["owner"] != owner or (role == "candidate" and type(item["owner"]["generation"]) is not int):
+                    raise ValueError("pilot comparison owner mismatch")
+                data = item["bytes"]
+                if type(data) is not bytes or not 1 <= len(data) <= PILOT_CHECK_BYTES:
+                    raise ValueError("pilot comparison bytes missing or oversized")
+                evidence[role] = data
+            if evidence["candidate"] != evidence["clean"]:
+                raise ValueError("pilot comparison mismatch")
+            digests[check] = {role: hashlib.sha256(data).hexdigest() for role, data in evidence.items()}
+        results.append({"state": expected, "candidate_run_id": manifest["candidate_run_id"], "clean_run_id": clean_ids[expected], "checks": digests})
+    return {"schema": 1, "mode": "pilot_oracle_fixture_contract", "metadata_complete": True, "complete": False, "timing_ms": None, "qualification": "synthetic fixture contract only; real PDF correctness and producer NOT_RUN", "phases": results}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("smoke", "matrix"))
