@@ -445,6 +445,157 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2b4b: ordinary source ZIP output. Keep real private archive
+    // staging distinct from final in-project publication and refusal.
+    mod fac1b2b4b {
+        use super::*;
+
+        fn previous_archive(dest: &Path) -> Vec<u8> {
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("old fixture archive root: {error}"));
+            let source = holder.path().join("previous.tex");
+            fs::write(&source, "previous synthetic archive").unwrap_or_else(|error| panic!("old fixture source: {error}"));
+            assert_eq!(
+                crate::archive::write_zip(dest, holder.path(), &[("previous.tex".into(), source)])
+                    .unwrap_or_else(|error| panic!("old fixture archive: {error}")),
+                1
+            );
+            fs::read(dest).unwrap_or_else(|error| panic!("old fixture archive bytes: {error}"))
+        }
+
+        fn export(session: &mut Session, dest: &Path) {
+            let result = session.execute("project.export_zip", &json!({"dest": dest})).unwrap_or_else(|error| panic!("fixture ZIP output: {error}"));
+            assert_eq!(result["files"], 1);
+            let bytes = fs::read(dest).unwrap_or_else(|error| panic!("fixture ZIP bytes: {error}"));
+            let entries = crate::zipread::read(&bytes).unwrap_or_else(|error| panic!("read ordinary fixture archive: {error}"));
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].name, "main.tex");
+            assert_eq!(entries[0].data, SOURCE);
+        }
+
+        fn before_poll(fixture: &Fixture, session: &Session, owner: u64) {
+            assert_eq!(session.next_id, owner + 1, "ZIP export is not a Compile request");
+            assert!(session.verified_save_event.is_none(), "ZIP export is not a Save receipt");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_source_unchanged();
+        }
+
+        fn accepted(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("new fixture index")).page, 2);
+            assert!(!session.build_saved_superseded() && !session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        #[test]
+        fn fac1b2b4b_new_contained_zip_retires_completed_worker_after_publication() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            export(&mut session, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a new contained ZIP publication must retire the older private candidate");
+            fixture.assert_previous_state(&session);
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded() && !session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_contained_zip_refusal_preserves_bytes_and_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("existing.zip");
+            let previous = previous_archive(&dest);
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture archive: {error}"));
+            assert!(session.project().unwrap_or_else(|| panic!("fixture project")).files().iter().any(|file| file.path == dest));
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "an existing contained ZIP must not be replaced");
+            assert_eq!(fs::read(&dest).unwrap_or_else(|error| panic!("preserved fixture archive: {error}")), previous);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_contained_source_refusal_preserves_bytes_and_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("notes.tex");
+            fs::write(&dest, "fixture notes").unwrap_or_else(|error| panic!("fixture notes: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture notes: {error}"));
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "an existing contained source must not be replaced");
+            assert_eq!(fs::read(&dest).unwrap_or_else(|error| panic!("preserved fixture notes: {error}")), b"fixture notes");
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_new_contained_nonzip_refusal_does_not_rewrite_name() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("output");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "a new contained ZIP output must have the selected .zip name");
+            assert!(!dest.exists() && !dest.with_extension("zip").exists());
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_new_outside_zip_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("outside fixture archive root: {error}"));
+            let dest = holder.path().join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            export(&mut session, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_outside_zip_replacement_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("outside fixture archive root: {error}"));
+            let dest = holder.path().join("source.zip");
+            let previous = previous_archive(&dest);
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            export(&mut session, &dest);
+            assert_ne!(fs::read(&dest).unwrap_or_else(|error| panic!("updated outside archive: {error}")), previous);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_private_archive_failure_before_publication_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let missing = fixture.plan.cwd.join("zz-missing.tex");
+            fs::write(&missing, "synthetic optional source").unwrap_or_else(|error| panic!("fixture indexed source: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture source: {error}"));
+            // Establish a stale archive source list before accepting a worker.
+            // No subsequent source write occurs during this failing export.
+            fs::remove_file(&missing).unwrap_or_else(|error| panic!("remove optional fixture source: {error}"));
+            assert!(session.project().unwrap_or_else(|| panic!("fixture project")).files().iter().any(|file| file.path == missing));
+            let dest = fixture.plan.cwd.join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            assert!(session.execute("project.export_zip", &json!({"dest": dest})).is_err());
+            assert!(!dest.exists());
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+            assert!(!missing.exists());
+        }
+    }
+
     // FAC1b2a: distinguish a known checked source write from an unsaved
     // buffer revision. Reuse the FAC1a real fake-worker staging boundary;
     // neither source events nor worker ownership are manufactured here.
