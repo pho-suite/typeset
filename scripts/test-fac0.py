@@ -463,6 +463,108 @@ class PilotOracleFixtureContract(unittest.TestCase):
             self.evaluate(samples=[self.samples[0], dict(self.samples[1], display_generation=1)])
 
 
+
+class PilotTextReceiptReader(unittest.TestCase):
+    def setUp(self):
+        self.manifest = {"schema": 1, "build_sha": "a" * 40, "fixture_sha": "b" * 64, "toolchain_sha": "c" * 64, "config_sha": "d" * 64,
+                         "expected_source_sha": {"cold": "1" * 64, "warm": "2" * 64}, "expected_text_sha": {}}
+        self.receipts = []
+        for i, state in enumerate(report.SMOKE_PHASES, 1):
+            edit = "FAC-EDIT-ALPHA" + ("Z" if state == "warm" else "")
+            text = f"FAC-PAGE-001 {edit}\fFAC-PAGE-002\fFAC-PAGE-003 Generated Reference\f"
+            sha = hashlib.sha256(text.encode()).hexdigest()
+            self.manifest["expected_text_sha"][state] = sha
+            artifact = {"source_sha": self.manifest["expected_source_sha"][state], "pages": 3, "text": text, "text_sha": sha}
+            self.receipts.append({"schema": 1, "scope": "text_only_not_qualified", "state": state,
+                                  **{k: self.manifest[k] for k in ("build_sha", "fixture_sha", "toolchain_sha", "config_sha")},
+                                  "candidate": {**artifact, "run_id": "e" * 64, "pdf_sha": f"{i + 10:064x}", "generation": i, "app_fingerprint_sha": f"{i + 20:064x}"},
+                                  "clean": {**artifact, "run_id": f"{i + 30:064x}", "pdf_sha": f"{i + 40:064x}", "exit": 0},
+                                  "unverified": list(report.PILOT_TEXT_UNVERIFIED), "complete": False, "timing_ms": None})
+
+    def evidence(self, receipts=None, log=None, status=b"0\n"):
+        if log is None:
+            receipts = self.receipts if receipts is None else receipts
+            log = ("test module::pilot ... " + "\n".join(report.PILOT_TEXT_PREFIX + json.dumps(r) for r in receipts) + "\n").encode()
+        return dict(self.manifest, log_sha=hashlib.sha256(log).hexdigest(), status_sha=hashlib.sha256(status).hexdigest()), log, status
+
+    def test_valid_receipt_pair_remains_partial(self):
+        manifest, log, status = self.evidence()
+        result = report.pilot_text_receipt_report(manifest, log, status)
+        self.assertTrue(result["receipt_pair_verified"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["qualified"], 0)
+        self.assertIsNone(result["timing_ms"])
+        self.assertEqual([r["state"] for r in result["phases"]], ["cold", "warm"])
+        self.assertEqual(result["phases"][1]["text_sha"], manifest["expected_text_sha"]["warm"])
+
+    def test_missing_extra_duplicate_malformed_failed_or_wrong_hash(self):
+        _, valid_log, _ = self.evidence()
+        cases = [self.evidence(receipts=self.receipts[:1]), self.evidence(receipts=self.receipts + self.receipts[:1]),
+                 self.evidence(receipts=list(reversed(self.receipts))), self.evidence(status=b"124\n"),
+                 self.evidence(log=valid_log + b"FAC0_SAMPLE {}\n"),
+                 self.evidence(log=valid_log + b'FAC0_PILOT_TEXT_RECEIPT {"schema":1,"schema":1}\n'),
+                 self.evidence(log=b"FAC0_PILOT_TEXT_RECEIPT invalid\n")]
+        valid = self.evidence()
+        cases.extend([(dict(valid[0], log_sha="0" * 64), valid[1], valid[2]),
+                      (dict(valid[0], status_sha="0" * 64), valid[1], valid[2])])
+        for manifest, log, status in cases:
+            with self.subTest(receipt_count=log.count(report.PILOT_TEXT_PREFIX.encode()), status=status), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(manifest, log, status)
+
+    def test_rejects_wrong_owners_generation_scope_source_and_text(self):
+        for role, key, value in (("candidate", "run_id", "f" * 64), ("clean", "run_id", self.receipts[0]["clean"]["run_id"]),
+                                 ("candidate", "generation", 1), ("candidate", "generation", True),
+                                 ("candidate", "app_fingerprint_sha", self.receipts[0]["candidate"]["app_fingerprint_sha"]),
+                                 ("candidate", "pdf_sha", self.receipts[0]["candidate"]["pdf_sha"]),
+                                 ("clean", "exit", 1), ("clean", "exit", False), ("clean", "source_sha", "0" * 64),
+                                 ("clean", "text_sha", "0" * 64), ("clean", "text", "wrong"), ("clean", "text", "x" * (report.PILOT_CHECK_BYTES + 1))):
+            receipts = copy.deepcopy(self.receipts)
+            receipts[1][role][key] = value
+            with self.subTest(role=role, key=key), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(*self.evidence(receipts=receipts))
+        for key, value in (("complete", True), ("timing_ms", 0), ("unverified", []), ("config_sha", "0" * 64)):
+            receipts = copy.deepcopy(self.receipts)
+            receipts[1][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                report.pilot_text_receipt_report(*self.evidence(receipts=receipts))
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded pilot reader")
+    def test_actual_three_files_manifest_digest_and_flat_root(self):
+        for mode in ("valid", "missing", "extra", "bad_manifest", "changed_log", "link", "hardlink"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp).resolve()
+                root = parent / "fixture"
+                root.mkdir()
+                manifest, log, status = self.evidence()
+                data = json.dumps(manifest).encode()
+                digest = hashlib.sha256(data).hexdigest()
+                (root / "manifest.json").write_bytes(data)
+                (root / "pilot.log").write_bytes(log)
+                (root / "pilot.exit").write_bytes(status)
+                if mode == "valid":
+                    result = report.read_pilot_text_fixture(root, digest)
+                    self.assertEqual(result["manifest_sha"], digest)
+                    self.assertEqual(result["qualified"], 0)
+                    continue
+                if mode == "missing":
+                    (root / "pilot.exit").unlink()
+                elif mode == "extra":
+                    (root / "extra").write_bytes(b"extra")
+                elif mode == "bad_manifest":
+                    digest = "0" * 64
+                elif mode == "changed_log":
+                    (root / "pilot.log").write_bytes(log + b"changed")
+                else:
+                    outside = parent / "outside"
+                    (root / "pilot.log").rename(outside)
+                    if mode == "link":
+                        (root / "pilot.log").symlink_to(outside)
+                    else:
+                        os.link(outside, root / "pilot.log")
+                with self.assertRaises((ValueError, OSError)):
+                    report.read_pilot_text_fixture(root, digest)
+
+
 class CheckedEvidence(unittest.TestCase):
     @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "checked local reader")
     def test_regular_bounded_read_and_status(self):

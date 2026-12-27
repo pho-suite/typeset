@@ -616,6 +616,122 @@ def pilot_oracle_fixture_contract(manifest, samples, candidate_exit, clean_recei
     return {"schema": 1, "mode": "pilot_oracle_fixture_contract", "metadata_complete": True, "complete": False, "timing_ms": None, "qualification": "synthetic fixture contract only; real PDF correctness and producer NOT_RUN", "phases": results}
 
 
+
+PILOT_TEXT_PREFIX = "FAC0_PILOT_TEXT_RECEIPT "
+PILOT_TEXT_LOG_BYTES = 2 * 1024 * 1024
+PILOT_TEXT_LINE_BYTES = 1024 * 1024
+PILOT_TEXT_UNVERIFIED = ["page_boxes", "text_positions", "page_rasters", "link_targets", "synctex_anchors", "diagnostic_equivalence"]
+
+
+def pilot_text_receipt_report(manifest, log, status):
+    """Verify private partial receipt evidence, never qualify a benchmark."""
+    fields = {"schema", "build_sha", "fixture_sha", "config_sha", "toolchain_sha", "expected_source_sha", "expected_text_sha", "log_sha", "status_sha"}
+    if not isinstance(manifest, dict) or set(manifest) != fields or type(manifest["schema"]) is not int or manifest["schema"] != 1:
+        raise ValueError("invalid pilot text manifest")
+    if not hex_digest(manifest["build_sha"], 40) or not all(hex_digest(manifest[key], 64) for key in ("fixture_sha", "config_sha", "toolchain_sha", "log_sha", "status_sha")):
+        raise ValueError("invalid pilot text manifest identity")
+    for name in ("expected_source_sha", "expected_text_sha"):
+        values = manifest[name]
+        if not isinstance(values, dict) or set(values) != set(SMOKE_PHASES) or not all(hex_digest(value, 64) for value in values.values()) or len(set(values.values())) != 2:
+            raise ValueError("invalid cold/warm expected digests")
+    if type(log) is not bytes or len(log) > PILOT_TEXT_LOG_BYTES or type(status) is not bytes or len(status) > MAX_EXIT_BYTES:
+        raise ValueError("invalid pilot text raw evidence sizes")
+    if hashlib.sha256(log).hexdigest() != manifest["log_sha"] or hashlib.sha256(status).hexdigest() != manifest["status_sha"]:
+        raise ValueError("pilot text raw evidence digest mismatch")
+    code = exit_status(status)
+    if code != 0:
+        raise ValueError("pilot text outer process failed")
+    phases = []
+    for line in io.StringIO(log.decode("utf-8")):
+        if PREFIX in line:
+            raise ValueError("unexpected timing sample in pilot text evidence")
+        if PILOT_TEXT_PREFIX not in line:
+            continue
+        if len(line.encode("utf-8")) > PILOT_TEXT_LINE_BYTES or line.count(PILOT_TEXT_PREFIX) != 1 or len(phases) >= 2:
+            raise ValueError("ambiguous or oversized pilot receipt")
+        prefix, body = line.split(PILOT_TEXT_PREFIX, 1)
+        if prefix and not (prefix.startswith("test ") and prefix.endswith(" ... ")):
+            raise ValueError("unexpected pilot receipt marker prefix")
+        phases.append(json.loads(body, object_pairs_hook=no_duplicate_keys))
+    if len(phases) != 2:
+        raise ValueError("missing pilot text phases")
+    summary = []
+    for expected, receipt in zip(SMOKE_PHASES, phases):
+        fields = {"schema", "scope", "state", "build_sha", "fixture_sha", "toolchain_sha", "config_sha", "candidate", "clean", "unverified", "complete", "timing_ms"}
+        if not isinstance(receipt, dict) or set(receipt) != fields or type(receipt["schema"]) is not int or receipt["schema"] != 1 or receipt["scope"] != "text_only_not_qualified" or receipt["state"] != expected or receipt["complete"] is not False or receipt["timing_ms"] is not None or receipt["unverified"] != PILOT_TEXT_UNVERIFIED:
+            raise ValueError("unexpected pilot text receipt schema or scope")
+        if any(receipt[key] != manifest[key] for key in ("build_sha", "fixture_sha", "toolchain_sha", "config_sha")):
+            raise ValueError("pilot text receipt identity mismatch")
+        candidate, clean = receipt["candidate"], receipt["clean"]
+        fields = {"run_id", "source_sha", "pdf_sha", "pages", "text_sha", "text"}
+        if not isinstance(candidate, dict) or set(candidate) != fields | {"generation", "app_fingerprint_sha"} or not isinstance(clean, dict) or set(clean) != fields | {"exit"}:
+            raise ValueError("invalid pilot candidate/clean receipt")
+        if type(candidate["generation"]) is not int or candidate["generation"] <= 0 or not hex_digest(candidate["app_fingerprint_sha"], 64) or type(clean["exit"]) is not int or clean["exit"] != 0:
+            raise ValueError("invalid pilot generation or clean process exit")
+        for item in (candidate, clean):
+            if type(item["pages"]) is not int or item["pages"] != 3 or not all(hex_digest(item[key], 64) for key in ("run_id", "source_sha", "pdf_sha", "text_sha")) or item["source_sha"] != manifest["expected_source_sha"][expected] or not isinstance(item["text"], str):
+                raise ValueError("invalid pilot artifact identity")
+            data = item["text"].encode("utf-8")
+            if not 1 <= len(data) <= PILOT_CHECK_BYTES or hashlib.sha256(data).hexdigest() != item["text_sha"] or item["text_sha"] != manifest["expected_text_sha"][expected]:
+                raise ValueError("pilot text bytes or digest mismatch")
+        if candidate["text"] != clean["text"]:
+            raise ValueError("pilot candidate and clean text differs")
+        pages = [page for page in candidate["text"].split("\f") if page.strip()]
+        if len(pages) != 3 or any(f"FAC-PAGE-{i:03d}" not in page or "??" in page for i, page in enumerate(pages, 1)) or "Generated Reference" not in candidate["text"] or (("FAC-EDIT-ALPHAZ" in candidate["text"]) != (expected == "warm")):
+            raise ValueError("pilot three-page text markers mismatch")
+        summary.append({"state": expected, "candidate_run_id": candidate["run_id"], "clean_run_id": clean["run_id"], "source_sha": candidate["source_sha"], "text_sha": candidate["text_sha"], "candidate_pdf_sha": candidate["pdf_sha"], "clean_pdf_sha": clean["pdf_sha"], "generation": candidate["generation"], "app_fingerprint_sha": candidate["app_fingerprint_sha"]})
+    cold, warm = summary
+    if cold["candidate_run_id"] != warm["candidate_run_id"] or len({cold["candidate_run_id"], cold["clean_run_id"], warm["clean_run_id"]}) != 3 or warm["generation"] <= cold["generation"] or warm["candidate_pdf_sha"] == cold["candidate_pdf_sha"] or warm["app_fingerprint_sha"] == cold["app_fingerprint_sha"]:
+        raise ValueError("pilot pair ownership or generation mismatch")
+    return {"schema": 1, "mode": "pilot_text_receipts", "receipt_pair_verified": True, "complete": False, "qualified": 0, "timing_ms": None, "exit_status": code, "phases": summary, "qualification": "partial text receipt bytes only; no executable or full oracle attestation, no benchmark claim"}
+
+
+def read_pilot_text_fixture(root, expected_manifest_sha):
+    """Read three fixed files in a reviewed private, flat evidence fixture."""
+    if not hex_digest(expected_manifest_sha, 64):
+        raise ValueError("invalid pilot manifest digest")
+    root = Path(os.path.abspath(root))
+    if root.resolve(strict=True) != root:
+        raise ValueError("linked pilot evidence root")
+    root_meta = os.lstat(root)
+    if not stat.S_ISDIR(root_meta.st_mode):
+        raise ValueError("not a pilot evidence directory")
+    expected_names = {"manifest.json", "pilot.log", "pilot.exit"}
+    seen = set()
+    with os.scandir(root) as files:
+        for file in files:
+            if file.name not in expected_names or not file.is_file(follow_symlinks=False):
+                raise ValueError("unexpected pilot evidence artifact")
+            seen.add(file.name)
+    if seen != expected_names:
+        raise ValueError("missing pilot evidence artifact")
+    inodes = set()
+
+    def checked(name, limit):
+        path = root / name
+        before = os.lstat(path)
+        identity = (before.st_dev, before.st_ino)
+        if before.st_nlink != 1 or identity in inodes:
+            raise ValueError("linked or reused pilot evidence file")
+        data = read_bounded(path, limit)
+        after = os.lstat(path)
+        if source_identity(before) != source_identity(after) or after.st_nlink != 1:
+            raise ValueError("pilot evidence changed")
+        inodes.add(identity)
+        return data
+
+    manifest_bytes = checked("manifest.json", PLAN_MANIFEST_BYTES)
+    if hashlib.sha256(manifest_bytes).hexdigest() != expected_manifest_sha:
+        raise ValueError("pilot manifest digest mismatch")
+    manifest = json.loads(manifest_bytes.decode("utf-8"), object_pairs_hook=no_duplicate_keys)
+    log, status = checked("pilot.log", PILOT_TEXT_LOG_BYTES), checked("pilot.exit", MAX_EXIT_BYTES)
+    if source_identity(os.lstat(root)) != source_identity(root_meta) or root.resolve(strict=True) != root:
+        raise ValueError("pilot evidence root changed")
+    result = pilot_text_receipt_report(manifest, log, status)
+    result["manifest_sha"] = expected_manifest_sha
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("smoke", "matrix"))
