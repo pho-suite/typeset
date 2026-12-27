@@ -1411,7 +1411,7 @@ fn progress_job(session: &mut Session) -> (mpsc::Sender<build_publication::Prepa
     let id = 41;
     session.next_id = id + 1;
     let authority = build_publication::Authority::new(session, id).unwrap();
-    session.job = Some(BuildJob { id, authority, rx, progress, cancel: cancel.clone() });
+    session.job = Some(BuildJob { id, input_evidence: authority.input_sample.clone(), authority, rx, progress, cancel: cancel.clone() });
     session.current_build = Some(id);
     session.status = BuildStatus::Running;
     (tx, progress_tx, cancel)

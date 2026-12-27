@@ -546,17 +546,12 @@ impl PhoTypesetApp {
         if first || pending {
             self.pdf.retire_current_authority();
         }
-        if first {
-            // Do not clear a later new build's request fingerprint on every
-            // stale-display refresh while it is running.
-            self.pdf_build_fingerprint = None;
-        }
         self.pdf_publication_taint_handled = true;
         self.cancel_pdf_worker();
         self.pdf_inspection = None;
         self.pdf_validation = None;
         self.pdf_session_built = false;
-        self.pdf_fingerprint = None;
+        self.pdf_input_evidence = None;
         self.clear_slide_notes();
         self.pdf_freshness = if self.loaded_pdf.is_some() { PdfFreshness::Outdated } else { PdfFreshness::Unknown };
         self.pdf_load_notice = Some(i18n::t("PDF publication could not be verified. Compile again.").to_owned());
@@ -605,7 +600,7 @@ impl PhoTypesetApp {
         self.loaded_pdf_fingerprint = None;
         self.pdf_freshness = PdfFreshness::Unknown;
         self.pdf_session_built = false;
-        self.pdf_fingerprint = None;
+        self.pdf_input_evidence = None;
         self.pdf_inspection = None;
         self.pdf_validation = None;
     }
@@ -619,15 +614,15 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn load_pdf(&mut self) {
-        self.request_pdf_load(false, None);
+        self.request_pdf_load(None);
     }
 
     pub(crate) fn load_built_pdf(&mut self) {
-        let fingerprint = self.pdf_build_fingerprint.take();
-        self.request_pdf_load(true, fingerprint);
+        let evidence = self.session.take_accepted_build_evidence().map(|receipt| receipt.into_parts());
+        self.request_pdf_load(evidence);
     }
 
-    fn request_pdf_load(&mut self, produced_by_build: bool, fingerprint: Option<String>) {
+    fn request_pdf_load(&mut self, evidence: Option<(u64, BuildInputEvidence)>) {
         if self.sync_pdf_publication_taint() {
             return;
         }
@@ -635,8 +630,8 @@ impl PhoTypesetApp {
             self.clear_pdf_preview();
             return;
         }
-        // Only a successful build event consumes its build-start fingerprint.
-        // A disk reload must not accidentally claim the running build's provenance.
+        // Only a successful accepted owner provides a receipt. Manual disk reloads
+        // and stale/failed candidates never acquire a running request's provenance.
         self.clear_slide_notes();
         self.cancel_pdf_worker();
         self.pdf_inspection = None;
@@ -646,10 +641,11 @@ impl PhoTypesetApp {
         self.pdf_load_notice = None;
         match self.session.pin_preview_pdf() {
             Ok(Some(file)) => {
-                let produced_by_build = produced_by_build && file.session_built();
+                let produced_by_build = evidence.is_some() && file.session_built();
                 let file = Arc::new(file);
                 let generation = self.pdf.load_file(file.clone());
-                self.pending_pdf_load = Some(PendingPdfLoad { generation, file, produced_by_build, build_fingerprint: fingerprint });
+                self.pending_pdf_load =
+                    Some(PendingPdfLoad { generation, file, produced_by_build, build_evidence: if produced_by_build { evidence } else { None } });
             }
             Ok(None) if self.loaded_pdf.is_none() => {
                 self.clear_pdf_preview();
@@ -700,7 +696,7 @@ impl PhoTypesetApp {
                 self.loaded_pdf_fingerprint = Some(result.fingerprint.clone());
                 self.loaded_pdf_file = Some(pending.file);
                 self.pdf_session_built = pending.produced_by_build;
-                self.pdf_fingerprint = pending.build_fingerprint;
+                self.pdf_input_evidence = pending.build_evidence;
                 self.pdf_load_notice = None;
                 self.clear_slide_notes();
                 self.pdf.accept_load(result);
@@ -883,17 +879,18 @@ impl PhoTypesetApp {
             let dirty = self.session.documents().iter().any(|document| document.dirty);
             self.pdf_freshness = if dirty {
                 PdfFreshness::Outdated
-            } else if let Some(built) = &self.pdf_fingerprint {
-                // Only compare two complete, positive samples. An absent
-                // build-start capture or failed scan/read cannot equal a
-                // current fingerprint, even when both would be None.
-                match self.session.pdf_source_fingerprint() {
-                    Ok(current) if current == *built => PdfFreshness::UpToDate,
-                    Ok(_) => PdfFreshness::Outdated,
-                    Err(_) => PdfFreshness::InputsUnavailable,
-                }
             } else {
-                PdfFreshness::InputsUnavailable
+                // Only compare complete samples. The request/spawn disagreement
+                // and unavailable evidence are sticky for this accepted generation.
+                match &self.pdf_input_evidence {
+                    Some((_, BuildInputEvidence::Changed)) => PdfFreshness::Outdated,
+                    Some((_, BuildInputEvidence::Complete(built))) if !built.is_empty() => match self.session.pdf_source_fingerprint() {
+                        Ok(current) if current == *built => PdfFreshness::UpToDate,
+                        Ok(_) => PdfFreshness::Outdated,
+                        Err(_) => PdfFreshness::InputsUnavailable,
+                    },
+                    _ => PdfFreshness::InputsUnavailable,
+                }
             };
         }
         if self.pdf_freshness != PdfFreshness::UpToDate {

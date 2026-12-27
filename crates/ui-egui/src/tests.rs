@@ -1681,7 +1681,7 @@ fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.loaded_pdf = Some(root.path().join("main.pdf"));
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some("older-build".into());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete("older-build".into())));
     app.open_preflight();
     let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
         panic!("preflight dialog");
@@ -1880,9 +1880,11 @@ fn dashboard_same_project_selection_resumes_dirty_session_without_guard() {
 #[test]
 fn rejected_build_keeps_existing_build_fingerprint() {
     let mut app = PhoTypesetApp::empty();
-    app.pdf_build_fingerprint = Some("existing-build".to_string());
+    let prior = (0, BuildInputEvidence::Complete("existing-build".to_string()));
+    app.pdf_input_evidence = Some(prior.clone());
     app.run_build(false);
-    assert_eq!(app.pdf_build_fingerprint, Some("existing-build".to_string()));
+    assert_eq!(app.pdf_input_evidence, Some(prior));
+    assert!(app.session.take_accepted_build_evidence().is_none());
 }
 
 #[test]
@@ -5812,7 +5814,7 @@ fn unsaved_edits_mark_the_built_pdf_outdated_and_block_sync() {
     assert!(app.open_project(root.path().to_path_buf(), None, false));
     app.loaded_pdf = Some(root.path().join("main.pdf"));
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     app.session.execute("file.insert", &serde_json::json!({"text":"dirty "})).unwrap();
@@ -6059,7 +6061,7 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     let path = app.session.project().unwrap().main().to_path_buf();
     app.loaded_pdf = Some(path);
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     std::fs::write(root.path().join("main.tex"), "changed source").unwrap();
@@ -6074,7 +6076,7 @@ fn a_session_pdf_becomes_outdated_when_its_source_changes() {
     app.open_project(root.path().into(), None, false);
     app.loaded_pdf = Some(root.path().join("main.pdf"));
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     std::fs::write(root.path().join("section.tex"), "BBBB").unwrap();
@@ -10347,7 +10349,7 @@ fn pdf_fingerprint_scan_limit_cannot_keep_previous_build_current_and_recovers() 
     let built = app.session.pdf_source_fingerprint().unwrap();
     let prior_pdf = app.loaded_pdf_fingerprint.clone().unwrap();
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(built.clone());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(built.clone())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     let cached_count = app.session.project().unwrap().files().len();
@@ -10380,14 +10382,23 @@ fn pdf_fingerprint_scan_limit_cannot_keep_previous_build_current_and_recovers() 
     app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
 
     // Both sides absent is also never proof of freshness.
-    app.pdf_fingerprint = None;
+    app.pdf_input_evidence = None;
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable);
     std::fs::remove_dir_all(&overflow).unwrap();
     assert_eq!(app.session.pdf_source_fingerprint().unwrap(), built);
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable, "no build-start evidence even with a valid current scan");
-    app.pdf_fingerprint = Some(built);
+    // A valid current scan cannot rehabilitate an unavailable or changed
+    // sample from the accepted publication, even if current bytes match X.
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::InputsUnavailable));
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::InputsUnavailable);
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Changed));
+    app.refresh_pdf_freshness();
+    assert_eq!(app.pdf_freshness, PdfFreshness::Outdated);
+    assert!(app.current_pdf_key().is_some());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(built)));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate, "complete matching sample recovers");
     assert_eq!(std::fs::read(&source_path).unwrap(), source);
@@ -10408,7 +10419,7 @@ fn pdf_fingerprint_invalid_config_and_pending_preview_never_current() {
     wait_pdf_preview(&mut app);
     let captured = app.session.pdf_source_fingerprint().unwrap();
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(captured.clone());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(captured.clone())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
 
@@ -11305,8 +11316,7 @@ fn fac1a_ui_nonpartial_failure_preserves_checked_prior_preview() {
     // project, without invoking a compiler. The engine's publication tests
     // separately establish real Session taint transitions.
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(fingerprint.clone());
-    app.pdf_build_fingerprint = Some(fingerprint);
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(fingerprint.clone())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection::default()));
@@ -11314,8 +11324,8 @@ fn fac1a_ui_nonpartial_failure_preserves_checked_prior_preview() {
     let presenter = app.presenter_open_id().unwrap();
 
     with_pdf_publication_unverified_for_test(false, || app.handle_build_status(BuildStatus::Failed));
-    assert!(app.pdf_build_fingerprint.is_none());
-    assert!(app.pdf_session_built && app.pdf_fingerprint.is_some() && app.pdf_inspection.is_some());
+    assert!(app.session.take_accepted_build_evidence().is_none());
+    assert!(app.pdf_session_built && app.pdf_input_evidence.is_some() && app.pdf_inspection.is_some());
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     assert_eq!(app.current_pdf_key().as_ref(), Some(&key));
     assert!(app.can_export_preview());
@@ -11340,7 +11350,7 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
     let bytes_before = std::fs::read(root.path().join("main.pdf")).unwrap();
 
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     app.start_presenting(&ctx);
@@ -11367,7 +11377,6 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
     let validation = crate::editor::PdfValidation { profile: "2b".into(), compliant: true, ..Default::default() };
     app.pdf_inspection = Some((key.clone(), crate::editor::PdfInspection { notes: vec![], report: Some(report) }));
     app.pdf_validation = Some((key.clone(), "2b".into(), validation));
-    app.pdf_build_fingerprint = Some("retired-request-fingerprint".into());
     app.slide_notes = Some("old synthetic mapping".into());
     app.slide_overlay = Some((1, 2));
     let retained_note = "Preserve this annotation draft";
@@ -11390,7 +11399,7 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
         assert_eq!(app.pdf.accepted_text_for_test().replace(' ', ""), "PREVIOUSPDF");
         assert_eq!(app.presenter_open_id(), Some(presenter));
         assert!(app.presenter_status_for_test().is_some_and(|s| s.contains("publication could not be verified")));
-        assert!(app.pdf_fingerprint.is_none() && !app.pdf_session_built && app.pdf_build_fingerprint.is_none());
+        assert!(app.pdf_input_evidence.is_none() && !app.pdf_session_built);
         assert!(app.slide_notes.is_none() && app.slide_overlay.is_none());
         assert!(app.pdf_inspection.is_none() && app.pdf_validation.is_none() && app.pdf_worker.is_none());
         assert!(cancel.load(Ordering::Acquire));
@@ -11464,11 +11473,11 @@ fn fac1a_ui_uncertain_publication_revokes_authority_retains_old_display_and_draf
         assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Export PDF") && node.is_disabled()));
         assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some("Annotate PDF") && node.is_disabled()));
 
-        // Refreshes while a fresh attempt runs must not erase its separate
-        // build-start sample. The actual engine clears taint only on verified success.
-        app.pdf_build_fingerprint = Some("new-attempt".into());
+        // Refreshes cannot synthesize request evidence from the old display.
+        // The engine alone clears taint on verified success.
         app.refresh_pdf_freshness();
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("new-attempt"));
+        assert!(app.pdf_input_evidence.is_none());
+        assert!(app.session.take_accepted_build_evidence().is_none());
         app.stop_presenting(&ctx);
         app.start_presenting(&ctx);
         assert!(app.presenter_open_id().is_none());
@@ -11508,7 +11517,7 @@ fn fac1a_ui_uncertain_publication_retires_existing_preflight_but_keeps_source_an
     let source_before = std::fs::read(root.path().join("main.tex")).unwrap();
     let bytes_before = std::fs::read(root.path().join("main.pdf")).unwrap();
     app.pdf_session_built = true;
-    app.pdf_fingerprint = Some(app.session.pdf_source_fingerprint().unwrap());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap())));
     app.refresh_pdf_freshness();
     assert_eq!(app.pdf_freshness, PdfFreshness::UpToDate);
     app.start_presenting(&ctx);
@@ -11688,3 +11697,7 @@ fn fac1a_ui_taint_retires_only_pdf_origin_findings_and_replaces_translated_warni
     });
     assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes);
 }
+
+#[cfg(unix)]
+#[path = "tests_fac1b3_baseline.rs"]
+mod fac1b3_baseline;

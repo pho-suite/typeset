@@ -1,6 +1,7 @@
 //! FAC1b1 verified Save event tests. The six earlier diagnostic baseline
 //! tests are retained byte-for-byte. Here the fake is only at the existing
-//! build.run command boundary, after real UI checks and F01 capture.
+//! build.run command boundary after real UI checks. Request-owned evidence
+//! is established by the engine, not fabricated by this dispatch seam.
 //! No real tool/provider or network action is invoked.
 
 use super::*;
@@ -57,12 +58,15 @@ fn fac1b1_event_replay_cannot_dispatch_or_replace_fingerprint_and_manual_is_fres
     let first = outcome.into_event().expect("actual first Save notification");
     let sample = app.session.pdf_source_fingerprint().expect("synthetic positive F01 sample");
 
+    let prior = (0, BuildInputEvidence::Complete("accepted prior display".into()));
+    app.pdf_input_evidence = Some(prior.clone());
     let count = with_fake_build_dispatch_for_test(true, || {
         app.after_verified_save(&ctx, &first, false);
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some(sample.as_str()));
-        app.pdf_build_fingerprint = Some("newer owner fingerprint".into());
+        assert_eq!(FAKE_TEST_BUILD_DISPATCH.get().map(|(count, _)| count), Some(1));
+        assert_eq!(app.pdf_input_evidence.as_ref(), Some(&prior));
         app.after_verified_save(&ctx, &first, false);
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("newer owner fingerprint"));
+        assert_eq!(FAKE_TEST_BUILD_DISPATCH.get().map(|(count, _)| count), Some(1));
+        assert_eq!(app.pdf_input_evidence.as_ref(), Some(&prior));
 
         // Another real independently verified write of the same source bytes
         // is a distinct event, not equivalent just because F01 is equal.
@@ -74,9 +78,10 @@ fn fac1b1_event_replay_cannot_dispatch_or_replace_fingerprint_and_manual_is_fres
         assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Main");
         assert_eq!(app.session.pdf_source_fingerprint().unwrap(), sample);
         app.after_verified_save(&ctx, &first, false);
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("newer owner fingerprint"));
+        assert_eq!(FAKE_TEST_BUILD_DISPATCH.get().map(|(count, _)| count), Some(1));
         app.after_verified_save(&ctx, &second, false);
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some(sample.as_str()));
+        assert_eq!(FAKE_TEST_BUILD_DISPATCH.get().map(|(count, _)| count), Some(2));
+        assert_eq!(app.pdf_input_evidence.as_ref(), Some(&prior));
         app.after_verified_save(&ctx, &second, false);
 
         // A deliberate manual Compile is fresh even for identical inputs.
@@ -84,7 +89,9 @@ fn fac1b1_event_replay_cannot_dispatch_or_replace_fingerprint_and_manual_is_fres
         app.autosave_deadline = Some(deadline);
         app.build(&ctx);
         assert_eq!(app.autosave_deadline, Some(deadline));
-        assert_eq!(app.pdf_build_fingerprint.as_deref(), Some(sample.as_str()));
+        assert_eq!(FAKE_TEST_BUILD_DISPATCH.get().map(|(count, _)| count), Some(3));
+        assert_eq!(app.pdf_input_evidence.as_ref(), Some(&prior));
+        assert!(app.session.take_accepted_build_evidence().is_none());
     });
     assert_eq!(count, 3, "two distinct Save notifications and one manual Compile only");
     assert!(!app.session.has_build_worker());
@@ -97,17 +104,19 @@ fn fac1b1_event_real_save_and_autosave_entries_dispatch_only_positive_results() 
     edit(&mut app, "Explicit written");
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, false)), 1);
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Explicit written");
-    assert!(app.pdf_build_fingerprint.is_some());
-    let fingerprint = app.pdf_build_fingerprint.clone();
+    assert!(app.session.take_accepted_build_evidence().is_none());
+    let fingerprint = app.session.pdf_source_fingerprint().unwrap();
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, false)), 0);
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, true)), 0);
-    assert_eq!(app.pdf_build_fingerprint, fingerprint);
+    assert_eq!(app.session.pdf_source_fingerprint().unwrap(), fingerprint);
+    assert!(app.pdf_input_evidence.is_none());
 
     edit(&mut app, "Autosaved written");
     assert_eq!(with_fake_build_dispatch_for_test(true, || expire_autosave(&mut app, &ctx)), 1);
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Autosaved written");
     assert!(!app.session.active_document().unwrap().dirty);
-    assert_ne!(app.pdf_build_fingerprint, fingerprint);
+    assert_ne!(app.session.pdf_source_fingerprint().unwrap(), fingerprint);
+    assert!(app.session.take_accepted_build_evidence().is_none());
     // A lifecycle/confirmed Compile Save helper writes exactly once but is
     // not itself an automatic Compile or a deferred receipt.
     edit(&mut app, "Lifecycle written");
@@ -123,11 +132,11 @@ fn fac1b1_event_blocked_or_failed_dispatch_never_retries() {
     edit(&mut app, "Ordinary first");
     let disabled = app.write_files_outcome(false).unwrap().into_event().unwrap();
     app.build_on_save = false;
-    app.pdf_build_fingerprint = Some("prior display evidence".into());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete("prior display evidence".into())));
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.after_verified_save(&ctx, &disabled, false)), 0);
     app.build_on_save = true;
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.after_verified_save(&ctx, &disabled, false)), 0);
-    assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("prior display evidence"));
+    assert_eq!(app.pdf_input_evidence.as_ref(), Some(&(0, BuildInputEvidence::Complete("prior display evidence".into()))));
 
     edit(&mut app, "Ordinary second");
     let blocked = app.write_files_outcome(false).unwrap().into_event().unwrap();
@@ -137,7 +146,7 @@ fn fac1b1_event_blocked_or_failed_dispatch_never_retries() {
     app.apply_confirmation(&ctx, dialogs::ConfirmChoice::Cancel);
     assert!(!app.lifecycle_blocked());
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.after_verified_save(&ctx, &blocked, false)), 0);
-    assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("prior display evidence"));
+    assert_eq!(app.pdf_input_evidence.as_ref(), Some(&(0, BuildInputEvidence::Complete("prior display evidence".into()))));
 
     edit(&mut app, "Ordinary third");
     let rejected = app.write_files_outcome(false).unwrap().into_event().unwrap();
@@ -149,7 +158,7 @@ fn fac1b1_event_blocked_or_failed_dispatch_never_retries() {
         }),
         1,
     );
-    assert_eq!(app.pdf_build_fingerprint.as_deref(), Some("prior display evidence"));
+    assert_eq!(app.pdf_input_evidence.as_ref(), Some(&(0, BuildInputEvidence::Complete("prior display evidence".into()))));
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.build(&ctx)), 1, "manual retry is genuinely fresh");
     assert!(!app.session.has_build_worker());
 }
@@ -192,7 +201,8 @@ fn fac1b1_event_pending_recovery_later_blocks_actual_automatic_route_not_manual_
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "Other");
     assert_eq!(app.session.pending_recovery_count(), 1);
     assert!(app.session.has_pending_draft(&other));
-    assert!(!app.session.active_document().unwrap().dirty && app.pdf_build_fingerprint.is_none());
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert!(app.session.take_accepted_build_evidence().is_none());
     assert_eq!(app.session.documents().len(), 1);
 
     // Existing deliberately requested manual Compile remains separate.
@@ -221,7 +231,7 @@ fn fac1b1_event_review_metadata_failure_blocks_save_triggered_dispatch() {
     assert_eq!(crate::comments_store::load(&store).unwrap(), vec![external]);
     assert!(app.review_acceptance.is_some(), "metadata remains pending after the verified source Save");
     assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
-    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.session.take_accepted_build_evidence().is_none());
     assert!(!app.session.has_build_worker());
 }
 
@@ -239,7 +249,7 @@ fn fac1b1_event_held_ai_write_is_not_automatic_but_verified_explicit_save_is() {
     assert_eq!(std::fs::read_to_string(root.path().join("other.tex")).unwrap(), "Ordinary other");
     assert!(app.recovery_autosave.contains(&main) && app.agent_preview_hold.contains(&main));
     assert!(app.session.documents().iter().any(|doc| doc.path == main && doc.dirty));
-    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.session.take_accepted_build_evidence().is_none());
 
     app.session.set_active(0);
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, false)), 1);
@@ -269,10 +279,10 @@ fn fac1b1_event_unknown_f01_never_deduplicates_distinct_positive_saves() {
     assert!(app.session.pdf_source_fingerprint().is_err());
     edit(&mut app, "First unknown");
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, false)), 1);
-    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.session.take_accepted_build_evidence().is_none());
     edit(&mut app, "Second unknown");
     assert_eq!(with_fake_build_dispatch_for_test(true, || app.save(&ctx, false)), 1);
-    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.session.take_accepted_build_evidence().is_none());
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Second unknown");
     assert!(!app.session.has_build_worker());
 }
@@ -289,8 +299,7 @@ fn fac1b2a_cancelled_build_keeps_real_partial_save_error_and_prior_pdf_evidence(
     app.session.open_file(&other).unwrap();
     edit(&mut app, "Other unsaved");
     std::fs::write(&other, "Other external conflict").unwrap();
-    app.pdf_build_fingerprint = Some("pending request".into());
-    app.pdf_fingerprint = Some("accepted prior sample".into());
+    app.pdf_input_evidence = Some((0, BuildInputEvidence::Complete("accepted prior sample".into())));
     assert!(app.write_files_outcome(true).is_none());
     assert_eq!(std::fs::read_to_string(root.path().join("main.tex")).unwrap(), "Main saved prefix");
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "Other external conflict");
@@ -300,15 +309,14 @@ fn fac1b2a_cancelled_build_keeps_real_partial_save_error_and_prior_pdf_evidence(
     let message = error.message.clone();
     let at = error.at;
     app.handle_cancelled_build(true);
-    assert!(app.pdf_build_fingerprint.is_none());
-    assert_eq!(app.pdf_fingerprint.as_deref(), Some("accepted prior sample"));
+    assert!(app.session.take_accepted_build_evidence().is_none());
+    assert_eq!(app.pdf_input_evidence.as_ref(), Some(&(0, BuildInputEvidence::Complete("accepted prior sample".into()))));
     let retained = app.toast.as_ref().unwrap();
     assert!(retained.error && retained.message == message && retained.at == at);
 
     app.toast = None;
-    app.pdf_build_fingerprint = Some("other pending request".into());
     app.handle_cancelled_build(true);
-    assert!(app.pdf_build_fingerprint.is_none());
+    assert!(app.session.take_accepted_build_evidence().is_none());
     let notice = app.toast.as_ref().unwrap();
     assert!(!notice.error && notice.message == i18n::t("A later source write stopped the previous compile"));
     app.handle_cancelled_build(false);

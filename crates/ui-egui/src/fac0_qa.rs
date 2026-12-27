@@ -216,7 +216,10 @@ fn wait_for_preview(harness: &mut Harness<'_, PhoTypesetApp>, start: Instant, ol
             out.accepted.get_or_insert(now);
             if app.pdf.reading_texture_ready_for_test() {
                 assert_eq!(app.pdf.page_count(), PAGES, "no result labeled as a three-page smoke until actual page count agrees");
-                assert_eq!(app.pdf_fingerprint.as_ref(), Some(&app.session.pdf_source_fingerprint().unwrap()));
+                assert_eq!(
+                    app.pdf_input_evidence.as_ref().map(|(_, inputs)| inputs),
+                    Some(&BuildInputEvidence::Complete(app.session.pdf_source_fingerprint().unwrap()))
+                );
                 out.texture = Some(now);
                 return out;
             }

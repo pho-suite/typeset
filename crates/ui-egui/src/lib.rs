@@ -75,7 +75,7 @@ use editor::format_menu;
 use egui::{Align, Align2, FontId, Frame, Id, Layout, Margin, RichText, ScrollArea, TextEdit, TextStyle, Ui, pos2, vec2};
 use pdf::PdfPane;
 use pho_typeset_bib::IssueSeverity;
-use pho_typeset_engine::{BuildStatus, Session, VerifiedSaveEvent, VerifiedSaveOrigin, VerifiedSaveOutcome};
+use pho_typeset_engine::{BuildInputEvidence, BuildStatus, Session, VerifiedSaveEvent, VerifiedSaveOrigin, VerifiedSaveOutcome};
 use pho_typeset_log::Severity;
 use pho_typeset_project::{Engine, FileKind, Project, ProjectStore};
 use pho_ui::contract::Entry;
@@ -784,7 +784,7 @@ struct PendingPdfLoad {
     generation: u64,
     file: Arc<pho_typeset_engine::pdf_preview::PreviewFile>,
     produced_by_build: bool,
-    build_fingerprint: Option<String>,
+    build_evidence: Option<(u64, BuildInputEvidence)>,
 }
 
 struct PdfWorker {
@@ -952,9 +952,8 @@ pub struct PhoTypesetApp {
     pdf_worker_seq: u64,
     pdf_freshness: PdfFreshness,
     pdf_session_built: bool,
-    pdf_fingerprint: Option<String>,
-    /// Sources as they were when the running build started; success compares against this.
-    pdf_build_fingerprint: Option<String>,
+    /// Accepted display's exact publication id and request-owned inputs, never a pending request.
+    pdf_input_evidence: Option<(u64, BuildInputEvidence)>,
     pdf_freshness_revision: u64,
     pdf_freshness_checked: Option<Instant>,
     pdf_freshness_due: Option<Instant>,
@@ -1241,8 +1240,7 @@ impl PhoTypesetApp {
             pdf_worker_seq: 0,
             pdf_freshness: PdfFreshness::Unknown,
             pdf_session_built: false,
-            pdf_fingerprint: None,
-            pdf_build_fingerprint: None,
+            pdf_input_evidence: None,
             pdf_freshness_revision: 0,
             pdf_freshness_checked: None,
             pdf_freshness_due: None,
@@ -1861,7 +1859,6 @@ impl PhoTypesetApp {
                     self.side_tab = SideTab::Files;
                 }
                 self.clear_pdf_preview();
-                self.pdf_build_fingerprint = None;
                 self.load_pdf();
                 self.load_pdf_annotations();
                 if let Some(project) = self.session.project() {
@@ -2410,13 +2407,11 @@ impl PhoTypesetApp {
     }
 
     fn run_build(&mut self, allow_unconfined: bool) {
-        // Capture before the compiler starts: a save during the build must leave the PDF Outdated.
-        let fingerprint = self.session.pdf_source_fingerprint().ok();
+        // The Session owns request acceptance and spawn-time evidence.
         let backend = if self.build_retex { "retex" } else { "external" };
         let params = serde_json::json!({ "trusted": self.build_trusted, "backend": backend, "allow_unconfined": allow_unconfined });
         match self.execute_build_run(&params) {
             Ok(_) => {
-                self.pdf_build_fingerprint = fingerprint;
                 self.notify(self.session.status().label());
             }
             Err(error) => {
@@ -2443,8 +2438,8 @@ impl PhoTypesetApp {
     fn execute_build_run(&mut self, params: &serde_json::Value) -> pho_typeset_engine::Result<serde_json::Value> {
         #[cfg(test)]
         if let Some((count, success)) = FAKE_TEST_BUILD_DISPATCH.get() {
-            // The test fake is after the real UI gates and F01 capture, not a
-            // substitute for them. Never invoke a provider/real compiler here.
+            // The test fake checks real UI gates and dispatch, not an engine
+            // acceptance or publication receipt. Never invoke a compiler here.
             assert_eq!(params["trusted"], true);
             assert_eq!(params["backend"], "external");
             assert_eq!(params["allow_unconfined"], false);
@@ -2512,11 +2507,9 @@ impl PhoTypesetApp {
             }
             BuildStatus::Succeeded => {
                 // A defensive inconsistent status must not promote the PDF.
-                self.pdf_build_fingerprint = None;
                 self.notify_error(i18n::t("PDF publication could not be verified. Compile again."));
             }
             BuildStatus::Failed => {
-                self.pdf_build_fingerprint = None;
                 self.notify_error(if unverified {
                     i18n::t("PDF publication could not be verified. Compile again.")
                 } else {
@@ -2529,7 +2522,6 @@ impl PhoTypesetApp {
     }
 
     fn handle_cancelled_build(&mut self, saved_superseded: bool) {
-        self.pdf_build_fingerprint = None;
         if saved_superseded {
             // A partial Save All can have a real source error despite also
             // retiring a pending worker. Do not overwrite that error with an

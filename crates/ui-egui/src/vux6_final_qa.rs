@@ -407,7 +407,7 @@ impl Proof {
         assert_eq!((d.text.as_str(), a.session.revision(), d.dirty), (self.text.as_str(), self.revision, self.dirty));
         assert!(!a.session.has_build_worker() && !a.build_trusted && !a.autosave && !a.build_on_save && !a.quit_approved);
         assert!(a.line_editor.is_some() && a.pending.is_none() && a.dialogs.open_dialogs().is_empty());
-        assert!(!a.pdf_session_built && a.pdf_fingerprint.is_none() && a.pdf_build_fingerprint.is_none() && a.session.synctex().is_none());
+        assert!(!a.pdf_session_built && a.pdf_input_evidence.is_none() && a.session.synctex().is_none());
         assert!(a.session.log_text().is_empty() && a.session.diagnostics().is_empty());
         assert_eq!(a.pdf_freshness, PdfFreshness::Unverified);
         assert_eq!(a.current_pdf_key().as_ref(), Some(&self.key));

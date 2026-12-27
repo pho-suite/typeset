@@ -200,9 +200,65 @@ struct GitJob {
     cancel: Arc<AtomicBool>,
 }
 
+/// Bounded F01 input evidence for one accepted build request. These samples
+/// do not prove an immutable compiler snapshot or exclude external ABA edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BuildInputEvidence {
+    Complete(String),
+    Changed,
+    InputsUnavailable,
+}
+
+impl BuildInputEvidence {
+    fn sample(session: &Session) -> Self {
+        match session.pdf_source_fingerprint() {
+            Ok(value) if !value.is_empty() => Self::Complete(value),
+            _ => Self::InputsUnavailable,
+        }
+    }
+
+    fn at_queued_spawn(&self, session: &Session) -> Self {
+        self.compare_spawn(Self::sample(session))
+    }
+
+    /// The successful current owner receives one more bounded sample only while
+    /// its evidence is still complete. A mismatch or unavailable input observed
+    /// at either boundary is sticky; this cannot detect transient post-spawn ABA.
+    fn at_completion(&self, session: &Session) -> Self {
+        if matches!(self, Self::Complete(_)) { self.compare_spawn(Self::sample(session)) } else { self.clone() }
+    }
+
+    fn compare_spawn(&self, current: Self) -> Self {
+        match (self, current) {
+            (Self::Changed, _) => Self::Changed,
+            (Self::Complete(accepted), Self::Complete(current)) if !accepted.is_empty() && !current.is_empty() => {
+                if accepted == &current {
+                    Self::Complete(current)
+                } else {
+                    Self::Changed
+                }
+            }
+            _ => Self::InputsUnavailable,
+        }
+    }
+}
+
+/// One-shot receipt created only by successful publication of the exact active owner.
+pub struct AcceptedBuildEvidence {
+    id: u64,
+    inputs: BuildInputEvidence,
+}
+
+impl AcceptedBuildEvidence {
+    pub fn into_parts(self) -> (u64, BuildInputEvidence) {
+        (self.id, self.inputs)
+    }
+}
+
 struct BuildJob {
     id: u64,
     authority: Arc<build_publication::Authority>,
+    input_evidence: BuildInputEvidence,
     rx: Receiver<build_publication::PreparedJob>,
     /// Short progress lines from the retex worker; the external build sends none.
     progress: Receiver<String>,
@@ -332,6 +388,8 @@ pub struct Session {
     verified_save_event: Option<Arc<save_event::Identity>>,
     /// A partial or unverified canonical publication cannot authorize PDF or SyncTeX.
     build_publication_unverified: bool,
+    /// Not a standing claim about disk bytes; consumed by the successful UI load event.
+    accepted_build_evidence: Option<AcceptedBuildEvidence>,
     /// Citation counts per unopened file, kept until its mtime/length changes.
     bib_usage_files: std::collections::HashMap<PathBuf, BibUsageFile>,
     /// The retex worker, kept between builds so its preamble snapshot survives.
@@ -414,6 +472,7 @@ impl Default for Session {
             build_saved_superseded: false,
             verified_save_event: None,
             build_publication_unverified: false,
+            accepted_build_evidence: None,
             bib_usage_files: std::collections::HashMap::new(),
             retex: None,
             retex_symbols: None,
@@ -1754,6 +1813,7 @@ impl Session {
         self.build_saved_superseded = false;
         self.verified_save_event = None;
         self.build_publication_unverified = false;
+        self.accepted_build_evidence = None;
         self.build_progress = None;
         self.history = self.history_base.as_deref().and_then(|base| history::History::open(base, project.root()).ok());
         // A new project's first autosave takes a snapshot, whatever the last project did.
@@ -2291,6 +2351,7 @@ impl Session {
         let mut index_warning = None;
         if affected {
             self.last_good_pdf = None;
+            self.accepted_build_evidence = None;
             self.synctex = None;
             self.last_transaction = None;
             self.last_structured_transaction = None;
@@ -2627,6 +2688,13 @@ impl Session {
         self.build_publication_unverified
     }
 
+    /// Consume the exact successful publication's input evidence, never an in-flight
+    /// request or a manual preview adoption. A newer accepted request clears it.
+    pub fn take_accepted_build_evidence(&mut self) -> Option<AcceptedBuildEvidence> {
+        let receipt = self.accepted_build_evidence.take();
+        if self.status == BuildStatus::Succeeded && !self.build_publication_unverified && self.last_good_pdf.is_some() { receipt } else { None }
+    }
+
     /// The last pending build was stopped because a later ordinary checked
     /// source write could have superseded its input. Not a PDF taint or F01 proof.
     #[doc(hidden)]
@@ -2752,8 +2820,9 @@ impl Session {
             self.queued_build = Some((authority, run));
             self.status = BuildStatus::Cancelling;
         } else {
-            self.spawn_build(authority, run)?;
+            self.spawn_build(authority, run, false)?;
         }
+        self.accepted_build_evidence = None;
         self.current_build = Some(id);
         self.build_saved_superseded = false;
         self.last_error = None;
@@ -2766,6 +2835,7 @@ impl Session {
     fn note_checked_source_attempt(&mut self) {
         self.saved_source_epoch = Arc::new(());
         self.verified_save_event = None;
+        self.accepted_build_evidence = None;
         self.retire_saved_build();
     }
 
@@ -2778,8 +2848,11 @@ impl Session {
         }
     }
 
-    fn spawn_build(&mut self, authority: Arc<build_publication::Authority>, run: BuildRun) -> Result<()> {
+    fn spawn_build(&mut self, authority: Arc<build_publication::Authority>, run: BuildRun, queued: bool) -> Result<()> {
         authority.verify_session(self).map_err(|error| EngineError::Io(error.to_string()))?;
+        // A synchronous immediate request already sampled at acceptance. Only
+        // a queued request crosses another owner turn before its worker starts.
+        let input_evidence = if queued { authority.input_sample.at_queued_spawn(self) } else { authority.input_sample.clone() };
         let stage = build_publication::Stage::create(authority.clone(), &run).map_err(|error| EngineError::Io(error.to_string()))?;
         let id = authority.id;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -2808,7 +2881,7 @@ impl Session {
                 let _ = tx.send(result);
             })
             .map_err(|error| EngineError::Io(error.to_string()))?;
-        self.job = Some(BuildJob { id, authority, rx, progress: progress_rx, cancel });
+        self.job = Some(BuildJob { id, authority, input_evidence, rx, progress: progress_rx, cancel });
         self.status = BuildStatus::Running;
         Ok(())
     }
@@ -2854,7 +2927,7 @@ impl Session {
             drop(job);
             let id = authority.id;
             let spawn = if self.current_build == Some(id) {
-                self.spawn_build(authority, plan)
+                self.spawn_build(authority, plan, true)
             } else {
                 Err(EngineError::Io("queued build request is no longer current".into()))
             };
@@ -2889,12 +2962,17 @@ impl Session {
                     };
                     if uncertain {
                         self.build_publication_unverified = true;
+                        self.accepted_build_evidence = None;
                         self.synctex = None;
                         self.retex_symbols = None;
                         self.retex_provider = None;
                         self.retex_provider_path = None;
                     } else if report.success {
                         self.build_publication_unverified = false;
+                        if report.pdf.is_some() {
+                            let inputs = job.input_evidence.at_completion(self);
+                            self.accepted_build_evidence = Some(AcceptedBuildEvidence { id: job.id, inputs });
+                        }
                     }
                     self.apply_report(report);
                 }
@@ -6089,7 +6167,14 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let authority = build_publication::Authority::new(&session, 1).unwrap();
-        session.job = Some(BuildJob { id: 1, authority: authority.clone(), rx, progress: mpsc::channel().1, cancel: cancel.clone() });
+        session.job = Some(BuildJob {
+            id: 1,
+            input_evidence: authority.input_sample.clone(),
+            authority: authority.clone(),
+            rx,
+            progress: mpsc::channel().1,
+            cancel: cancel.clone(),
+        });
         session.current_build = Some(1);
         session.open_project(new.path()).unwrap();
         assert!(cancel.load(Ordering::Relaxed));
@@ -6131,7 +6216,14 @@ mod tests {
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         let authority = build_publication::Authority::new(&session, 0).unwrap();
-        session.job = Some(BuildJob { id: 0, authority, rx, progress: mpsc::channel().1, cancel: cancel.clone() });
+        session.job = Some(BuildJob {
+            id: 0,
+            input_evidence: authority.input_sample.clone(),
+            authority,
+            rx,
+            progress: mpsc::channel().1,
+            cancel: cancel.clone(),
+        });
         session.current_build = Some(0);
         session.status = BuildStatus::Running;
         let first = session.start_build_with_plan(plan.clone()).unwrap();
