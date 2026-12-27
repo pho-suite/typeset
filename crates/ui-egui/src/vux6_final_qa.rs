@@ -606,7 +606,15 @@ fn essential(h: &mut H, case: Case) -> Value {
     let old = super::geometry(&h.raw, case);
     let actions = [
         (egui::Role::Button, "Layout", case.width >= 1050),
-        (egui::Role::Button, "More editor toolbar items", false),
+        (
+            egui::Role::Button,
+            if h.raw.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+                "More editor toolbar items"
+            } else {
+                "Table"
+            },
+            false,
+        ),
         (egui::Role::RadioButton, "Code", true),
         (egui::Role::RadioButton, "Visual", true),
         (egui::Role::Button, "Recompile", true),
@@ -915,8 +923,13 @@ fn vux6_shell_child() {
         let proof = Proof::new(&h);
         let shell = essential(&mut h, case);
         let styled = (case.width == 1366).then(|| style(&mut h));
-        let (mut more, id) = popup(&mut h, "More editor toolbar items", egui::Role::Button, "Math");
-        more["escape"] = close_popup(&mut h, id, "More editor toolbar items", egui::Role::Button, "Math");
+        let (trigger, role, tail) = if h.raw.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+            ("More editor toolbar items", egui::Role::Button, "Table")
+        } else {
+            ("H", egui::Role::MenuItem, "Subparagraph")
+        };
+        let (mut more, id) = popup(&mut h, trigger, role, tail);
+        more["escape"] = close_popup(&mut h, id, trigger, role, tail);
         let (mut layout, id) = popup(&mut h, "Layout", egui::Role::MenuItem, "Focus mode");
         layout["escape"] = close_popup(&mut h, id, "Layout", egui::Role::MenuItem, "Focus mode");
         assert!(all_focus_returned(&more["escape"]), "unrelated toolbar popup lost its live opener");

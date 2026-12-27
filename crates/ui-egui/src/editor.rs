@@ -50,6 +50,9 @@ pub(crate) struct EditorToolbarPlan {
     pub(crate) emphasis: bool,
     pub(crate) settings: bool,
     pub(crate) lists: bool,
+    pub(crate) math: bool,
+    pub(crate) references: bool,
+    pub(crate) media: bool,
     pub(crate) two_rows: bool,
 }
 
@@ -68,27 +71,53 @@ impl EditorToolbarWidths {
         self.core(self.switch_min)
     }
 
-    pub(crate) fn increments(self) -> [f32; 4] {
+    pub(crate) fn increments(self, typst: bool) -> [f32; 7] {
         let separator = theme::spacing::SM + 1.0; // theme::vrule's actual allocation.
         let gap = theme::spacing::XS;
+        let icons = |count: usize| count as f32 * self.icon + separator + (count + 1) as f32 * gap;
         [
             self.heading + separator + 2.0 * gap,
-            2.0 * self.icon + separator + 3.0 * gap,
-            self.icon + separator + 2.0 * gap,
-            2.0 * self.icon + separator + 3.0 * gap,
+            icons(2),
+            icons(1),
+            icons(2),
+            icons(toolbar_insert_items(ToolbarInsertGroup::Math, typst).count()),
+            icons(toolbar_insert_items(ToolbarInsertGroup::References, typst).count()),
+            icons(toolbar_insert_items(ToolbarInsertGroup::Media, typst).count()),
         ]
+    }
+
+    pub(crate) fn full_width(self, typst: bool) -> f32 {
+        // No More button (and its item gap) is needed once every group fits.
+        self.preferred_core() - self.icon - theme::spacing::XS + self.increments(typst).iter().sum::<f32>()
+    }
+}
+
+impl EditorToolbarPlan {
+    fn full() -> Self {
+        Self { heading: true, emphasis: true, settings: true, lists: true, math: true, references: true, media: true, two_rows: false }
+    }
+
+    pub(crate) fn more(self) -> bool {
+        !(self.heading && self.emphasis && self.lists && self.math && self.references && self.media)
     }
 }
 
 /// Reserve the mode selector and Find before allocating optional controls. Admission is a
 /// monotonic prefix of complete groups in priority order, independent of the previous frame.
-pub(crate) fn editor_toolbar_plan(width: f32, widths: EditorToolbarWidths) -> EditorToolbarPlan {
+pub(crate) fn editor_toolbar_plan(width: f32, widths: EditorToolbarWidths, typst: bool) -> EditorToolbarPlan {
+    if width >= widths.full_width(typst) {
+        return EditorToolbarPlan::full();
+    }
     if width < widths.minimum_core() {
         return EditorToolbarPlan { two_rows: true, ..Default::default() };
     }
     let mut remaining = width - widths.preferred_core();
     let mut plan = EditorToolbarPlan::default();
-    for (enabled, cost) in [&mut plan.heading, &mut plan.emphasis, &mut plan.settings, &mut plan.lists].into_iter().zip(widths.increments()) {
+    for (enabled, cost) in
+        [&mut plan.heading, &mut plan.emphasis, &mut plan.settings, &mut plan.lists, &mut plan.math, &mut plan.references, &mut plan.media]
+            .into_iter()
+            .zip(widths.increments(typst))
+    {
         if remaining < cost {
             break;
         }
@@ -107,6 +136,82 @@ enum ToolbarIntent {
     Citation,
     Command(palette::Command),
     Mode(EditorMode),
+}
+
+#[derive(Clone, Copy)]
+enum ToolbarInsertGroup {
+    Math,
+    References,
+    Media,
+}
+
+impl ToolbarInsertGroup {
+    const ALL: [Self; 3] = [Self::Math, Self::References, Self::Media];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Math => 0,
+            Self::References => 1,
+            Self::Media => 2,
+        }
+    }
+
+    fn direct(self, plan: EditorToolbarPlan) -> bool {
+        match self {
+            Self::Math => plan.math,
+            Self::References => plan.references,
+            Self::Media => plan.media,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ToolbarInsertItem {
+    key: &'static str,
+    overflow_key: &'static str,
+    icon: &'static str,
+    label: &'static str,
+    enabled: bool,
+    intent: ToolbarIntent,
+}
+
+/// One catalog for the direct controls and their existing More routes.
+/// In particular Typst has no Symbol action and Citation remains disabled.
+fn toolbar_insert_items(group: ToolbarInsertGroup, typst: bool) -> impl Iterator<Item = ToolbarInsertItem> {
+    let item = |key, overflow_key, icon, label, enabled, intent| ToolbarInsertItem { key, overflow_key, icon, label, enabled, intent };
+    match group {
+        ToolbarInsertGroup::Math => [
+            Some(item("math", "more-math", icons::MATH, "Math", true, ToolbarIntent::Format(format::FormatAction::Math))),
+            (!typst).then_some(item("symbol", "more-symbol", icons::FONT_SYMBOL, "Symbol", true, ToolbarIntent::Symbol)),
+            None,
+        ],
+        ToolbarInsertGroup::References => [
+            Some(item("link", "more-link", icons::LINK, "Link", true, ToolbarIntent::Format(format::FormatAction::Link))),
+            Some(item(
+                "cross-reference",
+                "more-cross-reference",
+                icons::CROSS_REFERENCE,
+                "Cross reference",
+                true,
+                ToolbarIntent::Format(format::FormatAction::CrossReference),
+            )),
+            Some(item("cite", "more-cite", icons::CITE, "Citation", !typst, ToolbarIntent::Citation)),
+        ],
+        ToolbarInsertGroup::Media => [
+            Some(item(
+                "figure",
+                "more-figure",
+                icons::FILE_IMAGE,
+                "Figure",
+                true,
+                ToolbarIntent::Insert(if typst { TYPST_FIGURE } else { LATEX_FIGURE }),
+            )),
+            Some(item("table", "more-table", icons::TABLE, "Table", true, ToolbarIntent::Insert(if typst { TYPST_TABLE } else { LATEX_TABLE }))),
+            None,
+        ],
+    }
+    .into_iter()
+    .flatten()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -134,13 +239,16 @@ struct ToolbarPopups {
     owner: ToolbarOwner,
     heading: Option<OwnedToolbarPopup>,
     more: Option<OwnedToolbarPopup>,
+    popup_generation: u64,
+    more_generation: u64,
+    direct_generations: [u64; 3],
 }
 
 impl ToolbarPopups {
     fn action_scope(&self, popup: egui::Id) -> egui::Id {
         // A delayed accessibility request for an old popup cannot select an
         // action in a new partition or another project's/active file's popup.
-        popup.with(("editor-toolbar-actions", self.plan, &self.owner))
+        popup.with(("editor-toolbar-actions", self.plan, &self.owner, self.popup_generation))
     }
 }
 
@@ -224,8 +332,13 @@ fn editor_popup_width(ui: &Ui, plan: EditorToolbarPlan, typst: bool, heading_onl
                 preferred = preferred.max(row(i18n::t(label), Some(&components::chord(key))));
             }
         }
-        let count = (if typst { 6.0 } else { 7.0 }) + (if plan.lists { 0.0 } else { 2.0 });
-        let strip = count * icons::toolbar_icon_width(ui) + (count - 1.0) * style.spacing.item_spacing.x;
+        let count = ToolbarInsertGroup::ALL
+            .into_iter()
+            .filter(|group| !group.direct(plan))
+            .map(|group| toolbar_insert_items(group, typst).count())
+            .sum::<usize>()
+            + if plan.lists { 0 } else { 2 };
+        let strip = count as f32 * icons::toolbar_icon_width(ui) + count.saturating_sub(1) as f32 * style.spacing.item_spacing.x;
         preferred = preferred.max(strip);
     }
     // Popup::width is the Area's initial outer width. Also set the
@@ -274,7 +387,25 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
         frame.icon(ui, "bullet", icons::LIST, "Bullet list", true, ToolbarIntent::Format(format::FormatAction::BulletList));
         frame.icon(ui, "numbered", icons::LIST_NUMBERED, "Numbered list", true, ToolbarIntent::Format(format::FormatAction::NumberedList));
     }
-    let id = ui.make_persistent_id(("editor-toolbar", "more"));
+    for group in ToolbarInsertGroup::ALL {
+        if group.direct(plan) {
+            theme::vrule(ui);
+            for item in toolbar_insert_items(group, typst) {
+                let id = ui.make_persistent_id(("editor-toolbar", item.key, frame.popups.direct_generations[group.index()]));
+                frame.icon_with_id(ui, id, item.icon, item.label, item.enabled, item.intent);
+            }
+        }
+    }
+    if !plan.more() {
+        return;
+    }
+    // Keep the existing opener identity while More remains visible. Once
+    // removed, a later More is not the same held pointer or delayed AT target.
+    let id = if frame.popups.more_generation == 0 {
+        ui.make_persistent_id(("editor-toolbar", "more"))
+    } else {
+        ui.make_persistent_id(("editor-toolbar", "more", frame.popups.more_generation))
+    };
     let more = icons::toolbar_icon_button(ui, id, icons::MORE, i18n::t("More editor toolbar items"), true);
     let popup = OwnedToolbarPopup::new(&more.response);
     frame.popups.more = Some(popup);
@@ -309,31 +440,20 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
             components::menu_separator(ui);
         }
         ui.horizontal_wrapped(|ui| {
-            // The advanced insertion actions still live here. The toolbar's optional list
-            // pair is visible here exactly when it was not admitted to the direct row.
-            // Wrap the real button size in the popup's available width, rather than
-            // extending an unbroken strip beyond the constrained viewport.
+            // Only groups that did not fit appear in the overflow. The
+            // same catalog supplies every promoted action without duplicates.
             let mut item = |ui: &mut Ui, key, icon, label, enabled, intent| {
                 if frame.icon_with_id(ui, action_scope.with(key), icon, label, enabled, intent) {
                     ui.close();
                 }
             };
-            item(ui, "more-math", icons::MATH, "Math", true, ToolbarIntent::Format(format::FormatAction::Math));
-            if !typst {
-                item(ui, "more-symbol", icons::FONT_SYMBOL, "Symbol", true, ToolbarIntent::Symbol);
+            for group in ToolbarInsertGroup::ALL {
+                if !group.direct(plan) {
+                    for entry in toolbar_insert_items(group, typst) {
+                        item(ui, entry.overflow_key, entry.icon, entry.label, entry.enabled, entry.intent);
+                    }
+                }
             }
-            item(ui, "more-link", icons::LINK, "Link", true, ToolbarIntent::Format(format::FormatAction::Link));
-            item(
-                ui,
-                "more-cross-reference",
-                icons::CROSS_REFERENCE,
-                "Cross reference",
-                true,
-                ToolbarIntent::Format(format::FormatAction::CrossReference),
-            );
-            item(ui, "more-cite", icons::CITE, "Citation", !typst, ToolbarIntent::Citation);
-            item(ui, "more-figure", icons::FILE_IMAGE, "Figure", true, ToolbarIntent::Insert(if typst { TYPST_FIGURE } else { LATEX_FIGURE }));
-            item(ui, "more-table", icons::TABLE, "Table", true, ToolbarIntent::Insert(if typst { TYPST_TABLE } else { LATEX_TABLE }));
             if !plan.lists {
                 item(ui, "more-bullet", icons::LIST, "Bullet list", true, ToolbarIntent::Format(format::FormatAction::BulletList));
                 item(ui, "more-numbered", icons::LIST_NUMBERED, "Numbered list", true, ToolbarIntent::Format(format::FormatAction::NumberedList));
@@ -1546,11 +1666,6 @@ impl PhoTypesetApp {
             if let Some(index) = widgets::toolbar_switch(ui, "pho-typeset-editor-view", labels, selected) {
                 frame.choose(ui, ToolbarIntent::Mode(if index == 1 { EditorMode::Visual } else { EditorMode::Source }), false);
             }
-            // Breadcrumbs use only space left after both groups; never trade a required control
-            // for a long section name. Compact Settings remains available from the Edit menu.
-            if !frame.popups.plan.two_rows && self.show_breadcrumbs && ui.available_width() >= 96.0 {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.show_breadcrumbs(ui));
-            }
         });
     }
 
@@ -1572,12 +1687,31 @@ impl PhoTypesetApp {
                     switch_min,
                     switch_preferred,
                 };
-                let plan = editor_toolbar_plan(ui.available_width(), widths);
+                let plan = editor_toolbar_plan(ui.available_width(), widths, typst);
                 let key = ui.make_persistent_id("editor-toolbar-partition");
                 let previous: Option<ToolbarPopups> = ui.data(|data| data.get_temp(key));
                 let mut transitioning_popup = false;
                 let mut return_focus = None;
+                let mut popup_generation = 0_u64;
+                let mut more_generation = 0_u64;
+                let mut direct_generations = [0_u64; 3];
                 if let Some(previous) = previous {
+                    popup_generation = previous.popup_generation;
+                    more_generation = previous.more_generation;
+                    direct_generations = previous.direct_generations;
+                    let owner_changed = changing_document || previous.owner != owner;
+                    if owner_changed || previous.plan != plan {
+                        popup_generation = popup_generation.checked_add(1).expect("toolbar popup generation");
+                    }
+                    if previous.plan.more() != plan.more() {
+                        more_generation = more_generation.checked_add(1).expect("toolbar More generation");
+                    }
+                    for group in ToolbarInsertGroup::ALL {
+                        if owner_changed || group.direct(previous.plan) != group.direct(plan) {
+                            let generation = &mut direct_generations[group.index()];
+                            *generation = generation.checked_add(1).expect("toolbar direct generation");
+                        }
+                    }
                     let open = [previous.heading, previous.more]
                         .into_iter()
                         .flatten()
@@ -1600,7 +1734,7 @@ impl PhoTypesetApp {
                 }
                 let mut frame = ToolbarFrame {
                     intent: None,
-                    popups: ToolbarPopups { plan, owner, heading: None, more: None },
+                    popups: ToolbarPopups { plan, owner, heading: None, more: None, popup_generation, more_generation, direct_generations },
                     transitioning_popup,
                     return_focus,
                 };
@@ -2269,54 +2403,6 @@ impl PhoTypesetApp {
             path: self.spell_path.as_ref().and_then(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned()),
             focus: self.spell_focus,
         });
-    }
-
-    /// `file › Section › Subsection` above the editor; each part jumps to its line.
-    pub(crate) fn show_breadcrumbs(&mut self, ui: &mut Ui) {
-        let Some(document) = self.session.active_document() else { return };
-        let (path, relative) = (document.path.clone(), document.relative.clone());
-        let mut chain: Vec<&OutlineEntry> = Vec::new();
-        if let Some(current) = self.current_outline() {
-            for entry in self.outline[..=current].iter().filter(|entry| entry.file == path) {
-                while chain.last().is_some_and(|last| last.level >= entry.level) {
-                    chain.pop();
-                }
-                chain.push(entry);
-            }
-        }
-        let tokens = theme::tokens(ui);
-        let mut jump = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = theme::spacing::XS;
-            ui.add_space(theme::spacing::SM);
-            // The tab already names the file; the path is shown only for files in a folder.
-            let nested = relative.contains('/');
-            if nested {
-                ui.add(egui::Label::new(RichText::new(&relative).small().color(tokens.text_secondary)).truncate());
-            }
-            for (index, entry) in chain.iter().enumerate() {
-                // The mode/Find reservation wins. Once the remaining path no longer fits a
-                // useful link, stop drawing additional breadcrumbs instead of overflowing it.
-                if ui.available_width() < theme::spacing::XXL {
-                    break;
-                }
-                if nested || index > 0 {
-                    ui.label(RichText::new("›").small().color(tokens.text_muted));
-                }
-                if ui.available_width() < theme::spacing::MD {
-                    break;
-                }
-                let link =
-                    ui.add(egui::Label::new(RichText::new(&entry.title).small().color(tokens.text_secondary)).truncate().sense(egui::Sense::click()));
-                link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &entry.title));
-                if link.clicked() {
-                    jump = Some(entry.line);
-                }
-            }
-        });
-        if let Some(line) = jump {
-            self.open_file_at(&path, line);
-        }
     }
 
     /// The outline entry of the section holding the cursor in the active file.

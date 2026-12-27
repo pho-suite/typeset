@@ -748,11 +748,7 @@ fn matrix_1366() {
         // state when the AT backend exposes no selected/toggled semantics.
         for (root, group, names) in [
             (RootMenu::Edit, "Preferences", vec!["Autosave"]),
-            (
-                RootMenu::View,
-                "Layout",
-                vec!["Split view", "Editor only", "PDF only", "Project and outline", "Show breadcrumbs", "Show equation preview"],
-            ),
+            (RootMenu::View, "Layout", vec!["Split view", "Editor only", "PDF only", "Project and outline", "Show equation preview"]),
             (RootMenu::View, "Theme", vec!["System", "Light", "Dark"]),
         ] {
             let child = open_group(&mut h, root, group, true);
@@ -768,7 +764,6 @@ fn matrix_1366() {
                     "Editor only" => a.pane_layout == PaneLayout::EditorOnly,
                     "PDF only" => a.pane_layout == PaneLayout::PdfOnly,
                     "Project and outline" => a.show_left,
-                    "Show breadcrumbs" => a.show_breadcrumbs,
                     "Show equation preview" => a.equation_preview,
                     "System" => h.raw.ctx.options(|o| o.theme_preference) == egui::ThemePreference::System,
                     "Light" => h.raw.ctx.options(|o| o.theme_preference) == egui::ThemePreference::Light,

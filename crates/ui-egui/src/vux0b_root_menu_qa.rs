@@ -478,7 +478,6 @@ fn grouped_leaves(root: RootMenu, state: MenuState) -> Vec<GroupRows> {
                 ("Focus mode", true),
                 ("Reset layout", true),
                 ("Project and outline", true),
-                ("Show breadcrumbs", true),
                 ("Show equation preview", true),
             ];
             if p {

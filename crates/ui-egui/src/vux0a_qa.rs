@@ -233,7 +233,11 @@ fn geometry(harness: &Harness<'_, PhoTypesetApp>, case: Case) -> Value {
     let close = collect("close", egui::Role::Button, i18n::t("Close window"));
     let code = collect("code", egui::Role::RadioButton, i18n::t("Code"));
     let visual = collect("visual", egui::Role::RadioButton, i18n::t("Visual"));
-    let more = collect("more", egui::Role::Button, i18n::t("More editor toolbar items"));
+    let more = if harness.query_by_role_and_label(egui::Role::Button, i18n::t("More editor toolbar items")).is_some() {
+        collect("more", egui::Role::Button, i18n::t("More editor toolbar items"))
+    } else {
+        collect("direct_table", egui::Role::Button, i18n::t("Table"))
+    };
     // With an accepted PDF, the existing primary action is Recompile.
     let compile = collect("recompile", egui::Role::Button, i18n::t("Recompile"));
     let options = collect("compile_options", egui::Role::Button, i18n::t("Compile options"));
