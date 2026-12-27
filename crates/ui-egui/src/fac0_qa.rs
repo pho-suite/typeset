@@ -304,12 +304,16 @@ fn pilot_pdf_sha(path: &Path) -> String {
     source_digest(&bytes)
 }
 
-fn pilot_current_pdf(app: &PhoTypesetApp) -> (PathBuf, u64, String, String) {
+fn pilot_current_pdf(app: &PhoTypesetApp) -> (PathBuf, u64, String, String, u64) {
     assert!(app.pending_pdf_load.is_none() && app.pdf_freshness == PdfFreshness::UpToDate && app.loaded_pdf_is_current_file());
     let path = app.loaded_pdf.as_ref().unwrap();
     let fingerprint = app.session.pdf_source_fingerprint().unwrap();
-    assert_eq!(app.pdf_fingerprint.as_ref(), Some(&fingerprint));
-    (path.clone(), app.pdf.display_generation(), fingerprint, pilot_pdf_sha(path))
+    // F01 installs this typed receipt only with the accepted raster generation.
+    // Do not manufacture freshness from the independent current source scan.
+    let (build_id, evidence) = app.pdf_input_evidence.as_ref().unwrap();
+    assert!(app.pdf_session_built && *build_id != 0);
+    assert_eq!(evidence, &BuildInputEvidence::Complete(fingerprint.clone()));
+    (path.clone(), app.pdf.display_generation(), fingerprint, pilot_pdf_sha(path), *build_id)
 }
 
 fn pilot_run_id(fixture: &Synthetic) -> String {
@@ -436,6 +440,7 @@ fn run_external_latex(pilot: bool) {
     harness.state_mut().run_command(&ctx, palette::Command::Compile);
     let cold = wait_for_preview(&mut harness, start, old, None);
     oracle(&run, &fixture, &toolchain, None, harness.state(), cold_source.as_deref());
+    let cold_build_id = pilot.then(|| harness.state().pdf_input_evidence.as_ref().unwrap().0);
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "cold", cold);
     }
@@ -461,6 +466,9 @@ fn run_external_latex(pilot: bool) {
     harness.state_mut().session.execute("file.insert", &json!({"offset":offset,"text":"Z"})).unwrap();
     let warm = wait_for_preview(&mut harness, start, old, Some((&path, edited.as_bytes())));
     assert_eq!(fs::read(&path).unwrap(), edited.as_bytes());
+    if let Some(cold_id) = cold_build_id {
+        assert_ne!(harness.state().pdf_input_evidence.as_ref().unwrap().0, cold_id, "warm text receipt must belong to a new accepted build");
+    }
     oracle(&run, &fixture, &toolchain, Some(&edited), harness.state(), warm_source.as_deref());
     if !pilot {
         emit(&run, &fixture, harness.state(), &version, "warm", warm);
