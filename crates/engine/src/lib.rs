@@ -945,13 +945,24 @@ impl Session {
         }
     }
 
+    // A guarded named-source parent mkdir can leave a new directory prefix
+    // even on Err. A known present parent needs no additional epoch note.
+    fn create_guarded_parent(&mut self, parent: &Path) -> Result<()> {
+        let known_present = parent.try_exists().unwrap_or(false);
+        let result = fs::create_dir_all(parent);
+        if !known_present {
+            self.note_checked_source_attempt();
+        }
+        result.map_err(|error| EngineError::Io(error.to_string()))
+    }
+
     pub fn create_file(&mut self, relative: &str, text: &str) -> Result<Value> {
         if self.project.as_ref().is_some_and(|project| project.files().len() >= 4000) {
             return Err(EngineError::Io("the project scan file limit has been reached".into()));
         }
         let path = self.project_file(relative, true)?;
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+            self.create_guarded_parent(parent)?;
         }
         let mut file =
             tempfile::NamedTempFile::new_in(path.parent().ok_or(EngineError::NoProject)?).map_err(|error| EngineError::Io(error.to_string()))?;
@@ -987,7 +998,7 @@ impl Session {
         }
         let target = self.project_file(&relative, true)?;
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+            self.create_guarded_parent(parent)?;
         }
         let mut input = fs::File::open(&source).map_err(|error| EngineError::Io(format!("{}: {error}", source.display())))?;
         let mut output =
@@ -1027,7 +1038,7 @@ impl Session {
             return Err(EngineError::Io("update the configured main in pho-typeset.toml before renaming this document".into()));
         }
         if let Some(parent) = to_path.parent() {
-            fs::create_dir_all(parent).map_err(|error| EngineError::Io(error.to_string()))?;
+            self.create_guarded_parent(parent)?;
         }
         if preflight.main() == from_path && !matches!(FileKind::from_path(&to_path), FileKind::Tex | FileKind::Typst) {
             return Err(EngineError::Io("the main document must have a TeX or Typst extension".into()));
@@ -1282,7 +1293,9 @@ impl Session {
         std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
         temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
-        temp.persist(&path).map_err(|error| EngineError::Io(error.to_string()))?;
+        let result = temp.persist(&path);
+        self.note_checked_source_attempt();
+        result.map_err(|error| EngineError::Io(error.to_string()))?;
         self.refresh_bibliography();
         Ok(json!({ "path": path, "key": key }))
     }
@@ -1387,7 +1400,9 @@ impl Session {
         }
         use std::io::Write as _;
         let mut file = fs::OpenOptions::new().append(true).open(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        file.write_all(addition.as_bytes()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        let result = file.write_all(addition.as_bytes());
+        self.note_checked_source_attempt();
+        result.map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         self.refresh_bibliography();
         Ok(json!({ "path": path, "relative": relative, "key": key }))
     }
