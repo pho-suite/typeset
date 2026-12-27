@@ -11688,3 +11688,7 @@ fn fac1a_ui_taint_retires_only_pdf_origin_findings_and_replaces_translated_warni
     });
     assert_eq!(std::fs::read(root.path().join("main.pdf")).unwrap(), bytes);
 }
+
+#[cfg(unix)]
+#[path = "tests_fac1b3_baseline.rs"]
+mod fac1b3_baseline;
