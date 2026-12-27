@@ -956,7 +956,11 @@ impl Session {
         let mut file =
             tempfile::NamedTempFile::new_in(path.parent().ok_or(EngineError::NoProject)?).map_err(|error| EngineError::Io(error.to_string()))?;
         file.write_all(text.as_bytes()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        file.persist_noclobber(&path).map_err(|error| EngineError::Io(error.error.to_string()))?;
+        let result = file.persist_noclobber(&path).map_err(|error| EngineError::Io(error.error.to_string()));
+        // Even an error from a canonical publication attempt can leave the source
+        // view uncertain. Private staging and blocked preflight never reach here.
+        self.note_checked_source_attempt();
+        result?;
         let warning = self.finish_file_mutation(None, Some(&path));
         let relative = self.project.as_ref().map(|project| project.relative(&path)).unwrap_or_default();
         Ok(json!({ "path": path, "relative": relative, "warning": warning }))
@@ -993,7 +997,9 @@ impl Session {
         if bytes > 64 * 1024 * 1024 {
             return Err(EngineError::Io("the import source grew beyond 64 MiB".into()));
         }
-        output.persist_noclobber(&target).map_err(|error| EngineError::Io(error.error.to_string()))?;
+        let result = output.persist_noclobber(&target).map_err(|error| EngineError::Io(error.error.to_string()));
+        self.note_checked_source_attempt();
+        result?;
         let warning = self.finish_file_mutation(None, Some(&target));
         let relative = self.project.as_ref().map(|project| project.relative(&target)).unwrap_or_default();
         Ok(json!({ "path": target, "relative": relative, "bytes": bytes, "warning": warning }))
@@ -1027,10 +1033,30 @@ impl Session {
             return Err(EngineError::Io("the main document must have a TeX or Typst extension".into()));
         }
         #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
-        rustix::fs::renameat_with(rustix::fs::CWD, &from_path, rustix::fs::CWD, &to_path, rustix::fs::RenameFlags::NOREPLACE)
-            .map_err(|error| EngineError::Io(error.to_string()))?;
+        {
+            use rustix::path::Arg as _;
+            let from_native = from_path.as_cow_c_str().map_err(|error| EngineError::Io(error.to_string()))?;
+            let to_native = to_path.as_cow_c_str().map_err(|error| EngineError::Io(error.to_string()))?;
+            let result = rustix::fs::renameat_with(
+                rustix::fs::CWD,
+                from_native.as_ref(),
+                rustix::fs::CWD,
+                to_native.as_ref(),
+                rustix::fs::RenameFlags::NOREPLACE,
+            )
+            .map_err(|error| EngineError::Io(error.to_string()));
+            self.note_checked_source_attempt();
+            result?;
+        }
         #[cfg(windows)]
-        rename_noclobber_windows(&from_path, &to_path).map_err(|error| EngineError::Io(error.to_string()))?;
+        {
+            let mut attempted = false;
+            let result = rename_noclobber_windows_tracked(&from_path, &to_path, &mut attempted).map_err(|error| EngineError::Io(error.to_string()));
+            if attempted {
+                self.note_checked_source_attempt();
+            }
+            result?;
+        }
         #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows)))]
         return Err(EngineError::Io("safe no-replace rename is unsupported on this platform".into()));
         let relative = self.project.as_ref().map(|project| project.relative(&to_path)).unwrap_or_default();
@@ -1069,7 +1095,9 @@ impl Session {
         if self.project.as_ref().is_some_and(|project| project.main() == path) || configured_main_matches(preflight.root(), &path)? {
             return Err(EngineError::Io("choose another main file and update pho-typeset.toml before deleting this one".into()));
         }
-        fs::remove_file(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        let result = fs::remove_file(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())));
+        self.note_checked_source_attempt();
+        result?;
         if let Some(index) = self.documents.iter().position(|document| document.path == path) {
             self.close_document_with_discard(index, true);
         }
@@ -4770,13 +4798,19 @@ fn macos_probe_names(anchor: &Path, first: &Path, second: &Path) -> std::io::Res
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn rename_noclobber_windows(from: &Path, to: &Path) -> std::io::Result<()> {
+    rename_noclobber_windows_tracked(from, to, &mut false)
+}
+
+#[cfg(windows)]
+fn rename_noclobber_windows_tracked(from: &Path, to: &Path, attempted: &mut bool) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     if [from, to].iter().any(|path| path.as_os_str().encode_wide().any(|unit| unit == 0)) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"));
     }
     // Native UTF-16 paths, no lossy conversion, attribute changes, or replacement fallback.
+    *attempted = true;
     renamore::rename_exclusive(from, to)
 }
 
