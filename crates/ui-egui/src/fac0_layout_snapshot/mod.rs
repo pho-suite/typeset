@@ -1,5 +1,5 @@
 //! Linux test-only bounded PDF snapshots from fixed owned synthetic fixture names.
-//! No capture/tool dispatch and no product API. Not a filesystem snapshot claim.
+//! No tool dispatch or product API. Not a filesystem snapshot claim.
 use super::{
     BuildInputEvidence, PAGES, PdfFreshness, PhoTypesetApp, Run, Synthetic, Toolchain, generate, pilot_run_id, pilot_source_sha, pilot_toolchain_sha,
     run_clean,
@@ -15,6 +15,9 @@ use std::{
     sync::Arc,
 };
 
+mod capture_exchange;
+pub(super) use capture_exchange::CaptureExchange;
+
 const MAX_PDF: usize = 8 * 1024 * 1024;
 const MAX_RECEIPT: usize = 64 * 1024;
 fn invalid() -> io::Error {
@@ -27,16 +30,17 @@ fn identity(meta: &Metadata) -> (u64, u64) {
     (meta.dev(), meta.ino())
 }
 fn fixed_name(name: &str) -> bool {
-    matches!(
-        name,
-        "main.pdf"
-            | "candidate.pdf"
-            | "clean.pdf"
-            | ".layout-cold-snapshot.tmp"
-            | "layout-cold-snapshot.json"
-            | ".layout-warm-snapshot.tmp"
-            | "layout-warm-snapshot.json"
-    )
+    capture_exchange::mailbox_name(name)
+        || matches!(
+            name,
+            "main.pdf"
+                | "candidate.pdf"
+                | "clean.pdf"
+                | ".layout-cold-snapshot.tmp"
+                | "layout-cold-snapshot.json"
+                | ".layout-warm-snapshot.tmp"
+                | "layout-warm-snapshot.json"
+        )
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -348,7 +352,7 @@ impl Drop for SnapshotRoot {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Phase {
     Cold,
     Warm,
@@ -368,9 +372,13 @@ impl Phase {
     }
 }
 fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
+    let (temp, final_name) = phase.receipt();
+    write_private_message(dir, temp, final_name, bytes).map(drop)
+}
+// Fixed callers only. Return actual held descriptor for mailbox identity checks.
+fn write_private_message(dir: &FixedDir, temp: &str, final_name: &str, bytes: &[u8]) -> io::Result<File> {
     dir.verify_private(dir.uid)?;
     require(!bytes.is_empty() && bytes.len() <= MAX_RECEIPT)?;
-    let (temp, final_name) = phase.receipt();
     let mut file = dir.new_file(temp)?;
     let mut renamed = false;
     let result = (|| {
@@ -400,7 +408,7 @@ fn write_receipt(dir: &FixedDir, phase: Phase, bytes: &[u8]) -> io::Result<()> {
     if result.is_err() {
         let _ = dir.remove_owned(if renamed { final_name } else { temp }, &file);
     }
-    result
+    result.map(|()| file)
 }
 
 struct Candidate {
@@ -480,10 +488,10 @@ impl Candidate {
     }
 }
 
-/// Separate ignored layout snapshot route. It never invokes Poppler or the
-/// capture helper, never emits a timing or correctness-qualified receipt.
+/// Shared ignored layout producer. It never dispatches Poppler or helper
+/// processes and never emits a timing or correctness-qualified receipt.
 pub(super) fn oracle(
-    run: &Run,
+    run: &mut Run,
     fixture: &Synthetic,
     toolchain: &Toolchain,
     edit: Option<&str>,
@@ -550,9 +558,24 @@ pub(super) fn oracle(
     clean_root.verify()?;
     clean_parent.verify_private(owner)?;
     private.verify_private(owner)?;
-    write_receipt(private, phase, &bytes)?;
-    // Both owned copies live through this oracle; a future independently
-    // reviewed capture entry must run here before cleanup, not on later paths.
+    if let Some(exchange) = run.layout_capture.as_mut() {
+        // Both owned copies, accepted Arc and original/clean held files
+        // remain live until the supervisor response and every postcheck.
+        let disposition = exchange.exchange(private, phase, &receipt, &fixture.parent, &clean.parent, &copies, || {
+            candidate.verify(fixture, app, expected_source)?;
+            require(pilot_source_sha(&clean) == expected_source && clean_held.read()? == clean_bytes)?;
+            copies.verify_pair(&candidate.bytes, &clean_bytes)?;
+            clean_root.verify()?;
+            clean_parent.verify_private(owner)?;
+            private.verify_private(owner)
+        })?;
+        let (temp, name) = capture_exchange::disposition_names(phase);
+        let disposition = serde_json::to_vec(&disposition).map_err(io::Error::other)?;
+        write_private_message(private, temp, name, &disposition)?;
+    } else {
+        // Existing snapshot-only route remains NOT_RUN and unchanged.
+        write_receipt(private, phase, &bytes)?;
+    }
     Ok(())
 }
 
