@@ -1017,6 +1017,45 @@ impl Session {
         result.map_err(|error| EngineError::Io(error.to_string()))
     }
 
+    // Classify only the possibility of changing the active source view.
+    // This does not authorize paths or replace the import's existing checks.
+    fn zip_import_may_touch_active_project(&self, destination: &Path) -> bool {
+        let Some(project) = self.project.as_ref() else { return false };
+        let root = project.root();
+        if root.canonicalize().ok().as_deref() != Some(root) {
+            return true;
+        }
+        let absolute = if destination.is_absolute() {
+            destination.to_path_buf()
+        } else {
+            let Ok(cwd) = std::env::current_dir() else { return true };
+            cwd.join(destination)
+        };
+        let mut ancestor = absolute.as_path();
+        loop {
+            match ancestor.canonicalize() {
+                Ok(canonical) => {
+                    let Ok(suffix) = absolute.strip_prefix(ancestor) else { return true };
+                    if suffix.components().any(|component| !matches!(component, std::path::Component::Normal(_))) {
+                        return true;
+                    }
+                    let resolved = canonical.join(suffix);
+                    return resolved.starts_with(root) || root.starts_with(&resolved);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    // An existing but unresolved entry is not a known-missing
+                    // suffix; only ascend an actually absent path component.
+                    if !matches!(fs::symlink_metadata(ancestor), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+                        return true;
+                    }
+                    let Some(parent) = ancestor.parent() else { return true };
+                    ancestor = parent;
+                }
+                Err(_) => return true,
+            }
+        }
+    }
+
     pub fn create_file(&mut self, relative: &str, text: &str) -> Result<Value> {
         if self.project.as_ref().is_some_and(|project| project.files().len() >= 4000) {
             return Err(EngineError::Io("the project scan file limit has been reached".into()));
@@ -2094,8 +2133,8 @@ impl Session {
     }
 
     /// Dirty conflict, save copy: write the buffer beside the file without touching either side.
-    /// The `.conflict` suffix keeps the copy out of project scans and builds.
-    pub fn save_conflict_copy(&self, index: usize) -> Result<PathBuf> {
+    /// The sibling copy may be visible to project scans, but neither original nor buffer is changed.
+    pub fn save_conflict_copy(&mut self, index: usize) -> Result<PathBuf> {
         if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
             return Err(local_bib_import::pending_error());
         }
@@ -2108,6 +2147,10 @@ impl Session {
             .create_new(true)
             .open(&path)
             .map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        // create_new succeeded: even a subsequent write failure can leave a
+        // scan-visible sibling. A refused duplicate never reaches this note.
+        self.note_checked_source_attempt();
+        let document = self.documents.get(index).ok_or(EngineError::NoProject)?;
         file.write_all(document.text.as_bytes()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         Ok(path)
     }
@@ -2261,20 +2304,57 @@ impl Session {
     }
 
     /// Writes the project's source files (not build artifacts) to a ZIP at `dest`.
-    pub fn export_zip(&self, dest: &Path) -> Result<Value> {
+    pub fn export_zip(&mut self, dest: &Path) -> Result<Value> {
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
+        let root = project.root().to_owned();
+        let io_error = |error: std::io::Error| EngineError::Io(format!("{}: {error}", dest.display()));
+        let uncertain = || EngineError::Io("Could not verify the ZIP output destination; choose a known folder".into());
+        // Unlike the conservative import epoch classification, an unknown
+        // output location cannot authorize the outside replacement policy.
+        if root.canonicalize().ok().as_deref() != Some(root.as_path()) {
+            return Err(uncertain());
+        }
+        let parent = dest.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let canonical_parent = parent.canonicalize().map_err(io_error)?;
+        let dest_canonical = canonical_parent.join(dest.file_name().ok_or_else(uncertain)?);
+        let contained = dest_canonical.starts_with(&root) || root.starts_with(&dest_canonical);
+        if contained {
+            if !dest.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| extension.eq_ignore_ascii_case("zip")) {
+                return Err(EngineError::Io("Choose a new .zip filename inside the project".into()));
+            }
+            match fs::symlink_metadata(&dest_canonical) {
+                Ok(_) => return Err(EngineError::Io("The ZIP output already exists inside the project; choose a new filename".into())),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(io_error(error)),
+            }
+        }
         let stem = project.main().file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-        let dest_canonical =
-            dest.parent().and_then(|parent| parent.canonicalize().ok()).map(|parent| parent.join(dest.file_name().unwrap_or_default()));
         let files: Vec<(String, PathBuf)> = project
             .files()
             .iter()
             .filter(|file| !archive::is_build_artifact(&file.relative, &stem))
             // Never archive the archive itself when it is saved inside the project.
-            .filter(|file| dest_canonical.as_ref() != Some(&file.path))
+            .filter(|file| dest_canonical != file.path)
             .map(|file| (file.relative.clone(), file.path.clone()))
             .collect();
-        let count = archive::write_zip(dest, project.root(), &files).map_err(|error| EngineError::Io(format!("{}: {error}", dest.display())))?;
+        let chosen = if contained { dest_canonical.as_path() } else { dest };
+        let prepared = archive::prepare_zip(chosen, &root, &files).map_err(io_error)?;
+        // Private compression/sync has finished. Recheck the classification,
+        // without claiming a cross-process lock or a race-free path transaction.
+        if parent.canonicalize().ok().as_deref() != Some(canonical_parent.as_path()) || root.canonicalize().ok().as_deref() != Some(root.as_path()) {
+            return Err(uncertain());
+        }
+        let mode = if contained {
+            // A final in-project publication attempt may affect the source
+            // view. No-clobber enforces the policy even if the name appeared
+            // after preflight; this is not an auto-Compile Save event.
+            self.note_checked_source_attempt();
+            archive::ZipPublish::CreateNew
+        } else {
+            // Keep existing outside output replacement semantics.
+            archive::ZipPublish::Replace
+        };
+        let count = prepared.publish(mode).map_err(io_error)?;
         Ok(json!({ "path": dest, "files": count }))
     }
 
@@ -3380,6 +3460,12 @@ impl Session {
                         return Err(EngineError::Io(format!("duplicate archive path: {}", entry.name)));
                     }
                     plan.push((relative, entry.data));
+                }
+                // A contained import, including partial materialization and
+                // cleanup on error, can change this active project's sources.
+                // Known outside destinations and rejected preflight are inert.
+                if self.zip_import_may_touch_active_project(&dest) {
+                    self.note_checked_source_attempt();
                 }
                 let create = (|| -> std::io::Result<()> {
                     std::fs::create_dir_all(&dest)?;

@@ -46,6 +46,38 @@ pub fn write_zip(dest: &Path, root: &Path, files: &[(String, std::path::PathBuf)
 }
 
 fn write_zip_limited(dest: &Path, root: &Path, files: &[(String, std::path::PathBuf)], limit: u64) -> io::Result<usize> {
+    prepare_zip_limited(dest, root, files, limit)?.publish(ZipPublish::Replace)
+}
+
+// An owned, fully written private archive is not yet a canonical output.
+// Keep the chosen output path and count attached to the final publish step.
+pub(super) struct PreparedZip {
+    temp: tempfile::NamedTempFile,
+    dest: std::path::PathBuf,
+    count: usize,
+}
+
+pub(super) enum ZipPublish {
+    Replace,
+    CreateNew,
+}
+
+impl PreparedZip {
+    pub(super) fn publish(self, mode: ZipPublish) -> io::Result<usize> {
+        match mode {
+            ZipPublish::Replace => self.temp.persist(&self.dest),
+            ZipPublish::CreateNew => self.temp.persist_noclobber(&self.dest),
+        }
+        .map_err(|error| error.error)?;
+        Ok(self.count)
+    }
+}
+
+pub(super) fn prepare_zip(dest: &Path, root: &Path, files: &[(String, std::path::PathBuf)]) -> io::Result<PreparedZip> {
+    prepare_zip_limited(dest, root, files, MAX_TOTAL)
+}
+
+fn prepare_zip_limited(dest: &Path, root: &Path, files: &[(String, std::path::PathBuf)], limit: u64) -> io::Result<PreparedZip> {
     let root_handle = open_directory(root)?;
     if files.len() > MAX_ENTRIES {
         return Err(io::Error::other("too many files for a ZIP archive"));
@@ -141,8 +173,7 @@ fn write_zip_limited(dest: &Path, root: &Path, files: &[(String, std::path::Path
     end.extend_from_slice(&0_u16.to_le_bytes());
     temp.write_all(&end)?;
     temp.as_file().sync_all()?;
-    temp.persist(dest).map_err(|error| error.error)?;
-    Ok(central.len())
+    Ok(PreparedZip { temp, dest: dest.to_owned(), count: central.len() })
 }
 
 pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {

@@ -289,6 +289,313 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2b4a: import and conflict-copy are explicit Session operations,
+    // not Save receipts. The actual file effects precede polling the worker.
+    mod fac1b2b4a {
+        use super::*;
+
+        const IMPORTED: &str = "synthetic imported project source\n";
+        const COPY: &str = "synthetic unsaved conflict copy\n";
+
+        fn archive_fixture() -> (tempfile::TempDir, PathBuf) {
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("fixture archive directory: {error}"));
+            let root = holder.path().join("source");
+            fs::create_dir(&root).unwrap_or_else(|error| panic!("fixture archive source: {error}"));
+            let main = root.join("main.tex");
+            fs::write(&main, IMPORTED).unwrap_or_else(|error| panic!("fixture archive source bytes: {error}"));
+            let zip = holder.path().join("fixture.zip");
+            assert_eq!(
+                crate::archive::write_zip(&zip, &root, &[("main.tex".into(), main)]).unwrap_or_else(|error| panic!("fixture ZIP writer: {error}")),
+                1
+            );
+            (holder, zip)
+        }
+
+        fn import(session: &mut Session, zip: &Path, dest: &Path) {
+            let result = session
+                .execute("project.import_zip", &json!({"zip": zip, "dest": dest}))
+                .unwrap_or_else(|error| panic!("actual fixture ZIP import: {error}"));
+            assert_eq!(result["files"], 1);
+            assert_eq!(fs::read_to_string(dest.join("main.tex")).unwrap_or_else(|error| panic!("imported source: {error}")), IMPORTED);
+        }
+
+        fn edit(session: &mut Session) {
+            let doc = session.active_document().unwrap_or_else(|| panic!("fixture document"));
+            let edit = BufferEdit { path: doc.path.clone(), before: doc.text.clone(), after: COPY.into() };
+            assert_eq!(session.apply_transaction(vec![edit]).unwrap_or_else(|error| panic!("fixture buffer edit: {error}")), 1);
+        }
+
+        fn save_copy(session: &mut Session, fixture: &Fixture) {
+            let result = session.execute("file.save_conflict_copy", &json!({})).unwrap_or_else(|error| panic!("actual conflict copy: {error}"));
+            let copy = fixture.plan.cwd.join("main.tex.conflict");
+            assert_eq!(result["path"].as_str().map(Path::new), Some(copy.as_path()));
+            assert_eq!(fs::read_to_string(&copy).unwrap_or_else(|error| panic!("conflict side file: {error}")), COPY);
+            let doc = session.active_document().unwrap_or_else(|| panic!("fixture document"));
+            assert!(doc.dirty && doc.text == COPY);
+            fixture.assert_source_unchanged();
+        }
+
+        fn before_poll(fixture: &Fixture, session: &Session, owner: u64) {
+            assert_eq!(session.project().unwrap_or_else(|| panic!("old project remains active")).root(), fixture.plan.cwd.as_path());
+            assert_eq!(session.next_id, owner + 1, "no subsequent Compile request");
+            assert!(session.verified_save_event.is_none(), "not an auto-Compile Save receipt");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_source_unchanged();
+        }
+
+        fn retired(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a later contained file creation must not publish the old private candidate");
+            fixture.assert_previous_state(session);
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded());
+            assert!(!session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn accepted(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("new fixture index")).page, 2);
+            assert!(!session.build_saved_superseded() && !session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        #[test]
+        fn fac1b2b4a_contained_zip_import_retires_completed_worker_before_open() {
+            let (fixture, mut session) = Fixture::new();
+            let (_holder, zip) = archive_fixture();
+            let dest = fixture.plan.cwd.join("imported");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            import(&mut session, &zip, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b4a_outside_zip_import_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let (holder, zip) = archive_fixture();
+            let dest = holder.path().join("imported");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            import(&mut session, &zip, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4a_zip_import_without_open_project_remains_supported() {
+            let (holder, zip) = archive_fixture();
+            let mut session = Session::new();
+            import(&mut session, &zip, &holder.path().join("imported"));
+            assert!(session.project().is_none() && session.verified_save_event.is_none());
+            assert!(!session.has_build_worker());
+        }
+
+        #[test]
+        fn fac1b2b4a_existing_contained_zip_destination_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let (_holder, zip) = archive_fixture();
+            let dest = fixture.plan.cwd.join("existing");
+            fs::create_dir(&dest).unwrap_or_else(|error| panic!("fixture existing folder: {error}"));
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            assert!(session.execute("project.import_zip", &json!({"zip": zip, "dest": dest})).is_err());
+            assert!(!dest.join("main.tex").exists());
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4a_conflict_copy_creation_retires_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            edit(&mut session);
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            save_copy(&mut session, &fixture);
+            assert!(
+                pho_typeset_project::scan_root(&fixture.plan.cwd)
+                    .unwrap_or_else(|error| panic!("fresh fixture scan: {error}"))
+                    .iter()
+                    .any(|file| file.relative == "main.tex.conflict")
+            );
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b4a_duplicate_conflict_copy_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            edit(&mut session);
+            save_copy(&mut session, &fixture);
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            assert!(session.execute("file.save_conflict_copy", &json!({})).is_err());
+            assert_eq!(fs::read_to_string(fixture.plan.cwd.join("main.tex.conflict")).unwrap_or_else(|error| panic!("existing copy: {error}")), COPY);
+            let doc = session.active_document().unwrap_or_else(|| panic!("fixture document"));
+            assert!(doc.dirty && doc.text == COPY);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+    }
+
+    // FAC1b2b4b: ordinary source ZIP output. Keep real private archive
+    // staging distinct from final in-project publication and refusal.
+    mod fac1b2b4b {
+        use super::*;
+
+        fn previous_archive(dest: &Path) -> Vec<u8> {
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("old fixture archive root: {error}"));
+            let source = holder.path().join("previous.tex");
+            fs::write(&source, "previous synthetic archive").unwrap_or_else(|error| panic!("old fixture source: {error}"));
+            assert_eq!(
+                crate::archive::write_zip(dest, holder.path(), &[("previous.tex".into(), source)])
+                    .unwrap_or_else(|error| panic!("old fixture archive: {error}")),
+                1
+            );
+            fs::read(dest).unwrap_or_else(|error| panic!("old fixture archive bytes: {error}"))
+        }
+
+        fn export(session: &mut Session, dest: &Path) {
+            let result = session.execute("project.export_zip", &json!({"dest": dest})).unwrap_or_else(|error| panic!("fixture ZIP output: {error}"));
+            assert_eq!(result["files"], 1);
+            let bytes = fs::read(dest).unwrap_or_else(|error| panic!("fixture ZIP bytes: {error}"));
+            let entries = crate::zipread::read(&bytes).unwrap_or_else(|error| panic!("read ordinary fixture archive: {error}"));
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].name, "main.tex");
+            assert_eq!(entries[0].data, SOURCE);
+        }
+
+        fn before_poll(fixture: &Fixture, session: &Session, owner: u64) {
+            assert_eq!(session.next_id, owner + 1, "ZIP export is not a Compile request");
+            assert!(session.verified_save_event.is_none(), "ZIP export is not a Save receipt");
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_source_unchanged();
+        }
+
+        fn accepted(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("new fixture index")).page, 2);
+            assert!(!session.build_saved_superseded() && !session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        #[test]
+        fn fac1b2b4b_new_contained_zip_retires_completed_worker_after_publication() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            export(&mut session, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a new contained ZIP publication must retire the older private candidate");
+            fixture.assert_previous_state(&session);
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded() && !session.build_publication_unverified());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_contained_zip_refusal_preserves_bytes_and_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("existing.zip");
+            let previous = previous_archive(&dest);
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture archive: {error}"));
+            assert!(session.project().unwrap_or_else(|| panic!("fixture project")).files().iter().any(|file| file.path == dest));
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "an existing contained ZIP must not be replaced");
+            assert_eq!(fs::read(&dest).unwrap_or_else(|error| panic!("preserved fixture archive: {error}")), previous);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_contained_source_refusal_preserves_bytes_and_owner() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("notes.tex");
+            fs::write(&dest, "fixture notes").unwrap_or_else(|error| panic!("fixture notes: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture notes: {error}"));
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "an existing contained source must not be replaced");
+            assert_eq!(fs::read(&dest).unwrap_or_else(|error| panic!("preserved fixture notes: {error}")), b"fixture notes");
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_new_contained_nonzip_refusal_does_not_rewrite_name() {
+            let (fixture, mut session) = Fixture::new();
+            let dest = fixture.plan.cwd.join("output");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            let result = session.execute("project.export_zip", &json!({"dest": dest}));
+            assert!(result.is_err(), "a new contained ZIP output must have the selected .zip name");
+            assert!(!dest.exists() && !dest.with_extension("zip").exists());
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_new_outside_zip_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("outside fixture archive root: {error}"));
+            let dest = holder.path().join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            export(&mut session, &dest);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_existing_outside_zip_replacement_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("outside fixture archive root: {error}"));
+            let dest = holder.path().join("source.zip");
+            let previous = previous_archive(&dest);
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            export(&mut session, &dest);
+            assert_ne!(fs::read(&dest).unwrap_or_else(|error| panic!("updated outside archive: {error}")), previous);
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b4b_private_archive_failure_before_publication_preserves_completed_worker() {
+            let (fixture, mut session) = Fixture::new();
+            let missing = fixture.plan.cwd.join("zz-missing.tex");
+            fs::write(&missing, "synthetic optional source").unwrap_or_else(|error| panic!("fixture indexed source: {error}"));
+            session.refresh_project().unwrap_or_else(|error| panic!("index fixture source: {error}"));
+            // Establish a stale archive source list before accepting a worker.
+            // No subsequent source write occurs during this failing export.
+            fs::remove_file(&missing).unwrap_or_else(|error| panic!("remove optional fixture source: {error}"));
+            assert!(session.project().unwrap_or_else(|| panic!("fixture project")).files().iter().any(|file| file.path == missing));
+            let dest = fixture.plan.cwd.join("source.zip");
+            let (owner, _) = fixture.complete_before_poll(&mut session);
+            assert!(session.execute("project.export_zip", &json!({"dest": dest})).is_err());
+            assert!(!dest.exists());
+            before_poll(&fixture, &session, owner);
+            assert!(session.poll_build());
+            accepted(&fixture, &session);
+            assert!(!missing.exists());
+        }
+    }
+
     // FAC1b2a: distinguish a known checked source write from an unsaved
     // buffer revision. Reuse the FAC1a real fake-worker staging boundary;
     // neither source events nor worker ownership are manufactured here.
