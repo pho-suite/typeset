@@ -62,6 +62,7 @@ pub(crate) struct RestoreOutcome {
     pub total: usize,
     pub restored: Vec<(PathBuf, String)>,
     pub uncertain: Vec<PathBuf>,
+    pub source_attempted: bool,
     pub warning: Option<String>,
 }
 
@@ -424,8 +425,15 @@ impl History {
         if self.checked(&backup.id)?.files != current.files {
             return Err(invalid("the complete pre-restore backup could not be verified; no source was replaced"));
         }
-        let mut outcome =
-            RestoreOutcome { root_guard: current.root, backup, total: prepared.len(), restored: Vec::new(), uncertain: Vec::new(), warning: None };
+        let mut outcome = RestoreOutcome {
+            root_guard: current.root,
+            backup,
+            total: prepared.len(),
+            restored: Vec::new(),
+            uncertain: Vec::new(),
+            source_attempted: false,
+            warning: None,
+        };
         for (index, (file, stage)) in prepared.into_iter().enumerate() {
             #[cfg(test)]
             if self.fail_restore_at == Some(index) {
@@ -446,7 +454,7 @@ impl History {
                 outcome.warning = Some("invalid history target name".into());
                 break;
             };
-            match stage.replace(name, before, file.text.as_bytes(), MAX_FILE_BYTES) {
+            match stage.replace_tracked(name, before, file.text.as_bytes(), MAX_FILE_BYTES, &mut outcome.source_attempted) {
                 Ok(commit) => {
                     if commit.committed {
                         outcome.restored.push((full, file.text));
