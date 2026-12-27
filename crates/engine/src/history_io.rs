@@ -1086,7 +1086,20 @@ impl Stage {
         Ok(current.identity == identity(&self.file)? && current.bytes == desired && same_permissions(&current.permissions, permissions))
     }
 
-    pub(crate) fn replace(mut self, target: &OsStr, before: CheckedFile, desired: &[u8], limit: u64) -> io::Result<Commit> {
+    pub(crate) fn replace(self, target: &OsStr, before: CheckedFile, desired: &[u8], limit: u64) -> io::Result<Commit> {
+        self.replace_tracked(target, before, desired, limit, &mut false)
+    }
+
+    /// Source writes can retire pending build authority even on a failed or rolled-back
+    /// replacement attempt. Prechecks and unsupported paths with no syscall do not mark it.
+    pub(crate) fn replace_tracked(
+        mut self,
+        target: &OsStr,
+        before: CheckedFile,
+        desired: &[u8],
+        limit: u64,
+        attempted: &mut bool,
+    ) -> io::Result<Commit> {
         self.file.sync_all()?;
         self.verify()?;
         if !self.staged_at(&self.name, desired, &before.permissions, limit)? {
@@ -1098,7 +1111,11 @@ impl Stage {
         #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
         {
             use rustix::fs::{RenameFlags, renameat_with};
-            match renameat_with(&self.dir.handle, &self.name, &self.dir.handle, target, RenameFlags::EXCHANGE) {
+            use rustix::path::Arg as _;
+            let stage_name = self.name.as_cow_c_str()?;
+            let target_name = target.as_cow_c_str()?;
+            *attempted = true;
+            match renameat_with(&self.dir.handle, stage_name.as_ref(), &self.dir.handle, target_name.as_ref(), RenameFlags::EXCHANGE) {
                 Ok(()) => {
                     // The old source now has the stage name. If it changed during the last
                     // check-to-swap window, put it back only while our stage still owns target.
@@ -1151,9 +1168,20 @@ impl Stage {
         let permissions = before.permissions.clone();
         drop(before);
         #[cfg(unix)]
-        rustix::fs::renameat(&self.dir.handle, &self.name, &self.dir.handle, target)?;
+        {
+            use rustix::path::Arg as _;
+            let stage_name = self.name.as_cow_c_str()?;
+            let target_name = target.as_cow_c_str()?;
+            *attempted = true;
+            rustix::fs::renameat(&self.dir.handle, stage_name.as_ref(), &self.dir.handle, target_name.as_ref())?;
+        }
         #[cfg(windows)]
-        fs::rename(self.dir.checked_name(&self.name)?, self.dir.checked_name(target)?)?;
+        {
+            let stage = self.dir.checked_name(&self.name)?;
+            let target = self.dir.checked_name(target)?;
+            *attempted = true;
+            fs::rename(stage, target)?;
+        }
         #[cfg(not(any(unix, windows)))]
         return Err(invalid());
         self.cleanup = false;
@@ -1300,6 +1328,43 @@ mod tests {
         stage.file.set_permissions(before.permissions.clone()).unwrap();
         assert!(stage.replace(name, before, b"replacement", 1024).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "external edit");
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn history_stage_tracked_attempt_stays_false_before_replacement_and_sticky_after_it() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let path = root.join("main.tex");
+        fs::write(&path, "original").unwrap();
+        let dir = Directory::open(&root).unwrap();
+        let name = OsStr::new("main.tex");
+        let mut attempted = false;
+        let before = dir.read(name, 1024).unwrap();
+        let mut stage = dir.stage().unwrap();
+        stage.file.write_all(b"replacement").unwrap();
+        stage.file.set_permissions(before.permissions.clone()).unwrap();
+        fs::write(&path, "external edit").unwrap();
+        assert!(stage.replace_tracked(name, before, b"replacement", 1024, &mut attempted).is_err());
+        assert!(!attempted);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external edit");
+
+        let before = dir.read(name, 1024).unwrap();
+        let mut stage = dir.stage().unwrap();
+        stage.file.write_all(b"replacement").unwrap();
+        stage.file.set_permissions(before.permissions.clone()).unwrap();
+        let commit = stage.replace_tracked(name, before, b"replacement", 1024, &mut attempted).unwrap();
+        assert!(attempted && commit.committed && commit.warning.is_none());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "replacement");
+
+        // A later precheck failure must not erase an earlier source attempt.
+        let before = dir.read(name, 1024).unwrap();
+        let mut stage = dir.stage().unwrap();
+        stage.file.write_all(b"mismatched").unwrap();
+        stage.file.set_permissions(before.permissions.clone()).unwrap();
+        assert!(stage.replace_tracked(name, before, b"replacement", 1024, &mut attempted).is_err());
+        assert!(attempted);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "replacement");
     }
 
     #[cfg(unix)]

@@ -390,6 +390,353 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         }
     }
 
+    // FAC1b2b1: staged project-source writes versus private History metadata.
+    // A is accepted and actually completed before either pending Reference
+    // edits or restore. No test starts a worker through a refused draft route.
+    mod fac1b2b1 {
+        use super::*;
+        use crate::local_bib::{LocalBibKind, LocalBibLibrary, LocalBibPreview, LocalBibSelection};
+        use std::os::unix::fs::MetadataExt as _;
+
+        const BIB_OLD: &str = "@misc{original, title = {Project}}\n";
+        const BIB_PICKED: &str = "@Article{Picked, title = {Synthetic PHO}, year = 2026}";
+        const CHAPTER_OLD: &str = "Original chapter\n";
+        const CHAPTER_LATER: &str = "Later saved chapter\n";
+        const MAIN_LATER: &str = "\\documentclass{article}\n\\begin{document}Later saved main\\end{document}\n";
+
+        fn staged_session(extra_sources: &[(&str, &str)]) -> (Fixture, tempfile::TempDir, Session) {
+            let (fixture, seed) = Fixture::new();
+            drop(seed);
+            for (name, text) in extra_sources {
+                fs::write(fixture.plan.cwd.join(name), text).unwrap_or_else(|error| panic!("synthetic source: {error}"));
+            }
+            let state = tempfile::tempdir().unwrap_or_else(|error| panic!("synthetic recovery state: {error}"));
+            let mut session = Session::with_recovery(state.path().join("recovery"));
+            session.open_project(&fixture.plan.cwd).unwrap_or_else(|error| panic!("open actual staged fixture: {error}"));
+            // Same previous accepted marker state as the existing FAC1a
+            // fixture, now using a real private History/Recovery instance.
+            session.last_good_pdf = Some(fixture.plan.pdf_path.clone());
+            session.log_text = OLD_LOG.into();
+            session.diagnostics = vec![Diagnostic::error("accepted prior diagnostic")];
+            session.synctex =
+                Some(load_synctex(&fixture.plan.synctex_path, &fixture.plan.cwd).unwrap_or_else(|error| panic!("old fixture index: {error}")));
+            session.status = BuildStatus::Succeeded;
+            fixture.assert_previous_state(&session);
+            (fixture, state, session)
+        }
+
+        fn library() -> (tempfile::TempDir, LocalBibLibrary, LocalBibPreview) {
+            let holder = tempfile::tempdir().unwrap_or_else(|error| panic!("synthetic reference library: {error}"));
+            let root = holder.path().canonicalize().unwrap_or_else(|error| panic!("library root: {error}"));
+            fs::write(root.join("library.bib"), format!("{BIB_PICKED}\n")).unwrap_or_else(|error| panic!("fixture library: {error}"));
+            let selection = LocalBibSelection::new(LocalBibKind::Folder, root).unwrap_or_else(|error| panic!("fixture library selection: {error}"));
+            let library = LocalBibLibrary::open(selection).unwrap_or_else(|error| panic!("fixture library open: {error}"));
+            let preview = library.preview("library.bib").unwrap_or_else(|error| panic!("fixture library preview: {error}"));
+            assert_eq!(preview.raw_entry("Picked"), Some(BIB_PICKED));
+            (holder, library, preview)
+        }
+
+        fn add_reference(session: &mut Session, library: &LocalBibLibrary, preview: &LocalBibPreview, target: &Path) {
+            let plan = session
+                .prepare_local_bib_import(library, preview, "Picked", "refs.bib")
+                .unwrap_or_else(|error| panic!("fixture reference plan: {error}"));
+            session.apply_local_bib_import(library, preview, plan).unwrap_or_else(|error| panic!("fixture reference Add: {error}"));
+            assert_eq!(session.local_reference_pending_path(), Some(target));
+            let doc = session.active_document().unwrap_or_else(|| panic!("pending reference document"));
+            assert!(doc.dirty && doc.path == target && doc.text == format!("{BIB_OLD}\n{BIB_PICKED}\n"));
+            assert_eq!(fs::read(target).unwrap_or_else(|error| panic!("fixture reference disk: {error}")), BIB_OLD.as_bytes());
+        }
+
+        fn main_inode(fixture: &Fixture) -> (u64, u64) {
+            let meta = fs::metadata(fixture.plan.cwd.join("main.tex")).unwrap_or_else(|error| panic!("fixture main metadata: {error}"));
+            (meta.dev(), meta.ino())
+        }
+
+        fn assert_reference_retired(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a checked later reference write must not publish the old private candidate");
+            fixture.assert_previous_state(session);
+            assert!(!session.build_publication_unverified());
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn assert_history_retired(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.prior, "a known later history restore must not publish the old private candidate");
+            // History itself invalidates the accepted PDF/SyncTeX. The
+            // revoked report must not restore that authority or change logs.
+            assert!(session.last_good_pdf().is_none(), "restore invalidated accepted PDF authority");
+            assert!(session.synctex.is_none());
+            assert_eq!(session.log_text(), OLD_LOG);
+            assert_eq!(session.diagnostics(), &[Diagnostic::error("accepted prior diagnostic")]);
+            assert!(!session.build_publication_unverified());
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert!(session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn assert_candidate(fixture: &Fixture, session: &Session) {
+            assert_eq!(fixture.artifact_bytes(), fixture.candidate);
+            assert_eq!(session.status(), BuildStatus::Succeeded);
+            assert_eq!(session.log_text(), NEW_LOG);
+            assert_eq!(session.sync_forward(&fixture.plan.cwd.join("main.tex"), 7).found().unwrap_or_else(|| panic!("new fixture index")).page, 2);
+            assert!(!session.build_publication_unverified() && !session.build_saved_superseded());
+            assert!(session.current_build.is_none() && session.queued_build.is_none() && !session.has_build_worker());
+        }
+
+        fn replace_active(session: &mut Session, after: &str) {
+            let doc = session.active_document().unwrap_or_else(|| panic!("fixture active document"));
+            let edit = BufferEdit { path: doc.path.clone(), before: doc.text.clone(), after: after.into() };
+            assert_ne!(edit.before, edit.after);
+            assert_eq!(session.apply_transaction(vec![edit]).unwrap_or_else(|error| panic!("fixture buffer edit: {error}")), 1);
+        }
+
+        fn history_snapshot(session: &Session) -> String {
+            session.capture_history_now().unwrap_or_else(|error| panic!("fixture snapshot: {error}"))["entry"]["id"]
+                .as_str()
+                .unwrap_or_else(|| panic!("actual snapshot ID"))
+                .to_owned()
+        }
+
+        fn assert_backup_text(session: &Session, result: &Value, relative: &str, expected: &str) {
+            let id = result["backup_id"].as_str().unwrap_or_else(|| panic!("actual pre-restore backup ID"));
+            let files = session.history_snapshot_files(id).unwrap_or_else(|error| panic!("verified pre-restore backup: {error}"));
+            assert_eq!(files.iter().find(|(path, _)| path == Path::new(relative)).map(|(_, text)| text.as_str()), Some(expected));
+        }
+
+        #[test]
+        fn fac1b2b1_reference_checked_positive_save_revokes_completed_worker() {
+            let (fixture, _state, mut session) = staged_session(&[("refs.bib", BIB_OLD)]);
+            let (lib_root, library, preview) = library();
+            let target = fixture.plan.cwd.join("refs.bib");
+            let main_before = main_inode(&fixture);
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            add_reference(&mut session, &library, &preview, &target);
+            let outcome = session.save_with_event(false).unwrap();
+            assert_eq!(outcome.written(), 1);
+            assert!(outcome.into_event().is_none(), "reference Save is not an auto-Compile receipt");
+            assert_eq!(fs::read_to_string(&target).unwrap(), format!("{BIB_OLD}\n{BIB_PICKED}\n"));
+            assert_eq!(fs::read_to_string(lib_root.path().join("library.bib")).unwrap(), format!("{BIB_PICKED}\n"));
+            assert!(session.local_reference_pending_path().is_none() && !session.has_pending_local_reference());
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(main_inode(&fixture), main_before);
+            fixture.assert_source_unchanged();
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_reference_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b1_reference_committed_cleanup_error_revokes_without_auto_receipt() {
+            let (fixture, _state, mut session) = staged_session(&[("refs.bib", BIB_OLD)]);
+            let (lib_root, library, preview) = library();
+            let target = fixture.plan.cwd.join("refs.bib");
+            let main_before = main_inode(&fixture);
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            add_reference(&mut session, &library, &preview, &target);
+            session.recovery.as_mut().unwrap().fail_reference_after_publish = true;
+            assert!(matches!(session.save_with_event(false), Err(EngineError::LocalReferenceSavePartial { recovery_unverified: true, .. })));
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(fs::read_to_string(&target).unwrap(), format!("{BIB_OLD}\n{BIB_PICKED}\n"));
+            assert_eq!(fs::read_to_string(lib_root.path().join("library.bib")).unwrap(), format!("{BIB_PICKED}\n"));
+            assert!(!session.active_document().unwrap().dirty);
+            assert!(session.local_reference_pending_path().is_none() && session.has_pending_local_reference());
+            assert_eq!(session.reference_cleanup_unverified_path(), Some(target.as_path()));
+            assert!(!session.needs_recovery_checkpoint());
+            assert!(session.autosave().is_err(), "uncertain cleanup remains manual-only; no retry");
+            assert_eq!(main_inode(&fixture), main_before);
+            fixture.assert_source_unchanged();
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_reference_retired(&fixture, &session);
+            assert_eq!(session.reference_cleanup_unverified_path(), Some(target.as_path()));
+        }
+
+        #[test]
+        fn fac1b2b1_reference_return_to_disk_zero_write_preserves_saved_owner() {
+            let (fixture, _state, mut session) = staged_session(&[("refs.bib", BIB_OLD)]);
+            let (lib_root, library, preview) = library();
+            let target = fixture.plan.cwd.join("refs.bib");
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            let original = fs::metadata(&target).unwrap();
+            add_reference(&mut session, &library, &preview, &target);
+            replace_active(&mut session, BIB_OLD);
+            assert_eq!(session.local_reference_pending_path(), Some(target.as_path()));
+            let outcome = session.save_with_event(false).unwrap();
+            assert_eq!(outcome.written(), 0, "the actual checked reference writer made no canonical replacement");
+            assert!(outcome.into_event().is_none());
+            assert!(session.local_reference_pending_path().is_none() && !session.has_pending_local_reference());
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(fs::read_to_string(&target).unwrap(), BIB_OLD);
+            let after = fs::metadata(&target).unwrap();
+            assert_eq!((after.dev(), after.ino()), (original.dev(), original.ino()));
+            assert_eq!(fs::read_to_string(lib_root.path().join("library.bib")).unwrap(), format!("{BIB_PICKED}\n"));
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b1_reference_precanonical_conflict_does_not_retire_known_saved_owner() {
+            let (fixture, _state, mut session) = staged_session(&[("refs.bib", BIB_OLD)]);
+            let (lib_root, library, preview) = library();
+            let target = fixture.plan.cwd.join("refs.bib");
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            add_reference(&mut session, &library, &preview, &target);
+            let external = "@misc{external, title = {External fixture change}}\n";
+            fs::write(&target, external).unwrap();
+            assert!(session.save_with_event(false).is_err());
+            assert!(session.verified_save_event.is_none());
+            assert_eq!(fs::read_to_string(&target).unwrap(), external);
+            assert_eq!(fs::read_to_string(lib_root.path().join("library.bib")).unwrap(), format!("{BIB_PICKED}\n"));
+            assert!(session.active_document().unwrap().dirty);
+            assert_eq!(session.local_reference_pending_path(), Some(target.as_path()));
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            // An external edit is not a verified saved-input proof. Stop
+            // manually before polling, rather than claim this A is current.
+            assert!(session.cancel_build());
+            assert!(session.poll_build());
+            assert_eq!(session.status(), BuildStatus::Cancelled);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            fixture.assert_previous_state(&session);
+            assert!(!session.build_saved_superseded());
+        }
+
+        #[test]
+        fn fac1b2b1_partial_history_restore_retires_completed_worker_without_main_pin_change() {
+            let (fixture, _state, mut session) = staged_session(&[("a.tex", CHAPTER_OLD)]);
+            let chapter = fixture.plan.cwd.join("a.tex");
+            let snapshot = history_snapshot(&session);
+            session.open_file(&chapter).unwrap();
+            replace_active(&mut session, CHAPTER_LATER);
+            session.save_active().unwrap();
+            assert_eq!(fs::read_to_string(&chapter).unwrap(), CHAPTER_LATER);
+            let main_before = main_inode(&fixture);
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let epoch = session.ai_diagnostic_epoch;
+            session.history.as_mut().unwrap().fail_restore_at = Some(1);
+            let result = session.restore_history(&snapshot).unwrap();
+            assert_eq!(result["restored_paths"], json!(["a.tex"]));
+            assert_eq!(result["restored"], 1);
+            assert_eq!(result["total"], 2);
+            assert_eq!(result["uncertain_paths"], json!([]));
+            assert_eq!(result["affected"], true);
+            assert!(result["partial_warning"].as_str().unwrap().contains("injected"));
+            assert_eq!(result["recovery_refreshed"], true);
+            assert!(result["recovery_warning"].is_null());
+            assert_backup_text(&session, &result, "a.tex", CHAPTER_LATER);
+            assert_eq!(fs::read_to_string(&chapter).unwrap(), CHAPTER_OLD);
+            assert_eq!(session.active_document().unwrap().text, CHAPTER_OLD);
+            assert!(!session.active_document().unwrap().dirty);
+            assert_eq!(main_inode(&fixture), main_before);
+            fixture.assert_source_unchanged();
+            assert!(session.last_good_pdf().is_none() && session.synctex.is_none());
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_history_retired(&fixture, &session);
+            assert_eq!(session.ai_diagnostic_epoch, epoch);
+        }
+
+        #[test]
+        fn fac1b2b1_full_history_restore_does_not_reestablish_revoked_report_authority() {
+            let (fixture, _state, mut session) = staged_session(&[("a.tex", CHAPTER_OLD)]);
+            let chapter = fixture.plan.cwd.join("a.tex");
+            let main = fixture.plan.cwd.join("main.tex");
+            let snapshot = history_snapshot(&session);
+            replace_active(&mut session, MAIN_LATER);
+            session.save_active().unwrap();
+            session.open_file(&chapter).unwrap();
+            replace_active(&mut session, CHAPTER_LATER);
+            session.save_active().unwrap();
+            assert_eq!(fs::read_to_string(&main).unwrap(), MAIN_LATER);
+            assert_eq!(fs::read_to_string(&chapter).unwrap(), CHAPTER_LATER);
+            let main_before = main_inode(&fixture);
+            let (a, _) = fixture.complete_before_poll(&mut session);
+            let result = session.restore_history(&snapshot).unwrap();
+            assert_eq!(result["restored_paths"], json!(["a.tex", "main.tex"]));
+            assert_eq!(result["restored"], 2);
+            assert_eq!(result["total"], 2);
+            assert_eq!(result["uncertain_paths"], json!([]));
+            assert_eq!(result["affected"], true);
+            assert!(result["partial_warning"].is_null());
+            assert_eq!(result["recovery_refreshed"], true);
+            assert!(result["recovery_warning"].is_null());
+            assert_backup_text(&session, &result, "main.tex", MAIN_LATER);
+            assert_backup_text(&session, &result, "a.tex", CHAPTER_LATER);
+            assert_eq!(fs::read_to_string(&chapter).unwrap(), CHAPTER_OLD);
+            fixture.assert_source_unchanged();
+            assert_ne!(main_inode(&fixture), main_before, "full checked restore replaced the main source handle");
+            assert!(session.last_good_pdf().is_none() && session.synctex.is_none());
+            assert!(session.documents().iter().all(|doc| !doc.dirty));
+            assert_eq!(session.next_id, a + 1);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_history_retired(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b1_history_fail_before_first_replacement_keeps_owner_and_backup_is_private() {
+            let (fixture, _state, mut session) = staged_session(&[("a.tex", CHAPTER_OLD)]);
+            let chapter = fixture.plan.cwd.join("a.tex");
+            let snapshot = history_snapshot(&session);
+            session.open_file(&chapter).unwrap();
+            replace_active(&mut session, CHAPTER_LATER);
+            session.save_active().unwrap();
+            let main_before = main_inode(&fixture);
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            session.history.as_mut().unwrap().fail_restore_at = Some(0);
+            let result = session.restore_history(&snapshot).unwrap();
+            assert_eq!(result["restored"], 0);
+            assert_eq!(result["uncertain_paths"], json!([]));
+            assert_eq!(result["affected"], false);
+            assert!(result["partial_warning"].as_str().unwrap().contains("injected"));
+            assert_backup_text(&session, &result, "a.tex", CHAPTER_LATER);
+            assert_eq!(fs::read_to_string(&chapter).unwrap(), CHAPTER_LATER);
+            assert_eq!(main_inode(&fixture), main_before);
+            fixture.assert_source_unchanged();
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            fixture.assert_previous_state(&session);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+
+        #[test]
+        fn fac1b2b1_existing_private_history_label_replacement_does_not_supersede_source_owner() {
+            let (fixture, _state, mut session) = staged_session(&[]);
+            let snapshot = history_snapshot(&session);
+            let labelled = session.execute("history.label", &json!({"id":snapshot,"label":"First private label"})).unwrap();
+            assert_eq!(labelled["entries"][0]["label"], "First private label");
+            let (a, cancel) = fixture.complete_before_poll(&mut session);
+            let epoch = session.saved_source_epoch.clone();
+            let labelled = session.execute("history.label", &json!({"id":snapshot,"label":"Later private label"})).unwrap();
+            assert_eq!(labelled["entries"][0]["label"], "Later private label");
+            assert!(Arc::ptr_eq(&epoch, &session.saved_source_epoch));
+            assert_eq!(session.current_build, Some(a));
+            assert!(!cancel.load(Ordering::Relaxed));
+            fixture.assert_source_unchanged();
+            fixture.assert_previous_state(&session);
+            assert_eq!(fixture.artifact_bytes(), fixture.prior);
+            assert!(session.poll_build());
+            assert_candidate(&fixture, &session);
+        }
+    }
+
     #[test]
     fn fac1b2a_runtime_epoch_reason_and_fresh_owner() {
         let (fixture, mut session) = Fixture::new();
