@@ -1017,6 +1017,45 @@ impl Session {
         result.map_err(|error| EngineError::Io(error.to_string()))
     }
 
+    // Classify only the possibility of changing the active source view.
+    // This does not authorize paths or replace the import's existing checks.
+    fn zip_import_may_touch_active_project(&self, destination: &Path) -> bool {
+        let Some(project) = self.project.as_ref() else { return false };
+        let root = project.root();
+        if root.canonicalize().ok().as_deref() != Some(root) {
+            return true;
+        }
+        let absolute = if destination.is_absolute() {
+            destination.to_path_buf()
+        } else {
+            let Ok(cwd) = std::env::current_dir() else { return true };
+            cwd.join(destination)
+        };
+        let mut ancestor = absolute.as_path();
+        loop {
+            match ancestor.canonicalize() {
+                Ok(canonical) => {
+                    let Ok(suffix) = absolute.strip_prefix(ancestor) else { return true };
+                    if suffix.components().any(|component| !matches!(component, std::path::Component::Normal(_))) {
+                        return true;
+                    }
+                    let resolved = canonical.join(suffix);
+                    return resolved.starts_with(root) || root.starts_with(&resolved);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    // An existing but unresolved entry is not a known-missing
+                    // suffix; only ascend an actually absent path component.
+                    if !matches!(fs::symlink_metadata(ancestor), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+                        return true;
+                    }
+                    let Some(parent) = ancestor.parent() else { return true };
+                    ancestor = parent;
+                }
+                Err(_) => return true,
+            }
+        }
+    }
+
     pub fn create_file(&mut self, relative: &str, text: &str) -> Result<Value> {
         if self.project.as_ref().is_some_and(|project| project.files().len() >= 4000) {
             return Err(EngineError::Io("the project scan file limit has been reached".into()));
@@ -2094,8 +2133,8 @@ impl Session {
     }
 
     /// Dirty conflict, save copy: write the buffer beside the file without touching either side.
-    /// The `.conflict` suffix keeps the copy out of project scans and builds.
-    pub fn save_conflict_copy(&self, index: usize) -> Result<PathBuf> {
+    /// The sibling copy may be visible to project scans, but neither original nor buffer is changed.
+    pub fn save_conflict_copy(&mut self, index: usize) -> Result<PathBuf> {
         if self.documents.get(index).is_some_and(|doc| self.local_reference_pending_path() == Some(doc.path.as_path())) {
             return Err(local_bib_import::pending_error());
         }
@@ -2108,6 +2147,10 @@ impl Session {
             .create_new(true)
             .open(&path)
             .map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
+        // create_new succeeded: even a subsequent write failure can leave a
+        // scan-visible sibling. A refused duplicate never reaches this note.
+        self.note_checked_source_attempt();
+        let document = self.documents.get(index).ok_or(EngineError::NoProject)?;
         file.write_all(document.text.as_bytes()).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
         Ok(path)
     }
@@ -3380,6 +3423,12 @@ impl Session {
                         return Err(EngineError::Io(format!("duplicate archive path: {}", entry.name)));
                     }
                     plan.push((relative, entry.data));
+                }
+                // A contained import, including partial materialization and
+                // cleanup on error, can change this active project's sources.
+                // Known outside destinations and rejected preflight are inert.
+                if self.zip_import_may_touch_active_project(&dest) {
+                    self.note_checked_source_attempt();
                 }
                 let create = (|| -> std::io::Result<()> {
                     std::fs::create_dir_all(&dest)?;
