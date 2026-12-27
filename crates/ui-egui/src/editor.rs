@@ -242,9 +242,36 @@ struct ToolbarPopups {
     popup_generation: u64,
     more_generation: u64,
     direct_generations: [u64; 3],
+    generation_exhausted: bool,
 }
 
 impl ToolbarPopups {
+    fn advance_generations(&mut self, plan: EditorToolbarPlan, owner_changed: bool) {
+        // Retire each changed identity without recycling any live target. If a
+        // counter runs out, the toolbar stays disabled for this stored state.
+        let advance = |generation: &mut u64, exhausted: &mut bool| {
+            if *exhausted {
+                return;
+            }
+            if let Some(next) = generation.checked_add(1) {
+                *generation = next;
+            } else {
+                *exhausted = true;
+            }
+        };
+        if owner_changed || self.plan != plan {
+            advance(&mut self.popup_generation, &mut self.generation_exhausted);
+        }
+        if self.plan.more() != plan.more() {
+            advance(&mut self.more_generation, &mut self.generation_exhausted);
+        }
+        for group in ToolbarInsertGroup::ALL {
+            if owner_changed || group.direct(self.plan) != group.direct(plan) {
+                advance(&mut self.direct_generations[group.index()], &mut self.generation_exhausted);
+            }
+        }
+    }
+
     fn action_scope(&self, popup: egui::Id) -> egui::Id {
         // A delayed accessibility request for an old popup cannot select an
         // action in a new partition or another project's/active file's popup.
@@ -273,7 +300,7 @@ impl ToolbarFrame {
     fn choose(&mut self, ui: &Ui, intent: ToolbarIntent, focused: bool) -> bool {
         // One editor-toolbar action per frame. In particular, a stale click from a popup
         // whose partition changed while resizing must not edit the newly laid-out editor.
-        if self.transitioning_popup || self.intent.is_some() {
+        if self.popups.generation_exhausted || self.transitioning_popup || self.intent.is_some() {
             return false;
         }
         if focused {
@@ -293,6 +320,42 @@ impl ToolbarFrame {
     fn icon_with_id(&mut self, ui: &mut Ui, id: egui::Id, icon: &'static str, label: &'static str, enabled: bool, intent: ToolbarIntent) -> bool {
         let button = icons::toolbar_icon_button(ui, id, icon, i18n::t(label), enabled);
         button.clicked() && self.choose(ui, intent, button.response.has_focus())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn toolbar_generation_exhaustion_permanently_rejects_actions() {
+    for exhausted_index in 0..5 {
+        let mut previous = ToolbarPopups {
+            plan: EditorToolbarPlan::default(),
+            owner: ToolbarOwner { project: None, document: None, typst: false },
+            heading: None,
+            more: None,
+            popup_generation: if exhausted_index == 0 { u64::MAX - 1 } else { 0 },
+            more_generation: if exhausted_index == 1 { u64::MAX - 1 } else { 0 },
+            direct_generations: std::array::from_fn(|index| if exhausted_index == index + 2 { u64::MAX - 1 } else { 0 }),
+            generation_exhausted: false,
+        };
+        let full = EditorToolbarPlan::full();
+        let empty = previous.plan;
+        previous.advance_generations(full, false);
+        assert!(!previous.generation_exhausted, "the final distinct generation is still valid");
+        previous.plan = full;
+        previous.advance_generations(empty, false);
+        assert!(previous.generation_exhausted, "generation {exhausted_index} must fail closed");
+        let frozen = (previous.popup_generation, previous.more_generation, previous.direct_generations);
+        previous.plan = empty;
+        previous.advance_generations(full, true);
+        assert_eq!(frozen, (previous.popup_generation, previous.more_generation, previous.direct_generations));
+        assert!(previous.generation_exhausted, "a new owner or partition cannot revive an exhausted target");
+        let mut frame = ToolbarFrame { intent: None, popups: previous, transitioning_popup: false, return_focus: None };
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert!(!frame.choose(ui, ToolbarIntent::Undo(false), false));
+            assert!(!frame.choose(ui, ToolbarIntent::Symbol, true));
+        });
+        assert!(frame.intent.is_none(), "even a stale activation must not dispatch an action");
     }
 }
 
@@ -1695,29 +1758,20 @@ impl PhoTypesetApp {
                 let mut popup_generation = 0_u64;
                 let mut more_generation = 0_u64;
                 let mut direct_generations = [0_u64; 3];
-                if let Some(previous) = previous {
+                let mut generation_exhausted = false;
+                if let Some(mut previous) = previous {
+                    let owner_changed = changing_document || previous.owner != owner;
+                    previous.advance_generations(plan, owner_changed);
                     popup_generation = previous.popup_generation;
                     more_generation = previous.more_generation;
                     direct_generations = previous.direct_generations;
-                    let owner_changed = changing_document || previous.owner != owner;
-                    if owner_changed || previous.plan != plan {
-                        popup_generation = popup_generation.checked_add(1).expect("toolbar popup generation");
-                    }
-                    if previous.plan.more() != plan.more() {
-                        more_generation = more_generation.checked_add(1).expect("toolbar More generation");
-                    }
-                    for group in ToolbarInsertGroup::ALL {
-                        if owner_changed || group.direct(previous.plan) != group.direct(plan) {
-                            let generation = &mut direct_generations[group.index()];
-                            *generation = generation.checked_add(1).expect("toolbar direct generation");
-                        }
-                    }
+                    generation_exhausted = previous.generation_exhausted;
                     let open = [previous.heading, previous.more]
                         .into_iter()
                         .flatten()
                         .filter(|popup| egui::Popup::is_id_open(ui.ctx(), popup.id))
                         .collect::<Vec<_>>();
-                    let changed = changing_document || previous.plan != plan || previous.owner != owner;
+                    let changed = generation_exhausted || owner_changed || previous.plan != plan;
                     // Preserve the existing popup-local Cancel ownership.
                     // Resizing/switching documents and outside-click closure
                     // must never steal focus back to a now stale opener.
@@ -1732,10 +1786,22 @@ impl PhoTypesetApp {
                         transitioning_popup = true;
                     }
                 }
+                if generation_exhausted {
+                    ui.disable();
+                }
                 let mut frame = ToolbarFrame {
                     intent: None,
-                    popups: ToolbarPopups { plan, owner, heading: None, more: None, popup_generation, more_generation, direct_generations },
-                    transitioning_popup,
+                    popups: ToolbarPopups {
+                        plan,
+                        owner,
+                        heading: None,
+                        more: None,
+                        popup_generation,
+                        more_generation,
+                        direct_generations,
+                        generation_exhausted,
+                    },
+                    transitioning_popup: transitioning_popup || generation_exhausted,
                     return_focus,
                 };
                 let row = |ui: &mut Ui| {
