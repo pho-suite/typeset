@@ -4,6 +4,11 @@
 
 **Status: harness and protocol, not a benchmark result.** The first slice is generator/report unit tests plus an ignored, explicit LaTeX three-page smoke on the real application harness. The full 100/200/300-page timing matrix is **planned**, not implemented or measured by this slice. No compiler runs at generator/report time or in normal tests/CI. No runtime code, dependencies, installation, persistent cache, permissions, or user project data changes. See [Fast Auto Compile](FAST-AUTO-COMPILE.en.md) for the intended feature scope after its separate roadmap PR.
 
+
+## Planned matrix evidence fixture protocol (synthetic only)
+
+The source-only protocol enumerates exactly six planned cells (100/200/300 pages × cold initial saved / warm leaf paragraph edit), 20 attempts each. Missing attempts are `NOT_RUN`; duplicate/foreign cells or receipts are errors, and failed process exits cannot qualify a success line. A bounded private fixture reader binds an independently supplied manifest SHA-256 to exact log, exit and comparison-receipt bytes, refuses extra artifacts and links, and validates receipt identity/metadata. Comparison digests are synthetic fixture data: neither helper verifies actual PDF content, renderer/SyncTeX correctness, real oracle provenance or native presentation. The protocol always reports `complete=false` and no timing; the existing command-line smoke/matrix interface is unchanged. No real matrix producer, page-count pilot, 120 qualifying attempts, or resource measurements have run (**NOT_RUN**). Real engine/benchmark execution and a full independent oracle remain separately scoped.
+
 ## Reproduce the inputs, without building
 
 ```sh

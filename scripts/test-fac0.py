@@ -2,6 +2,7 @@
 """Lightweight FAC-0 tests; no compiler, subprocess, or network."""
 import importlib.util
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -270,6 +271,104 @@ class PlannedMatrixProtocol(unittest.TestCase):
             bad = dict(warm, **{key: cold[key]})
             result = self.evaluate([cold, bad], [self.receipt(cold), self.receipt(bad)])
             self.assertEqual(result["cells"][1]["attempt_statuses"]["1"], "unverified_pair")
+
+
+
+    def write_fixture(self, root, sample=None, code=0, oracle=True):
+        entries = []
+        if sample is not None:
+            stem = f'{sample["requested_pages"]}-{sample["state"]}-{sample["attempt"]:02d}'
+            def put(suffix, data):
+                (root / (stem + suffix)).write_bytes(data)
+                return hashlib.sha256(data).hexdigest()
+            entry = {key: sample[key] for key in ("requested_pages", "state", "attempt")}
+            entry["log_sha"] = put(".log", (report.PREFIX + json.dumps(sample) + "\n").encode())
+            entry["status_sha"] = put(".exit", f"{code}\n".encode())
+            entry["oracle_sha"] = None
+            if oracle:
+                receipt = self.receipt(sample)
+                del receipt["receipt_sha"]
+                entry["oracle_sha"] = put(".oracle.json", json.dumps(receipt).encode())
+            entries.append(entry)
+        envelope = {"schema": 1, "plan": self.manifest, "attempts": entries}
+        return envelope, self.write_envelope(root, envelope)
+
+    @staticmethod
+    def write_envelope(root, envelope):
+        data = json.dumps(envelope).encode()
+        (root / "manifest.json").write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_actual_bytes_and_raw_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+            result = report.read_planned_matrix_fixture(root, digest)
+            self.assertEqual(result["raw_attempt_statuses"], [{"cell": [100, "cold", 1], "exit": 0, "logged_outcome": "qualified"}])
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "qualified")
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["2"], "NOT_RUN")
+            self.assertFalse(result["complete"])
+            self.assertIsNone(result["cells"][0]["timing_ms"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _, digest = self.write_fixture(root, self.sample(100, "cold", 1), code=124, oracle=False)
+            result = report.read_planned_matrix_fixture(root, digest)
+            self.assertEqual(result["raw_attempt_statuses"][0]["exit"], 124)
+            self.assertEqual(result["raw_attempt_statuses"][0]["logged_outcome"], "qualified")
+            self.assertEqual(result["cells"][0]["attempt_statuses"]["1"], "failed")
+            self.assertFalse(result["metadata_complete"])
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_missing_bad_digest_duplicate_extra_bounds(self):
+        for modification in ("missing", "digest", "manifest_digest", "duplicate", "extra", "oversize", "wrong_sample", "duplicate_json"):
+            with self.subTest(modification=modification), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                envelope, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+                log = root / "100-cold-01.log"
+                if modification == "missing":
+                    log.unlink()
+                elif modification == "digest":
+                    log.write_bytes(b"changed")
+                elif modification == "manifest_digest":
+                    digest = "0" * 64
+                elif modification == "duplicate":
+                    envelope["attempts"].append(envelope["attempts"][0])
+                    digest = self.write_envelope(root, envelope)
+                elif modification == "extra":
+                    (root / "unexpected").write_bytes(b"extra")
+                elif modification == "wrong_sample":
+                    data = (report.PREFIX + json.dumps(self.sample(100, "cold", 2))).encode()
+                    log.write_bytes(data)
+                    envelope["attempts"][0]["log_sha"] = hashlib.sha256(data).hexdigest()
+                    digest = self.write_envelope(root, envelope)
+                elif modification == "duplicate_json":
+                    data = b'{"schema":1,"schema":1}'
+                    oracle = root / "100-cold-01.oracle.json"
+                    oracle.write_bytes(data)
+                    envelope["attempts"][0]["oracle_sha"] = hashlib.sha256(data).hexdigest()
+                    digest = self.write_envelope(root, envelope)
+                with mock.patch.object(report, "PLAN_LOG_BYTES", 1 if modification == "oversize" else report.PLAN_LOG_BYTES):
+                    with self.assertRaises((ValueError, OSError)):
+                        report.read_planned_matrix_fixture(root, digest)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "bounded fixture reader")
+    def test_fixture_reader_refuses_symlink_and_hardlink_outside_root(self):
+        for hard in (False, True):
+            with self.subTest(hard=hard), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp).resolve()
+                root = parent / "fixture"
+                root.mkdir()
+                _, digest = self.write_fixture(root, self.sample(100, "cold", 1))
+                log = root / "100-cold-01.log"
+                outside = parent / "outside"
+                log.rename(outside)
+                if hard:
+                    os.link(outside, log)
+                else:
+                    log.symlink_to(outside)
+                with self.assertRaises(ValueError):
+                    report.read_planned_matrix_fixture(root, digest)
 
 
 class CheckedEvidence(unittest.TestCase):
