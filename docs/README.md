@@ -37,8 +37,17 @@ not translated.
 
 Security reporting policy: [`SECURITY.md`](../SECURITY.md) (English).
 
-Screenshots: [dashboard](images/dashboard.png), [editor](images/editor.png),
-[Visual editor](images/visual.png).
+## Screenshots
+
+[Dashboard](images/dashboard.png) · [Code editor and PDF preview](images/editor.png) ·
+[Visual editor and PDF preview](images/visual.png).
+
+Captured 2026-12-27 from the packaged PHO Typeset 0.1.0 application built at
+`b2f2317`, on an isolated Linux Xvfb display (1440×900 app window, English, dark
+theme). These are actual application-window captures, not a normal desktop
+session or mock-ups. The Dashboard is a fresh empty library; the editor images
+use the original bundled sample and its PDF built offline outside the app with
+shell escape disabled, then adopted from disk and displayed as unverified.
 
 ## Rules for these docs
 
