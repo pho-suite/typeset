@@ -122,6 +122,13 @@ fn has_space_before_punctuation(line: &str) -> bool {
 /// `@key` references in Typst (citations and labels share the syntax), skipping escaped `\@`,
 /// line/block comments, strings and raw code blocks.
 pub fn typst_citations(text: &str) -> Vec<String> {
+    typst_citation_locations(text).into_iter().map(|(_, key)| key).collect()
+}
+
+/// Locations of the same references for submission diagnostics (one-based lines).
+pub fn typst_citation_locations(text: &str) -> Vec<(u32, String)> {
+    let mut line = 1_u32;
+    let mut counted_until = 0;
     let bytes = text.as_bytes();
     let mut found = Vec::new();
     let mut index = 0;
@@ -194,7 +201,9 @@ pub fn typst_citations(text: &str) -> Vec<String> {
                     }
                 }
                 if end > start {
-                    found.push(text[start..end].to_owned());
+                    line = line.saturating_add(bytes[counted_until..start].iter().filter(|&&byte| byte == b'\n').count() as u32);
+                    counted_until = start;
+                    found.push((line, text[start..end].to_owned()));
                     index = end;
                 } else {
                     index += 1;

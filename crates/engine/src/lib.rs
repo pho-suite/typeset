@@ -1331,71 +1331,81 @@ impl Session {
             return Err(local_bib_import::pending_error());
         }
         self.refresh_bibliography();
-        let (path, entry_type, fields, start, end) = {
+        let (path, start) = {
             let (file, entry) = self.bibliography.find(key).ok_or_else(|| EngineError::Io(format!("citation key {key} was not found")))?;
-            (
-                file.path.clone(),
-                entry.entry_type.clone(),
-                entry.fields.iter().map(|field| (field.name.clone(), field.value.clone())).collect::<Vec<_>>(),
-                entry.start,
-                entry.end,
-            )
+            (file.path.clone(), entry.start)
         };
-        let mut fields = fields;
-        for (name, value) in updates {
-            let Some(value) = value.as_str() else { continue };
-            let name = match name.as_str() {
-                "venue" => fields
-                    .iter()
-                    .find(|(field, _)| matches!(field.as_str(), "journal" | "journaltitle" | "booktitle" | "publisher" | "school" | "institution"))
-                    .map(|(field, _)| field.clone())
-                    .unwrap_or_else(|| if entry_type == "article" { "journal".into() } else { "booktitle".into() }),
-                other => other.to_string(),
-            };
-            if let Some((_, current)) = fields.iter_mut().find(|(field, _)| field == &name) {
-                *current = value.to_string();
-            } else if !value.trim().is_empty() {
-                fields.push((name, value.to_string()));
-            }
-        }
-        let mut entry = format!("@{entry_type}{{{key},\n");
-        for (name, value) in &fields {
-            let value = value.replace('\n', " ").trim().to_string();
-            entry.push_str(&format!("  {name} = {{{value}}},\n"));
-        }
-        entry.push_str("}\n");
-
-        // Resolve the text being edited and verify the recorded span still identifies this
-        // exact entry before replacing bytes. An open `.bib` buffer wins over disk and stays a
-        // normal dirty buffer with undo support.
+        // Open buffers win. Reparse the actual source, then patch only changed value spans;
+        // reconstructing an entry from its display values destroys BibTeX macros and # expressions.
         let open = self.documents.iter().position(|document| document.path == path);
         let before = match open {
             Some(index) => self.documents[index].text.clone(),
             None => fs::read_to_string(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?,
         };
-        let valid_span = start < end
-            && end <= before.len()
-            && before.is_char_boundary(start)
-            && before.is_char_boundary(end)
-            && pho_typeset_bib::parse(&before[start..end]).entries.iter().any(|entry| entry.key == key);
-        if !valid_span {
-            return Err(EngineError::Io("the bibliography entry changed; refresh the bibliography and try again".into()));
+        let entry = pho_typeset_bib::parse(&before)
+            .entries
+            .into_iter()
+            .find(|entry| entry.start == start && entry.key == key)
+            .ok_or_else(|| EngineError::Io("the bibliography entry changed; refresh the bibliography and try again".into()))?;
+        let mut changed = Vec::new();
+        let mut resolved = std::collections::BTreeMap::new();
+        let mut added = String::new();
+        for (name, value) in updates {
+            let Some(value) = value.as_str() else { continue };
+            let name = match name.as_str() {
+                "venue" => entry
+                    .fields
+                    .iter()
+                    .find(|field| matches!(field.name.as_str(), "journal" | "journaltitle" | "booktitle" | "publisher" | "school" | "institution"))
+                    .map(|field| field.name.clone())
+                    .unwrap_or_else(|| if entry.entry_type == "article" { "journal".into() } else { "booktitle".into() }),
+                other => other.to_ascii_lowercase(),
+            };
+            resolved.insert(name, value);
         }
-        let after = format!("{}{}{}", &before[..start], entry, &before[end..]);
+        for (name, value) in resolved {
+            let normalized = value.replace('\n', " ");
+            if let Some(field) = entry.fields.iter().find(|field| field.name == name) {
+                if field.value != value {
+                    changed.push((field.value_start, field.value_end, format!("{{{}}}", normalized.trim())));
+                }
+            } else if !normalized.trim().is_empty() {
+                added.push_str(&format!(",\n  {name} = {{{}}}", normalized.trim()));
+            }
+        }
+        if !added.is_empty() {
+            let insert = entry.fields.last().map_or(entry.key_end, |field| field.value_end);
+            changed.push((insert, insert, added));
+        }
+        if changed.is_empty() {
+            return Ok(json!({ "path": path, "key": key, "dirty": open.is_some_and(|i| self.documents[i].dirty) }));
+        }
+        changed.sort_by_key(|(from, _, _)| std::cmp::Reverse(*from));
+        let mut after = before.clone();
+        for (from, to, replacement) in changed {
+            after.replace_range(from..to, &replacement);
+        }
+        let new_end = after.len() - (before.len() - entry.end);
+        let parsed = pho_typeset_bib::parse(&after[entry.start..new_end]);
+        if !parsed.errors.is_empty()
+            || !matches!(parsed.entries.as_slice(), [updated] if updated.key == key && updated.start == 0 && updated.end == new_end - entry.start)
+        {
+            return Err(EngineError::Io("the edited fields would produce an invalid bibliography entry".into()));
+        }
         if open.is_some() {
             self.apply_transaction(vec![BufferEdit { path: path.clone(), before, after }])?;
             return Ok(json!({ "path": path, "key": key, "dirty": true }));
         }
-        let parent = path.parent().ok_or_else(|| EngineError::Io("the bibliography has no parent folder".into()))?;
-        let metadata = fs::metadata(&path).map_err(|error| EngineError::Io(format!("{}: {error}", path.display())))?;
-        let mut temp =
-            tempfile::Builder::new().prefix(".pho-typeset-bib-").tempfile_in(parent).map_err(|error| EngineError::Io(error.to_string()))?;
-        std::io::Write::write_all(temp.as_file_mut(), after.as_bytes()).map_err(|error| EngineError::Io(error.to_string()))?;
-        temp.as_file().set_permissions(metadata.permissions()).map_err(|error| EngineError::Io(error.to_string()))?;
-        temp.as_file().sync_all().map_err(|error| EngineError::Io(error.to_string()))?;
-        let result = temp.persist(&path);
-        self.note_checked_source_attempt();
-        result.map_err(|error| EngineError::Io(error.to_string()))?;
+        let document = Document { path: path.clone(), relative: String::new(), text: after, dirty: true, original: before.clone() };
+        let mut attempted = false;
+        let result = write_document_checked(&document, &before, &mut attempted).map_err(|failure| match failure {
+            WriteFailure::Changed => EngineError::SourceChanged(path.clone()),
+            WriteFailure::Io(error) => EngineError::Io(format!("{}: {error}", path.display())),
+        });
+        if attempted {
+            self.note_checked_source_attempt();
+        }
+        result?;
         self.refresh_bibliography();
         Ok(json!({ "path": path, "key": key }))
     }
@@ -2262,18 +2272,27 @@ impl Session {
         let labels: std::collections::HashSet<String> = self.label_choices().into_iter().collect();
         let mut issues = Vec::new();
         for (relative, text) in &sources {
-            for finding in preflight::findings(text) {
-                match finding {
-                    preflight::Finding::Citation { line, key } if !bibliography_keys.contains(&key) => {
-                        issues.push(json!({ "kind": "citation", "file": relative, "line": line, "key": key }));
-                    }
-                    preflight::Finding::Reference { line, key } if !labels.contains(&key) => {
+            if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
+                for (line, key) in preflight::typst_citation_locations(text) {
+                    // @key can be a bibliography citation or a document label in Typst.
+                    if !bibliography_keys.contains(&key) && !labels.contains(&key) {
                         issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                     }
-                    preflight::Finding::Image { line, path } if !root.join(&path).is_file() => {
-                        issues.push(json!({ "kind": "image", "file": relative, "line": line, "key": path }));
+                }
+            } else {
+                for finding in preflight::findings(text) {
+                    match finding {
+                        preflight::Finding::Citation { line, key } if !bibliography_keys.contains(&key) => {
+                            issues.push(json!({ "kind": "citation", "file": relative, "line": line, "key": key }));
+                        }
+                        preflight::Finding::Reference { line, key } if !labels.contains(&key) => {
+                            issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
+                        }
+                        preflight::Finding::Image { line, path } if !latex_image_exists(&root, &path) => {
+                            issues.push(json!({ "kind": "image", "file": relative, "line": line, "key": path }));
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
             for (line, word) in preflight::doubled_words(text) {
@@ -5181,6 +5200,15 @@ fn string_array(params: &Value, name: &str, cmd: &str) -> Result<Vec<String>> {
         .ok_or_else(|| EngineError::BadParams { cmd: cmd.into(), message: format!("missing string list `{name}`") })
 }
 
+// Common graphicx formats can be resolved when the source omits the extension. Dynamic
+// graphics paths and TeX macro-expanded filenames remain outside this conservative check.
+fn latex_image_exists(root: &Path, path: &str) -> bool {
+    let target = root.join(path);
+    target.is_file()
+        || (target.extension().is_none()
+            && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"].iter().any(|extension| target.with_extension(extension).is_file()))
+}
+
 fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
     for finding in preflight::findings(text) {
         if let preflight::Finding::Citation { key, .. } = finding {
@@ -6606,6 +6634,25 @@ mod tests {
     }
 
     #[test]
+    fn bibliography_edit_preserves_unmodified_macro_expressions_and_comments() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "Hello").unwrap();
+        let bib = root.path().join("references.bib");
+        let original = "@string{jn = {Journal of Science}}\n@article{paper, title={Old}, journal=jn # { Series}, month=jan % keep me\n}\n";
+        fs::write(&bib, original).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("bib.update_entry", &json!({ "key": "paper", "fields": { "title": "New", "venue": "jn Series", "year": "2026" } })).unwrap();
+        let edited = fs::read_to_string(&bib).unwrap();
+        assert!(edited.contains("title={New}"), "{edited}");
+        assert!(edited.contains("journal=jn # { Series}"), "{edited}");
+        assert!(edited.contains("month=jan,\n  year = {2026} % keep me"), "{edited}");
+        assert!(pho_typeset_bib::parse(&edited).errors.is_empty(), "{edited}");
+        assert!(session.execute("bib.update_entry", &json!({ "key": "paper", "fields": { "title": "Unbalanced {" } })).is_err());
+        assert_eq!(fs::read_to_string(&bib).unwrap(), edited);
+    }
+
+    #[test]
     fn bibliography_edit_keeps_same_line_neighbors_and_dirty_open_buffers() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "\\documentclass{article}\n").unwrap();
@@ -6624,7 +6671,7 @@ mod tests {
         session.apply_transaction(vec![BufferEdit { path: bib_path.clone(), before: original, after: before.clone() }]).unwrap();
         session.execute("bib.update_entry", &json!({ "key": "b", "fields": { "title": "B2" } })).unwrap();
         let dirty = session.active_document().unwrap().text.clone();
-        assert!(dirty.contains("@misc{a,") && dirty.contains("@misc{b,") && dirty.contains("title = {B2}"), "{dirty}");
+        assert!(dirty.contains("@misc{a,") && dirty.contains("@misc{b,") && dirty.contains("title={B2}"), "{dirty}");
         assert!(dirty.ends_with("% local note\n"));
         assert_eq!(fs::read_to_string(&bib_path).unwrap(), text, "the disk stays untouched until save");
         assert!(session.active_document().unwrap().dirty);
@@ -8143,6 +8190,29 @@ mod tests {
         let kinds: Vec<(&str, &str)> = issues.iter().map(|issue| (issue["kind"].as_str().unwrap(), issue["key"].as_str().unwrap())).collect();
         assert_eq!(kinds, vec![("citation", "missing"), ("reference", "fig:missing"), ("image", "figs/none.png"), ("writing", "the")]);
         assert!(issues.iter().all(|issue| matches!(issue["line"].as_u64(), Some(3 | 4 | 6 | 7))));
+    }
+
+    #[test]
+    fn preflight_detects_typst_references_and_accepts_extensionless_latex_images() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.typ"), "= Introduction <known>\nSee @known and @paper\n// @commented\nSee @missing\n").unwrap();
+        fs::write(root.path().join("refs.bib"), "@misc{paper, title={Known paper}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let result = session.preflight(&[]).unwrap();
+        let references = result["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "reference").collect::<Vec<_>>();
+        assert_eq!(references.len(), 1, "{result}");
+        assert_eq!(references[0]["key"], "missing");
+        assert_eq!(references[0]["line"], 4);
+
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\includegraphics{figure}\n\\includegraphics{missing}\n").unwrap();
+        fs::write(root.path().join("figure.png"), b"fixture").unwrap();
+        session.open_project(root.path()).unwrap();
+        let result = session.preflight(&[]).unwrap();
+        let images = result["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "image").collect::<Vec<_>>();
+        assert_eq!(images.len(), 1, "{result}");
+        assert_eq!(images[0]["key"], "missing");
     }
 
     #[test]

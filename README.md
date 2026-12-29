@@ -59,10 +59,10 @@ disk (shown as unverified). [Dashboard](docs/images/dashboard.png) ·
   but an existing in-project destination is refused.
 - **Safety:** autosave, atomic writes, crash-draft recovery, local snapshots with diff and restore,
   explicit approval before a project's first build, `-shell-escape` off by default.
-- **Bibliography:** read and check `.bib` files, edit entries, search OpenAlex, DBLP or arXiv and
+- **Bibliography:** read and check `.bib` files, edit individual fields while preserving untouched BibTeX expressions, search OpenAlex, DBLP or arXiv and
   insert references, import a DOI (Crossref), from a running Zotero, or from RIS/CSL-JSON files.
 - **Review & submission tools:** anchored review comments with threaded replies, suggestion-mode
-  edits with live diff and Accept/Reject, and export/import; Submission check with local grammar
+  edits with live diff and Accept/Reject, and export/import; Submission check for common LaTeX references/figures and Typst `@key` references, with local grammar
   findings, PDF metadata/fonts and an opt-in rule-based PDF/A-2b/2u/3b/1b and PDF/UA-1 validator.
 - **Git (local):** status, history, diff/staged views, commit, branch switching/creation/deletion,
   ignore build artifacts, explicitly confirmed fetch/push/remote-branch deletion, and read-only
