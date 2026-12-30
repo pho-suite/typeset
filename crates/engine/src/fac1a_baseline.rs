@@ -138,7 +138,8 @@ printf '%s' 'candidate fixture bibliography log' > "$out/main.blg"
         use std::os::unix::fs::MetadataExt as _;
 
         const EXISTING: &str = "@misc{existing, title={Old}}";
-        const UPDATED: &str = "@misc{existing,\n  title = {Updated},\n}\n";
+        // Structured updates preserve the original entry formatting.
+        const UPDATED: &str = "@misc{existing, title={Updated}}";
         const ORIGINAL: &str = "@misc{existing, title={Old}}\n@misc{neighbor, title={Keep}}\n";
         const ADDITION: &str = "@misc{added, title={Added}}";
 

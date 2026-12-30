@@ -36,6 +36,11 @@ pub struct BibIssue {
 pub struct BibField {
     pub name: String,
     pub value: String,
+    /// Exact source bytes of the value expression, including macro concatenation.
+    #[serde(skip)]
+    pub value_start: usize,
+    #[serde(skip)]
+    pub value_end: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +55,9 @@ pub struct BibEntry {
     pub start: usize,
     #[serde(skip)]
     pub end: usize,
+    /// End of the citation key, before any separator or following whitespace.
+    #[serde(skip)]
+    pub key_end: usize,
 }
 
 /// Byte range of `key` in the entry that starts at `start_line` (1-based).
@@ -387,7 +395,9 @@ pub fn parse(text: &str) -> ParsedBib {
             continue;
         }
 
-        let key = parser.read_until(&[',', close]).trim().to_string();
+        let raw_key = parser.read_until(&[',', close]);
+        let key_end = parser.pos - (raw_key.len() - raw_key.trim_end().len());
+        let key = raw_key.trim().to_string();
         if key.is_empty() {
             parsed.errors.push(ParseIssue { line: start_line, message: format!("@{entry_type} has an empty citation key") });
             parser.recover_from(start);
@@ -430,7 +440,7 @@ pub fn parse(text: &str) -> ParsedBib {
             parser.skip_space();
             let value_start = parser.pos;
             let value_line = parser.line;
-            let Some(value) = parser.parse_value() else {
+            let Some((value, value_end)) = parser.parse_value() else {
                 parsed.errors.push(ParseIssue { line: value_line, message: format!("field `{name}` in `{key}` has no value") });
                 valid = false;
                 parser.pos = value_start;
@@ -438,7 +448,7 @@ pub fn parse(text: &str) -> ParsedBib {
                 parser.recover_from(start);
                 break;
             };
-            fields.push(BibField { name: name.to_ascii_lowercase(), value });
+            fields.push(BibField { name: name.to_ascii_lowercase(), value, value_start, value_end });
             parser.skip_space();
             match parser.peek() {
                 Some(',') => {
@@ -457,7 +467,7 @@ pub fn parse(text: &str) -> ParsedBib {
             }
         }
         if valid {
-            parsed.entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos });
+            parsed.entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos, key_end });
         }
     }
     parsed
@@ -505,7 +515,9 @@ pub fn parse_local_entries(text: &str) -> Result<Vec<BibEntry>, ParseIssue> {
             _ => return Err(bad("expected an opening entry delimiter")),
         };
         parser.skip_space();
-        let key = parser.read_until(&[',', close]).trim().to_owned();
+        let raw_key = parser.read_until(&[',', close]);
+        let key_end = parser.pos - (raw_key.len() - raw_key.trim_end().len());
+        let key = raw_key.trim().to_owned();
         if key.is_empty()
             || key.len() > 256
             || key.chars().any(|ch| ch.is_whitespace() || matches!(ch, '@' | '%' | '{' | '}' | '(' | ')' | '#' | '=' | '"' | '\\'))
@@ -538,8 +550,10 @@ pub fn parse_local_entries(text: &str) -> Result<Vec<BibEntry>, ParseIssue> {
                 return Err(bad("expected an equals sign after a field name"));
             }
             parser.skip_space();
+            let value_start = parser.pos;
             let value = parser.read_local_literal().ok_or_else(|| bad("expected a braced, quoted or numeric value; macros are unsupported"))?;
-            fields.push(BibField { name, value });
+            let value_end = parser.pos;
+            fields.push(BibField { name, value, value_start, value_end });
             parser.skip_space();
             match parser.bump() {
                 Some(',') => {}
@@ -550,7 +564,7 @@ pub fn parse_local_entries(text: &str) -> Result<Vec<BibEntry>, ParseIssue> {
         if parser.pos - start > LOCAL_BIB_MAX_ENTRY_BYTES {
             return Err(bad("local bibliography entry exceeds the preview size limit"));
         }
-        entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos });
+        entries.push(BibEntry { entry_type, key, fields, start_line, end_line: parser.line, start, end: parser.pos, key_end });
     }
     Ok(entries)
 }
@@ -741,7 +755,7 @@ impl Parser<'_> {
             return Err(format!("@string `{name}` is missing `=`"));
         }
         self.skip_space();
-        let Some(value) = self.parse_value() else { return Err(format!("@string `{name}` has no value")) };
+        let Some((value, _)) = self.parse_value() else { return Err(format!("@string `{name}` has no value")) };
         self.skip_space();
         if self.peek() == Some(',') {
             self.bump();
@@ -789,8 +803,9 @@ impl Parser<'_> {
         None
     }
 
-    fn parse_value(&mut self) -> Option<String> {
+    fn parse_value(&mut self) -> Option<(String, usize)> {
         let mut parts = Vec::new();
+        let value_end;
         loop {
             self.skip_space();
             let part = match self.peek()? {
@@ -807,14 +822,16 @@ impl Parser<'_> {
                 _ => return None,
             };
             parts.push(part);
+            let part_end = self.pos;
             self.skip_space();
             if self.peek() == Some('#') {
                 self.bump();
                 continue;
             }
+            value_end = part_end;
             break;
         }
-        Some(parts.join(""))
+        Some((parts.join(""), value_end))
     }
 
     fn read_braced(&mut self) -> Option<String> {
