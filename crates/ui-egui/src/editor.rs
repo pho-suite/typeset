@@ -1497,6 +1497,10 @@ impl PhoTypesetApp {
             let key = issue["key"].as_str().unwrap_or_default();
             let message = match issue["kind"].as_str() {
                 Some("citation") => i18n::tf("Citation {key} is not in the bibliography", &[("key", key)]),
+                Some("bibliography-check-incomplete") => i18n::t(
+                    "Bibliography check incomplete. Missing and duplicate-key findings are withheld; refresh the project or resolve invalid, conflicting or oversized files or pending drafts.",
+                )
+                .to_owned(),
                 Some("citation-direct-resource") => {
                     i18n::tf("Citation key {key} is not found in directly declared bibliography files (advisory)", &[("key", key)])
                 }

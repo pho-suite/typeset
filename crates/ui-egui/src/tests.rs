@@ -2109,6 +2109,41 @@ fn submission_check_latex_image_advisories_use_exact_path_and_filename_line() {
 }
 
 #[test]
+fn submission_check_incomplete_bibliography_is_localized_without_fake_source_location() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\cite{unknown}\\ref{missing}\n";
+    let malformed = "@book{bad,title={";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), malformed).unwrap();
+    for (lang, expected) in [
+        (
+            "en",
+            "Bibliography check incomplete. Missing and duplicate-key findings are withheld; refresh the project or resolve invalid, conflicting or oversized files or pending drafts.",
+        ),
+        (
+            "vi",
+            "Kiểm tra tài liệu tham khảo chưa hoàn tất. Tạm không báo khóa thiếu hoặc trùng; hãy làm mới dự án hoặc xử lý tệp không hợp lệ, xung đột, quá lớn hay bản nháp đang chờ.",
+        ),
+    ] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let row = issues.iter().find(|issue| issue.message == expected).unwrap();
+        assert!(row.file.is_none());
+        assert_eq!(row.line, 0);
+        assert_eq!(row.origin, dialogs::PreflightIssueOrigin::Source);
+        assert!(issues.iter().any(|issue| issue.message == i18n::tf("Reference {key} has no label", &[("key", "missing")])));
+        assert!(!issues.iter().any(|issue| issue.message == i18n::tf("Citation {key} is not in the bibliography", &[("key", "unknown")])));
+    }
+    assert!(i18n::set_language("en"));
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(root.path().join("refs.bib")).unwrap(), malformed);
+}
+
+#[test]
 fn submission_check_direct_bibliography_advisory_is_localized_and_source_line_exact() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");
