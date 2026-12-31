@@ -591,6 +591,18 @@ impl PhoTypesetApp {
         }
     }
 
+    pub(crate) fn open_section_word_count(&mut self) {
+        match self.session.execute("document.sections", &serde_json::json!({})) {
+            Ok(value) => match serde_json::from_value::<pho_typeset_engine::LatexSectionReport>(value) {
+                Ok(report) => {
+                    self.dialogs.open(dialogs::AppDialog::SectionWordCount { report });
+                }
+                Err(_) => self.notify_error(i18n::t("Could not calculate section source count.")),
+            },
+            Err(_) => self.notify_error(i18n::t("Could not calculate section source count.")),
+        }
+    }
+
     pub(crate) fn open_rename_project(&mut self, title: String) {
         let Some(id) = self.project_record_id() else { return };
         self.dialogs.open(dialogs::AppDialog::RenameProject { id, title, focus: true });
@@ -1578,7 +1590,10 @@ impl PhoTypesetApp {
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Setup(action)) => self.apply_setup(action),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenProjectWordCount) => self.open_project_word_count(),
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenFileWordCount) => self.open_word_count(),
+            pho_ui::dialog::DialogResult::Ok(
+                dialogs::AppDialogResult::OpenFileWordCount | dialogs::AppDialogResult::OpenFileWordCountFromSections,
+            ) => self.open_word_count(),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenSectionWordCount) => self.open_section_word_count(),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Settings(prefs)) => {
                 self.apply_settings(ctx, *prefs);
             }

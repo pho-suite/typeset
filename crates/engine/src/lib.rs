@@ -72,6 +72,7 @@ mod word_count;
 pub use project_word_count::{
     ProjectSourceCounts, ProjectWordCount, ProjectWordCountFile, ProjectWordCountLimits, ProjectWordCountNotice, ProjectWordCountReason,
 };
+pub use word_count::{LatexSectionReport, SectionSourceCounts, SectionSourceKind, SectionSourceRow};
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
@@ -4447,6 +4448,14 @@ impl Session {
                 let document = self.active_document().ok_or(EngineError::NoProject)?;
                 Ok(text_stats(&document.text, FileKind::from_path(&document.path)))
             }
+            "document.sections" => {
+                let document = self.active_document().ok_or(EngineError::NoProject)?;
+                if FileKind::from_path(&document.path) != FileKind::Tex {
+                    return Err(EngineError::Io("Section source count requires a LaTeX active file".into()));
+                }
+                serde_json::to_value(word_count::latex_section_report(&document.text, document.relative.clone()))
+                    .map_err(|_| EngineError::Io("Could not serialize section source count".into()))
+            }
             "project.stats" => {
                 serde_json::to_value(self.project_word_count()?).map_err(|_| EngineError::Io("Could not serialize project source count".into()))
             }
@@ -5645,6 +5654,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("history.label", "Label a History Snapshot"),
         ("history.restore", "Restore History Snapshot"),
         ("document.stats", "Word Count"),
+        ("document.sections", "Section Source Word Count"),
         ("project.stats", "Project Source Word Count"),
         ("project.outline", "Project Outline"),
         ("editor.definition", "Go to Definition"),
@@ -9698,6 +9708,41 @@ fake = title $z$
         assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 11);
         assert!(session.active_document().unwrap().dirty);
         assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+
+    #[test]
+    fn document_sections_uses_live_latex_and_matches_document_totals_without_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = r"Intro prose. $x$
+\section{First heading}
+Alpha beta gamma. $$display$$
+\subsection[short]{Nested title}
+Delta epsilon. \cite{hidden}
+\section*{Final}
+Last. \(y\)
+";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        assert!(session.execute("document.sections", &json!({})).is_err());
+        session.open_project(root.path()).unwrap();
+        let stats_before = session.execute("document.stats", &json!({})).unwrap();
+        let mut report: LatexSectionReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.file, "main.tex");
+        assert_eq!(report.totals, SectionSourceCounts { words: 13, headers: 3, math_inline: 2, math_display: 1 });
+        assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap(), stats_before);
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        report = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.totals.words, 16);
+        assert_eq!(report.sections.last().unwrap().counts.words, 5);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 16);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        let typst = tempfile::tempdir().unwrap();
+        fs::write(typst.path().join("main.typ"), "= Heading").unwrap();
+        let mut typst_session = Session::new();
+        typst_session.open_project(typst.path()).unwrap();
+        assert!(typst_session.execute("document.sections", &json!({})).is_err());
     }
 
     #[test]

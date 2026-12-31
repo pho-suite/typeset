@@ -529,6 +529,18 @@
 	Saved {count} files to {path}	Đã lưu {count} tệp vào {path}
 	Total words	Tổng số từ
 	Word count	Đếm từ
+	Up to {rows} heading details; titles shortened to {chars} characters. Remaining headings are aggregated.	Tối đa {rows} chi tiết tiêu đề; tên rút gọn còn {chars} ký tự. Các tiêu đề còn lại được tính gộp.
+	Lines {start}–{end}	Dòng {start}–{end}
+	Empty source range	Vùng nguồn rỗng
+	Level {level}: {title}	Cấp {level}: {title}
+	Remaining {count} headings	{count} tiêu đề còn lại
+	Before first heading	Trước tiêu đề đầu tiên
+	{words} words, {headers} headers, {inline} inline math, {display} display math	{words} từ, {headers} tiêu đề, {inline} toán trong dòng, {display} toán khối
+	Total source count	Tổng số liệu nguồn
+	In {file}; flat literal sections, heading words included; no macro or cross-file expansion.	Trong {file}; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không khai triển macro hay liên tệp.
+	Could not calculate section source count.	Không thể đếm từ nguồn theo mục.
+	Section source count	Đếm từ theo mục
+	Sections…	Các mục…
 	Limits: 256 source files, 16 MiB, 4096 include records; up to 128 notice details.	Giới hạn: 256 tệp nguồn, 16 MiB, 4096 liên kết; tối đa 128 chi tiết thông báo.
 	{count} additional notices not listed	{count} thông báo khác không liệt kê
 	Partial count: a processing limit was reached.	Số liệu chưa đầy đủ: đã đạt giới hạn xử lý.
