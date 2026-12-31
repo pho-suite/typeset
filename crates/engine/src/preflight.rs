@@ -444,6 +444,25 @@ pub(crate) fn latex_label_locations(text: &str) -> Vec<LabelLocation> {
     label_lines(text, found)
 }
 
+/// Up to two exact positions for a particular supported literal label. The
+/// second is enough to prove ambiguity. Columns count source characters (not
+/// UTF-8 bytes), at the actual key even when an argument spans lines.
+pub(crate) fn latex_label_definition_locations(text: &str, key: &str) -> Vec<(u32, u32)> {
+    let mut found = Vec::new();
+    latex_label_offsets(text, 0, true, &mut found);
+    found
+        .into_iter()
+        .filter(|(_, label)| label == key)
+        .take(2)
+        .map(|(offset, _)| {
+            let before = &text[..offset];
+            let line = before.bytes().filter(|&byte| byte == b'\n').count() as u32 + 1;
+            let column = before.rsplit('\n').next().unwrap_or_default().chars().count() as u32 + 1;
+            (line, column)
+        })
+        .collect()
+}
+
 /// Typst v0.15.1's literal label grammar uses Unicode identifier
 /// continuation (including combining marks), underscore/hyphen, plus
 /// interior colon/dot. The opener requires an identifier-continuation

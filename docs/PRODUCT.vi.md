@@ -85,6 +85,11 @@ Chèn trích dẫn LaTeX chỉ dùng với tệp TeX đang mở đã kiểm tra.
 nguồn/vị trí con trỏ, phiên bản và định danh tệp/phiên mở; đích cũ hoặc khóa tham khảo
 không hợp lệ, thiếu hay trùng bị từ chối (128 đường dẫn bibliography đã kiểm tra / tổng 16 MiB văn bản; chấp nhận macro chuẩn và trường phụ thuộc mà không đánh giá). Không xóa văn bản đang chọn; con trỏ tiến sau
 trích dẫn tường minh vừa chèn; không ghi đĩa.
+Với tham chiếu nhãn LaTeX tường minh được hỗ trợ, Go to Definition (F12) đến đúng
+khóa tường minh duy nhất trong nguồn TeX đã kiểm tra, kể cả định nghĩa nhiều dòng và
+bộ đệm chưa lưu. Chú thích, verbatim và thân macro ẩn không cung cấp định nghĩa;
+nguồn trùng, không đọc được, vượt giới hạn (512 nguồn / 64 MiB văn bản), xung đột,
+danh sách nguồn thay đổi hoặc bản nháp chưa khôi phục đều không có đích. Trích dẫn LaTeX còn thiếu không chuyển nhầm sang nhãn tài liệu.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân

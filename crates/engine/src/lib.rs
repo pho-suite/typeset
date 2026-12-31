@@ -931,8 +931,16 @@ impl Session {
     }
 
     pub fn definition(&mut self, cursor: usize) -> Result<Value> {
+        // Explicit LaTeX label/citation keys have separate namespaces. A
+        // missing or ambiguous checked label must not be replaced with a
+        // stale provider guess. Other macro/Typst routes retain their fallback.
+        let explicit_latex_key = self.active_document().is_some_and(|document| {
+            FileKind::from_path(&document.path) == FileKind::Tex
+                && nav::target(&document.text, cursor, FileKind::Tex)
+                    .is_some_and(|target| matches!(target.kind, nav::TargetKind::Label | nav::TargetKind::Citation))
+        });
         let local = self.local_definition(cursor)?;
-        if !local["path"].is_null() {
+        if !local["path"].is_null() || explicit_latex_key {
             return Ok(local);
         }
         match self.provider_definition(cursor) {
@@ -947,9 +955,15 @@ impl Session {
         let Some(target) = nav::target(&document.text, cursor, kind) else {
             return Ok(json!({ "path": null }));
         };
+        if kind == FileKind::Tex && target.kind == nav::TargetKind::Label {
+            return Ok(self.checked_latex_label_definition(&target.key).unwrap_or_else(|| json!({ "path": null })));
+        }
         let citation = matches!(target.kind, nav::TargetKind::Citation | nav::TargetKind::CitationOrLabel);
         if citation && let Some((file, entry)) = self.bibliography.find(&target.key) {
             return Ok(json!({ "path": file.path, "line": entry.start_line, "column": 1, "key": target.key, "kind": "citation" }));
+        }
+        if kind == FileKind::Tex && target.kind == nav::TargetKind::Citation {
+            return Ok(json!({ "path": null }));
         }
         if target.kind == nav::TargetKind::File {
             let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
@@ -984,6 +998,83 @@ impl Session {
             }
         }
         Ok(json!({ "path": null }))
+    }
+
+    /// Read the checked TeX inventory through the pinned root; the active
+    /// and other open buffers supply their unsaved text only when their
+    /// checked original still matches disk. Refuse partial/ambiguous results.
+    fn checked_latex_label_definition(&self, key: &str) -> Option<Value> {
+        const MAX_SOURCES: usize = 512;
+        if self.pending_recovery_count() > 0 {
+            return None;
+        }
+        let project = self.project.as_ref()?;
+        let root_pin = self.review_root_pin.as_ref()?;
+        let root = search::pinned_root(project, root_pin).ok()?;
+        let active = self.active_document()?;
+        let inventory = |project: &Project| -> Option<Vec<PathBuf>> {
+            let mut paths = Vec::new();
+            for file in project.files().iter().filter(|file| file.kind == FileKind::Tex) {
+                let relative = Path::new(&file.relative);
+                if paths.len() >= MAX_SOURCES
+                    || relative.as_os_str().is_empty()
+                    || !relative.components().all(|part| matches!(part, std::path::Component::Normal(_)))
+                    || project.root().join(relative) != file.path
+                {
+                    return None;
+                }
+                paths.push(file.path.clone());
+            }
+            paths.sort_unstable();
+            (!paths.windows(2).any(|pair| pair[0] == pair[1])).then_some(paths)
+        };
+        let accepted = inventory(project)?;
+        if !accepted.contains(&active.path) {
+            return None;
+        }
+        // Refresh only a clone's bounded metadata inventory; never silently
+        // adopt an added/removed path or claim uniqueness from a stale index.
+        let mut fresh = project.clone();
+        fresh.refresh_files().ok()?;
+        root.verify_file_identity(root_pin).ok()?;
+        if inventory(&fresh)? != accepted {
+            return None;
+        }
+        let mut remaining = search::MAX_BYTES;
+        let mut location = None;
+        for path in &accepted {
+            let relative = path.strip_prefix(project.root()).ok()?;
+            let disk = search::read_source(&root, relative, &mut remaining).ok()??;
+            let mut documents = self.documents.iter().filter(|document| document.path == *path);
+            let document = documents.next();
+            if documents.next().is_some() {
+                return None;
+            }
+            let text = if let Some(document) = document {
+                if document.original != disk
+                    || (!document.dirty && document.text != document.original)
+                    || document.text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES
+                {
+                    return None;
+                }
+                remaining = remaining.checked_sub(document.text.len())?;
+                document.text.as_str()
+            } else {
+                disk.as_str()
+            };
+            for (line, column) in preflight::latex_label_definition_locations(text, key) {
+                if location.is_some() {
+                    return None;
+                }
+                location = Some(json!({ "path": path, "line": line, "column": column, "key": key, "kind": "label" }));
+            }
+        }
+        fresh.refresh_files().ok()?;
+        root.verify_file_identity(root_pin).ok()?;
+        if inventory(&fresh)? != accepted {
+            return None;
+        }
+        location
     }
 
     fn project_file(&self, relative: &str, new: bool) -> Result<PathBuf> {
@@ -9032,6 +9123,127 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn latex_definition_uses_unique_literal_checked_live_label_location() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let actual = root.path().join("z-actual.tex");
+        let commented = root.path().join("a-comment.tex");
+        let main_text = "\\ref{sec:real} \\cite{sec:real}\n";
+        let actual_text = "\\section{Actual}\n\\label{\n  sec:real}\n";
+        fs::write(&main, main_text).unwrap();
+        fs::write(&commented, "% \\label{sec:real}\n\\begin{verbatim}\n\\label{sec:real}\n\\end{verbatim}\n").unwrap();
+        fs::write(&actual, actual_text).unwrap();
+        fs::write(root.path().join("unrelated.typ"), "<sec:real>").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        let cursor = main_text.find("sec:real").unwrap() + 2;
+        let location = session.definition(cursor).unwrap();
+        assert_eq!(location["path"], actual.to_str().unwrap());
+        assert_eq!(location["line"], 3);
+        assert_eq!(location["column"], 3);
+        session.open_file(&actual).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"% edited\n"})).unwrap();
+        session.open_file(&main).unwrap();
+        let location = session.definition(cursor).unwrap();
+        assert_eq!(location["path"], actual.to_str().unwrap());
+        assert_eq!(location["line"], 4);
+        assert_eq!(location["column"], 3);
+        let cite_cursor = main_text.rfind("sec:real").unwrap() + 2;
+        assert!(session.definition(cite_cursor).unwrap()["path"].is_null());
+        session.open_file(&commented).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\label{sec:real}\n"})).unwrap();
+        session.open_file(&main).unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(fs::read_to_string(&actual).unwrap(), actual_text);
+        assert_eq!(fs::read_to_string(&main).unwrap(), main_text);
+    }
+
+    #[test]
+    fn latex_definition_refuses_stale_inventory_and_unresolved_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let actual = root.path().join("actual.tex");
+        let chapter = root.path().join("chapter.tex");
+        let extra = root.path().join("extra.tex");
+        let source = "\\ref{key}\n";
+        let definition = "\\label{key}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&actual, definition).unwrap();
+        fs::write(&chapter, "Other").unwrap();
+        let cursor = source.find("key").unwrap() + 1;
+        {
+            let mut first = Session::with_recovery(storage.path().to_path_buf());
+            first.open_project(root.path()).unwrap();
+            first.open_file(&main).unwrap();
+            assert_eq!(first.definition(cursor).unwrap()["path"], actual.to_str().unwrap());
+            fs::write(&extra, definition).unwrap();
+            assert!(first.definition(cursor).unwrap()["path"].is_null());
+            assert_eq!(first.documents().len(), 1);
+            fs::remove_file(&extra).unwrap();
+            assert_eq!(first.definition(cursor).unwrap()["path"], actual.to_str().unwrap());
+            first.open_file(&chapter).unwrap();
+            first.execute("file.insert", &json!({"offset":0,"text":definition})).unwrap();
+            first.checkpoint_recovery().unwrap();
+        }
+        let mut session = Session::with_recovery(storage.path().to_path_buf());
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert!(session.has_pending_draft(&chapter));
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert_eq!(session.documents().len(), 1);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), "Other");
+        session.execute("recovery.restore", &json!({})).unwrap();
+        assert!(session.documents().iter().any(|doc| doc.path == chapter && doc.dirty && doc.text == format!("{definition}Other")));
+        session.open_file(&main).unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&actual).unwrap(), definition);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn latex_definition_refuses_unreadable_checked_inventory_and_conflicting_open_source() {
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let actual = root.path().join("actual.tex");
+        let other = root.path().join("other.tex");
+        let source = "\\ref{key}\n";
+        let original = "Việt \\label{key}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&actual, original).unwrap();
+        fs::write(&other, "Other").unwrap();
+        let external_source = external.path().join("outside.tex");
+        fs::write(&external_source, "\\label{key}").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        let cursor = source.find("key").unwrap() + 1;
+        let position = session.definition(cursor).unwrap();
+        assert_eq!(position["path"], actual.to_str().unwrap());
+        assert_eq!(position["column"], "Việt \\label{".chars().count() + 1);
+        fs::remove_file(&other).unwrap();
+        std::os::unix::fs::symlink(&external_source, &other).unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(session.documents().len(), 1);
+        fs::remove_file(&other).unwrap();
+        fs::write(&other, "Other").unwrap();
+        session.open_file(&actual).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"% live\n"})).unwrap();
+        fs::write(&actual, "External change").unwrap();
+        session.open_file(&main).unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(fs::read_to_string(&actual).unwrap(), "External change");
+        assert_eq!(fs::read_to_string(&external_source).unwrap(), "\\label{key}");
     }
 
     #[test]
