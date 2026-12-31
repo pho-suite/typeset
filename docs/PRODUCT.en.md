@@ -72,13 +72,20 @@ and direct nesting in known prose wrappers. Diagnostics point to the actual key 
 comments, escaped control symbols, hidden math/verbatim, wildcard `\nocite{*}`, configuration
 commands and unsupported macro bodies do not supply literal citation keys. Argument scan is
 bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complete TeX parser,
-or proof of submission readiness. Figure scanning, Typst checks and the separate citation
+or proof of submission readiness. Figure scanning and the separate citation
 rename preview/write scope remain unchanged.
 Submission Check also tracks supported literal label definitions separately for LaTeX and
 Typst; comments/verbatim/raw text and Typst code label values do not establish a label,
 while supported LaTeX display/environment labels remain eligible. Every repeated literal definition is an
 advisory at its source line, not a proven compiler duplicate (alternative documents or
 conditional execution may differ). The global completion/hover/write index is unchanged.
+Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
+string, and `#ref(<key>)` are checked at the actual key line. Citations require a
+bibliography key; normal refs may target either a bibliography key or a document
+label; an explicit literal `form: "page"` requires a document label. The existing
+`@key` behavior is unchanged. Read-only citation usage includes possible normal
+refs/cites but not explicit page-only refs. Computed arguments, unknown code,
+nested calls and set/show rule evaluation remain out of scope.
 
 ## 4. Not there yet (possible later)
 

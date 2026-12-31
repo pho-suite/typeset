@@ -417,8 +417,8 @@ pub(crate) fn latex_label_locations(text: &str) -> Vec<LabelLocation> {
     label_lines(text, found)
 }
 
-/// Return the end of an opaque Typst lexical span. This is used only by
-/// the new definition scan; the existing citation scanner is unchanged.
+/// Return the end of an opaque Typst lexical span. Shared by the
+/// conservative definition and explicit literal-use scans.
 fn typst_label_hidden_end(bytes: &[u8], start: usize) -> Option<usize> {
     let mut index = start;
     match *bytes.get(index)? {
@@ -496,7 +496,14 @@ fn typst_close(open: u8) -> Option<u8> {
 /// and opaque spans. An unmatched or overly deep group has no trustworthy
 /// following markup boundary, so the remaining region is not interpreted.
 fn typst_code_group_end(bytes: &[u8], start: usize) -> usize {
-    let Some(close) = bytes.get(start).and_then(|&byte| typst_close(byte)) else { return start + 1 };
+    if bytes.get(start).and_then(|&byte| typst_close(byte)).is_none() {
+        return start + 1;
+    }
+    typst_checked_group_end(bytes, start).unwrap_or(bytes.len())
+}
+
+fn typst_checked_group_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let close = bytes.get(start).and_then(|&byte| typst_close(byte))?;
     let mut closes = vec![close];
     let mut index = start + 1;
     while index < bytes.len() {
@@ -512,20 +519,20 @@ fn typst_code_group_end(bytes: &[u8], start: usize) -> usize {
         let opening = if content { (byte == b'[').then_some(b']') } else { typst_close(byte) };
         if let Some(close) = opening {
             if closes.len() >= MAX_LITERAL_GROUP_DEPTH {
-                return bytes.len();
+                return None;
             }
             closes.push(close);
         } else if (content && byte == b']') || (!content && matches!(byte, b')' | b']' | b'}')) {
             if closes.pop() != Some(byte) {
-                return bytes.len();
+                return None;
             }
             if closes.is_empty() {
-                return index + 1;
+                return Some(index + 1);
             }
         }
         index += 1;
     }
-    bytes.len()
+    None
 }
 
 /// Skip a clear #code expression rather than interpreting label values in
@@ -608,6 +615,193 @@ pub(crate) fn typst_label_locations(text: &str) -> Vec<LabelLocation> {
         }
     }
     label_lines(text, found)
+}
+
+/// Explicit literal Typst calls have different reference semantics:
+/// cite always targets the bibliography; ref's normal form (like @key)
+/// can resolve through either the document or bibliography; page refers
+/// only to a document label. This is not a Typst evaluator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TypstUseKind {
+    Cite,
+    Reference,
+    PageReference,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct TypstLiteralUse {
+    pub line: u32,
+    pub key: String,
+    pub kind: TypstUseKind,
+}
+
+/// Whitespace and comments are legal between literal call arguments. Do
+/// not skip strings/raw text or escaped tokens as though they were trivia.
+fn typst_skip_trivia(bytes: &[u8], mut index: usize) -> usize {
+    loop {
+        while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+            index += 1;
+        }
+        if bytes.get(index..index.saturating_add(2)).is_some_and(|pair| matches!(pair, b"//" | b"/*")) {
+            index = typst_label_hidden_end(bytes, index).unwrap_or(index);
+        } else {
+            return index;
+        }
+    }
+}
+
+/// Only a literal angle label, not an expression containing one.
+fn typst_literal_angle(text: &str, bytes: &[u8], index: usize) -> Option<(usize, usize)> {
+    if bytes.get(index) != Some(&b'<') {
+        return None;
+    }
+    let start = index + 1;
+    let mut end = start;
+    while end < bytes.len() && !matches!(bytes[end], b'<' | b'>' | b'\n' | b'\r') {
+        end += 1;
+    }
+    if bytes.get(end) != Some(&b'>') {
+        return None;
+    }
+    let key = &text[start..end];
+    if key.is_empty() || !key.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Typst documents cite(label("a/b")) for bibliography keys that angle
+/// syntax cannot express. Accept only unescaped, plain literal strings;
+/// do not interpret computed/escaped values or dynamic label definitions.
+fn typst_plain_string(text: &str, bytes: &[u8], index: usize) -> Option<(usize, usize)> {
+    if bytes.get(index) != Some(&b'"') {
+        return None;
+    }
+    let start = index + 1;
+    let mut end = start;
+    while end < bytes.len() && !matches!(bytes[end], b'"' | b'\\' | b'\n' | b'\r') {
+        end += 1;
+    }
+    if bytes.get(end) != Some(&b'"') || start == end || text[start..end].chars().any(char::is_control) {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Recognize the page form only when its top-level named argument is
+/// exactly a single literal "page". Unknown/dynamic forms and set/show
+/// rules retain conservative normal-reference ambiguity.
+fn typst_literal_page_form(text: &str, bytes: &[u8], mut cursor: usize) -> bool {
+    let mut page = false;
+    let mut form_seen = false;
+    while cursor < bytes.len() {
+        cursor = typst_skip_trivia(bytes, cursor);
+        if cursor == bytes.len() {
+            break;
+        }
+        if bytes[cursor] != b',' {
+            return false;
+        }
+        cursor = typst_skip_trivia(bytes, cursor + 1);
+        let start = cursor;
+        // The next comma outside nested arguments/content ends this option.
+        while cursor < bytes.len() && bytes[cursor] != b',' {
+            if let Some(end) = typst_label_hidden_end(bytes, cursor) {
+                cursor = end;
+            } else if typst_close(bytes[cursor]).is_some() {
+                let Some(end) = typst_checked_group_end(bytes, cursor) else { return false };
+                cursor = end;
+            } else {
+                cursor += 1;
+            }
+        }
+        let option = &bytes[..cursor];
+        if option.get(start..).is_some_and(|arg| arg.starts_with(b"..")) {
+            // A dynamic spread may supply form; do not infer page-only semantics.
+            return false;
+        }
+        if option.get(start..start.saturating_add(4)) == Some(b"form") {
+            let colon = typst_skip_trivia(option, start + 4);
+            if option.get(colon) == Some(&b':') {
+                if form_seen {
+                    return false;
+                }
+                form_seen = true;
+                let value = typst_skip_trivia(option, colon + 1);
+                page = typst_plain_string(text, option, value)
+                    .is_some_and(|(start, end)| &text[start..end] == "page" && typst_skip_trivia(option, end + 1) == option.len());
+            }
+        }
+    }
+    page
+}
+
+fn typst_explicit_call(text: &str, hash: usize) -> Option<(usize, String, TypstUseKind)> {
+    let bytes = text.as_bytes();
+    let (open, citation) = if text[hash..].starts_with("#cite(") {
+        (hash + 5, true)
+    } else if text[hash..].starts_with("#ref(") {
+        (hash + 4, false)
+    } else {
+        return None;
+    };
+    // Keep argument parsing bounded even in malformed active buffers.
+    let limit = bytes.len().min(open.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let end = typst_checked_group_end(&bytes[..limit], open)?;
+    let args = &bytes[..end - 1];
+    let first = typst_skip_trivia(args, open + 1);
+    let (key_start, key_end, after) = if let Some((start, end)) = typst_literal_angle(text, args, first) {
+        (start, end, end + 1)
+    } else if citation && args.get(first..first.saturating_add(6)) == Some(b"label(") {
+        let label_open = first + 5;
+        let label_end = typst_checked_group_end(args, label_open)?;
+        let label_args = &args[..label_end - 1];
+        let start = typst_skip_trivia(label_args, label_open + 1);
+        let (key_start, key_end) = typst_plain_string(text, label_args, start)?;
+        if typst_skip_trivia(label_args, key_end + 1) != label_args.len() {
+            return None;
+        }
+        (key_start, key_end, label_end)
+    } else {
+        return None;
+    };
+    let after = typst_skip_trivia(args, after);
+    if after != args.len() && args.get(after) != Some(&b',') {
+        // E.g. <name> + a dynamic expression is not a literal argument.
+        return None;
+    }
+    let kind = if citation {
+        TypstUseKind::Cite
+    } else if typst_literal_page_form(text, args, after) {
+        TypstUseKind::PageReference
+    } else {
+        TypstUseKind::Reference
+    };
+    Some((key_start, text[key_start..key_end].to_owned(), kind))
+}
+
+/// Direct literal #cite/#ref calls in supported markup. Opaque spans
+/// and unknown code expressions/definitions are not interpreted; the
+/// existing @key scanner remains separate and unchanged.
+pub(crate) fn typst_explicit_uses(text: &str) -> Vec<TypstLiteralUse> {
+    let bytes = text.as_bytes();
+    let line_starts: Vec<_> =
+        std::iter::once(0).chain(bytes.iter().enumerate().filter_map(|(index, &byte)| (byte == b'\n').then_some(index + 1))).collect();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if let Some(end) = typst_label_hidden_end(bytes, index) {
+            index = end;
+        } else if bytes[index] == b'#' {
+            if let Some((offset, key, kind)) = typst_explicit_call(text, index) {
+                found.push(TypstLiteralUse { line: line_starts.partition_point(|&start| start <= offset) as u32, key, kind });
+            }
+            index = typst_label_code_end(text, index);
+        } else {
+            index += 1;
+        }
+    }
+    found
 }
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
@@ -1098,6 +1292,67 @@ mod tests {
         assert!(issues.iter().any(|(_, rule, message)| *rule == "wordy" && message.contains("in order to")));
         assert!(issues.iter().any(|(_, rule, _)| *rule == "alot"));
         assert!(issues.iter().any(|(_, rule, _)| *rule == "space-punctuation"));
+    }
+
+    #[test]
+    fn typst_explicit_uses_keep_literal_keys_exact_lines_and_documented_forms() {
+        use TypstUseKind::{Cite, PageReference, Reference};
+        let text = r##"#cite(<paper>)
+#ref(<bibliography-or-label>)
+#ref(<bib-is-not-page>, supplement: [literal (form: "normal" text, more], form: "page")
+#cite(
+    /* note */ <thiếu>,
+    form: "prose",
+)
+#cite(label("DBLP:books/lib/Key"))
+#ref(<unknown-form>, form: name)
+#ref(<not-page>, supplement: [form: "page"], form: "normal")
+#ref(<not-strict>, ..options, form: "page")
+#ref(<duplicate-form>, form: "page", form: "normal")
+#ref(<true-page>, supplement: [x, y], form: /* here */ "page",)
+#cite(<a.b:c-d_1>)"##;
+        let expected = [
+            (1, "paper", Cite),
+            (2, "bibliography-or-label", Reference),
+            (3, "bib-is-not-page", PageReference),
+            (5, "thiếu", Cite),
+            (8, "DBLP:books/lib/Key", Cite),
+            (9, "unknown-form", Reference),
+            (10, "not-page", Reference),
+            (11, "not-strict", Reference),
+            (12, "duplicate-form", Reference),
+            (13, "true-page", PageReference),
+            (14, "a.b:c-d_1", Cite),
+        ];
+        let found = typst_explicit_uses(text);
+        assert_eq!(found, expected.into_iter().map(|(line, key, kind)| TypstLiteralUse { line, key: key.into(), kind }).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn typst_explicit_uses_ignore_hidden_values_unknown_code_and_dynamic_keys() {
+        let text = r##"// #cite(<comment>)
+/* outer /* #ref(<nested>) */ #cite(<comment>) */
+`#cite(<raw>)`
+"#ref(<string>)"
+\#cite(<escaped>)
+#let source = <value>
+#let unused = [#cite(<definition>)]
+#emph[#ref(<unsupported-nested>)]
+#custom(<other>)
+#cite(<dynamic> + key)
+#cite(get-key())
+#ref(label("computed-definition"))
+#cite(label("escaped\\key"))
+#cite(label("key") + suffix)
+#cite(<bad key>)
+#cite(<valid>)
+"##;
+        assert_eq!(typst_explicit_uses(text), vec![TypstLiteralUse { line: 16, key: "valid".into(), kind: TypstUseKind::Cite }]);
+        let huge = format!("#cite(<{}>)\n#ref(<after>)", "x".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1));
+        assert_eq!(typst_explicit_uses(&huge), vec![TypstLiteralUse { line: 2, key: "after".into(), kind: TypstUseKind::Reference }]);
+        assert!(typst_explicit_uses("#cite(<unclosed>").is_empty());
+        assert!(typst_explicit_uses("#ref(<bad>, form: [})").is_empty());
+        assert!(typst_explicit_uses(&format!("#cite(<deep>, supplement: {})", "(".repeat(MAX_LITERAL_GROUP_DEPTH + 1))).is_empty());
     }
 
     #[test]

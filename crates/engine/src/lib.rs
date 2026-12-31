@@ -2294,6 +2294,18 @@ impl Session {
                         issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                     }
                 }
+                for usage in preflight::typst_explicit_uses(text) {
+                    let key = usage.key;
+                    let kind = match usage.kind {
+                        preflight::TypstUseKind::Cite if !bibliography_keys.contains(&key) => "citation",
+                        preflight::TypstUseKind::PageReference if !typst_labels.contains_key(&key) => "reference",
+                        preflight::TypstUseKind::Reference if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) => {
+                            "typst-reference"
+                        }
+                        _ => continue,
+                    };
+                    issues.push(json!({"kind":kind,"file":relative,"line":usage.line,"key":key}));
+                }
             } else {
                 for finding in preflight::findings(text) {
                     match finding {
@@ -5244,13 +5256,21 @@ fn latex_image_exists(root: &Path, path: &str) -> bool {
 }
 
 fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
-    for finding in preflight::findings(text) {
-        if let preflight::Finding::Citation { key, .. } = finding {
-            *counts.entry(key).or_default() += 1;
-        }
-    }
     if matches!(kind, FileKind::Typst) {
         for key in preflight::typst_citations(text) {
+            *counts.entry(key).or_default() += 1;
+        }
+        for usage in preflight::typst_explicit_uses(text) {
+            // Normal ref and @ can resolve against the bibliography; page
+            // references cannot. Counts remain possible literal uses.
+            if usage.kind != preflight::TypstUseKind::PageReference {
+                *counts.entry(usage.key).or_default() += 1;
+            }
+        }
+        return;
+    }
+    for finding in preflight::findings(text) {
+        if let preflight::Finding::Citation { key, .. } = finding {
             *counts.entry(key).or_default() += 1;
         }
     }
@@ -8330,6 +8350,72 @@ mod tests {
         let images = result["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "image").collect::<Vec<_>>();
         assert_eq!(images.len(), 1, "{result}");
         assert_eq!(images[0]["key"], "missing");
+    }
+
+    #[test]
+    fn typst_literal_cite_ref_and_page_use_correct_sources_and_live_usage() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r##"= Heading <known-label>
+#cite(<missing-paper>)
+#ref(<missing-label>)
+#cite(<known-paper>)
+#ref(<known-label>)
+#cite(<known-label>)
+#ref(<known-paper>)
+#ref(<known-paper>, form: "page")
+#cite(label("DBLP:books/lib/Key"))
+#cite(
+  <thiếu>,
+  form: "prose",
+)
+#ref(<known-label>, form: "page")
+#ref(<known-paper>, supplement: [form: "page"])
+`\cite{not-latex}`
+#bibliography("refs.bib")
+"##;
+        let bib = root.path().join("refs.bib");
+        let bibliography = "@article{known-paper,title={Known}}\n@article{DBLP:books/lib/Key,title={Known Key}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, bibliography).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session
+            .execute("file.insert", &json!({"offset":source.chars().count(),"text":"#cite(<live-missing>)\n#ref(<live-page>, form: \"page\")\n"}))
+            .unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("citation" | "reference" | "typst-reference")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap())
+            })
+            .collect();
+        assert_eq!(
+            observed,
+            vec![
+                ("citation", "main.typ", "missing-paper", 2),
+                ("typst-reference", "main.typ", "missing-label", 3),
+                ("citation", "main.typ", "known-label", 6),
+                ("reference", "main.typ", "known-paper", 8),
+                ("citation", "main.typ", "thiếu", 11),
+                ("citation", "main.typ", "live-missing", 18),
+                ("reference", "main.typ", "live-page", 19),
+            ]
+        );
+        let usage = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(
+            usage["counts"],
+            json!({
+                "missing-paper":1,"missing-label":1,"known-paper":3,"known-label":2,
+                "DBLP:books/lib/Key":1,"thiếu":1,"live-missing":1
+            })
+        );
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bibliography);
     }
 
     #[test]

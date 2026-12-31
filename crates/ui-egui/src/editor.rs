@@ -1496,6 +1496,7 @@ impl PhoTypesetApp {
             let message = match issue["kind"].as_str() {
                 Some("citation") => i18n::tf("Citation {key} is not in the bibliography", &[("key", key)]),
                 Some("reference") => i18n::tf("Reference {key} has no label", &[("key", key)]),
+                Some("typst-reference") => i18n::tf("Reference {key} has no label or bibliography entry", &[("key", key)]),
                 Some("duplicate-label") => i18n::tf("Literal label {key} appears more than once in the scanned sources", &[("key", key)]),
                 Some("writing") => i18n::tf("Repeated word “{key}”", &[("key", key)]),
                 Some("grammar") => key.to_owned(),

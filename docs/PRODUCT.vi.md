@@ -72,13 +72,20 @@ tham chiếu phạm vi đơn giản, và lồng trực tiếp trong các lệnh 
 dòng của từng khóa; comment, ký hiệu escape, math/verbatim ẩn, wildcard `\nocite{*}`,
 lệnh cấu hình và thân macro không được hỗ trợ không cung cấp khóa citation tường minh.
 Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
-đầy đủ hay chứng nhận bài nộp. Quét hình, kiểm tra Typst và phạm vi preview/ghi khi đổi
+đầy đủ hay chứng nhận bài nộp. Quét hình và phạm vi preview/ghi khi đổi
 khóa citation riêng vẫn giữ nguyên.
 Kiểm tra bài nộp cũng theo dõi vị trí định nghĩa nhãn tường minh được hỗ trợ riêng cho
 LaTeX và Typst; comment/verbatim/raw và giá trị nhãn trong code Typst không tạo nhãn, vẫn
 nhận nhãn LaTeX trong môi trường toán/công thức hiển thị được hỗ trợ. Mỗi định nghĩa lặp được báo ở dòng nguồn như một lưu ý, không
 khẳng định compiler sẽ báo trùng (tài liệu thay thế hoặc điều kiện thực thi có thể khác).
 Chỉ mục completion/hover/ghi toàn cục vẫn giữ nguyên.
+Các lời gọi Typst tường minh trực tiếp `#cite(<key>)`, `#cite(label("a/b"))` với
+chuỗi nguyên văn không escape, và `#ref(<key>)` được kiểm tra tại dòng của khóa.
+Citation cần khóa thư mục tham khảo; ref thông thường có thể là khóa thư mục
+tham khảo hoặc nhãn tài liệu; `form: "page"` tường minh cần nhãn tài liệu. Giữ
+nguyên hành vi `@key`. Số lần sử dụng citation (chỉ đọc) tính các ref/cite thông
+thường có khả năng tham chiếu thư mục, không tính ref chỉ tới số trang. Không
+đánh giá đối số động, code chưa biết, lời gọi lồng hay quy tắc set/show.
 
 ## 4. Chưa có (có thể làm sau)
 

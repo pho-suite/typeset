@@ -1705,6 +1705,42 @@ fn submission_check_lists_localized_literal_label_advisories_at_source_lines() {
 }
 
 #[test]
+fn submission_check_distinguishes_typst_citation_normal_reference_and_page_reference() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = "#cite(<document-label>)\n#ref(<missing>)\n#ref(<known-bib>, form: \"page\")\n#ref(<known-bib>)\n= Heading <document-label>\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@article{known-bib,title={Known}}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let citation = i18n::tf("Citation {key} is not in the bibliography", &[("key", "document-label")]);
+        let reference = i18n::tf("Reference {key} has no label or bibliography entry", &[("key", "missing")]);
+        let page = i18n::tf("Reference {key} has no label", &[("key", "known-bib")]);
+        if lang == "vi" {
+            assert_eq!(reference, "Tham chiếu missing không có nhãn hay mục thư mục tham khảo");
+        }
+        let observed = issues
+            .iter()
+            .filter(|issue| [&citation, &reference, &page].contains(&&issue.message))
+            .map(|issue| (issue.line, issue.message.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(observed, vec![(1, citation.as_str()), (2, reference.as_str()), (3, page.as_str())]);
+        assert!(
+            issues
+                .iter()
+                .filter(|issue| [&citation, &reference, &page].contains(&&issue.message))
+                .all(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source && issue.file.as_deref() == Some(main.as_path()))
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
