@@ -2060,7 +2060,13 @@ impl PhoTypesetApp {
                 && search_target.is_none()
                 && let Err(error) = self.suggestions.show(ui, id, &mut self.session)
             {
-                self.notify_error(error.to_string());
+                let message = match error {
+                    pho_typeset_engine::EngineError::CitationCompletionStale => {
+                        i18n::t("Citation suggestion changed. Reopen suggestions or refresh the project.").to_owned()
+                    }
+                    error => error.to_string(),
+                };
+                self.notify_error(message);
             }
             if self.agent_review_stale.contains(&path) {
                 ui.label(i18n::t("AI-edited source: review comment anchors before relying on them."));

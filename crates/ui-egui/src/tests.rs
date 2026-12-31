@@ -3603,6 +3603,64 @@ fn suggestions_move_real_focus_and_return_it_on_accept_or_escape() {
 }
 
 #[test]
+fn native_latex_citation_completion_rejects_stale_chip_then_accepts_fresh_and_undoes() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let bib = root.path().join("refs.bib");
+    let source = "Việt 😀 \\parencite[see][42]{pa, do2024}\n";
+    let old = "@misc{paperold,title={Old}}\n@misc{do2024,title={Adjacent}}\n";
+    let new = "@misc{papernew,title={New}}\n@misc{do2024,title={Adjacent}}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&bib, old).unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().into(), None, false));
+    app.autosave = false;
+    let cursor = source[..source.find("pa,").unwrap() + 2].chars().count();
+    app.editor_cursor = Some((main.clone(), cursor));
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let old_id =
+        tree.nodes.iter().find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some("paperold")).then_some(*id)).unwrap();
+    std::fs::write(&bib, new).unwrap();
+    let tree = frames.step(&mut app, vec![]);
+    // The unchanged interactive frame must not silently resample disk.
+    assert!(tree.nodes.iter().any(|(id, node)| *id == old_id && node.label() == Some("paperold")) || app.suggestions.visible());
+    let click = |id| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    frames.step(&mut app, click(old_id));
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("Citation suggestion changed. Reopen suggestions or refresh the project."));
+    let tree = frames.step(&mut app, vec![]);
+    let new_id =
+        tree.nodes.iter().find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some("papernew")).then_some(*id)).unwrap();
+    frames.step(&mut app, click(new_id));
+    assert_eq!(app.session.active_document().unwrap().text, source.replacen("{pa,", "{papernew,", 1));
+    frames.step(
+        &mut app,
+        vec![egui::Event::Key {
+            key: egui::Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers { command: true, ..egui::Modifiers::NONE },
+        }],
+    );
+    assert_eq!(app.session.active_document().unwrap().text, source);
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), new);
+}
+
+#[test]
 fn native_supported_biblatex_completion_f12_and_find_references_preserve_adjacent_key() {
     let ctx = host_context();
     let root = tempfile::tempdir().unwrap();

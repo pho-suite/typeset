@@ -109,6 +109,8 @@ pub enum EngineError {
     CitationInsertStale,
     #[error("Choose an exact unique literal citation key from the checked bibliography.")]
     CitationInsertKey,
+    #[error("Citation suggestion changed. Reopen suggestions or refresh the project.")]
+    CitationCompletionStale,
     #[error("unsaved search input exceeds 64 MiB")]
     ProjectSearchBufferLimit,
     #[error("save or discard your unsaved changes before opening another project")]
@@ -344,12 +346,23 @@ pub struct HistoryCurrentFiles {
     pub dirty_files: usize,
 }
 
-/// Exact checked bibliography projection for one Submission Check only.
+/// Exact checked bibliography projection for a fresh read-only request.
 /// Never replaces the editor's cached bibliography or completion index.
 #[derive(Default)]
-struct PreflightBibEvidence {
+struct CheckedBibEvidence {
     locations: std::collections::BTreeMap<String, Vec<(Arc<Path>, u32)>>,
     source_digests: std::collections::BTreeMap<PathBuf, String>,
+}
+
+/// One exact interactive citation request, not a grant to apply its choices.
+/// The repeated UI frame uses this snapshot; explicit completion and apply
+/// always re-read the checked bibliography.
+struct InteractiveCitationCompletion {
+    path: PathBuf,
+    text: String,
+    cursor: usize,
+    revision: u64,
+    names: Vec<String>,
 }
 
 pub struct Session {
@@ -399,6 +412,7 @@ pub struct Session {
     labels: Vec<String>,
     latex_label_completion: label_completion::Index,
     completion_reference_cache: completion::ReferenceCache,
+    interactive_citation_completion: std::cell::RefCell<Option<InteractiveCitationCompletion>>,
     tex_definitions: Vec<String>,
     typst_definitions: Vec<String>,
     revision: u64,
@@ -494,6 +508,7 @@ impl Default for Session {
             labels: Vec::new(),
             latex_label_completion: label_completion::Index::default(),
             completion_reference_cache: completion::ReferenceCache::default(),
+            interactive_citation_completion: std::cell::RefCell::default(),
             tex_definitions: Vec::new(),
             typst_definitions: Vec::new(),
             revision: 0,
@@ -1789,6 +1804,62 @@ impl Session {
         chars + 1
     }
 
+    fn is_latex_citation_completion(&self, cursor: usize) -> bool {
+        self.active_document().is_some_and(|doc| {
+            FileKind::from_path(&doc.path) == FileKind::Tex
+                && self
+                    .completion_reference_cache
+                    .reference(&doc.text, cursor, FileKind::Tex)
+                    .is_some_and(|reference| reference.kind == completion::ReferenceKind::Citation)
+        })
+    }
+
+    /// Start a new displayed citation request on editor/focus/context/refresh
+    /// changes. Kept separate from explicit requests to avoid disk reads on
+    /// unchanged UI frames. Applying a cached row never trusts this cache.
+    pub fn invalidate_interactive_citation_completion(&self) {
+        self.interactive_citation_completion.borrow_mut().take();
+    }
+
+    pub fn interactive_completions(&self, cursor: usize) -> Vec<String> {
+        let Some(doc) = self.active_document() else {
+            self.invalidate_interactive_citation_completion();
+            return Vec::new();
+        };
+        if self.has_pending_draft(&doc.path) {
+            self.invalidate_interactive_citation_completion();
+            return Vec::new();
+        }
+        if !self.is_latex_citation_completion(cursor) {
+            self.invalidate_interactive_citation_completion();
+            return self.completions(cursor);
+        }
+        if doc.text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES
+            || self.pending_recovery_count() > 0
+            || self.local_reference.is_some()
+            || self.reference_cleanup_unverified.is_some()
+        {
+            self.invalidate_interactive_citation_completion();
+            return Vec::new();
+        }
+        let mut cache = self.interactive_citation_completion.borrow_mut();
+        if let Some(entry) = cache
+            .as_ref()
+            .filter(|entry| entry.path == doc.path && entry.text == doc.text && entry.cursor == cursor && entry.revision == self.revision())
+        {
+            return entry.names.clone();
+        }
+        let names = self.completions(cursor);
+        *cache = Some(InteractiveCitationCompletion {
+            path: doc.path.clone(),
+            text: doc.text.clone(),
+            cursor,
+            revision: self.revision(),
+            names: names.clone(),
+        });
+        names
+    }
+
     pub fn completions(&self, cursor: usize) -> Vec<String> {
         let Some(doc) = self.active_document() else { return Vec::new() };
         if self.has_pending_draft(&doc.path) {
@@ -1796,11 +1867,29 @@ impl Session {
         }
         let kind = FileKind::from_path(&doc.path);
         if let Some(reference) = self.completion_reference_cache.reference(&doc.text, cursor, kind) {
-            let bibliography = self.live_bibliography();
             let mut values = match reference.kind {
-                completion::ReferenceKind::Citation => bibliography.citation_keys().into_iter().map(str::to_string).collect::<Vec<_>>(),
+                completion::ReferenceKind::Citation => {
+                    if doc.text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES {
+                        return Vec::new();
+                    }
+                    self.checked_bibliography_evidence().map_or_else(Vec::new, |evidence| {
+                        evidence
+                            .locations
+                            .into_iter()
+                            .filter_map(|(key, locations)| {
+                                (locations.len() == 1
+                                    && key.starts_with(reference.prefix)
+                                    && key != reference.prefix
+                                    && Self::citation_rename_key_valid(&key))
+                                .then_some(key)
+                            })
+                            .take(6)
+                            .collect()
+                    })
+                }
                 completion::ReferenceKind::Label => self.latex_label_completion.choices(&doc.path, &self.documents),
                 completion::ReferenceKind::TypstAt => {
+                    let bibliography = self.live_bibliography();
                     let mut values: Vec<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
                     values.extend(self.label_choices());
                     values
@@ -1829,13 +1918,15 @@ impl Session {
     }
 
     fn complete(&mut self, cursor: usize, name: &str) -> Result<usize> {
+        self.invalidate_interactive_citation_completion();
         let doc = self.active_document().ok_or(EngineError::NoProject)?;
         if self.has_pending_draft(&doc.path) {
             return Err(EngineError::PendingRecovery);
         }
         let invalid = || EngineError::BadParams { cmd: "editor.complete".into(), message: "suggestion no longer matches the cursor".into() };
+        let citation = self.is_latex_citation_completion(cursor);
         if !self.completions(cursor).iter().any(|suggestion| suggestion == name) {
-            return Err(invalid());
+            return Err(if citation { EngineError::CitationCompletionStale } else { invalid() });
         }
         let kind = FileKind::from_path(&doc.path);
         let (byte_range, prefix) = if let Some(reference) = self.completion_reference_cache.reference(&doc.text, cursor, kind) {
@@ -1855,6 +1946,9 @@ impl Session {
         {
             return Err(invalid());
         }
+        if citation {
+            search::result_size_check(doc.text.len().saturating_sub(byte_range.len()).saturating_add(name.len()))?;
+        }
         let new_cursor = cursor.checked_sub(prefix.chars().count()).and_then(|start| start.checked_add(name.chars().count())).ok_or_else(invalid)?;
         let doc = self.active_document_mut().ok_or(EngineError::NoProject)?;
         doc.text.replace_range(byte_range, name);
@@ -1867,6 +1961,7 @@ impl Session {
 
     /// Re-scan the project's files while keeping open buffers, after outside changes.
     pub fn refresh_project(&mut self) -> Result<()> {
+        self.invalidate_interactive_citation_completion();
         let Some(project) = self.project.as_mut() else { return Err(EngineError::NoProject) };
         project.refresh_files()?;
         project.reload_config()?;
@@ -2038,6 +2133,7 @@ impl Session {
         self.review_root_pin = review_root_pin;
         self.project = Some(project);
         self.completion_reference_cache = completion::ReferenceCache::default();
+        self.invalidate_interactive_citation_completion();
         self.documents = vec![Document { path, relative, original: text.clone(), text, dirty: false }];
         self.structured_epoch = Arc::new(());
         self.invalidate_structured_modal_grants();
@@ -2434,7 +2530,7 @@ impl Session {
                 sources.push((file.relative.clone(), text));
             }
         }
-        let bibliography = self.checked_preflight_bibliography();
+        let bibliography = self.checked_bibliography_evidence();
         let bibliography_missing = |key: &str| bibliography.as_ref().is_some_and(|evidence| !evidence.locations.contains_key(key));
         // This is the project's existing checked inventory, not a host
         // path lookup. Do not probe a path supplied by a Typst document.
@@ -2570,7 +2666,7 @@ impl Session {
         Ok(json!({ "issues": issues, "bibliography_complete": bibliography.is_some() }))
     }
 
-    fn checked_preflight_bibliography(&self) -> Option<PreflightBibEvidence> {
+    fn checked_bibliography_evidence(&self) -> Option<CheckedBibEvidence> {
         // A pending local-reference transaction is not an ordinary checked
         // source sample. Never refresh or adopt its uncommitted paths here.
         if self.local_reference.is_some() || self.reference_cleanup_unverified.is_some() {
@@ -2578,7 +2674,7 @@ impl Session {
         }
         const MAX_PREFLIGHT_BIB_ENTRIES: usize = 100_000;
         let mut remaining_entries = MAX_PREFLIGHT_BIB_ENTRIES;
-        let mut evidence = PreflightBibEvidence::default();
+        let mut evidence = CheckedBibEvidence::default();
         self.checked_project_sources(
             |kind| kind == FileKind::Bib,
             false,
@@ -2601,7 +2697,7 @@ impl Session {
 
     /// Read-only source advisory for the checked compile-root source only.
     /// This is not compiler resolution, and never overrides ordinary citation checks.
-    fn latex_direct_bibliography_advisories(&self, evidence: &PreflightBibEvidence) -> Option<Vec<Value>> {
+    fn latex_direct_bibliography_advisories(&self, evidence: &CheckedBibEvidence) -> Option<Vec<Value>> {
         let project = self.project.as_ref()?;
         if FileKind::from_path(project.main()) != FileKind::Tex {
             return None;
@@ -2984,6 +3080,7 @@ impl Session {
 
     /// Re-read every `.bib` file in the project.
     pub fn refresh_bibliography(&mut self) {
+        self.invalidate_interactive_citation_completion();
         if self.local_reference.is_some() {
             return;
         }
@@ -5087,9 +5184,13 @@ impl Session {
                     .ok_or_else(|| EngineError::BadParams { cmd: id.into(), message: "missing or invalid character offset".into() })?;
                 if id == "editor.completions" {
                     let mut suggestions = self.completions(cursor);
-                    for label in self.provider_completions(cursor) {
-                        if !suggestions.contains(&label) {
-                            suggestions.push(label);
+                    // Literal LaTeX citation requests use only the checked
+                    // bibliography; other provider routes remain unchanged.
+                    if !self.is_latex_citation_completion(cursor) {
+                        for label in self.provider_completions(cursor) {
+                            if !suggestions.contains(&label) {
+                                suggestions.push(label);
+                            }
                         }
                     }
                     suggestions.truncate(12);
@@ -9462,6 +9563,88 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn latex_citation_completion_fresh_request_rejects_stale_cached_apply() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let source = "Việt 😀 \\parencite[see][42]{pa, do2024}";
+        let cursor = "Việt 😀 \\parencite[see][42]{pa".chars().count();
+        let old = "@misc{paperold,title={Old}}\n@misc{do2024,title={Adjacent}}\n";
+        let new = "@misc{papernew,title={New}}\n@misc{do2024,title={Adjacent}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, old).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.interactive_completions(cursor), ["paperold"]);
+        fs::write(&bib, new).unwrap();
+        // Repeated unchanged render frames reuse the one request, demonstrably
+        // not reading the changed file. Explicit commands re-sample it.
+        for _ in 0..5 {
+            assert_eq!(session.interactive_completions(cursor), ["paperold"]);
+        }
+        assert_eq!(session.completions(cursor), ["papernew"]);
+        assert_eq!(session.execute("editor.completions", &json!({"cursor":cursor})).unwrap()["suggestions"], json!(["papernew"]));
+        let revision = session.revision();
+        assert!(matches!(session.execute("editor.complete", &json!({"cursor":cursor,"name":"paperold"})), Err(EngineError::CitationCompletionStale)));
+        assert_eq!(session.revision(), revision);
+        assert_eq!(session.active_document().unwrap().text, source);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(session.interactive_completions(cursor), ["papernew"]);
+        // Current buffer text at the same caret, even before mark_dirty's
+        // revision increment, is part of the interactive request identity.
+        session.active_document_mut().unwrap().text = source.replacen("{pa,", "{do,", 1);
+        assert_eq!(session.interactive_completions(cursor), ["do2024"]);
+        session.active_document_mut().unwrap().text = source.into();
+        assert_eq!(session.interactive_completions(cursor), ["papernew"]);
+        let accepted = session.execute("editor.complete", &json!({"cursor":cursor,"name":"papernew"})).unwrap();
+        assert_eq!(accepted["cursor"], cursor + "papernew".chars().count() - 2);
+        assert_eq!(session.active_document().unwrap().text, source.replacen("{pa,", "{papernew,", 1));
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), new);
+        assert!(session.bibliography().find("paperold").is_some());
+        assert!(session.bibliography().find("papernew").is_none());
+    }
+
+    #[test]
+    fn latex_citation_completion_checked_scope_and_explicit_refresh() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let extra = root.path().join("extra.bib");
+        let source = "\\cite{pa}";
+        let cursor = "\\cite{pa".chars().count();
+        let old = "@misc{paperold,title={Old}}\n";
+        let new = "@misc{papernew,title={New}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, old).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.interactive_completions(cursor), ["paperold"]);
+        fs::write(&bib, new).unwrap();
+        session.refresh_project().unwrap();
+        assert_eq!(session.interactive_completions(cursor), ["papernew"]);
+        fs::write(&bib, format!("{new}{new}")).unwrap();
+        assert!(session.completions(cursor).is_empty());
+        assert!(matches!(session.execute("editor.complete", &json!({"cursor":cursor,"name":"papernew"})), Err(EngineError::CitationCompletionStale)));
+        fs::write(&bib, "@misc{broken,title={").unwrap();
+        assert!(session.completions(cursor).is_empty());
+        fs::write(&bib, new).unwrap();
+        fs::write(&extra, old).unwrap();
+        assert!(session.completions(cursor).is_empty());
+        fs::remove_file(&extra).unwrap();
+        session.open_file(&bib).unwrap();
+        session.execute("file.insert", &json!({"offset":new.chars().count(),"text":old})).unwrap();
+        session.open_file(&main).unwrap();
+        assert_eq!(session.completions(cursor), ["papernew", "paperold"]);
+        fs::write(&bib, old).unwrap();
+        assert!(session.completions(cursor).is_empty());
+        assert_eq!(session.active_document().unwrap().text, source);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]

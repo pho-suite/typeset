@@ -136,6 +136,10 @@ Submission Check runs, without replacing the editor's cached bibliography. Stale
 conflicting buffers, unreadable/malformed sources, pending drafts or the checked limits
 (512 files, 64 MiB sampled source and 100,000 entries) withhold bibliography-dependent findings
 and report an incomplete check instead; other source checks continue. No new paths are adopted.
+Supported LaTeX citation completion requests use the same fresh checked evidence for unique,
+valid literal keys. An unchanged interactive popup reuses its exact source/caret snapshot rather
+than reading disk every frame; accepting a row revalidates it, rejects stale keys, and refreshes
+the request without editing the buffer. Other completion routes are unchanged.
 Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
 string, and `#ref(<key>)` are checked at the actual key line. Citations require a
 bibliography key; normal refs may target either a bibliography key or a document
