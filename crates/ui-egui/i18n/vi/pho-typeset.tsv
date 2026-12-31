@@ -925,6 +925,7 @@
 	Find references	Tìm tham chiếu
 	No references found.	Không tìm thấy tham chiếu nào.
 	Literal source matches only (not macro expansion).	Chỉ khớp nguồn tường minh (không mở rộng macro).
+	Place the caret on a valid bibliography entry key.	Đặt con trỏ tại khóa hợp lệ của mục tài liệu tham khảo.
 	Showing at most 500 locations; more matches were omitted.	Hiển thị tối đa 500 vị trí; đã bỏ qua những kết quả còn lại.
 	Could not verify all checked sources. Refresh or recover the project and try again.	Không thể xác minh toàn bộ nguồn đã kiểm tra. Hãy làm mới hoặc khôi phục dự án rồi thử lại.
 	Multiple literal definitions were found.	Tìm thấy nhiều định nghĩa tường minh.

@@ -2574,6 +2574,8 @@ impl PhoTypesetApp {
                 let literal = value["scope"] == "literal";
                 let truncated = value["truncated"].as_bool() == Some(true);
                 let complete = value["complete"].as_bool() == Some(true);
+                let ambiguous = value["ambiguous_declaration"].as_bool() == Some(true);
+                let unsupported = value["unsupported_origin"].as_bool() == Some(true);
                 let revision = value["revision"].as_u64();
                 let locations: Vec<dialogs::ReferenceDialogRow> = value["locations"]
                     .as_array()
@@ -2589,11 +2591,13 @@ impl PhoTypesetApp {
                     })
                     .collect();
                 let mut notes = Vec::new();
-                if literal {
+                if unsupported {
+                    notes.push(i18n::t("Place the caret on a valid bibliography entry key.").to_owned());
+                } else if literal {
                     notes.push(i18n::t("Literal source matches only (not macro expansion).").to_owned());
                     if truncated {
                         notes.push(i18n::t("Showing at most 500 locations; more matches were omitted.").to_owned());
-                    } else if !complete {
+                    } else if !complete && !ambiguous {
                         notes.push(i18n::t("Could not verify all checked sources. Refresh or recover the project and try again.").to_owned());
                     }
                     if value["declarations"].as_u64().is_some_and(|count| count > 1) {

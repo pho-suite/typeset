@@ -105,6 +105,10 @@ ngoài mà không cần Retex. Báo vị trí nguồn đã kiểm tra, tách nh�
 định nghĩa tường minh khi yêu cầu, báo định nghĩa trùng và kết quả không đầy đủ hay bị
 giới hạn (500 dòng). Đây không phải mở rộng macro hay chứng minh liên kết sau biên dịch.
 Đích có dữ liệu nguồn/phiên bản thay đổi bị từ chối trước khi điều hướng; không ghi nguồn.
+Có thể bắt đầu tìm trích dẫn LaTeX từ đúng khóa duy nhất của mục đã phân tích trong buffer `.bib`
+đã kiểm tra, kể cả sửa chưa lưu. Nội dung trường không phải khóa; định nghĩa trùng hoặc nguồn
+không đầy đủ/không hợp lệ tạm không cho điều hướng. Chỉ liệt kê trích dẫn LaTeX tường minh
+(không gồm Typst hay metadata); có thể chọn kèm định nghĩa hoặc chỉ vị trí sử dụng.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
 Khi TeX in đường dẫn nguồn đầy đủ có dấu cách, chẩn đoán giữ đúng đường dẫn đó;

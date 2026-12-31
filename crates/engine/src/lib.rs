@@ -4215,6 +4215,12 @@ impl Session {
                 if let Some(report) = self.literal_reference_report(offset, include_declaration) {
                     return Ok(report);
                 }
+                // Only exact parsed Bib entry keys are citation origins. A
+                // field, comment or unsupported Bib caret has no provider route.
+                if self.active_document().is_some_and(|doc| FileKind::from_path(&doc.path) == FileKind::Bib) {
+                    return Ok(json!({ "revision":self.revision, "scope":"literal", "namespace":"citation",
+                        "complete":false, "unsupported_origin":true, "truncated":false, "declarations":Value::Null, "locations":[] }));
+                }
                 if self.active_document().is_some_and(|doc| {
                     FileKind::from_path(&doc.path) == FileKind::Tex
                         && completion::byte_offset(&doc.text, offset).is_some_and(|caret| preflight::latex_raw_key_invocation(&doc.text, caret))
@@ -9563,6 +9569,122 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn bib_caret_find_references_uses_exact_checked_unicode_declaration_and_uses_only() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let child = root.path().join("child.tex");
+        let bib = root.path().join("refs.bib");
+        let source = "Việt 😀 \\cite{βeta}\n% \\cite{βeta}\n\\verb|\\cite{βeta}|\n";
+        let child_source = "\\parencite[see][42]{βeta,other}\n";
+        let bib_source = "@misc{other,title={βeta metadata}} @misc{βeta,title={Synthetic}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&child, child_source).unwrap();
+        fs::write(&bib, bib_source).unwrap();
+        fs::write(root.path().join("notes.typ"), "@βeta\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib).unwrap();
+        let key_start = bib_source.find("{βeta,title").unwrap() + 1;
+        let caret = bib_source[..key_start].chars().count() + 1;
+        let report = session.execute("semantic.references", &json!({"offset":caret})).unwrap();
+        assert_eq!(report["scope"], "literal");
+        assert_eq!(report["namespace"], "citation");
+        assert_eq!(report["key"], "βeta");
+        assert_eq!(report["complete"], true);
+        assert_eq!(report["declarations"], 1);
+        assert_eq!(report["ambiguous_declaration"], false);
+        let rows = report["locations"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        let expected = [(&child, 21, "reference"), (&main, 14, "reference"), (&bib, 42, "declaration")];
+        for (row, (path, column, kind)) in rows.iter().zip(expected) {
+            assert_eq!(row["path"], path.to_str().unwrap());
+            assert_eq!(row["line"], 1);
+            assert_eq!(row["column"], column);
+            assert_eq!(row["kind"], kind);
+            assert!(row["source_digest"].as_str().is_some());
+        }
+        let uses = session.execute("semantic.references", &json!({"offset":caret,"include_declaration":false})).unwrap();
+        assert_eq!(uses["complete"], true);
+        assert_eq!(uses["declarations"], 1);
+        assert_eq!(uses["locations"], json!(&rows[..2]));
+        let metadata = bib_source[..bib_source.find("βeta metadata").unwrap()].chars().count() + 1;
+        let unsupported = session.execute("semantic.references", &json!({"offset":metadata})).unwrap();
+        assert_eq!(unsupported["unsupported_origin"], true);
+        assert_eq!(unsupported["locations"], json!([]));
+        // Live unsaved checked entry positions stay exact after a Unicode prefix edit.
+        session.execute("file.insert", &json!({"offset":0,"text":"% Việt 😀\n"})).unwrap();
+        let live = session.execute("semantic.references", &json!({"offset":caret+"% Việt 😀\n".chars().count()})).unwrap();
+        assert_eq!(live["complete"], true);
+        assert_eq!(live["locations"][2]["line"], 2);
+        assert_eq!(live["locations"][2]["column"], 42);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bib_source);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn bib_caret_find_references_rejects_ambiguous_malformed_stale_and_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let other = root.path().join("other.bib");
+        let extra = root.path().join("extra.bib");
+        let source = "\\cite{paper}\n";
+        let contents = "@misc{paper,title={Paper}}\n";
+        let caret = "@misc{pa".chars().count();
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, contents).unwrap();
+        fs::write(&other, "@misc{unrelated,title={Other}}\n").unwrap();
+        let inspect = |session: &mut Session| session.execute("semantic.references", &json!({"offset":caret})).unwrap();
+        {
+            let mut session = Session::with_recovery(storage.path().to_path_buf());
+            session.open_project(root.path()).unwrap();
+            session.open_file(&bib).unwrap();
+            assert_eq!(inspect(&mut session)["complete"], true);
+            fs::write(&other, contents).unwrap();
+            for include in [true, false] {
+                let ambiguous = session.execute("semantic.references", &json!({"offset":caret,"include_declaration":include})).unwrap();
+                assert_eq!(ambiguous["complete"], false);
+                assert_eq!(ambiguous["ambiguous_declaration"], true);
+                assert_eq!(ambiguous["declarations"], 2);
+                assert_eq!(ambiguous["locations"], json!([]));
+            }
+            fs::write(&other, "@misc{broken,title={").unwrap();
+            let malformed = inspect(&mut session);
+            assert_eq!(malformed["complete"], false);
+            assert_eq!(malformed["ambiguous_declaration"], false);
+            assert!(malformed["declarations"].is_null());
+            fs::write(&other, "@misc{unrelated,title={Other}}\n").unwrap();
+            fs::write(&extra, contents).unwrap();
+            assert_eq!(inspect(&mut session)["complete"], false);
+            fs::remove_file(&extra).unwrap();
+            assert_eq!(inspect(&mut session)["complete"], true);
+            fs::write(&bib, format!("{contents}% external\n")).unwrap();
+            assert_eq!(inspect(&mut session)["complete"], false);
+            fs::write(&bib, contents).unwrap();
+            session.execute("file.insert", &json!({"offset":contents.chars().count(),"text":"@misc{broken,title={"})).unwrap();
+            let active_bad = inspect(&mut session);
+            assert_eq!(active_bad["scope"], "literal");
+            assert_eq!(active_bad["complete"], false);
+            assert_eq!(active_bad["locations"], json!([]));
+            session.checkpoint_recovery().unwrap();
+        }
+        let mut session = Session::with_recovery(storage.path().to_path_buf());
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib).unwrap();
+        assert_eq!(session.pending_recovery_count(), 1);
+        let pending = inspect(&mut session);
+        assert_eq!(pending["complete"], false);
+        assert_eq!(pending["locations"], json!([]));
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), contents);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]
