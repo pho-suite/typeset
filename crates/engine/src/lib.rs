@@ -2270,6 +2270,9 @@ impl Session {
         }
         let bibliography = self.live_bibliography();
         let bibliography_keys: std::collections::HashSet<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
+        // This is the project's existing checked inventory, not a host
+        // path lookup. Do not probe a path supplied by a Typst document.
+        let checked_paths: std::collections::HashSet<&str> = project.files().iter().map(|file| file.relative.as_str()).collect();
         // Preflight is a source-level check, not the existing deduplicated
         // completion/write index. Retain locations and separate the engines:
         // a label in an unrelated Typst source cannot satisfy a LaTeX ref.
@@ -2305,6 +2308,15 @@ impl Session {
                         _ => continue,
                     };
                     issues.push(json!({"kind":kind,"file":relative,"line":usage.line,"key":key}));
+                }
+                for dependency in preflight::typst_dependencies(text) {
+                    let kind = match preflight::typst_project_path(relative, &dependency.path) {
+                        preflight::TypstProjectPath::OutsideRoot => "typst-dependency-outside",
+                        preflight::TypstProjectPath::Local(path) if !checked_paths.contains(path.as_str()) => "typst-dependency",
+                        _ => continue,
+                    };
+                    issues
+                        .push(json!({"kind":kind,"file":relative,"line":dependency.line,"key":dependency.path,"dependency":dependency.kind.name()}));
                 }
             } else {
                 for finding in preflight::findings(text) {
@@ -8446,6 +8458,88 @@ mod tests {
         assert_eq!(fs::read_to_string(&main).unwrap(), source);
         assert_eq!(fs::read_to_string(&bib).unwrap(), bibliography);
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn typst_dependency_preflight_uses_only_checked_inventory_and_live_source() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let child = root.path().join("sections/child.typ");
+        let source = r##"#figure(image("missing-diagram.png"), caption: [A diagram])
+#include "sections/missing.typ"
+#import "missing-module.typ": *
+#bibliography(("refs.bib", "more.bib"))
+#image("/assets/logo.png")
+#image("../unavailable.png")
+#include "sections/child.typ"
+#import "@preview/example:0.1.0": *
+#image(path("dynamic.png"))
+#image(".hidden.png")
+"##;
+        let child_source = "#image(\"../assets/logo.png\")\n#image(\"missing-local.png\")\n";
+        fs::create_dir_all(root.path().join("assets")).unwrap();
+        fs::create_dir_all(root.path().join("sections")).unwrap();
+        fs::write(&main, source).unwrap();
+        fs::write(&child, child_source).unwrap();
+        let bib = root.path().join("refs.bib");
+        let image = root.path().join("assets/logo.png");
+        let hidden = root.path().join(".hidden.png");
+        fs::write(&bib, "@article{known,title={Known}}\n").unwrap();
+        fs::write(&image, b"synthetic image").unwrap();
+        fs::write(&hidden, b"not in checked inventory").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":child_source.chars().count(),"text":"#image(\"live-missing.png\")\n"})).unwrap();
+        let observed = |session: &mut Session| {
+            let result = session.execute("project.preflight", &json!({})).unwrap();
+            let mut deps = result["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("typst-dependency" | "typst-dependency-outside")))
+                .map(|issue| {
+                    (
+                        issue["kind"].as_str().unwrap().to_owned(),
+                        issue["file"].as_str().unwrap().to_owned(),
+                        issue["line"].as_u64().unwrap(),
+                        issue["key"].as_str().unwrap().to_owned(),
+                        issue["dependency"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            deps.sort();
+            deps
+        };
+        let mut expected = [
+            ("typst-dependency", "main.typ", 1, "missing-diagram.png", "image"),
+            ("typst-dependency", "main.typ", 2, "sections/missing.typ", "include"),
+            ("typst-dependency", "main.typ", 3, "missing-module.typ", "import"),
+            ("typst-dependency", "main.typ", 4, "more.bib", "bibliography"),
+            ("typst-dependency-outside", "main.typ", 6, "../unavailable.png", "image"),
+            ("typst-dependency", "main.typ", 10, ".hidden.png", "image"),
+            ("typst-dependency", "sections/child.typ", 2, "missing-local.png", "image"),
+            ("typst-dependency", "sections/child.typ", 3, "live-missing.png", "image"),
+        ]
+        .into_iter()
+        .map(|(kind, file, line, path, dep)| (kind.to_owned(), file.to_owned(), line, path.to_owned(), dep.to_owned()))
+        .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "@article{known,title={Known}}\n");
+        assert_eq!(fs::read(&image).unwrap(), b"synthetic image");
+        assert_eq!(fs::read(&hidden).unwrap(), b"not in checked inventory");
+        // Actual file arrival is recognized via the existing checked refresh
+        // route, with no dependency-directed file probing or source writes.
+        fs::write(root.path().join("more.bib"), "@article{new,title={New}}\n").unwrap();
+        session.refresh_project().unwrap();
+        expected.retain(|(_, _, _, path, _)| path != "more.bib");
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
     }
 
     #[test]

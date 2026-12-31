@@ -89,6 +89,15 @@ bỏ dấu chấm/hai chấm cuối chỉ với cú pháp `@key`. Nhãn góc gi�
 minh, giữ nguyên từng byte khóa, không chuẩn hóa Unicode. Số lần sử dụng citation (chỉ đọc) tính các ref/cite thông
 thường có khả năng tham chiếu thư mục, không tính ref chỉ tới số trang. Không
 đánh giá đối số động, code chưa biết, lời gọi lồng hay quy tắc set/show.
+Lưu ý về tệp phụ thuộc Typst hỗ trợ chuỗi nguyên văn trực tiếp trong
+`#image(...)`, `#figure(image(...), ...)`, `#include`/`#import`, và
+`#bibliography` với một tệp hoặc mảng hoàn toàn tường minh. Chuẩn hóa đường
+dẫn theo tệp nguồn hoặc gốc dự án nếu bắt đầu bằng dấu gạch chéo. Chỉ đối
+chiếu danh sách tệp dự án đã kiểm tra, báo tệp không có trong danh sách hoặc
+đường dẫn vượt gốc ở dòng chuỗi. Luồng làm mới dự án hiện có cập nhật danh
+sách. Không dò hệ thống tệp máy, phân giải package, đánh giá đường dẫn động,
+đọc khóa bibliography YAML hay chứng minh biên dịch thành công; bỏ qua đường
+dẫn escape, tính toán, từ xa/package hoặc lời gọi lồng chưa được hỗ trợ.
 
 ## 4. Chưa có (có thể làm sau)
 

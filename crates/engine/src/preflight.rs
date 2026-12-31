@@ -821,6 +821,228 @@ pub(crate) fn typst_explicit_uses(text: &str) -> Vec<TypstLiteralUse> {
     found
 }
 
+/// A literal local dependency in supported Typst source. These are
+/// advisory file-inventory checks, not package resolution or evaluation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TypstDependencyKind {
+    Image,
+    Include,
+    Import,
+    Bibliography,
+}
+
+impl TypstDependencyKind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Include => "include",
+            Self::Import => "import",
+            Self::Bibliography => "bibliography",
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct TypstDependency {
+    pub line: u32,
+    pub path: String,
+    pub kind: TypstDependencyKind,
+}
+
+fn typst_argument_boundary(args: &[u8], cursor: usize) -> bool {
+    let cursor = typst_skip_trivia(args, cursor);
+    cursor == args.len() || args.get(cursor) == Some(&b',')
+}
+
+fn typst_first_file_argument(text: &str, args: &[u8], open: usize) -> Option<std::ops::Range<usize>> {
+    let first = typst_skip_trivia(args, open + 1);
+    let (start, end) = typst_plain_string(text, args, first)?;
+    typst_argument_boundary(args, end + 1).then_some(start..end)
+}
+
+/// A bibliography may take one file or an array of files. Retain only
+/// an entirely literal first argument; a mixed/computed array is not
+/// partially interpreted. The enclosing call already has a byte bound.
+fn typst_bibliography_paths(text: &str, args: &[u8], open: usize) -> Option<Vec<std::ops::Range<usize>>> {
+    if let Some(path) = typst_first_file_argument(text, args, open) {
+        return Some(vec![path]);
+    }
+    let first = typst_skip_trivia(args, open + 1);
+    if args.get(first) != Some(&b'(') {
+        return None;
+    }
+    let end = typst_checked_group_end(args, first)?;
+    if !typst_argument_boundary(args, end) {
+        return None;
+    }
+    let array = &args[..end - 1];
+    let mut cursor = typst_skip_trivia(array, first + 1);
+    let mut paths = Vec::new();
+    while cursor < array.len() {
+        if paths.len() == 64 {
+            return None;
+        }
+        let (start, end) = typst_plain_string(text, array, cursor)?;
+        paths.push(start..end);
+        cursor = typst_skip_trivia(array, end + 1);
+        if cursor == array.len() {
+            break;
+        }
+        if array.get(cursor) != Some(&b',') {
+            return None;
+        }
+        cursor = typst_skip_trivia(array, cursor + 1);
+    }
+    Some(paths)
+}
+
+/// Direct import/include string expressions terminate at a statement
+/// boundary; an import may instead specify an alias or item list.
+/// Do not interpret concatenation, method calls or arbitrary expressions.
+fn typst_file_statement_tail(bytes: &[u8], mut cursor: usize, limit: usize, import: bool) -> bool {
+    while cursor < limit {
+        match bytes[cursor] {
+            b'\n' | b'\r' | b';' | b']' => return true,
+            byte if byte.is_ascii_whitespace() => cursor += 1,
+            b'/' if bytes.get(cursor + 1) == Some(&b'/') => return true,
+            b'/' if bytes.get(cursor + 1) == Some(&b'*') => {
+                let end = typst_label_hidden_end(&bytes[..limit], cursor).unwrap_or(cursor);
+                if end <= cursor || !bytes[cursor..end].ends_with(b"*/") {
+                    return false;
+                }
+                // A newline inside a block comment does not prove that a
+                // following expression is unrelated; inspect the tail.
+                cursor = end;
+            }
+            b':' if import => return true,
+            b'a' if import && bytes.get(cursor..cursor + 2) == Some(b"as") => {
+                return bytes.get(cursor + 2).is_some_and(u8::is_ascii_whitespace);
+            }
+            _ => return false,
+        }
+    }
+    cursor == bytes.len()
+}
+
+fn typst_dependency_at(text: &str, hash: usize) -> Option<(TypstDependencyKind, Vec<std::ops::Range<usize>>)> {
+    let bytes = text.as_bytes();
+    let limit = bytes.len().min(hash.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let bounded = &bytes[..limit];
+    let rest = &text[hash..];
+
+    for (prefix, kind) in [("#include", TypstDependencyKind::Include), ("#import", TypstDependencyKind::Import)] {
+        if rest.starts_with(prefix) {
+            let first = typst_skip_trivia(bounded, hash + prefix.len());
+            let (start, end) = typst_plain_string(text, bounded, first)?;
+            return typst_file_statement_tail(bytes, end + 1, limit, kind == TypstDependencyKind::Import)
+                .then(|| (kind, std::iter::once(start..end).collect()));
+        }
+    }
+
+    for (prefix, kind) in
+        [("#image(", TypstDependencyKind::Image), ("#bibliography(", TypstDependencyKind::Bibliography), ("#figure(", TypstDependencyKind::Image)]
+    {
+        if !rest.starts_with(prefix) {
+            continue;
+        }
+        let open = hash + prefix.len() - 1;
+        let end = typst_checked_group_end(bounded, open)?;
+        let args = &bytes[..end - 1];
+        let paths = if prefix == "#figure(" {
+            // Common documented academic figure(image("..."), caption: ...):
+            // recognize only a direct image first argument, not arbitrary
+            // function bodies or recursively evaluated content.
+            let first = typst_skip_trivia(args, open + 1);
+            if args.get(first..first.saturating_add(6)) != Some(b"image(") {
+                return None;
+            }
+            let image_open = first + 5;
+            let image_end = typst_checked_group_end(args, image_open)?;
+            if !typst_argument_boundary(args, image_end) {
+                return None;
+            }
+            vec![typst_first_file_argument(text, &args[..image_end - 1], image_open)?]
+        } else if kind == TypstDependencyKind::Bibliography {
+            typst_bibliography_paths(text, args, open)?
+        } else {
+            vec![typst_first_file_argument(text, args, open)?]
+        };
+        return Some((kind, paths));
+    }
+    None
+}
+
+/// Literal file dependencies in direct supported markup, with the actual
+/// string line. As with the other Typst preflight scans, opaque values,
+/// custom code, packages and computed arguments are not evaluated.
+pub(crate) fn typst_dependencies(text: &str) -> Vec<TypstDependency> {
+    let bytes = text.as_bytes();
+    let line_starts: Vec<_> =
+        std::iter::once(0).chain(bytes.iter().enumerate().filter_map(|(index, &byte)| (byte == b'\n').then_some(index + 1))).collect();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if let Some(end) = typst_label_hidden_end(bytes, index) {
+            index = end;
+        } else if bytes[index] == b'#' {
+            if let Some((kind, paths)) = typst_dependency_at(text, index) {
+                for path in paths {
+                    found.push(TypstDependency {
+                        line: line_starts.partition_point(|&start| start <= path.start) as u32,
+                        path: text[path].to_owned(),
+                        kind,
+                    });
+                }
+            }
+            index = typst_label_code_end(text, index);
+        } else {
+            index += 1;
+        }
+    }
+    found
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TypstProjectPath {
+    Local(String),
+    OutsideRoot,
+    Unsupported,
+}
+
+/// Normalize a literal Typst path against the *relative source filename*,
+/// not the machine's filesystem. Typst's leading slash denotes its
+/// project root (PHO's compiler is invoked with --root .). This routine
+/// neither builds nor probes a host path; it grants no read authority.
+pub(crate) fn typst_project_path(source: &str, path: &str) -> TypstProjectPath {
+    if source.is_empty()
+        || source.contains('\\')
+        || source.split('/').any(|part| matches!(part, "" | "." | ".."))
+        || path.is_empty()
+        || path.starts_with('@') // package identifiers
+        || path.starts_with("//") // ambiguous host/UNC form outside this literal scope
+        || path.contains("://")
+        || path.contains('\\')
+        || path.chars().any(char::is_control)
+        || (path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && path.as_bytes().get(1) == Some(&b':'))
+    {
+        return TypstProjectPath::Unsupported;
+    }
+    let mut parts: Vec<&str> =
+        if path.starts_with('/') { Vec::new() } else { source.rsplit_once('/').map_or_else(Vec::new, |(parent, _)| parent.split('/').collect()) };
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() {
+                    return TypstProjectPath::OutsideRoot;
+                }
+            }
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() { TypstProjectPath::Unsupported } else { TypstProjectPath::Local(parts.join("/")) }
+}
+
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
 /// punctuation. Comments, verbatim, math and command names are removed first; nothing is applied.
 pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
@@ -1373,6 +1595,85 @@ mod tests {
         assert!(typst_explicit_uses("#cite(<unclosed>").is_empty());
         assert!(typst_explicit_uses("#ref(<bad>, form: [})").is_empty());
         assert!(typst_explicit_uses(&format!("#cite(<deep>, supplement: {})", "(".repeat(MAX_LITERAL_GROUP_DEPTH + 1))).is_empty());
+    }
+
+    #[test]
+    fn typst_dependencies_recognize_literal_forms_and_exact_path_lines() {
+        use TypstDependencyKind::{Bibliography, Image, Import, Include};
+        let text = r##"#image("assets/logo.png", width: 80%)
+#figure(
+  image(
+    "figures/biểu đồ.png",
+    width: 60%),
+  caption: [A figure, literal (text)],
+)
+#include "sections/child.typ"
+#import "/utils.typ": *
+#import "aliases.typ" as aliases
+#bibliography((
+  "refs.bib",
+  "bibliography/more.yaml",
+), style: "ieee")
+#bibliography("plain.bib")
+"##;
+        let expected = [
+            (1, "assets/logo.png", Image),
+            (4, "figures/biểu đồ.png", Image),
+            (8, "sections/child.typ", Include),
+            (9, "/utils.typ", Import),
+            (10, "aliases.typ", Import),
+            (12, "refs.bib", Bibliography),
+            (13, "bibliography/more.yaml", Bibliography),
+            (15, "plain.bib", Bibliography),
+        ];
+        assert_eq!(
+            typst_dependencies(text),
+            expected.into_iter().map(|(line, path, kind)| TypstDependency { line, path: path.into(), kind }).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn typst_dependency_scanner_ignores_opaque_dynamic_mixed_and_unbounded_forms() {
+        let text = r##"// #image("comment.png")
+/* #include "comment.typ" /* nested */ */
+`#image("raw.png")`
+"#image(\"quoted.png\")"
+\#image("escaped.png")
+#let data = image("body.png")
+#figure(custom("not-image.png"))
+#figure(image(path("computed.png")))
+#figure(image("plus.png") + generated)
+#image("first.png" + suffix)
+#image(bytes(file))
+#bibliography(("known.bib", dynamic))
+#include "part.typ" + suffix
+#import "part.typ" /* multiline
+  comment */ + suffix
+#include path("dynamic.typ")
+#import emoji: face
+#image("safe.png")
+"##;
+        assert_eq!(typst_dependencies(text), [TypstDependency { line: 18, path: "safe.png".into(), kind: TypstDependencyKind::Image }]);
+        let too_large = format!("#image(\"{}\")\n#image(\"after.png\")", "x".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1));
+        assert_eq!(typst_dependencies(&too_large), [TypstDependency { line: 2, path: "after.png".into(), kind: TypstDependencyKind::Image }]);
+        let too_many = format!("#bibliography(({}))\n#image(\"after.png\")", "\"a.bib\",".repeat(65));
+        assert_eq!(typst_dependencies(&too_many), [TypstDependency { line: 2, path: "after.png".into(), kind: TypstDependencyKind::Image }]);
+        assert!(typst_dependencies("#image(\"unclosed.png\"").is_empty());
+    }
+
+    #[test]
+    fn typst_dependency_paths_normalize_only_within_checked_project_namespace() {
+        use TypstProjectPath::{Local, OutsideRoot, Unsupported};
+        assert_eq!(typst_project_path("sections/child.typ", "../assets/logo.png"), Local("assets/logo.png".into()));
+        assert_eq!(typst_project_path("sections/child.typ", "/assets/./logo.png"), Local("assets/logo.png".into()));
+        assert_eq!(typst_project_path("sections/child.typ", "local.png"), Local("sections/local.png".into()));
+        assert_eq!(typst_project_path("main.typ", "assets/sub/../logo.png"), Local("assets/logo.png".into()));
+        assert_eq!(typst_project_path("main.typ", "../unavailable.png"), OutsideRoot);
+        assert_eq!(typst_project_path("sections/child.typ", "/../unavailable.png"), OutsideRoot);
+        for path in ["@preview/example:0.1.0", "https://example.invalid/logo.png", "C:/unavailable.png", "//host/path", "", r"a\b"] {
+            assert_eq!(typst_project_path("main.typ", path), Unsupported);
+        }
+        assert_eq!(typst_project_path("../unverified.typ", "a.png"), Unsupported);
     }
 
     #[test]

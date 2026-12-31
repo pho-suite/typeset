@@ -58,7 +58,7 @@ declaration and unsupported/complex figure/table internals still require Code; c
 | Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, complete bounded snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with label filtering, arbitrary snapshot-to-snapshot or checked current-source diff and verified backup before restore; per-file restore reports partial progress | Edits after the last checkpoint cannot be recovered; old snapshots do not prove historical completeness |
 | Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; fresh external staging, exact Save event and known source-attempt retirement, accepted request/PDF/SyncTeX identity; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |
 | Present | View → Present opens a separate fullscreen window for the current PDF (editor stays in the main window); arrows/PageUp/PageDown/Space change pages, Home/End jump to first/last, Esc exits; with Beamer, reads `\note{…}` of the frame through SyncTeX and shows an overlay counter (e.g. 2/4) when a page has several overlays | Needs a compiled PDF; notes/overlays need LaTeX SyncTeX |
-| Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
+| Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, supported literal Typst local dependencies, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
 | PDF | Rendered with `craft-pdf`/hayro, 1:1 pixel crispness; visible-first raster scheduling, same-generation exact-scale texture retention, zoom, fit width, page, thumbnails, invert colours, text search, select text across pages by mouse or keyboard and copy, export a copy; local region annotations with note hover, stored per project; SyncTeX forward/inverse (LaTeX); line-by-line text for screen readers; rule-based PDF/A-2b/2u/3b/1b & PDF/UA-1 check (not certification) | A PDF without a text layer cannot be searched or read |
 | Bibliography | Read `.bib`, check duplicates/missing fields, edit title/author/year/venue, insert `\cite`; search OpenAlex/DBLP/arXiv for references; import DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | No Mendeley API |
 | Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
@@ -89,6 +89,16 @@ trailing period/colon from shorthand only. Angle labels keep literal punctuation
 and all key bytes are preserved without Unicode normalization. Read-only citation usage includes possible normal
 refs/cites but not explicit page-only refs. Computed arguments, unknown code,
 nested calls and set/show rule evaluation remain out of scope.
+Typst local dependency advisories recognize direct plain-string `#image(...)`,
+`#figure(image(...), ...)`, literal `#include`/`#import`, and
+`#bibliography` with one literal file or a complete array of literal files.
+Paths are normalized lexically relative to their source file, or to the project
+root with a leading slash. Findings compare only against the project's existing
+checked file inventory, and report missing-in-inventory or a path leaving the
+root at the actual string line. The existing project refresh updates inventory.
+This does not probe the host filesystem, resolve packages, evaluate dynamic
+paths, parse YAML bibliography keys, or prove the file can compile; escaped,
+computed, remote/package and unsupported nested paths are excluded.
 
 ## 4. Not there yet (possible later)
 
