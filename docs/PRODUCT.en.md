@@ -130,7 +130,12 @@ For a checked LaTeX compile-root source with directly declared local bibliograph
 Submission Check additionally flags a literal citation whose unique checked entry is only
 in another bibliography file. Unsupported dependency paths, includes, bibliography scopes,
 malformed or stale checked inputs suppress this advisory. It describes direct source evidence,
-not compiler citation resolution; the normal project-wide citation check stays unchanged.
+not compiler citation resolution. Project-wide citation membership and duplicate-key advisories
+now share a fresh, read-only checked bibliography sample (including unsaved edits) each time
+Submission Check runs, without replacing the editor's cached bibliography. Stale inventory,
+conflicting buffers, unreadable/malformed sources, pending drafts or the checked limits
+(512 files, 64 MiB sampled source and 100,000 entries) withhold bibliography-dependent findings
+and report an incomplete check instead; other source checks continue. No new paths are adopted.
 Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
 string, and `#ref(<key>)` are checked at the actual key line. Citations require a
 bibliography key; normal refs may target either a bibliography key or a document

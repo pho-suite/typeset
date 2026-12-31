@@ -118,7 +118,11 @@ Với nguồn LaTeX gốc biên dịch đã kiểm tra có các tệp tài liệ
 Kiểm tra bài nộp lưu ý trích dẫn tường minh có khóa duy nhất chỉ nằm trong tệp tài liệu tham khảo khác.
 Bỏ lưu ý nếu đường dẫn, include, phạm vi tài liệu tham khảo không được hỗ trợ hoặc nguồn đã kiểm tra
 không hợp lệ/cũ. Đây là bằng chứng nguồn trực tiếp, không phải kết quả phân giải của trình biên dịch;
-kiểm tra trích dẫn toàn dự án giữ nguyên.
+kiểm tra khóa toàn dự án và khóa trùng dùng chung ảnh chụp tệp tài liệu tham khảo đã kiểm tra mới nhất
+(chỉ đọc, kể cả sửa chưa lưu), không thay đổi bộ nhớ đệm trình soạn thảo. Nếu danh mục cũ,
+buffer xung đột, nguồn không đọc được/không hợp lệ, bản nháp đang chờ hoặc vượt giới hạn kiểm tra
+(512 tệp, 64 MiB nguồn và 100.000 mục), báo chưa hoàn tất thay vì kết luận khóa thiếu/trùng;
+các kiểm tra nguồn khác vẫn chạy. Không tự thêm đường dẫn mới vào dự án.
 Kiểm tra bài nộp cũng báo mọi vị trí khóa trích dẫn trùng trong các tệp thư mục tài liệu
 tham khảo được quét, kể cả bộ đệm chưa lưu, với đường dẫn tương đối và dòng bắt đầu mục.
 Đây là cảnh báo nguồn, không khẳng định các thư mục tham khảo thay thế được nạp cùng lúc;

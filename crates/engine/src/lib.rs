@@ -344,6 +344,14 @@ pub struct HistoryCurrentFiles {
     pub dirty_files: usize,
 }
 
+/// Exact checked bibliography projection for one Submission Check only.
+/// Never replaces the editor's cached bibliography or completion index.
+#[derive(Default)]
+struct PreflightBibEvidence {
+    locations: std::collections::BTreeMap<String, Vec<(Arc<Path>, u32)>>,
+    source_digests: std::collections::BTreeMap<PathBuf, String>,
+}
+
 pub struct Session {
     project: Option<Project>,
     documents: Vec<Document>,
@@ -1042,7 +1050,16 @@ impl Session {
     /// Read the checked TeX (and optionally bibliography) inventory through
     /// the pinned root. Open buffers win only when their original still
     /// matches disk. No partial result is authorized on a stale inventory.
-    fn checked_latex_navigation_sources(&self, include_bib: bool, mut visit: impl FnMut(&Path, FileKind, &str) -> Option<()>) -> Option<()> {
+    fn checked_latex_navigation_sources(&self, include_bib: bool, visit: impl FnMut(&Path, FileKind, &str) -> Option<()>) -> Option<()> {
+        self.checked_project_sources(|kind| kind == FileKind::Tex || (include_bib && kind == FileKind::Bib), true, visit)
+    }
+
+    fn checked_project_sources(
+        &self,
+        included: impl Fn(FileKind) -> bool,
+        require_active: bool,
+        mut visit: impl FnMut(&Path, FileKind, &str) -> Option<()>,
+    ) -> Option<()> {
         const MAX_SOURCES: usize = 512;
         if self.pending_recovery_count() > 0 {
             return None;
@@ -1050,10 +1067,9 @@ impl Session {
         let project = self.project.as_ref()?;
         let root_pin = self.review_root_pin.as_ref()?;
         let root = search::pinned_root(project, root_pin).ok()?;
-        let active = self.active_document()?;
         let inventory = |project: &Project| -> Option<Vec<PathBuf>> {
             let mut paths = Vec::new();
-            for file in project.files().iter().filter(|file| file.kind == FileKind::Tex || (include_bib && file.kind == FileKind::Bib)) {
+            for file in project.files().iter().filter(|file| included(file.kind)) {
                 let relative = Path::new(&file.relative);
                 if paths.len() >= MAX_SOURCES
                     || relative.as_os_str().is_empty()
@@ -1068,7 +1084,7 @@ impl Session {
             (!paths.windows(2).any(|pair| pair[0] == pair[1])).then_some(paths)
         };
         let accepted = inventory(project)?;
-        if !accepted.contains(&active.path) {
+        if require_active && !accepted.contains(&self.active_document()?.path) {
             return None;
         }
         // Refresh only a clone's bounded metadata inventory; never silently
@@ -2418,8 +2434,8 @@ impl Session {
                 sources.push((file.relative.clone(), text));
             }
         }
-        let bibliography = self.live_bibliography();
-        let bibliography_keys: std::collections::HashSet<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
+        let bibliography = self.checked_preflight_bibliography();
+        let bibliography_missing = |key: &str| bibliography.as_ref().is_some_and(|evidence| !evidence.locations.contains_key(key));
         // This is the project's existing checked inventory, not a host
         // path lookup. Do not probe a path supplied by a Typst document.
         let checked_paths: std::collections::HashSet<&str> = project.files().iter().map(|file| file.relative.as_str()).collect();
@@ -2443,18 +2459,16 @@ impl Session {
             if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
                 for (line, key) in preflight::typst_citation_locations(text) {
                     // @key can be a bibliography citation or a document label in Typst.
-                    if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) {
+                    if bibliography_missing(&key) && !typst_labels.contains_key(&key) {
                         issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                     }
                 }
                 for usage in preflight::typst_explicit_uses(text) {
                     let key = usage.key;
                     let kind = match usage.kind {
-                        preflight::TypstUseKind::Cite if !bibliography_keys.contains(&key) => "citation",
+                        preflight::TypstUseKind::Cite if bibliography_missing(&key) => "citation",
                         preflight::TypstUseKind::PageReference if !typst_labels.contains_key(&key) => "reference",
-                        preflight::TypstUseKind::Reference if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) => {
-                            "typst-reference"
-                        }
+                        preflight::TypstUseKind::Reference if bibliography_missing(&key) && !typst_labels.contains_key(&key) => "typst-reference",
                         _ => continue,
                     };
                     issues.push(json!({"kind":kind,"file":relative,"line":usage.line,"key":key}));
@@ -2471,7 +2485,7 @@ impl Session {
             } else {
                 for finding in preflight::findings(text) {
                     match finding {
-                        preflight::Finding::Citation { line, key } if !bibliography_keys.contains(&key) => {
+                        preflight::Finding::Citation { line, key } if bibliography_missing(&key) => {
                             issues.push(json!({ "kind": "citation", "file": relative, "line": line, "key": key }));
                         }
                         preflight::Finding::Reference { line, key } if !tex_labels.contains_key(&key) => {
@@ -2512,7 +2526,11 @@ impl Session {
                 issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message, "rule": rule }));
             }
         }
-        issues.extend(self.latex_direct_bibliography_advisories(&bibliography_keys).unwrap_or_default());
+        if let Some(evidence) = &bibliography {
+            issues.extend(self.latex_direct_bibliography_advisories(evidence).unwrap_or_default());
+        } else {
+            issues.push(json!({"kind":"bibliography-check-incomplete"}));
+        }
         // Every location of a repeated literal definition is advisory
         // evidence. Alternate documents or macro branches may not execute
         // together, so never claim a proven compiler duplicate or delete it.
@@ -2524,21 +2542,15 @@ impl Session {
                 }
             }
         }
-        // Use only parsed entries in the existing checked .bib inventory. The
-        // live projection includes unsaved buffers, and retains every duplicate
-        // occurrence (including the first), rather than the deduplicated key index.
-        let checked_bib: std::collections::HashMap<_, _> =
-            project.files().iter().filter(|file| file.kind == FileKind::Bib).map(|file| (file.path.as_path(), file.relative.as_str())).collect();
-        let mut bib_locations: std::collections::BTreeMap<&str, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
-        for (file, entry) in bibliography.entries() {
-            if let Some(relative) = checked_bib.get(file.path.as_path()) {
-                bib_locations.entry(entry.key.as_str()).or_default().push((relative, entry.start_line));
-            }
-        }
-        for (key, locations) in bib_locations.iter_mut().filter(|(_, locations)| locations.len() > 1) {
-            locations.sort_unstable();
-            for &(file, line) in locations.iter() {
-                issues.push(json!({ "kind": "duplicate-citation-key", "file": file, "line": line, "key": key }));
+        // The same fresh, checked sample establishes every duplicate
+        // occurrence (including the first) and project-wide key membership.
+        if let Some(evidence) = &bibliography {
+            for (key, locations) in evidence.locations.iter().filter(|(_, locations)| locations.len() > 1) {
+                let mut locations = locations.iter().map(|(path, line)| (project.relative(path.as_ref()), *line)).collect::<Vec<_>>();
+                locations.sort_unstable();
+                for (file, line) in locations {
+                    issues.push(json!({ "kind": "duplicate-citation-key", "file": file, "line": line, "key": key }));
+                }
             }
         }
         // Typesetting warnings from the last build already carry a file and line; they are the
@@ -2555,19 +2567,47 @@ impl Session {
                 }));
             }
         }
-        Ok(json!({ "issues": issues }))
+        Ok(json!({ "issues": issues, "bibliography_complete": bibliography.is_some() }))
+    }
+
+    fn checked_preflight_bibliography(&self) -> Option<PreflightBibEvidence> {
+        // A pending local-reference transaction is not an ordinary checked
+        // source sample. Never refresh or adopt its uncommitted paths here.
+        if self.local_reference.is_some() || self.reference_cleanup_unverified.is_some() {
+            return None;
+        }
+        const MAX_PREFLIGHT_BIB_ENTRIES: usize = 100_000;
+        let mut remaining_entries = MAX_PREFLIGHT_BIB_ENTRIES;
+        let mut evidence = PreflightBibEvidence::default();
+        self.checked_project_sources(
+            |kind| kind == FileKind::Bib,
+            false,
+            |path, _, text| {
+                let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
+                if !parsed.errors.is_empty() {
+                    return None;
+                }
+                remaining_entries = remaining_entries.checked_sub(parsed.entries.len())?;
+                evidence.source_digests.insert(path.to_path_buf(), review_exchange::source_digest(text.as_bytes()));
+                let shared_path: Arc<Path> = Arc::from(path);
+                for entry in parsed.entries {
+                    evidence.locations.entry(entry.key).or_default().push((shared_path.clone(), entry.start_line));
+                }
+                Some(())
+            },
+        )?;
+        Some(evidence)
     }
 
     /// Read-only source advisory for the checked compile-root source only.
     /// This is not compiler resolution, and never overrides ordinary citation checks.
-    fn latex_direct_bibliography_advisories(&self, ordinary_keys: &std::collections::HashSet<String>) -> Option<Vec<Value>> {
+    fn latex_direct_bibliography_advisories(&self, evidence: &PreflightBibEvidence) -> Option<Vec<Value>> {
         let project = self.project.as_ref()?;
         if FileKind::from_path(project.main()) != FileKind::Tex {
             return None;
         }
         let mut main_findings = None;
         let mut declared = None;
-        let mut bib_entries = std::collections::HashMap::new();
         self.checked_latex_navigation_sources(true, |path, kind, text| {
             if path == project.main() {
                 let resources = preflight::latex_direct_bib_resources(text)?;
@@ -2586,32 +2626,21 @@ impl Session {
                 }
                 main_findings = Some(preflight::findings(text));
                 declared = Some(paths);
-            } else if kind == FileKind::Bib {
-                let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
-                if !parsed.errors.is_empty() {
-                    return None;
-                }
-                bib_entries.insert(path.to_path_buf(), parsed.entries.into_iter().map(|entry| entry.key).collect::<Vec<_>>());
+            // Reuse exactly the ordinary fresh projection. If a source
+            // changed between samples, no direct-resource claim is made.
+            } else if kind == FileKind::Bib && evidence.source_digests.get(path) != Some(&review_exchange::source_digest(text.as_bytes())) {
+                return None;
             }
             Some(())
         })?;
         let declared = declared?;
-        if !declared.iter().all(|path| bib_entries.contains_key(path)) {
+        if !declared.iter().all(|path| evidence.source_digests.contains_key(path)) {
             return None;
-        }
-        let mut keys = std::collections::HashMap::<String, (usize, bool)>::new();
-        for (path, entries) in bib_entries {
-            for key in entries {
-                let count = keys.entry(key).or_default();
-                count.0 = count.0.saturating_add(1);
-                count.1 |= declared.contains(&path);
-            }
         }
         let mut issues = Vec::new();
         for finding in main_findings? {
             if let preflight::Finding::Citation { line, key } = finding
-                && ordinary_keys.contains(&key)
-                && keys.get(&key) == Some(&(1, false))
+                && evidence.locations.get(&key).is_some_and(|locations| locations.len() == 1 && !declared.contains(locations[0].0.as_ref()))
             {
                 issues.push(json!({ "kind": "citation-direct-resource", "file": project.main_relative(), "line": line, "key": key }));
             }
@@ -8836,20 +8865,130 @@ other}
         assert_eq!(fs::read_to_string(&main).unwrap(), source);
         assert_eq!(fs::read_to_string(&selected).unwrap(), selected_source);
 
-        // Avoid a contradictory additive advisory beside the existing cached
-        // project-wide missing-key finding for an unopened disk edit.
+        // The new preflight-only fresh evidence replaces the cached ordinary
+        // membership too, so the direct advisory is consistent before refresh.
         fs::write(&unrelated, "@book{other,title={Other}}\n").unwrap();
         let mut session = Session::new();
         session.open_project(root.path()).unwrap();
         fs::write(&unrelated, unrelated_source).unwrap();
-        let stale = observed(&mut session);
-        assert!(stale.iter().any(|issue| issue["kind"] == "citation" && issue["key"] == "orphan"));
-        assert!(!stale.iter().any(|issue| issue["kind"] == "citation-direct-resource"));
-        session.refresh_project().unwrap();
         let fresh = observed(&mut session);
         assert!(!fresh.iter().any(|issue| issue["kind"] == "citation" && issue["key"] == "orphan"));
         assert!(fresh.iter().any(|issue| issue == &advisory));
+        assert!(session.bibliography().find("orphan").is_none());
         assert_eq!(fs::read_to_string(&unrelated).unwrap(), unrelated_source);
+    }
+
+    #[test]
+    fn submission_preflight_fresh_bib_is_read_only_and_shared_between_latex_typst() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let typst = root.path().join("notes.typ");
+        let refs = root.path().join("refs.bib");
+        let tex = "\\cite{old,new}\\ref{missing-label}\\includegraphics{missing.png}\n";
+        let typ = "@old @new\n#cite(<old>) #cite(<new>)\n#ref(<old>) #ref(<new>)\n#ref(<missing-page>, form: \"page\")\n";
+        let old = "@book{old,title={Old}}\n";
+        let new = "@book{new,title={New}}\n";
+        fs::write(&main, tex).unwrap();
+        fs::write(&typst, typ).unwrap();
+        fs::write(&refs, old).unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&typst).unwrap();
+        let preflight = |session: &mut Session| session.execute("project.preflight", &json!({})).unwrap();
+        let issues_for = |report: &Value, key: &str| report["issues"].as_array().unwrap().iter().filter(|issue| issue["key"] == key).count();
+        let initial = preflight(&mut session);
+        assert_eq!(initial["bibliography_complete"], true);
+        assert_eq!(issues_for(&initial, "new"), 4);
+        assert_eq!(issues_for(&initial, "old"), 0);
+        fs::write(&refs, new).unwrap();
+        let fresh = preflight(&mut session);
+        assert_eq!(fresh["bibliography_complete"], true);
+        assert_eq!(issues_for(&fresh, "old"), 4);
+        assert_eq!(issues_for(&fresh, "new"), 0);
+        // Check no global cached bibliography change despite fresh source evidence.
+        assert!(session.bibliography().find("old").is_some());
+        assert!(session.bibliography().find("new").is_none());
+        session.open_file(&refs).unwrap();
+        session.execute("file.insert", &json!({"offset":new.chars().count(),"text":old})).unwrap();
+        let live = preflight(&mut session);
+        assert_eq!(live["bibliography_complete"], true);
+        assert_eq!(issues_for(&live, "old"), 0);
+        assert_eq!(issues_for(&live, "new"), 0);
+        session.execute("file.insert", &json!({"offset":(new.len()+old.len()),"text":old})).unwrap();
+        let duplicate = preflight(&mut session);
+        let duplicates: Vec<_> =
+            duplicate["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "duplicate-citation-key").cloned().collect();
+        assert_eq!(
+            duplicates,
+            [
+                json!({"kind":"duplicate-citation-key","file":"refs.bib","line":2,"key":"old"}),
+                json!({"kind":"duplicate-citation-key","file":"refs.bib","line":3,"key":"old"})
+            ]
+        );
+        fs::write(&refs, old).unwrap();
+        let incomplete = preflight(&mut session);
+        assert_eq!(incomplete["bibliography_complete"], false);
+        assert_eq!(issues_for(&incomplete, "old"), 0);
+        assert_eq!(issues_for(&incomplete, "new"), 0);
+        for key in ["missing-label", "missing.png", "missing-page"] {
+            assert_eq!(issues_for(&incomplete, key), 1);
+        }
+        assert_eq!(incomplete["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "bibliography-check-incomplete").count(), 1);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&refs).unwrap(), old);
+        assert_eq!(fs::read_to_string(&main).unwrap(), tex);
+        assert_eq!(fs::read_to_string(&typst).unwrap(), typ);
+    }
+
+    #[test]
+    fn submission_preflight_fresh_bib_rejects_unchecked_malformed_and_pending_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let refs = root.path().join("refs.bib");
+        let extra = root.path().join("extra.bib");
+        let source = "\\cite{missing}\\ref{label}\n";
+        let bib = "@book{known,title={Known}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&refs, bib).unwrap();
+        let inspect = |session: &mut Session, complete: bool| {
+            let result = session.preflight(&[]).unwrap();
+            assert_eq!(result["bibliography_complete"], complete);
+            let issues = result["issues"].as_array().unwrap();
+            assert_eq!(issues.iter().any(|issue| issue["kind"] == "bibliography-check-incomplete"), !complete);
+            assert_eq!(issues.iter().any(|issue| issue["kind"] == "citation"), complete);
+            assert!(issues.iter().any(|issue| issue["kind"] == "reference" && issue["key"] == "label"));
+        };
+        {
+            let mut session = Session::with_recovery(storage.path().to_path_buf());
+            session.open_project(root.path()).unwrap();
+            inspect(&mut session, true);
+            fs::write(&refs, "@book{bad,title={").unwrap();
+            inspect(&mut session, false);
+            fs::write(&refs, bib).unwrap();
+            inspect(&mut session, true);
+            fs::File::create(&refs).unwrap().set_len(pho_typeset_project::MAX_FILE_BYTES + 1).unwrap();
+            inspect(&mut session, false);
+            fs::write(&refs, bib).unwrap();
+            inspect(&mut session, true);
+            fs::write(&extra, "@book{other,title={Other}}\n").unwrap();
+            inspect(&mut session, false);
+            assert!(!session.project().unwrap().files().iter().any(|file| file.path == extra));
+            fs::remove_file(&extra).unwrap();
+            inspect(&mut session, true);
+            session.open_file(&refs).unwrap();
+            session.execute("file.insert", &json!({"offset":0,"text":"@book{missing,title={Draft}}\n"})).unwrap();
+            session.checkpoint_recovery().unwrap();
+        }
+        let mut session = Session::with_recovery(storage.path().to_path_buf());
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.pending_recovery_count(), 1);
+        inspect(&mut session, false);
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert!(session.has_pending_draft(&refs));
+        assert_eq!(fs::read_to_string(&refs).unwrap(), bib);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]
