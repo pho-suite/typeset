@@ -11,7 +11,49 @@ use std::path::Path;
 
 const MAX_LOCATIONS: usize = 500;
 
+/// Exact literal entry key starts in a checked bibliography sample.
+fn citation_declaration_offsets(path: &Path, text: &str, key: &str) -> Option<Vec<(usize, bool)>> {
+    let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
+    if !parsed.errors.is_empty() {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for entry in parsed.entries.iter().filter(|entry| entry.key == key) {
+        let start = entry.key_end.checked_sub(key.len())?;
+        if text.get(start..entry.key_end) != Some(key) {
+            return None;
+        }
+        entries.push((start, true));
+    }
+    entries.sort_unstable();
+    entries.dedup();
+    Some(entries)
+}
+
 impl Session {
+    /// F12 resolves precisely one checked literal bibliography definition.
+    /// The same inventory and parser as Find References are authoritative;
+    /// stale/duplicate/malformed/incomplete sources yield no location.
+    pub(crate) fn checked_latex_citation_definition(&self, key: &str) -> Option<Value> {
+        let mut location = None;
+        self.checked_latex_navigation_sources(true, |path, kind, text| {
+            if kind != FileKind::Bib {
+                return Some(());
+            }
+            for (offset, _) in citation_declaration_offsets(path, text, key)? {
+                if location.is_some() {
+                    return None;
+                }
+                let before = text.get(..offset)?;
+                let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
+                let column = before.rsplit('\n').next()?.chars().count() + 1;
+                location = Some(json!({ "path":path,"line":line,"column":column,"key":key,"kind":"citation" }));
+            }
+            Some(())
+        })?;
+        location
+    }
+
     /// None means this is not a supported literal key; retain the provider
     /// route for build-defined macros and other document types.
     pub(crate) fn literal_reference_report(&self, cursor: usize, include_declaration: bool) -> Option<Value> {
@@ -32,21 +74,7 @@ impl Session {
         let checked = self
             .checked_latex_navigation_sources(include_bib, |path, file_kind, text| {
                 let occurrences = if file_kind == FileKind::Bib {
-                    let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
-                    if !parsed.errors.is_empty() {
-                        return None;
-                    }
-                    let mut entries = Vec::new();
-                    for entry in parsed.entries.iter().filter(|entry| entry.key == key) {
-                        let start = entry.key_end.checked_sub(key.len())?;
-                        if text.get(start..entry.key_end) != Some(key.as_str()) {
-                            return None;
-                        }
-                        entries.push((start, true));
-                    }
-                    entries.sort_unstable();
-                    entries.dedup();
-                    entries
+                    citation_declaration_offsets(path, text, &key)?
                 } else {
                     preflight::latex_literal_navigation_occurrences(text, kind, &key)
                 };

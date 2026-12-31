@@ -90,6 +90,11 @@ khóa tường minh duy nhất trong nguồn TeX đã kiểm tra, kể cả đ�
 bộ đệm chưa lưu. Chú thích, verbatim và thân macro ẩn không cung cấp định nghĩa;
 nguồn trùng, không đọc được, vượt giới hạn (512 nguồn / 64 MiB văn bản), xung đột,
 danh sách nguồn thay đổi hoặc bản nháp chưa khôi phục đều không có đích. Trích dẫn LaTeX còn thiếu không chuyển nhầm sang nhãn tài liệu.
+Gợi ý trích dẫn và tham chiếu LaTeX/BibLaTeX tường minh hỗ trợ dấu sao, chú thích
+tùy chọn và nhiều dòng, giữ nguyên khóa liền kề và nguồn UTF-8. F12 dùng lời gọi tường
+minh hợp lệ, không điều hướng từ chú thích hay verbatim; các luồng khác giữ riêng. Khóa tài liệu
+tham khảo phải duy nhất trong nguồn BibTeX đã kiểm tra; thiếu, lỗi, xung đột hay trùng
+đều không có đích.
 Gợi ý nhãn LaTeX chỉ dùng định nghĩa tường minh từ nguồn TeX đã kiểm tra; mỗi bộ đệm
 đang mở thay thế mục nguồn đã lưu đệm của chính nó. Chú thích, verbatim và thân macro
 ẩn không tạo gợi ý. Tệp chưa mở được cập nhật khi làm mới chỉ mục; khung trình soạn

@@ -3542,6 +3542,53 @@ fn suggestions_move_real_focus_and_return_it_on_accept_or_escape() {
 }
 
 #[test]
+fn native_supported_biblatex_completion_f12_and_find_references_preserve_adjacent_key() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let bib = root.path().join("refs.bib");
+    let source = "Việt 😀 \\parencite[see][42]{ng, do2024}\n% \\cite{nguyen2024}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&bib, "@misc{nguyen2024,title={A}}\n@misc{do2024,title={B}}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().into(), None, false));
+    app.autosave = false;
+    let cursor = source[..source.find("ng,").unwrap() + 2].chars().count();
+    app.editor_cursor = Some((main.clone(), cursor));
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let id =
+        tree.nodes.iter().find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some("nguyen2024")).then_some(*id)).unwrap();
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    let expected = source.replacen("{ng,", "{nguyen2024,", 1);
+    assert_eq!(app.session.active_document().unwrap().text, expected);
+    let key = expected[..expected.find("nguyen2024").unwrap()].chars().count() + 1;
+    app.cursor_char = key;
+    app.find_references();
+    let Some(dialogs::AppDialog::References { locations, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("reference dialog") };
+    assert_eq!(locations.len(), 2);
+    let key_event = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    frames.step(&mut app, key_event(egui::Key::Escape));
+    app.editor_cursor = Some((main.clone(), key));
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, key_event(egui::Key::F12));
+    assert_eq!(app.session.active_document().unwrap().path, bib);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, "@misc{".chars().count());
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+}
+
+#[test]
 fn native_latex_label_completion_for_explicitly_opened_unindexed_source() {
     let ctx = host_context();
     let root = tempfile::tempdir().unwrap();

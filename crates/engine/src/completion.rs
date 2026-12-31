@@ -91,6 +91,33 @@ pub(crate) struct Reference<'a> {
     pub kind: ReferenceKind,
 }
 
+#[derive(Default)]
+pub(crate) struct ReferenceCache {
+    cached: std::cell::RefCell<Option<CachedReference>>,
+}
+
+struct CachedReference {
+    text: String,
+    cursor: usize,
+    kind: FileKind,
+    result: Option<(Range<usize>, ReferenceKind)>,
+}
+
+impl ReferenceCache {
+    pub(crate) fn reference<'a>(&self, text: &'a str, cursor: usize, kind: FileKind) -> Option<Reference<'a>> {
+        if kind != FileKind::Tex || text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES {
+            return reference(text, cursor, kind);
+        }
+        let mut cache = self.cached.borrow_mut();
+        if !cache.as_ref().is_some_and(|entry| entry.cursor == cursor && entry.kind == kind && entry.text == text) {
+            let result = reference(text, cursor, kind).map(|reference| (reference.byte_range, reference.kind));
+            *cache = Some(CachedReference { text: text.into(), cursor, kind, result });
+        }
+        let (byte_range, kind) = cache.as_ref()?.result.clone()?;
+        Some(Reference { prefix: text.get(byte_range.clone())?, byte_range, kind })
+    }
+}
+
 /// The byte offset of char offset `cursor` (the text's length right after the last char), or
 /// `None` past the end. The editor asks every frame, so char starts are counted a block at a
 /// time: walking `char_indices()` to the cursor of a 5,000-line file cost a tenth of a frame.
@@ -126,6 +153,14 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
     let after = text.get(offset..).and_then(|rest| rest.chars().next());
     match kind {
         FileKind::Tex => {
+            if let Some((kind, byte_range)) = crate::preflight::latex_literal_completion_prefix(text, offset) {
+                let prefix = text.get(byte_range.clone())?;
+                let kind = match kind {
+                    crate::preflight::LiteralNavKind::Citation => ReferenceKind::Citation,
+                    crate::preflight::LiteralNavKind::Label => ReferenceKind::Label,
+                };
+                return Some(Reference { byte_range, prefix, kind });
+            }
             let brace = line.rfind('{')?;
             let between = &line[brace + 1..];
             if between.contains('}') {
@@ -134,42 +169,21 @@ pub(crate) fn reference(text: &str, cursor: usize, kind: FileKind) -> Option<Ref
             let head = line[..brace].trim_end();
             let slash = head.rfind('\\')?;
             let name = &head[slash + 1..];
-            let reference_command = matches!(name, "ref" | "eqref" | "pageref" | "autoref" | "cref" | "Cref");
-            let citation_command = name.starts_with("cite");
             let file_kind = match name {
                 "input" | "include" | "subfile" => Some(ReferenceKind::Input),
                 "includegraphics" => Some(ReferenceKind::Image),
                 "bibliography" | "addbibresource" => Some(ReferenceKind::Bibliography),
                 _ => None,
             };
-            if !reference_command && !citation_command && file_kind.is_none() {
+            let file_kind = file_kind?;
+            let segment = &line[brace + 1..];
+            // A single file argument may contain spaces or commas.
+            let multiple = name == "bibliography";
+            if after.is_some_and(|ch| ch != '}' && !(multiple && ch == ',')) {
                 return None;
             }
-            let segment = &line[brace + 1..];
-            let prefix = if file_kind.is_some() {
-                // A single file argument may contain spaces or commas.
-                // Do not splice its prefix into the middle of that path;
-                // only \bibliography has a comma-separated path list.
-                let multiple = name == "bibliography";
-                if after.is_some_and(|ch| ch != '}' && !(multiple && ch == ',')) {
-                    return None;
-                }
-                if multiple { segment.rsplit(',').next()?.trim_start() } else { segment.trim_start() }
-            } else {
-                // Retain the existing comma/whitespace reference-key
-                // separators, including multibyte whitespace.
-                if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
-                    return None;
-                }
-                let cut =
-                    segment.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(index, ch)| index + ch.len_utf8());
-                segment[cut..].trim_start()
-            };
-            Some(Reference {
-                byte_range: offset - prefix.len()..offset,
-                prefix,
-                kind: file_kind.unwrap_or(if citation_command { ReferenceKind::Citation } else { ReferenceKind::Label }),
-            })
+            let prefix = if multiple { segment.rsplit(',').next()?.trim_start() } else { segment.trim_start() };
+            Some(Reference { byte_range: offset - prefix.len()..offset, prefix, kind: file_kind })
         }
         FileKind::Typst => {
             if let Some(quote) = line.rfind('"') {
