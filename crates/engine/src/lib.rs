@@ -2269,13 +2269,27 @@ impl Session {
         }
         let bibliography = self.live_bibliography();
         let bibliography_keys: std::collections::HashSet<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
-        let labels: std::collections::HashSet<String> = self.label_choices().into_iter().collect();
+        // Preflight is a source-level check, not the existing deduplicated
+        // completion/write index. Retain locations and separate the engines:
+        // a label in an unrelated Typst source cannot satisfy a LaTeX ref.
+        let mut tex_labels: std::collections::BTreeMap<String, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        let mut typst_labels: std::collections::BTreeMap<String, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        for (relative, text) in &sources {
+            let (labels, definitions) = if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
+                (&mut typst_labels, preflight::typst_label_locations(text))
+            } else {
+                (&mut tex_labels, preflight::latex_label_locations(text))
+            };
+            for definition in definitions {
+                labels.entry(definition.key).or_default().push((relative, definition.line));
+            }
+        }
         let mut issues = Vec::new();
         for (relative, text) in &sources {
             if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
                 for (line, key) in preflight::typst_citation_locations(text) {
                     // @key can be a bibliography citation or a document label in Typst.
-                    if !bibliography_keys.contains(&key) && !labels.contains(&key) {
+                    if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) {
                         issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                     }
                 }
@@ -2285,7 +2299,7 @@ impl Session {
                         preflight::Finding::Citation { line, key } if !bibliography_keys.contains(&key) => {
                             issues.push(json!({ "kind": "citation", "file": relative, "line": line, "key": key }));
                         }
-                        preflight::Finding::Reference { line, key } if !labels.contains(&key) => {
+                        preflight::Finding::Reference { line, key } if !tex_labels.contains_key(&key) => {
                             issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                         }
                         preflight::Finding::Image { line, path } if !latex_image_exists(&root, &path) => {
@@ -2303,6 +2317,17 @@ impl Session {
                     continue;
                 }
                 issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message, "rule": rule }));
+            }
+        }
+        // Every location of a repeated literal definition is advisory
+        // evidence. Alternate documents or macro branches may not execute
+        // together, so never claim a proven compiler duplicate or delete it.
+        for labels in [&mut tex_labels, &mut typst_labels] {
+            for (key, locations) in labels.iter_mut().filter(|(_, locations)| locations.len() > 1) {
+                locations.sort_unstable();
+                for &(file, line) in locations.iter() {
+                    issues.push(json!({ "kind": "duplicate-label", "file": file, "line": line, "key": key }));
+                }
             }
         }
         // Typesetting warnings from the last build already carry a file and line; they are the
@@ -8219,6 +8244,59 @@ mod tests {
         let usage = session.execute("bib.usage", &json!({})).unwrap();
         assert_eq!(usage["counts"], json!({"known":1,"missing":1,"nested-missing":1,"live-missing":1}));
         assert_eq!(fs::read_to_string(main).unwrap(), source);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn submission_preflight_uses_literal_engine_specific_label_locations_and_advisory_duplicates() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let tex = "\\documentclass{article}\n\\ref{commented}\n% \\label{commented}\n\\label{dup}\n\\label{dup}\n\\begin{equation}\nx=1\\label{eq:real}\n\\end{equation}\n\\ref{eq:real}\n\\verb|\\label{verbatim}|\n\\ref{verbatim}\n\\ref{typ-only}\n\\label{tex-only}\n\\ref{live-label}\n\\label{shared}\n";
+        let typst = root.path().join("notes.typ");
+        let typ = "= Heading <typ-only>\nSee @tex-only\n// <typ-comment>\nSee @typ-comment\n= Another <typ-dup>\n= Last <typ-dup>\n#cite(<code-value>)\nSee @code-value\n#figure(rect(), caption: [A]) <fig-real>\nSee @fig-real\n= Shared <shared>\n";
+        let sections = root.path().join("sections.tex");
+        let saved = "% Empty section\n";
+        fs::write(&main, tex).unwrap();
+        fs::write(&typst, typ).unwrap();
+        fs::write(&sections, saved).unwrap();
+        let config = root.path().join("pho-typeset.toml");
+        let config_text = "main = \"main.tex\"\n";
+        fs::write(&config, config_text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&sections).unwrap();
+        session.execute("file.insert", &json!({"offset":saved.chars().count(),"text":"\\label{live-label}\n\\label{dup}\n"})).unwrap();
+        assert!(session.active_document().unwrap().dirty);
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let mut observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("reference" | "duplicate-label")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap())
+            })
+            .collect();
+        observed.sort_unstable();
+        let mut expected = vec![
+            ("reference", "main.tex", "commented", 2),
+            ("reference", "main.tex", "verbatim", 11),
+            ("reference", "main.tex", "typ-only", 12),
+            ("reference", "notes.typ", "tex-only", 2),
+            ("reference", "notes.typ", "typ-comment", 4),
+            ("reference", "notes.typ", "code-value", 8),
+            ("duplicate-label", "main.tex", "dup", 4),
+            ("duplicate-label", "main.tex", "dup", 5),
+            ("duplicate-label", "sections.tex", "dup", 3),
+            ("duplicate-label", "notes.typ", "typ-dup", 5),
+            ("duplicate-label", "notes.typ", "typ-dup", 6),
+        ];
+        expected.sort_unstable();
+        assert_eq!(observed, expected);
+        assert_eq!(fs::read_to_string(main).unwrap(), tex);
+        assert_eq!(fs::read_to_string(typst).unwrap(), typ);
+        assert_eq!(fs::read_to_string(sections).unwrap(), saved);
+        assert_eq!(fs::read_to_string(config).unwrap(), config_text);
         assert!(session.active_document().unwrap().dirty);
     }
 

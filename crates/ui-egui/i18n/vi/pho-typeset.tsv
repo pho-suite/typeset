@@ -360,6 +360,7 @@
 	Submission check	Kiểm tra bài nộp
 	Citation {key} is not in the bibliography	Trích dẫn {key} không có trong thư mục
 	Reference {key} has no label	Tham chiếu {key} không có nhãn
+	Literal label {key} appears more than once in the scanned sources	Nhãn tường minh {key} xuất hiện nhiều lần trong các nguồn đã quét
 	Image {path} does not exist	Hình {path} không tồn tại
 	The PDF is not current; compile before submitting.	PDF chưa phải bản mới nhất; hãy biên dịch lại trước khi nộp.
 	No unresolved citations, references or figures found.	Không thấy trích dẫn, tham chiếu hoặc hình nào chưa giải quyết.

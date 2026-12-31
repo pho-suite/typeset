@@ -74,6 +74,11 @@ lệnh cấu hình và thân macro không được hỗ trợ không cung cấp 
 Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
 đầy đủ hay chứng nhận bài nộp. Quét hình, kiểm tra Typst và phạm vi preview/ghi khi đổi
 khóa citation riêng vẫn giữ nguyên.
+Kiểm tra bài nộp cũng theo dõi vị trí định nghĩa nhãn tường minh được hỗ trợ riêng cho
+LaTeX và Typst; comment/verbatim/raw và giá trị nhãn trong code Typst không tạo nhãn, vẫn
+nhận nhãn LaTeX trong môi trường toán/công thức hiển thị được hỗ trợ. Mỗi định nghĩa lặp được báo ở dòng nguồn như một lưu ý, không
+khẳng định compiler sẽ báo trùng (tài liệu thay thế hoặc điều kiện thực thi có thể khác).
+Chỉ mục completion/hover/ghi toàn cục vẫn giữ nguyên.
 
 ## 4. Chưa có (có thể làm sau)
 

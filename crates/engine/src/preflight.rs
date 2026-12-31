@@ -332,6 +332,284 @@ pub fn findings(text: &str) -> Vec<Finding> {
     found.into_iter().map(|(_, finding)| finding).collect()
 }
 
+/// Source location of one supported literal label definition. Unlike the
+/// existing completion index, preflight needs every occurrence and its line.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LabelLocation {
+    pub(crate) line: u32,
+    pub(crate) key: String,
+}
+
+/// Inspect a source region once, and optionally the bodies of its explicitly
+/// lexed display/math environments. A label in a genuine equation is useful;
+/// a spelling in a comment, verbatim region or unsupported command body is
+/// not evidence of a definition. This is not TeX macro/conditional execution.
+fn latex_label_offsets(text: &str, base: usize, scan_math: bool, found: &mut Vec<(usize, String)>) {
+    use crate::tex_lexer::{MathKind, TokenKind};
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
+    let opaque: Vec<_> = lexed
+        .tokens
+        .iter()
+        .filter(|token| matches!(token.kind, TokenKind::Verbatim | TokenKind::Math(_)))
+        .map(|token| (token.start, token.end))
+        .collect();
+    let mut scopes: Vec<(std::ops::Range<usize>, i32)> = Vec::new();
+    let mut unsupported_until = 0;
+    for token in lexed.tokens.iter().filter(|token| matches!(token.kind, TokenKind::Command | TokenKind::Math(_))) {
+        if token.start < unsupported_until {
+            continue;
+        }
+        while scopes.last().is_some_and(|(range, _)| token.start >= range.end) {
+            scopes.pop();
+        }
+        if token.depth != 0 && !scopes.last().is_some_and(|(range, depth)| *depth == token.depth && range.contains(&token.start)) {
+            continue;
+        }
+        if let TokenKind::Math(kind) = token.kind {
+            if scan_math
+                && matches!(kind, MathKind::Environment | MathKind::Display | MathKind::Bracket)
+                && let Ok(index) = lexed.math.binary_search_by_key(&token.start, |span| span.start)
+            {
+                let span = &lexed.math[index];
+                // Lex only this identified body, once; do not recursively
+                // interpret arbitrary nested math or hidden macro constructs.
+                latex_label_offsets(&text[span.body_start..span.body_end], base + span.body_start, false, found);
+            }
+            continue;
+        }
+        let name = &text[token.start + 1..token.end];
+        if prose_wrapper(name) {
+            if let Some(mut arguments) = literal_arguments(&visible, token.end, 1) {
+                scopes.push((arguments.remove(0), token.depth + 1));
+            }
+            continue;
+        }
+        if name != "label" {
+            if let Some(end) = unsupported_option_end(&visible, name, token.end) {
+                unsupported_until = end;
+            }
+            continue;
+        }
+        let Some(mut arguments) = literal_arguments(&visible, token.end, 1) else { continue };
+        let argument = arguments.remove(0);
+        if opaque.get(opaque.partition_point(|&(_, end)| end <= argument.start)).is_some_and(|&(start, _)| start < argument.end) {
+            continue;
+        }
+        let raw = &visible[argument.clone()];
+        let key = raw.trim();
+        if literal_key(key) {
+            let position = base + argument.start + raw.len() - raw.trim_start().len();
+            found.push((position, key.to_owned()));
+        }
+    }
+}
+
+fn label_lines(text: &str, mut offsets: Vec<(usize, String)>) -> Vec<LabelLocation> {
+    let starts: Vec<usize> = std::iter::once(0).chain(text.bytes().enumerate().filter_map(|(i, byte)| (byte == b'\n').then_some(i + 1))).collect();
+    offsets.sort_by_key(|(offset, _)| *offset);
+    offsets.into_iter().map(|(offset, key)| LabelLocation { line: starts.partition_point(|&start| start <= offset) as u32, key }).collect()
+}
+
+pub(crate) fn latex_label_locations(text: &str) -> Vec<LabelLocation> {
+    let mut found = Vec::new();
+    latex_label_offsets(text, 0, true, &mut found);
+    label_lines(text, found)
+}
+
+/// Return the end of an opaque Typst lexical span. This is used only by
+/// the new definition scan; the existing citation scanner is unchanged.
+fn typst_label_hidden_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut index = start;
+    match *bytes.get(index)? {
+        b'/' if bytes.get(index + 1) == Some(&b'/') => {
+            index += 2;
+            while index < bytes.len() && bytes[index] != b'\n' {
+                index += 1;
+            }
+        }
+        b'/' if bytes.get(index + 1) == Some(&b'*') => {
+            index += 2;
+            let mut depth = 1usize;
+            while index < bytes.len() && depth > 0 {
+                if bytes[index] == b'/' && bytes.get(index + 1) == Some(&b'*') {
+                    depth += 1;
+                    index += 2;
+                } else if bytes[index] == b'*' && bytes.get(index + 1) == Some(&b'/') {
+                    depth -= 1;
+                    index += 2;
+                } else {
+                    index += 1;
+                }
+            }
+        }
+        b'"' => {
+            index += 1;
+            while index < bytes.len() {
+                match bytes[index] {
+                    b'\\' => index = (index + 2).min(bytes.len()),
+                    b'"' => {
+                        index += 1;
+                        break;
+                    }
+                    _ => index += 1,
+                }
+            }
+        }
+        b'`' => {
+            let mut ticks = 0usize;
+            while index + ticks < bytes.len() && bytes[index + ticks] == b'`' {
+                ticks += 1;
+            }
+            index += ticks;
+            while index < bytes.len() {
+                if bytes[index] == b'`' {
+                    let mut run = 0usize;
+                    while index + run < bytes.len() && bytes[index + run] == b'`' {
+                        run += 1;
+                    }
+                    index += run;
+                    if run >= ticks {
+                        break;
+                    }
+                } else {
+                    index += 1;
+                }
+            }
+        }
+        b'\\' => index = (index + 2).min(bytes.len()),
+        _ => return None,
+    }
+    Some(index)
+}
+
+fn typst_close(open: u8) -> Option<u8> {
+    match open {
+        b'(' => Some(b')'),
+        b'[' => Some(b']'),
+        b'{' => Some(b'}'),
+        _ => None,
+    }
+}
+
+/// Skip a code/content argument conservatively, respecting nested groups
+/// and opaque spans. An unmatched or overly deep group has no trustworthy
+/// following markup boundary, so the remaining region is not interpreted.
+fn typst_code_group_end(bytes: &[u8], start: usize) -> usize {
+    let Some(close) = bytes.get(start).and_then(|&byte| typst_close(byte)) else { return start + 1 };
+    let mut closes = vec![close];
+    let mut index = start + 1;
+    while index < bytes.len() {
+        if let Some(end) = typst_label_hidden_end(bytes, index) {
+            index = end;
+            continue;
+        }
+        let byte = bytes[index];
+        // Square-bracket content is markup, where ordinary parentheses
+        // and braces can be text. Skip it as content rather than impose
+        // code's balanced-parenthesis rules on a figure caption.
+        let content = closes.last() == Some(&b']');
+        let opening = if content { (byte == b'[').then_some(b']') } else { typst_close(byte) };
+        if let Some(close) = opening {
+            if closes.len() >= MAX_LITERAL_GROUP_DEPTH {
+                return bytes.len();
+            }
+            closes.push(close);
+        } else if (content && byte == b']') || (!content && matches!(byte, b')' | b']' | b'}')) {
+            if closes.pop() != Some(byte) {
+                return bytes.len();
+            }
+            if closes.is_empty() {
+                return index + 1;
+            }
+        }
+        index += 1;
+    }
+    bytes.len()
+}
+
+/// Skip a clear #code expression rather than interpreting label values in
+/// e.g. #cite(<key>), #ref(<key>) or #let x = <key> as attached definitions.
+/// When a simple call ends, return to markup so #figure(...) <fig> works.
+/// Unknown statements, nested content and computed labels are not evaluated.
+fn typst_label_code_end(text: &str, hash: usize) -> usize {
+    let bytes = text.as_bytes();
+    let start = hash + 1;
+    if start >= bytes.len() {
+        return start;
+    }
+    if typst_close(bytes[start]).is_some() {
+        return typst_code_group_end(bytes, start);
+    }
+    let mut cursor = start;
+    for ch in text[start..].chars() {
+        if !(ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.')) {
+            break;
+        }
+        cursor += ch.len_utf8();
+    }
+    let name = &text[start..cursor];
+    let statement =
+        matches!(name, "let" | "set" | "show" | "if" | "for" | "while" | "import" | "include" | "context" | "return" | "break" | "continue");
+    if statement || (name.is_empty() && bytes.get(cursor) == Some(&b'<')) {
+        // A statement's exact semantics need Typst; skip its line and any
+        // explicitly grouped multiline bodies rather than guess definitions.
+        while cursor < bytes.len() && bytes[cursor] != b'\n' {
+            if let Some(end) = typst_label_hidden_end(bytes, cursor) {
+                cursor = end;
+            } else if typst_close(bytes[cursor]).is_some() {
+                cursor = typst_code_group_end(bytes, cursor);
+            } else {
+                cursor += 1;
+            }
+        }
+        return cursor;
+    }
+    while cursor < bytes.len() && typst_close(bytes[cursor]).is_some() {
+        cursor = typst_code_group_end(bytes, cursor);
+    }
+    cursor.max(start)
+}
+
+/// Literal Typst angle-bracket labels in supported markup, excluding
+/// comments, strings, escaped markup, raw spans and explicit code values.
+/// Computed label() calls and arbitrary nested code are not interpreted.
+pub(crate) fn typst_label_locations(text: &str) -> Vec<LabelLocation> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if let Some(end) = typst_label_hidden_end(bytes, index) {
+            index = end;
+            continue;
+        }
+        match bytes[index] {
+            b'#' => index = typst_label_code_end(text, index),
+            b'<' => {
+                let start = index + 1;
+                let limit = bytes.len().min(start.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+                let mut end = start;
+                while end < limit && !matches!(bytes[end], b'<' | b'>' | b'\n' | b'\r') {
+                    end += 1;
+                }
+                if end < limit && bytes[end] == b'>' {
+                    let label = &text[start..end];
+                    if !label.is_empty() && label.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+                        found.push((start, label.to_owned()));
+                    }
+                    index = end + 1;
+                } else {
+                    // The next opener (if any) is independent; an
+                    // unterminated/oversized label earns no definition.
+                    index = end.max(start);
+                }
+            }
+            _ => index += 1,
+        }
+    }
+    label_lines(text, found)
+}
+
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
 /// punctuation. Comments, verbatim, math and command names are removed first; nothing is applied.
 pub fn grammar(text: &str) -> Vec<(u32, &'static str, String)> {
@@ -745,6 +1023,59 @@ mod tests {
                 Finding::Image { line: 1, path: "other".into() },
                 Finding::Reference { line: 2, key: "sec:a".into() },
                 Finding::Reference { line: 2, key: "eq:a".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn latex_label_locations_keep_real_math_and_literal_prose_not_hidden_spellings() {
+        let source = "\\label{normal}\n% \\label{comment}\n\\verb|\\label{verbatim}|\n\\begin{lstlisting}\n\\label{listing}\n\\end{lstlisting}\n\\begin{equation}\nx=1\\label{eq:real}\n% \\label{math-comment}\n\\end{equation}\n\\begin{align}\na=b\\label{eq:a}\\\\\nc=d\\label{eq:b}\n\\end{align}\n\\[x\\label{display}\\]\n$\\label{inline}$\n\\caption{A \\label{caption}}\n\\newcommand{\\demo}{\\label{macro}}\n\\\\label{rowbreak}\n\\label{\n chương}\n\\label{normal}\n";
+        assert_eq!(
+            latex_label_locations(source),
+            vec![
+                LabelLocation { line: 1, key: "normal".into() },
+                LabelLocation { line: 8, key: "eq:real".into() },
+                LabelLocation { line: 12, key: "eq:a".into() },
+                LabelLocation { line: 13, key: "eq:b".into() },
+                LabelLocation { line: 15, key: "display".into() },
+                LabelLocation { line: 17, key: "caption".into() },
+                LabelLocation { line: 21, key: "chương".into() },
+                LabelLocation { line: 22, key: "normal".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn label_locations_reject_dynamic_hidden_and_bounded_keys_without_losing_next_definition() {
+        let text = "\\label{\\macro}\n\\label{key $x$}\n\\label{key with gap}\n\\newcommand{\\demo}[1][\\label{default}]{text}\n\\label{kept}\n";
+        assert_eq!(latex_label_locations(text), vec![LabelLocation { line: 5, key: "kept".into() }]);
+        let oversized = format!("\\label{{{}}}\n\\label{{after}}", "a".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1));
+        assert_eq!(latex_label_locations(&oversized), vec![LabelLocation { line: 2, key: "after".into() }]);
+    }
+
+    #[test]
+    fn typst_literal_label_locations_skip_hidden_and_escaped_markup_and_keep_duplicates() {
+        let source = "= Heading <known>\n// <comment>\n/* <block> /* <nested> */ <still> */\n\"<string>\" `<raw>` \\<escaped>\n= Việt <chương-1>\nAgain <known>\n<bad gap> <unfinished\n= After <last>\n";
+        assert_eq!(
+            typst_label_locations(source),
+            vec![
+                LabelLocation { line: 1, key: "known".into() },
+                LabelLocation { line: 5, key: "chương-1".into() },
+                LabelLocation { line: 6, key: "known".into() },
+                LabelLocation { line: 8, key: "last".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn typst_label_values_in_code_are_not_attached_definitions() {
+        let source = "#cite(<paper>)\n#ref(<reference>)\n#let x = <stored>\n#let y = (\n <stored-multi>\n)\n#figure(image(\"plot.png\"), caption: [A]) <fig:real>\n#emph[Text with a literal )] <emphasis>\n#(<code-value>)\n#foo(<custom-value>)\n= After <valid>\n";
+        assert_eq!(
+            typst_label_locations(source),
+            vec![
+                LabelLocation { line: 7, key: "fig:real".into() },
+                LabelLocation { line: 8, key: "emphasis".into() },
+                LabelLocation { line: 11, key: "valid".into() },
             ],
         );
     }

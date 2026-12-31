@@ -1670,6 +1670,41 @@ fn citation_rename_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn submission_check_lists_localized_literal_label_advisories_at_source_lines() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source =
+        "\\ref{hidden}\n% \\label{hidden}\n\\label{dup}\n\\label{dup}\n\\begin{equation}\nx=1\\label{eq:real}\n\\end{equation}\n\\ref{eq:real}\n";
+    std::fs::write(&main, source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("preflight dialog");
+        };
+        let unresolved = i18n::tf("Reference {key} has no label", &[("key", "hidden")]);
+        let duplicate = i18n::tf("Literal label {key} appears more than once in the scanned sources", &[("key", "dup")]);
+        if lang == "vi" {
+            assert_eq!(duplicate, "Nhãn tường minh dup xuất hiện nhiều lần trong các nguồn đã quét");
+        }
+        let observed: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.message == unresolved || issue.message == duplicate)
+            .map(|issue| (issue.line, issue.message.as_str()))
+            .collect();
+        assert_eq!(observed, vec![(1, unresolved.as_str()), (3, duplicate.as_str()), (4, duplicate.as_str())]);
+        assert!(issues.iter().all(|issue| !issue.message.contains("eq:real")));
+        assert!(issues.iter().filter(|issue| issue.message == duplicate).all(|issue| {
+            issue.origin == dialogs::PreflightIssueOrigin::Source && issue.file.as_deref() == Some(main.as_path()) && issue.line_range.is_none()
+        }));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
