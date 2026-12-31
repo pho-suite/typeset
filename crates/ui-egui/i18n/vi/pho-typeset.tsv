@@ -168,6 +168,7 @@
 	Clear selection	Bỏ chọn
 	Close find	Đóng tìm kiếm
 	Command suggestions	Gợi ý lệnh
+	Citation suggestion changed. Reopen suggestions or refresh the project.	Gợi ý trích dẫn đã thay đổi. Hãy mở lại gợi ý hoặc làm mới dự án.
 	Compilation uses the TeX distribution installed on this machine. Nothing from TeX Live, MiKTeX or MacTeX is bundled.	Biên dịch dùng bản phân phối TeX đã cài trên máy. Không đóng gói kèm thành phần nào của TeX Live, MiKTeX hay MacTeX.
 	Compiler: Typst	Trình biên dịch: Typst
 	Copy text	Sao chép chữ

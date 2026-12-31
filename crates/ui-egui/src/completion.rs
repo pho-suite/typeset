@@ -24,6 +24,7 @@ impl Suggestions {
 
     pub fn show(&mut self, ui: &mut Ui, editor: Id, session: &mut Session) -> Result<(), EngineError> {
         if self.editor != Some(editor) {
+            session.invalidate_interactive_citation_completion();
             *self = Self { editor: Some(editor), ..Self::default() };
         }
         // egui can clear focus on Escape before a newly focused widget installs its filter.
@@ -37,17 +38,24 @@ impl Suggestions {
         let was_visible = self.visible();
         self.buttons.clear();
         if !ui.is_enabled() || (!editing && selected.is_none()) {
+            session.invalidate_interactive_citation_completion();
             self.dismissed = None;
             return Ok(());
         }
-        let Some(mut state) = TextEditState::load(ui.ctx(), editor) else { return Ok(()) };
-        let Some(range) = state.cursor.char_range().filter(CCursorRange::is_empty) else { return Ok(()) };
+        let Some(mut state) = TextEditState::load(ui.ctx(), editor) else {
+            session.invalidate_interactive_citation_completion();
+            return Ok(());
+        };
+        let Some(range) = state.cursor.char_range().filter(CCursorRange::is_empty) else {
+            session.invalidate_interactive_citation_completion();
+            return Ok(());
+        };
         let cursor: usize = range.primary.index.into();
         if self.dismissed == Some(cursor) {
             return Ok(());
         }
         self.dismissed = None;
-        let names = session.completions(cursor);
+        let names = session.interactive_completions(cursor);
         if names.is_empty() {
             if selected.is_some() {
                 ui.memory_mut(|memory| memory.request_focus(editor));
@@ -76,6 +84,7 @@ impl Suggestions {
             }
         });
         if pressed == Some(Key::Escape) || return_to_editor {
+            session.invalidate_interactive_citation_completion();
             self.dismissed = (pressed == Some(Key::Escape)).then_some(cursor);
             ui.memory_mut(|memory| memory.request_focus(editor));
             return Ok(());
@@ -105,7 +114,14 @@ impl Suggestions {
                 undo.add_undo(&(range, document.text.clone()));
                 state.set_undoer(undo);
             }
-            let result = session.execute("editor.complete", &json!({"cursor": cursor, "name": name}))?;
+            let result = match session.execute("editor.complete", &json!({"cursor": cursor, "name": name})) {
+                Err(EngineError::CitationCompletionStale) => {
+                    ui.memory_mut(|memory| memory.request_focus(editor));
+                    ui.ctx().request_repaint();
+                    return Err(EngineError::CitationCompletionStale);
+                }
+                result => result?,
+            };
             if let Some(cursor) = result["cursor"].as_u64().and_then(|cursor| usize::try_from(cursor).ok()) {
                 state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(cursor))));
                 state.store(ui.ctx(), editor);
