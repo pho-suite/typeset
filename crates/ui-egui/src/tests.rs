@@ -1708,6 +1708,49 @@ fn native_bibliography_cite_card_inserts_at_caret_preserves_selection_and_disabl
 }
 
 #[test]
+fn native_f12_navigates_to_live_literal_latex_label_not_a_comment() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let actual = root.path().join("z-actual.tex");
+    let source = "Việt \\ref{sec:real}\n";
+    let definition = "\\section{Actual}\n\\label{\n  sec:real}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&actual, definition).unwrap();
+    std::fs::write(root.path().join("a-comment.tex"), "% \\label{sec:real}\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+    let ctx = crate::fonts::test_context();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let actual_index = app.session.open_file(&actual).unwrap();
+    app.set_active_document(actual_index);
+    app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"% edited\n"})).unwrap();
+    let main_index = app.session.open_file(&main).unwrap();
+    app.set_active_document(main_index);
+    let cursor = source[..source.find("sec:real").unwrap()].chars().count() + 2;
+    app.editor_cursor = Some((main.clone(), cursor));
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut step = |app: &mut PhoTypesetApp, events: Vec<egui::Event>| {
+        crate::fonts::pho_input(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| app.ui(ui, &mut frame));
+        output.textures_delta.clear();
+    };
+    step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, cursor);
+    step(
+        &mut app,
+        vec![egui::Event::Key { key: egui::Key::F12, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+    );
+    assert_eq!(app.session.active_document().unwrap().path, actual);
+    step(&mut app, vec![]);
+    let live = format!("% edited\n{definition}");
+    let expected = live[..live.find("sec:real").unwrap()].chars().count();
+    assert_eq!(app.session.active_document().unwrap().text, live);
+    assert_eq!(app.cursor_char, expected);
+    assert_eq!(std::fs::read_to_string(&actual).unwrap(), definition);
+}
+
+#[test]
 fn native_citation_picker_target_is_bound_to_original_activation_and_caret() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");
