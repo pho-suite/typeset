@@ -393,9 +393,91 @@ pub(crate) fn typst_stats(text: &str) -> TypstStats {
     stats
 }
 
+/// Direct literal top-level markup includes for a project source estimate;
+/// imports, nested/evaluated code, comments, raw and math are not rendered
+/// source-graph edges. This is separate from submission preflight.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TypstSourceInclude {
+    Literal { line: u32, path: String },
+    Unsupported { line: u32 },
+}
+
+pub(crate) fn typst_source_includes(text: &str, limit: usize) -> (Vec<TypstSourceInclude>, bool) {
+    let mut records = Vec::new();
+    let mut line = 1u32;
+    let mut i = 0;
+    let bytes = text.as_bytes();
+    let newlines = |start, end| bytes[start..end].iter().filter(|&&b| b == b'\n').count() as u32;
+    while i < bytes.len() {
+        let next = if let Some(end) = autolink_end(text, i).or_else(|| opaque_end(text, i, false)) {
+            end
+        } else {
+            match bytes[i] {
+                b'\\' => escape_end(text, i),
+                b'$' => math_end(text, i, 1).unwrap_or(text.len()),
+                b'@' => {
+                    let end = label_end(text, i).unwrap_or(i + 1);
+                    if bytes.get(end) == Some(&b'[') { group_end(text, end, 1).unwrap_or(text.len()) } else { end }
+                }
+                b'#' => {
+                    let include =
+                        text[i..].strip_prefix("#include").is_some_and(|rest| !rest.chars().next().is_some_and(|ch| ident_continue(ch) || ch == '.'));
+                    if include {
+                        if records.len() >= limit {
+                            return (records, true);
+                        }
+                        let record = match crate::preflight::typst_literal_include_at(text, i) {
+                            Some(path) => TypstSourceInclude::Literal { line: line + newlines(i, path.start), path: text[path].to_owned() },
+                            None => TypstSourceInclude::Unsupported { line },
+                        };
+                        records.push(record);
+                    }
+                    // Do not follow includes inside known content wrappers,
+                    // unknown calls, arbitrary code or a literal code string.
+                    code_span(text, i, 1).end
+                }
+                _ => next_char(text, i),
+            }
+        };
+        line += newlines(i, next);
+        i = next;
+    }
+    (records, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_include_graph_collection_is_mode_aware_exact_and_bounded() {
+        let source = r#"#import "ignored.typ": *
+#let nested = [#include "hidden.typ"]
+#unknown("literal #include ignored")[#include "nested.typ"]
+#emph[#include "also-nested.typ"]
+`#include "raw.typ"`
+/* #include "comment.typ" /* nested */ */
+$#text("hidden #include")$
+\#include "escaped.typ"
+#include_more "not-include.typ"
+"smart quote #include "visible.typ"; after"
+#include /* trivia */ "one.typ"
+#include dynamic
+#include "a.typ" + "b.typ"
+#include "@preview/example:1.0.0"
+"#;
+        let records = [
+            TypstSourceInclude::Literal { line: 10, path: "visible.typ".into() },
+            TypstSourceInclude::Literal { line: 11, path: "one.typ".into() },
+            TypstSourceInclude::Unsupported { line: 12 },
+            TypstSourceInclude::Unsupported { line: 13 },
+            TypstSourceInclude::Literal { line: 14, path: "@preview/example:1.0.0".into() },
+        ];
+        assert_eq!(typst_source_includes(source, 5), (records.to_vec(), false));
+        assert_eq!(typst_source_includes(source, 2), (records[..2].to_vec(), true));
+        assert_eq!(typst_source_includes(source, 0), (vec![], true));
+        assert_eq!(typst_source_includes("#import \"nothing.typ\": *", 0), (vec![], false));
+    }
 
     #[test]
     fn command_metadata_nested_comments_raw_and_references_are_not_prose() {

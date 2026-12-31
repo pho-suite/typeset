@@ -3447,7 +3447,7 @@ fake = title $z$
                 assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (8, 1, 1, 1));
                 assert_eq!((stats.characters, stats.characters_no_spaces, stats.lines), (217, 143, 11));
                 assert!(stats.literal_typst);
-                assert!(!stats.project_available);
+                assert!(stats.project_available);
             }
             _ => panic!("Word count dialog not open"),
         }
@@ -3513,6 +3513,85 @@ fn project_word_count_dialog_routes_keep_active_counts_and_sources_unchanged() {
         match app.dialogs.get_mut::<dialogs::AppDialog>() {
             Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 4),
             _ => panic!("file count not restored"),
+        }
+        assert_eq!(paths.map(|path| fs::read(path).unwrap()), original);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn typst_project_word_count_routes_preserve_active_document_and_checked_sources() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let one = root.path().join("one.typ");
+    let two = root.path().join("two.typ");
+    let imported = root.path().join("imported.typ");
+    let config = root.path().join("pho-typeset.toml");
+    fs::write(&main, "= Main title\nOne two.\n#include \"one.typ\"\n#include \"one.typ\"\n#include \"missing.typ\"\n#import \"imported.typ\": *\n")
+        .unwrap();
+    fs::write(&one, "= Chapter one\nThree four five.\n#include \"two.typ\"\n").unwrap();
+    fs::write(&two, "Six seven.\n#include \"/one.typ\"\n").unwrap();
+    fs::write(&imported, "Excluded imported prose.\n").unwrap();
+    fs::write(&config, "main = \"main.typ\"\n").unwrap();
+    let paths = [&main, &one, &two, &imported, &config];
+    let original = paths.map(|path| fs::read(path).unwrap());
+    for (language, action, back, caption) in [
+        (
+            "en",
+            "Project sources…",
+            "Back to file count",
+            "Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.",
+        ),
+        (
+            "vi",
+            "Nguồn dự án…",
+            "Về đếm từ tệp",
+            "Ước tính từ nguồn Typst tường minh; mỗi tệp include trực tiếp chỉ tính một lần. Không theo import hay mã được thực thi.",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::ProjectWordCount { report }) => {
+                assert_eq!((report.totals.words, report.files.len(), report.repeated, report.cycles, report.omitted), (11, 3, 1, 1, 1));
+                assert!(report.files.iter().all(|file| file.file != "imported.typ"));
+            }
+            _ => panic!("Typst project source count not open"),
+        }
+        assert_eq!(app.word_count, 4);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 4),
+            _ => panic!("Typst file count not restored"),
         }
         assert_eq!(paths.map(|path| fs::read(path).unwrap()), original);
     }

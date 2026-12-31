@@ -561,7 +561,10 @@ impl PhoTypesetApp {
                     file,
                     literal_latex: kind == FileKind::Tex,
                     literal_typst: kind == FileKind::Typst,
-                    project_available: self.session.project().is_some_and(|project| !project.is_typst()),
+                    project_available: self
+                        .session
+                        .project()
+                        .is_some_and(|project| matches!(FileKind::from_path(project.main()), FileKind::Tex | FileKind::Typst)),
                     words: count("words"),
                     headers: count("headers"),
                     math_inline: count("mathInline"),

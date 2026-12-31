@@ -3891,6 +3891,7 @@ impl AppDialog {
             }
             AppDialog::ProjectWordCount { report } => {
                 use pho_typeset_engine::ProjectWordCountReason as Reason;
+                let typst = pho_typeset_project::FileKind::from_path(std::path::Path::new(&report.main)) == pho_typeset_project::FileKind::Typst;
                 let reason_label = |reason| match reason {
                     Reason::Repeated => t("Repeated include"),
                     Reason::Cycle => t("Include cycle"),
@@ -3898,6 +3899,7 @@ impl AppDialog {
                     Reason::Ambiguous => t("Ambiguous source"),
                     Reason::OutsideRoot => t("Outside project"),
                     Reason::Unsupported => t("Unsupported include"),
+                    Reason::NotSource if typst => t("Not a Typst source"),
                     Reason::NotSource => t("Not a LaTeX source"),
                     Reason::Unavailable => t("Source unavailable"),
                     Reason::Limit => t("Count limit reached"),
@@ -3905,9 +3907,13 @@ impl AppDialog {
                 ui.set_width(ui.ctx().content_rect().width().min(560.0) * 0.88);
                 ui.label(egui::RichText::new(tf("Main: {file}", &[("file", &report.main)])).strong());
                 ui.label(
-                    egui::RichText::new(t("Literal LaTeX source estimate; each reachable file counted once. No macro or conditional evaluation."))
-                        .small()
-                        .weak(),
+                    egui::RichText::new(if typst {
+                        t("Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.")
+                    } else {
+                        t("Literal LaTeX source estimate; each reachable file counted once. No macro or conditional evaluation.")
+                    })
+                    .small()
+                    .weak(),
                 );
                 egui::ScrollArea::vertical()
                     .id_salt("project-count-results")

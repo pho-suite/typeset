@@ -539,6 +539,8 @@
 	Count limit reached	Đã đạt giới hạn đếm
 	Source unavailable	Không đọc được nguồn
 	Not a LaTeX source	Không phải nguồn LaTeX
+	Not a Typst source	Không phải nguồn Typst
+	Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.	Ước tính từ nguồn Typst tường minh; mỗi tệp include trực tiếp chỉ tính một lần. Không theo import hay mã được thực thi.
 	Unsupported include	Liên kết chưa hỗ trợ
 	Outside project	Ngoài dự án
 	Ambiguous source	Tệp nguồn không rõ

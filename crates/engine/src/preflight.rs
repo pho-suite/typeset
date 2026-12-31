@@ -972,6 +972,16 @@ fn typst_dependency_at(text: &str, hash: usize) -> Option<(TypstDependencyKind, 
     None
 }
 
+/// Reuse the existing bounded literal statement grammar for a *known
+/// markup-mode* include opener, without changing dependency preflight.
+pub(crate) fn typst_literal_include_at(text: &str, hash: usize) -> Option<std::ops::Range<usize>> {
+    let (kind, mut ranges) = typst_dependency_at(text, hash)?;
+    if kind != TypstDependencyKind::Include || ranges.len() != 1 {
+        return None;
+    }
+    ranges.pop()
+}
+
 /// Literal file dependencies in direct supported markup, with the actual
 /// string line. As with the other Typst preflight scans, opaque values,
 /// custom code, packages and computed arguments are not evaluated.

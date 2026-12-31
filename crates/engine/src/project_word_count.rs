@@ -1,10 +1,11 @@
-//! Read-only main-project LaTeX source estimate. The checked inventory
+//! Read-only main-project LaTeX and Typst source estimate. The checked inventory
 //! selects eligible literal includes; the existing descriptor-based
 //! search reader pins project identity and never re-resolves a source path.
 
 use crate::{
     EngineError, Result, Session,
-    preflight::{self, CheckedProjectPath, LatexSourceInclude},
+    preflight::{self, CheckedProjectPath, LatexDependencyKind, LatexSourceInclude},
+    typst_word_count::{self, TypstSourceInclude},
 };
 use pho_typeset_project::{FileKind, ProjectFile};
 use serde::{Deserialize, Serialize};
@@ -144,6 +145,46 @@ enum Attempt {
     Omitted(ProjectWordCountReason),
 }
 
+enum IncludeKind {
+    Latex(LatexDependencyKind),
+    Typst,
+}
+
+enum IncludeRecord {
+    Literal { line: u32, path: String, kind: IncludeKind },
+    Unsupported { line: u32 },
+}
+
+fn source_includes(text: &str, kind: FileKind, limit: usize) -> (Vec<IncludeRecord>, bool) {
+    if kind == FileKind::Typst {
+        let (records, truncated) = typst_word_count::typst_source_includes(text, limit);
+        (
+            records
+                .into_iter()
+                .map(|record| match record {
+                    TypstSourceInclude::Literal { line, path } => IncludeRecord::Literal { line, path, kind: IncludeKind::Typst },
+                    TypstSourceInclude::Unsupported { line } => IncludeRecord::Unsupported { line },
+                })
+                .collect(),
+            truncated,
+        )
+    } else {
+        let (records, truncated) = preflight::latex_source_includes(text, limit);
+        (
+            records
+                .into_iter()
+                .map(|record| match record {
+                    LatexSourceInclude::Literal(dependency) => {
+                        IncludeRecord::Literal { line: dependency.line, path: dependency.path, kind: IncludeKind::Latex(dependency.kind) }
+                    }
+                    LatexSourceInclude::Unsupported { line } => IncludeRecord::Unsupported { line },
+                })
+                .collect(),
+            truncated,
+        )
+    }
+}
+
 impl Session {
     pub(crate) fn project_word_count(&self) -> Result<ProjectWordCount> {
         self.project_word_count_with_limits(LIMITS)
@@ -151,14 +192,15 @@ impl Session {
 
     fn project_word_count_with_limits(&self, limits: ProjectWordCountLimits) -> Result<ProjectWordCount> {
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;
-        if FileKind::from_path(project.main()) != FileKind::Tex {
-            return Err(EngineError::Io("Project source count requires a LaTeX main file".into()));
+        let source_kind = FileKind::from_path(project.main());
+        if !matches!(source_kind, FileKind::Tex | FileKind::Typst) {
+            return Err(EngineError::Io("Project source count requires a LaTeX or Typst main file".into()));
         }
         let root_error = || EngineError::Io("Could not verify the current project root for source count".into());
         let selected_main_error = || EngineError::Io("Could not count the selected main source within the checked project limits".into());
         let pin = self.review_root_pin.as_ref().ok_or_else(root_error)?;
         let root = crate::search::pinned_root(project, pin).map_err(|_| root_error())?;
-        let main = project.files().iter().find(|file| file.path == project.main() && file.kind == FileKind::Tex).ok_or_else(selected_main_error)?;
+        let main = project.files().iter().find(|file| file.path == project.main() && file.kind == source_kind).ok_or_else(selected_main_error)?;
         // Preserve ambiguous relative spellings rather than silently overwrite
         // any two inventory entries with the same displayed relative name.
         let mut inventory: HashMap<&str, Vec<&ProjectFile>> = HashMap::new();
@@ -236,7 +278,7 @@ impl Session {
                 }
             };
 
-            let counts: ProjectSourceCounts = serde_json::from_value(crate::text_stats(&contents, FileKind::Tex))
+            let counts: ProjectSourceCounts = serde_json::from_value(crate::text_stats(&contents, source_kind))
                 .map_err(|_| EngineError::Io("Could not calculate project source counts".into()))?;
             report.totals.add(&counts);
             report.files.push(ProjectWordCountFile { file: file.relative.clone(), counts });
@@ -244,22 +286,26 @@ impl Session {
             active.insert(path);
             stack.push(Work::Exit(path));
 
-            let (includes, truncated) = preflight::latex_source_includes(&contents, includes_left);
+            let (includes, truncated) = source_includes(&contents, source_kind, includes_left);
             includes_left = includes_left.saturating_sub(includes.len());
             if truncated {
                 report.notice(Origin { source: file.relative.clone(), line: 0, path: None }, ProjectWordCountReason::Limit);
             }
             let mut children = Vec::new();
             for include in includes {
-                let dependency = match include {
-                    LatexSourceInclude::Unsupported { line } => {
+                let (line, path, kind) = match include {
+                    IncludeRecord::Unsupported { line } => {
                         report.notice(Origin { source: file.relative.clone(), line, path: None }, ProjectWordCountReason::Unsupported);
                         continue;
                     }
-                    LatexSourceInclude::Literal(dependency) => dependency,
+                    IncludeRecord::Literal { line, path, kind } => (line, path, kind),
                 };
-                let mut origin = Origin { source: file.relative.clone(), line: dependency.line, path: Some(dependency.path.clone()) };
-                let normalized = match preflight::latex_project_path(&dependency.path) {
+                let resolved = match kind {
+                    IncludeKind::Latex(_) => preflight::latex_project_path(&path),
+                    IncludeKind::Typst => preflight::typst_project_path(&file.relative, &path),
+                };
+                let mut origin = Origin { source: file.relative.clone(), line, path: Some(path) };
+                let normalized = match resolved {
                     CheckedProjectPath::Local(path) => path,
                     CheckedProjectPath::OutsideRoot => {
                         report.notice(origin, ProjectWordCountReason::OutsideRoot);
@@ -274,7 +320,10 @@ impl Session {
                         continue;
                     }
                 };
-                let candidates = dependency.kind.candidates(&normalized);
+                let candidates = match kind {
+                    IncludeKind::Latex(kind) => kind.candidates(&normalized),
+                    IncludeKind::Typst => vec![normalized],
+                };
                 let mut matches = candidates.iter().flat_map(|candidate| inventory.get(candidate.as_str()).into_iter().flatten().copied());
                 let Some(target) = matches.next() else {
                     report.notice(origin, ProjectWordCountReason::Missing);
@@ -284,7 +333,7 @@ impl Session {
                     report.notice(origin, ProjectWordCountReason::Ambiguous);
                     continue;
                 }
-                if target.kind != FileKind::Tex {
+                if target.kind != source_kind {
                     report.notice(origin, ProjectWordCountReason::NotSource);
                     continue;
                 }
@@ -432,7 +481,89 @@ One two.
     }
 
     #[test]
-    fn project_count_requires_checked_root_and_latex_main() {
+    fn typst_project_stats_checks_literal_graph_source_relative_and_root_paths_with_live_buffers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("sections")).unwrap();
+        let main = r#"= Main title
+One two.
+#include "sections/one.typ"
+#include "sections/one.typ"
+#include "missing.typ"
+#include "sections/one"
+#include dynamic
+#include "../outside.typ"
+#include "@preview/example:1.0.0"
+#include "other.tex"
+#import "imported.typ": *
+#let nested = [#include "unused.typ"]
+"#;
+        let one = "= Chapter one\nThree four five.\n#include \"two.typ\"\n";
+        let two = "Six seven.\n#include \"/sections/one.typ\"\n";
+        let config = "main = \"main.typ\"\n";
+        let sources = [
+            ("main.typ", main),
+            ("sections/one.typ", one),
+            ("sections/two.typ", two),
+            ("unused.typ", "Excluded unused source."),
+            ("imported.typ", "Excluded imported source."),
+            ("other.tex", "Wrong engine source."),
+            ("pho-typeset.toml", config),
+        ];
+        for (path, text) in sources {
+            fs::write(root.join(path), text).unwrap();
+        }
+        let mut session = Session::new();
+        session.open_project(root).unwrap();
+        session.open_file(root.join("sections/two.typ")).unwrap();
+        session.execute("file.insert", &json!({"offset":two.chars().count(),"text":"Eight.\n"})).unwrap();
+        let active_before = session.active_document().unwrap().path.clone();
+        let file_stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(file_stats["words"], 3);
+        let report: ProjectWordCount = serde_json::from_value(session.execute("project.stats", &json!({})).unwrap()).unwrap();
+        assert_eq!((report.main.as_str(), report.totals.words, report.totals.headers), ("main.typ", 12, 2));
+        assert_eq!(
+            report.files.iter().map(|file| (file.file.as_str(), file.counts.words)).collect::<Vec<_>>(),
+            [("main.typ", 4), ("sections/one.typ", 5), ("sections/two.typ", 3)]
+        );
+        assert_eq!((report.repeated, report.cycles, report.omitted, report.notices_total, report.limited), (1, 1, 6, 8, false));
+        use ProjectWordCountReason::*;
+        for (line, path, reason) in [
+            (5, Some("missing.typ"), Missing),
+            (6, Some("sections/one"), Missing),
+            (7, None, Unsupported),
+            (8, Some("../outside.typ"), OutsideRoot),
+            (9, None, Unsupported),
+            (10, Some("other.tex"), NotSource),
+        ] {
+            assert!(
+                report.notices.iter().any(|notice| {
+                    notice.source == "main.typ" && notice.line == line && notice.path.as_deref() == path && notice.reason == reason
+                }),
+                "missing {line}: {reason:?}"
+            );
+        }
+        assert!(report.notices.iter().any(|notice| notice.reason == Cycle && notice.source == "sections/two.typ" && notice.line == 2));
+        assert!(report.notices.iter().any(|notice| notice.reason == Repeated && notice.source == "main.typ" && notice.line == 4));
+        assert_eq!(session.active_document().unwrap().path, active_before);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap(), file_stats);
+        let bounded = session
+            .project_word_count_with_limits(ProjectWordCountLimits {
+                source_files: 2,
+                input_bytes: 16 * 1024 * 1024,
+                include_records: 4096,
+                detail_rows: 2,
+            })
+            .unwrap();
+        assert_eq!((bounded.files.len(), bounded.totals.words, bounded.limited, bounded.notices.len()), (2, 9, true, 2));
+        assert!(bounded.notices_total > bounded.notices.len() as u64);
+        for (path, text) in sources {
+            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn project_count_requires_checked_root_and_counts_checked_typst_main() {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("main.tex"), "Known.").unwrap();
         let mut session = Session::new();
@@ -442,6 +573,7 @@ One two.
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("main.typ"), "= Heading").unwrap();
         session.open_project(tmp.path()).unwrap();
-        assert!(session.execute("project.stats", &json!({})).is_err());
+        let report: ProjectWordCount = serde_json::from_value(session.execute("project.stats", &json!({})).unwrap()).unwrap();
+        assert_eq!((report.main.as_str(), report.files.len(), report.totals.words, report.totals.headers), ("main.typ", 1, 1, 1));
     }
 }
