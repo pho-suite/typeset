@@ -261,7 +261,21 @@ impl SyncIndex {
             }
         }
         match best {
-            Some(record) => SyncResult::Found(ForwardPoint { page: record.page, x: record.x, y: record.y }),
+            Some(record) => {
+                // Real pdfLaTeX often emits the outer line box first: its
+                // left-margin origin can be closer to the preceding line
+                // than to any text on this line. Keep the selected source
+                // line, tag and page, but prefer its first actual text
+                // point when present, so the highlight is on the text.
+                let point = self
+                    .records
+                    .iter()
+                    .find(|candidate| {
+                        candidate.kind == 'x' && candidate.page == record.page && candidate.tag == record.tag && candidate.line == record.line
+                    })
+                    .unwrap_or(record);
+                SyncResult::Found(ForwardPoint { page: point.page, x: point.x, y: point.y })
+            }
             None => SyncResult::NoRecordForFile,
         }
     }
@@ -427,6 +441,21 @@ Postamble:
         let point = index.forward(Path::new("/project/main.tex"), 6).found().unwrap();
         assert_eq!(point.page, 1);
         assert!(point.x > 0.0 && point.y > 0.0);
+    }
+
+    #[test]
+    fn forward_prefers_actual_text_on_selected_line_page_and_tag_only() {
+        let text = "Input:1:/project/main.tex\nInput:2:/project/other.tex\nContent:\n{1\n(1,8:1000000,2000000:8000000,400000,0\nx1,8:3000000,2000000\nx1,8:4000000,2000000\nx1,10:5000000,3000000\n(2,11:1000000,5000000:8000000,400000,0\n}1\n{2\nx1,8:9000000,1000000\nx2,11:9000000,1000000\n}2\n";
+        let index = SyncIndex::parse_text(text).unwrap();
+        let first_text = index.records.iter().find(|record| record.kind == 'x' && record.page == 1 && record.tag == 1 && record.line == 8).unwrap();
+        let point = index.forward(Path::new("/project/main.tex"), 8).found().unwrap();
+        assert_eq!((point.page, point.x, point.y), (first_text.page, first_text.x, first_text.y));
+        // Equidistant source lines on the same page still choose the first.
+        assert_eq!(index.forward(Path::new("/project/main.tex"), 9).found().unwrap(), point);
+        // A text point on a later page does not override the selected page.
+        let fallback = index.records.iter().find(|record| record.kind == '(' && record.tag == 2).unwrap();
+        let other = index.forward(Path::new("/project/other.tex"), 11).found().unwrap();
+        assert_eq!((other.page, other.x, other.y), (fallback.page, fallback.x, fallback.y));
     }
 
     #[test]

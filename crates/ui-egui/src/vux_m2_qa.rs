@@ -1115,7 +1115,9 @@ fn word_count_outcome(h: &mut MenuHarness) -> Value {
     // Some checkouts use CRLF. Only the raw character count includes those CRs.
     let raw_cr = include_str!("../../../sample/hello/main.tex").matches("\r\n").count();
     for (en, vi, value) in [
-        ("Total words", "Tổng số từ", 64),
+        // Literal words in the sample: title 3, author 4, headings 3,
+        // body 25 + 7 + 12. Package names, paths, keys are not prose.
+        ("Total words", "Tổng số từ", 54),
         ("Headers", "Tiêu đề", 3),
         ("Math inline", "Toán trong dòng", 0),
         ("Math display", "Toán khối", 0),

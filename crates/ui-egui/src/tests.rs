@@ -1670,6 +1670,238 @@ fn citation_rename_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn submission_check_lists_localized_literal_label_advisories_at_source_lines() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source =
+        "\\ref{hidden}\n% \\label{hidden}\n\\label{dup}\n\\label{dup}\n\\begin{equation}\nx=1\\label{eq:real}\n\\end{equation}\n\\ref{eq:real}\n";
+    std::fs::write(&main, source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("preflight dialog");
+        };
+        let unresolved = i18n::tf("Reference {key} has no label", &[("key", "hidden")]);
+        let duplicate = i18n::tf("Literal label {key} appears more than once in the scanned sources", &[("key", "dup")]);
+        if lang == "vi" {
+            assert_eq!(duplicate, "Nhãn tường minh dup xuất hiện nhiều lần trong các nguồn đã quét");
+        }
+        let observed: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.message == unresolved || issue.message == duplicate)
+            .map(|issue| (issue.line, issue.message.as_str()))
+            .collect();
+        assert_eq!(observed, vec![(1, unresolved.as_str()), (3, duplicate.as_str()), (4, duplicate.as_str())]);
+        assert!(issues.iter().all(|issue| !issue.message.contains("eq:real")));
+        assert!(issues.iter().filter(|issue| issue.message == duplicate).all(|issue| {
+            issue.origin == dialogs::PreflightIssueOrigin::Source && issue.file.as_deref() == Some(main.as_path()) && issue.line_range.is_none()
+        }));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_duplicate_keys_keep_relative_paths_and_native_source_actions() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\cite{same}\n").unwrap();
+    for folder in ["one", "two"] {
+        std::fs::create_dir(root.path().join(folder)).unwrap();
+        std::fs::write(root.path().join(folder).join("refs.bib"), "@misc{same, title={Paper}}\n").unwrap();
+    }
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("preflight dialog");
+        };
+        for relative in ["one/refs.bib", "two/refs.bib"] {
+            let text =
+                i18n::tf("Citation key {key} appears more than once in the scanned bibliography ({path})", &[("key", "same"), ("path", relative)]);
+            let issue = issues.iter().find(|issue| issue.message == text).expect("duplicate advisory");
+            assert_eq!(issue.file.as_deref(), Some(root.path().join(relative).as_path()));
+            assert_eq!(issue.line, 1);
+            assert_eq!(issue.origin, dialogs::PreflightIssueOrigin::Source);
+            assert!(issue.line_range.is_none());
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_distinguishes_typst_citation_normal_reference_and_page_reference() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = "#cite(<document-label>)\n#ref(<missing>)\n#ref(<known-bib>, form: \"page\")\n#ref(<known-bib>)\n= Heading <document-label>\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@article{known-bib,title={Known}}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let citation = i18n::tf("Citation {key} is not in the bibliography", &[("key", "document-label")]);
+        let reference = i18n::tf("Reference {key} has no label or bibliography entry", &[("key", "missing")]);
+        let page = i18n::tf("Reference {key} has no label", &[("key", "known-bib")]);
+        if lang == "vi" {
+            assert_eq!(reference, "Tham chiếu missing không có nhãn hay mục thư mục tham khảo");
+        }
+        let observed = issues
+            .iter()
+            .filter(|issue| [&citation, &reference, &page].contains(&&issue.message))
+            .map(|issue| (issue.line, issue.message.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(observed, vec![(1, citation.as_str()), (2, reference.as_str()), (3, page.as_str())]);
+        assert!(
+            issues
+                .iter()
+                .filter(|issue| [&citation, &reference, &page].contains(&&issue.message))
+                .all(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source && issue.file.as_deref() == Some(main.as_path()))
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_typst_unicode_and_punctuation_only_reports_actual_missing_key() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = "= Vietnamese <mục>\n= Combining <cafe\u{301}>\n= Part <sec:one>\nSee @mục.\nSee @cafe\u{301}:\nSee @known.paper.\nSee @sec:one:\nSee @missing.\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@article{known.paper,title={Known}}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let expected = i18n::tf("Reference {key} has no label", &[("key", "missing")]);
+        let refs = issues.iter().filter(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source).collect::<Vec<_>>();
+        assert_eq!(refs.len(), 1, "{lang}");
+        assert_eq!((refs[0].line, refs[0].message.as_str()), (8, expected.as_str()));
+        assert_eq!(refs[0].file.as_deref(), Some(main.as_path()));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_typst_dependency_advisories_keep_exact_path_and_source_file() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let child = root.path().join("sections/child.typ");
+    std::fs::create_dir_all(root.path().join("sections")).unwrap();
+    let source = "#figure(image(\"missing.png\"), caption: [A figure])\n#include \"sections/child.typ\"\n#image(\"../unavailable.png\")\n";
+    let child_source = "#image(\"missing-local.png\")\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&child, child_source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let missing = i18n::tf("Typst dependency {path} is not in the scanned project", &[("path", "missing.png")]);
+        let outside = i18n::tf("Typst dependency path {path} leaves the project root", &[("path", "../unavailable.png")]);
+        let local = i18n::tf("Typst dependency {path} is not in the scanned project", &[("path", "missing-local.png")]);
+        if lang == "vi" {
+            assert_eq!(missing, "Tệp phụ thuộc Typst missing.png không có trong dự án đã quét");
+        }
+        let rows = issues
+            .iter()
+            .filter(|issue| [&missing, &outside, &local].contains(&&issue.message))
+            .map(|issue| (issue.file.as_deref(), issue.line, issue.message.as_str(), issue.origin))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rows,
+            vec![
+                (Some(main.as_path()), 1, missing.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(main.as_path()), 3, outside.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(child.as_path()), 1, local.as_str(), dialogs::PreflightIssueOrigin::Source),
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(&child).unwrap(), child_source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_latex_image_advisories_use_exact_path_and_filename_line() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\includegraphics[width=4cm]{\nmissing.png\n}\n\\includegraphics{../outside.png}\n";
+    std::fs::write(&main, source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let missing = i18n::tf("LaTeX image {path} is not in the scanned project", &[("path", "missing.png")]);
+        let outside = i18n::tf("LaTeX image path {path} leaves the project root", &[("path", "../outside.png")]);
+        assert_eq!(
+            issues
+                .iter()
+                .filter(|issue| [&missing, &outside].contains(&&issue.message))
+                .map(|issue| (issue.file.as_deref(), issue.line, issue.message.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(Some(main.as_path()), 2, missing.as_str()), (Some(main.as_path()), 4, outside.as_str())]
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn submission_check_latex_dependency_advisories_keep_exact_source_path_and_line() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let child = root.path().join("sections/child.tex");
+    std::fs::create_dir_all(root.path().join("sections")).unwrap();
+    let source = "\\input{missing}\n\\include{sections/child}\n\\bibliography{missing-bib}\n";
+    let child_source = "\\input{../unavailable}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&child, child_source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let missing = i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", "missing")]);
+        let bib = i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", "missing-bib")]);
+        let outside = i18n::tf("LaTeX dependency path {path} leaves the project root", &[("path", "../unavailable")]);
+        if lang == "vi" {
+            assert_eq!(missing, "Tệp phụ thuộc LaTeX missing không có trong dự án đã quét");
+        }
+        let rows = issues
+            .iter()
+            .filter(|issue| [&missing, &bib, &outside].contains(&&issue.message))
+            .map(|issue| (issue.file.as_deref(), issue.line, issue.message.as_str(), issue.origin))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rows,
+            vec![
+                (Some(main.as_path()), 1, missing.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(main.as_path()), 3, bib.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(child.as_path()), 1, outside.as_str(), dialogs::PreflightIssueOrigin::Source),
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(&child).unwrap(), child_source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -3200,6 +3432,381 @@ fn word_count_dialog_lists_overleaf_figures() {
 }
 
 #[test]
+fn localized_latex_word_count_status_and_dialog_share_literal_source_stats() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\section{Tiếng Việt}\n50\\% off $x$ $$y$$ \\cite{hidden}\n";
+    fs::write(&main, source).unwrap();
+    for (language, caption) in
+        [("en", "In main.tex; source estimate, no macro expansion."), ("vi", "Trong main.tex; ước tính từ nguồn, không khai triển macro.")]
+    {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::new(&ctx);
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => {
+                assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (4, 1, 1, 1));
+                assert!(stats.literal_latex);
+            }
+            _ => panic!("Word count dialog not open"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn localized_typst_word_count_status_and_dialog_share_literal_markup_stats() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = r#"#set page(width: 100pt)
+#let url = "https://example.invalid/path" // hidden comment
+= Tiếng Việt
+Visible "quoted words" and #emph[more words].
+$ x + y $
+$x$
+`not prose`
+@citation <label>
+/* hidden
+fake = title $z$
+*/
+"#;
+    fs::write(&main, source).unwrap();
+    for (language, caption) in [
+        ("en", "In main.typ; literal source estimate, no code evaluation."),
+        ("vi", "Trong main.typ; ước tính từ nguồn tường minh, không thực thi mã."),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 8);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        assert!(labels.contains(&i18n::t("Sections…")));
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => {
+                assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (8, 1, 1, 1));
+                assert_eq!((stats.characters, stats.characters_no_spaces, stats.lines), (217, 143, 11));
+                assert!(stats.literal_typst);
+                assert!(stats.project_available);
+            }
+            _ => panic!("Word count dialog not open"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn project_word_count_dialog_routes_keep_active_counts_and_sources_unchanged() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let one = root.path().join("one.tex");
+    let two = root.path().join("two.tex");
+    let config = root.path().join("pho-typeset.toml");
+    fs::write(&main, "\\section{Main title}\nOne two.\n\\input{one}\n\\input{one}\n\\input{missing}\n").unwrap();
+    fs::write(&one, "\\section{Chapter one}\nThree four five.\n\\input{two}\n").unwrap();
+    fs::write(&two, "Six seven.\n\\input{one}\n").unwrap();
+    fs::write(&config, "main = \"main.tex\"\n").unwrap();
+    let paths = [&main, &one, &two, &config];
+    let original = paths.map(|path| fs::read(path).unwrap());
+    for (language, action, back, title) in
+        [("en", "Project sources…", "Back to file count", "Project source count"), ("vi", "Nguồn dự án…", "Về đếm từ tệp", "Đếm từ nguồn dự án")]
+    {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some(title)));
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::ProjectWordCount { report }) => {
+                assert_eq!((report.totals.words, report.files.len(), report.repeated, report.cycles, report.omitted), (11, 3, 1, 1, 1));
+            }
+            _ => panic!("project source count not open"),
+        }
+        assert_eq!(app.word_count, 4);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 4),
+            _ => panic!("file count not restored"),
+        }
+        assert_eq!(paths.map(|path| fs::read(path).unwrap()), original);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn typst_project_word_count_routes_preserve_active_document_and_checked_sources() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let one = root.path().join("one.typ");
+    let two = root.path().join("two.typ");
+    let imported = root.path().join("imported.typ");
+    let config = root.path().join("pho-typeset.toml");
+    fs::write(&main, "= Main title\nOne two.\n#include \"one.typ\"\n#include \"one.typ\"\n#include \"missing.typ\"\n#import \"imported.typ\": *\n")
+        .unwrap();
+    fs::write(&one, "= Chapter one\nThree four five.\n#include \"two.typ\"\n").unwrap();
+    fs::write(&two, "Six seven.\n#include \"/one.typ\"\n").unwrap();
+    fs::write(&imported, "Excluded imported prose.\n").unwrap();
+    fs::write(&config, "main = \"main.typ\"\n").unwrap();
+    let paths = [&main, &one, &two, &imported, &config];
+    let original = paths.map(|path| fs::read(path).unwrap());
+    for (language, action, back, caption) in [
+        (
+            "en",
+            "Project sources…",
+            "Back to file count",
+            "Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.",
+        ),
+        (
+            "vi",
+            "Nguồn dự án…",
+            "Về đếm từ tệp",
+            "Ước tính từ nguồn Typst tường minh; mỗi tệp include trực tiếp chỉ tính một lần. Không theo import hay mã được thực thi.",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::ProjectWordCount { report }) => {
+                assert_eq!((report.totals.words, report.files.len(), report.repeated, report.cycles, report.omitted), (11, 3, 1, 1, 1));
+                assert!(report.files.iter().all(|file| file.file != "imported.typ"));
+            }
+            _ => panic!("Typst project source count not open"),
+        }
+        assert_eq!(app.word_count, 4);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 4),
+            _ => panic!("Typst file count not restored"),
+        }
+        assert_eq!(paths.map(|path| fs::read(path).unwrap()), original);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn latex_section_word_count_routes_preserve_active_document_totals() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = r"Intro prose. $x$
+\section{First heading}
+Alpha beta gamma. $$display$$
+\subsection[short]{Nested title}
+Delta epsilon. \cite{hidden}
+\section*{Final}
+Last. \(y\)
+";
+    fs::write(&main, source).unwrap();
+    for (language, action, back, caption) in [
+        ("en", "Sections…", "Back to file count", "In main.tex; flat literal sections, heading words included; no macro or cross-file expansion."),
+        (
+            "vi",
+            "Các mục…",
+            "Về đếm từ tệp",
+            "Trong main.tex; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không khai triển macro hay liên tệp.",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 13);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::SectionWordCount { report }) => {
+                assert_eq!((report.totals.words, report.totals.headers, report.totals.math_inline, report.totals.math_display), (13, 3, 2, 1));
+                assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+            }
+            _ => panic!("section source count not open"),
+        }
+        assert_eq!(app.word_count, 13);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 13),
+            _ => panic!("file count not restored"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn typst_section_word_count_routes_preserve_active_document_totals() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = r"Intro prose. $x$
+= First heading
+Alpha beta gamma. $ display $
+== Nested title
+Delta epsilon. @hidden
+#heading(level: 1)[Final]
+Last. $y$
+";
+    fs::write(&main, source).unwrap();
+    for (language, action, back, caption, explicit_heading) in [
+        (
+            "en",
+            "Sections…",
+            "Back to file count",
+            "In main.typ; flat literal sections, heading words included; no code evaluation or cross-file expansion.",
+            "Heading: Final",
+        ),
+        (
+            "vi",
+            "Các mục…",
+            "Về đếm từ tệp",
+            "Trong main.typ; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không thực thi mã hay khai triển liên tệp.",
+            "Tiêu đề: Final",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 13);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        assert!(labels.contains(&explicit_heading), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::SectionWordCount { report }) => {
+                assert_eq!((report.totals.words, report.totals.headers, report.totals.math_inline, report.totals.math_display), (13, 3, 2, 1));
+                assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+                assert_eq!(report.sections.iter().map(|row| row.level).collect::<Vec<_>>(), [None, Some(1), Some(2), None]);
+            }
+            _ => panic!("Typst section source count not open"),
+        }
+        assert_eq!(app.word_count, 13);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 13),
+            _ => panic!("Typst file count not restored"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn escape_dismisses_host_dialogs() {
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();
@@ -4231,6 +4838,29 @@ fn bibliography_usage_follows_each_buffer_revision() {
     app.session.execute("file.insert", &serde_json::json!({ "offset": 0, "text": "\\cite{a} " })).unwrap();
     pump(&mut app);
     assert_eq!(app.bib_usage.get("a"), Some(&2));
+}
+
+#[test]
+fn bibliography_usage_exposes_latex_wildcard_and_incomplete_caveats_in_existing_panel() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("references.bib"), "@book{a, title={Alpha}}\n").unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\cite{a}\n\\nocite{*}\n\\cite{\\dynamic}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let ctx = host_context();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| app.show_bibliography(ui));
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.unwrap();
+        let labels: Vec<_> = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+        assert!(labels.contains(&i18n::t("LaTeX nocite wildcard observed; literal counts do not represent all included references.")), "{labels:?}");
+        assert!(labels.contains(&i18n::t("Some citation expressions or source files could not be scanned; counts may be incomplete.")), "{labels:?}");
+        assert_eq!(app.bib_usage.get("a"), Some(&1));
+        assert_eq!(app.bib_usage_coverage, (true, true, false));
+    }
+    assert!(i18n::set_language("en"));
 }
 
 #[test]

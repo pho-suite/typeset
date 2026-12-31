@@ -23,6 +23,8 @@ tempfile = "3"
 thiserror.workspace = true
 sha2 = "=0.11.3"
 getrandom = "=0.4.3"
+# Already locked in the workspace: exact Unicode XID classes for Typst labels.
+unicode-ident = "=1.0.27"
 
 [dev-dependencies]
 ropey.workspace = true

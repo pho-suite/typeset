@@ -213,7 +213,7 @@ impl Request {
     }
 }
 
-fn pinned_root(project: &Project, pin: &std::fs::File) -> std::io::Result<crate::history_io::Directory> {
+pub(crate) fn pinned_root(project: &Project, pin: &std::fs::File) -> std::io::Result<crate::history_io::Directory> {
     let root = crate::history_io::Directory::open(project.root())?;
     root.verify_file_identity(pin)?;
     Ok(root)
@@ -269,7 +269,7 @@ impl crate::Session {
 
 // Read only the selected regular handle, never a re-resolved filename. Debit
 // input before decoding so invalid UTF-8 cannot bypass the aggregate ceiling.
-fn read_source(root: &crate::history_io::Directory, relative: &Path, remaining: &mut usize) -> std::io::Result<Option<String>> {
+pub(crate) fn read_source(root: &crate::history_io::Directory, relative: &Path, remaining: &mut usize) -> std::io::Result<Option<String>> {
     read_source_then(root, relative, remaining, || {})
 }
 

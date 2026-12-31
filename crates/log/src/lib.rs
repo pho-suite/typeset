@@ -253,8 +253,81 @@ fn bibtex_error(line: &str) -> Option<(&str, u32, &str)> {
     Some((message.trim(), number.trim().parse().ok()?, file.trim()))
 }
 
+/// Biber's console format is `LEVEL - message`; its file log normally
+/// prefixes that with `[milliseconds] Module.pm:line> `. Recognize only
+/// the anchored structure, not a severity spelling within a message.
+fn biber_record(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    let record = if let Some(prefixed) = line.strip_prefix('[') {
+        let (elapsed, rest) = prefixed.split_once("] ")?;
+        if elapsed.is_empty() || !elapsed.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let (location, record) = rest.split_once("> ")?;
+        let (module, source_line) = location.rsplit_once(':')?;
+        if !module.ends_with(".pm")
+            || !module.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'/' | b':' | b'.'))
+            || source_line.is_empty()
+            || !source_line.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+        record
+    } else {
+        line
+    };
+    record.split_once(" - ")
+}
+
+/// Select the bibliography diagnostic dialect from an actual startup
+/// header near the beginning of the log, never a quoted message later.
+pub fn bibliography_source(log: &str) -> Source {
+    if log.lines().take(32).any(|line| {
+        biber_record(line).is_some_and(|(level, message)| {
+            level == "INFO"
+                && message.strip_prefix("This is Biber ").is_some_and(|version| version.as_bytes().first().is_some_and(u8::is_ascii_digit))
+        })
+    }) {
+        Source::Biber
+    } else {
+        Source::Bibtex
+    }
+}
+
+fn parse_biber(log: &str) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for line in log.lines() {
+        let Some((level, message)) = biber_record(line) else { continue };
+        let severity = match level {
+            "WARN" => Severity::Warning,
+            "ERROR" | "FATAL" => Severity::Error,
+            _ => continue,
+        };
+        let message = message.trim();
+        if message.is_empty() {
+            continue;
+        }
+        // Biber's own temporary rewritten data inputs are not verified
+        // editor source paths. Preserve the actual cause as text, no jump.
+        diagnostics.push(Diagnostic {
+            severity,
+            file: None,
+            line: None,
+            column: None,
+            message: message.to_owned(),
+            detail: explain(message).map(str::to_string),
+            context: None,
+            source: Source::Biber,
+        });
+    }
+    sort_and_dedup(diagnostics)
+}
+
 /// Diagnostics from a `.blg` file (BibTeX) or a Biber log.
 pub fn parse_bibliography(log: &str, source: Source) -> Vec<Diagnostic> {
+    if source == Source::Biber {
+        return parse_biber(log);
+    }
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut previous: &str = "";
     for line in log.lines() {
@@ -643,6 +716,22 @@ mod tests {
         let diagnostics = parse(log, root());
         assert_eq!(diagnostics[0].severity, Severity::Warning);
         assert_eq!(diagnostics[0].line, Some(10));
+    }
+
+    #[test]
+    fn parses_biber_file_and_console_severity_without_guessing_editor_source() {
+        let log = "[0] Config.pm:307> INFO - This is Biber 2.19\n[284] Biber.pm:131> WARN - I didn't find a database entry for 'missing' (section 0)\n[192] Utils.pm:399> ERROR - BibTeX subsystem: /tmp/biber_tmp_fixture/data.utf8, line 3, syntax error\n[4] Biber/Input/file/bibtex.pm:40> FATAL - Fatal input\nERROR - Console error\n[192] Biber.pm:136> INFO - ERRORS: 2\n[not-a-number] Biber.pm:1> ERROR - forged prefix\n";
+        assert_eq!(bibliography_source(log), Source::Biber);
+        assert_eq!(bibliography_source("INFO - This is Biber 2.20\n"), Source::Biber);
+        assert_eq!(bibliography_source("Warning--INFO - This is Biber 2.19\n"), Source::Bibtex);
+        assert_eq!(bibliography_source("[3] NotAModule:1> INFO - This is Biber 2.19\n"), Source::Bibtex);
+        let diagnostics = parse_bibliography(log, bibliography_source(log));
+        assert_eq!(diagnostics.len(), 4, "{diagnostics:?}");
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.source == Source::Biber && diagnostic.file.is_none() && diagnostic.line.is_none()));
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Warning && diagnostic.message.contains("missing")));
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Error && diagnostic.message.contains("syntax error")));
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Error && diagnostic.message == "Fatal input"));
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Error && diagnostic.message == "Console error"));
     }
 
     #[test]

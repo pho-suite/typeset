@@ -63,8 +63,66 @@ Bổ sung đã merge: Regex Find có giới hạn; Copy project từ source đã
 | Bibliography | Đọc `.bib`, kiểm tra trùng/thiếu trường, sửa title/author/year/venue, chèn `\cite`; tìm tài liệu trên OpenAlex/DBLP/arXiv; nhập DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | Không có API Mendeley |
 | Chính tả | Qua `aspell` cục bộ (tuỳ chọn), từ điển người dùng | Grammar nâng cao chưa có (chỉ mẫu preflight cục bộ); ≤ 1 MiB |
 | AI (tắt mặc định) | Giải thích lỗi; sửa ngữ pháp/viết gọn vùng chọn; chỉnh sửa nhiều tệp nguồn được chọn với duyệt diff từng thay đổi và Undo; preview đúng nội dung và consent Send một lần; A5 Apply/Undo theo proposal đã review | Xem [AI-PLAN.vi.md](AI-PLAN.vi.md) |
-| Khác | Đếm từ; panel Góp ý bên cạnh nguồn (tệp này/toàn dự án, đã/chưa xử lý, đoạn trích và diff, đi tới nguồn có kiểm tra, Chấp nhận/Từ chối cục bộ với Lưu rõ ràng và Undo theo giao dịch); hộp thoại Bình luận hiện có (reply, suggestion, export/import); chế độ đề xuất từ vùng chọn hoặc kết quả AI với diff trực tiếp và Chấp nhận/Bỏ; Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); xem trạng thái/check PR/MR GitHub/GitLab (chỉ đọc) qua CLI `gh`/`glab` đã cài sau khi hiện lệnh; MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
+| Khác | Đếm từ (tệp đang mở; với LaTeX, đếm văn bản tường minh, tiêu đề và toán bằng phân tích từ vựng, không khai triển macro; giữ nguyên các số liệu ký tự nguồn và dòng có nội dung; Typst đếm markup tường minh, dấu nháy trong văn bản, khối nội dung liền kề được hỗ trợ và phương trình đầy đủ, bỏ qua mã/metadata/nhãn/tham chiếu/raw code và chú thích lồng nhau, không thực thi mã (32 mức lồng, thận trọng với nguồn chưa hoàn chỉnh); Nguồn dự án LaTeX theo input/include tường minh từ tệp chính đã kiểm tra, tính mỗi tệp nguồn liên kết một lần với bộ đệm chưa lưu được ưu tiên, báo số liệu từng tệp, liên kết trùng/vòng lặp, bỏ qua và giới hạn 256 tệp/16 MiB/4096 liên kết/128 chi tiết; không tìm nguồn hệ thống, không đánh giá macro hay điều kiện; Các mục LaTeX báo vùng tiêu đề tường minh theo thứ tự trong tệp đang mở (gồm từ trong tiêu đề, vùng trước tiêu đề đầu tiên, tổng từ/tiêu đề/toán cộng đúng, tối đa 512 tiêu đề chi tiết và phần còn lại tính gộp, tên tối đa 160 ký tự; không suy diễn phân cấp liên tệp); Các mục Typst dùng cùng báo cáo cộng đúng theo thứ tự và giới hạn từ bộ phân tích markup hiện có, cấp tiêu đề = tường minh và nội dung heading được hỗ trợ (không suy diễn cấp khi phải thực thi mã), gồm vùng nguồn tuyệt đối trong nội dung tường minh lồng nhau; Nguồn dự án Typst dùng cùng giới hạn và đồ thị tệp duy nhất cho include tường minh cấp cao nhất (đường dẫn .typ chính xác trong danh mục, tương đối với nguồn hoặc dấu gạch chéo gốc dự án; không theo import, mã lồng/thực thi hay đường dẫn động/package)); panel Góp ý bên cạnh nguồn (tệp này/toàn dự án, đã/chưa xử lý, đoạn trích và diff, đi tới nguồn có kiểm tra, Chấp nhận/Từ chối cục bộ với Lưu rõ ràng và Undo theo giao dịch); hộp thoại Bình luận hiện có (reply, suggestion, export/import); chế độ đề xuất từ vùng chọn hoặc kết quả AI với diff trực tiếp và Chấp nhận/Bỏ; Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); xem trạng thái/check PR/MR GitHub/GitLab (chỉ đọc) qua CLI `gh`/`glab` đã cài sau khi hiện lệnh; MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
+
+Kiểm tra citation/ref trước nộp bài và đếm citation nhận các lệnh LaTeX,
+natbib/biblatex/cleveref có khóa tường minh được hỗ trợ: danh sách nhiều dòng, hai đầu
+tham chiếu phạm vi đơn giản, và lồng trực tiếp trong các lệnh văn bản đã biết. Báo đúng
+dòng của từng khóa; comment, ký hiệu escape, math/verbatim ẩn, wildcard `\nocite{*}`,
+lệnh cấu hình và thân macro không được hỗ trợ không cung cấp khóa citation tường minh.
+Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
+đầy đủ hay chứng nhận bài nộp. Phạm vi preview/ghi khi đổi khóa citation riêng vẫn giữ nguyên.
+Lệnh includegraphics tường minh của LaTeX (hỗ trợ dấu sao, đối số nhiều dòng) báo
+cảnh báo ở dòng tên tệp, chỉ dựa vào tệp dự án đã quét tương đối với thư mục gốc
+và các đuôi ảnh phổ biến. Đường dẫn ra ngoài gốc bị báo mà không dò máy chủ; tên
+tệp động/tuyệt đối, graphicspath, tùy chọn riêng và tìm kiếm TeX không được suy diễn.
+Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung metadata .bib đang mở.
+Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
+không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh
+mục cụ thể đã dùng hay chưa dùng trong bản biên dịch.
+SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
+đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
+Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân
+WARN, ERROR, FATAL của Biber. Vị trí tạm trong tệp dữ liệu đã chuyển đổi của Biber chỉ
+hiển thị dạng văn bản, không tạo liên kết sai đến nguồn trong trình soạn thảo.
+Kiểm tra bài nộp cũng báo mọi vị trí khóa trích dẫn trùng trong các tệp thư mục tài liệu
+tham khảo được quét, kể cả bộ đệm chưa lưu, với đường dẫn tương đối và dòng bắt đầu mục.
+Đây là cảnh báo nguồn, không khẳng định các thư mục tham khảo thay thế được nạp cùng lúc;
+DOI trùng không tự gây cảnh báo này. Không sửa nguồn.
+Kiểm tra bài nộp cũng theo dõi vị trí định nghĩa nhãn tường minh được hỗ trợ riêng cho
+LaTeX và Typst; comment/verbatim/raw và giá trị nhãn trong code Typst không tạo nhãn, vẫn
+nhận nhãn LaTeX trong môi trường toán/công thức hiển thị được hỗ trợ. Mỗi định nghĩa lặp được báo ở dòng nguồn như một lưu ý, không
+khẳng định compiler sẽ báo trùng (tài liệu thay thế hoặc điều kiện thực thi có thể khác).
+Chỉ mục completion/hover/ghi toàn cục vẫn giữ nguyên.
+Các lời gọi Typst tường minh trực tiếp `#cite(<key>)`, `#cite(label("a/b"))` với
+chuỗi nguyên văn không escape, và `#ref(<key>)` được kiểm tra tại dòng của khóa.
+Citation cần khóa thư mục tham khảo; ref thông thường có thể là khóa thư mục
+tham khảo hoặc nhãn tài liệu; `form: "page"` tường minh cần nhãn tài liệu.
+Cú pháp `@key` theo quy tắc khóa tường minh Typst v0.15.1: ký tự tiếp nối XID
+Unicode (kể cả dấu kết hợp), gạch dưới/gạch ngang, dấu chấm/hai chấm ở giữa;
+bỏ dấu chấm/hai chấm cuối chỉ với cú pháp `@key`. Nhãn góc giữ dấu câu tường
+minh, giữ nguyên từng byte khóa, không chuẩn hóa Unicode. Số lần sử dụng citation (chỉ đọc) tính các ref/cite thông
+thường có khả năng tham chiếu thư mục, không tính ref chỉ tới số trang. Không
+đánh giá đối số động, code chưa biết, lời gọi lồng hay quy tắc set/show.
+Lưu ý về tệp phụ thuộc Typst hỗ trợ chuỗi nguyên văn trực tiếp trong
+`#image(...)`, `#figure(image(...), ...)`, `#include`/`#import`, và
+`#bibliography` với một tệp hoặc mảng hoàn toàn tường minh. Chuẩn hóa đường
+dẫn theo tệp nguồn hoặc gốc dự án nếu bắt đầu bằng dấu gạch chéo. Chỉ đối
+chiếu danh sách tệp dự án đã kiểm tra, báo tệp không có trong danh sách hoặc
+đường dẫn vượt gốc ở dòng chuỗi. Luồng làm mới dự án hiện có cập nhật danh
+sách. Không dò hệ thống tệp máy, phân giải package, đánh giá đường dẫn động,
+đọc khóa bibliography YAML hay chứng minh biên dịch thành công; bỏ qua đường
+dẫn escape, tính toán, từ xa/package hoặc lời gọi lồng chưa được hỗ trợ.
+Lưu ý tệp phụ thuộc LaTeX hỗ trợ đối số ngoặc nhọn trực tiếp của `\input`,
+`\include`, danh sách `\bibliography` và `\addbibresource` với tùy chọn
+cục bộ đơn giản. Dùng thư mục gốc dự án là thư mục làm việc của compiler PHO
+(không phải thư mục tệp con), tên chính xác hoặc đuôi mặc định `.tex` cho input
+không đuôi, `.tex` cho include, `.bib` cho bibliography và tên đầy đủ cho
+addbibresource. Cùng đối chiếu danh sách tệp đã kiểm tra; không dò TeX/Kpathsea,
+class/package hệ thống, đánh giá macro/điều kiện/includeonly hay hệ thống tệp
+máy. Bỏ qua đường dẫn tuyệt đối, từ xa, glob và động chưa hỗ trợ. Kiểm tra
+hình LaTeX hiện có không đổi.
 
 ## 4. Chưa có (có thể làm sau)
 

@@ -58,13 +58,72 @@ declaration and unsupported/complex figure/table internals still require Code; c
 | Saving and data safety | Autosave 1.5 s (can be turned off), atomic writes, refuse overwrite when the file on disk changed, crash recovery drafts, complete bounded snapshot history (≤ 50 unlabelled snapshots; labelled snapshots are never pruned) with label filtering, arbitrary snapshot-to-snapshot or checked current-source diff and verified backup before restore; per-file restore reports partial progress | Edits after the last checkpoint cannot be recovered; old snapshots do not prove historical completeness |
 | Compile | `Ctrl+Enter`; `latexmk`/pdfLaTeX/XeLaTeX/LuaLaTeX, `typst` ≥ 0.8; background, cancellable; fresh external staging, exact Save event and known source-attempt retirement, accepted request/PDF/SyncTeX identity; keeps the last good PDF; build on save (optional); project trust must be confirmed before the first build; `-shell-escape` off unless the project is trusted and opts in; raw log searchable; draft mode (Compile ▾ → Draft mode (skip images), `\PassOptionsToPackage{draft}{graphicx}` for latexmk); experimental opt-in retex backend on Unix showing sandbox status | Typst may fetch packages over the network; retex is unavailable on Windows; draft mode only affects latexmk |
 | Present | View → Present opens a separate fullscreen window for the current PDF (editor stays in the main window); arrows/PageUp/PageDown/Space change pages, Home/End jump to first/last, Esc exits; with Beamer, reads `\note{…}` of the frame through SyncTeX and shows an overlay counter (e.g. 2/4) when a page has several overlays | Needs a compiled PDF; notes/overlays need LaTeX SyncTeX |
-| Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
+| Problems & Submission check | TeX/BibTeX/Typst log into clickable errors/warnings; local explanations, one-line fixes when certain; preflight checks citations/refs/figures, supported literal LaTeX/Typst local dependencies, local grammar and PDF metadata/fonts | Log analysis is heuristic; grammar catches common patterns only |
 | PDF | Rendered with `craft-pdf`/hayro, 1:1 pixel crispness; visible-first raster scheduling, same-generation exact-scale texture retention, zoom, fit width, page, thumbnails, invert colours, text search, select text across pages by mouse or keyboard and copy, export a copy; local region annotations with note hover, stored per project; SyncTeX forward/inverse (LaTeX); line-by-line text for screen readers; rule-based PDF/A-2b/2u/3b/1b & PDF/UA-1 check (not certification) | A PDF without a text layer cannot be searched or read |
 | Bibliography | Read `.bib`, check duplicates/missing fields, edit title/author/year/venue, insert `\cite`; search OpenAlex/DBLP/arXiv for references; import DOI (Crossref), Zotero (localhost), RIS/CSL-JSON | No Mendeley API |
 | Spelling | Through local `aspell` (optional), user dictionary | No advanced grammar (only local preflight patterns); ≤ 1 MiB |
 | AI (off by default) | Explain a problem; fix grammar or make a selection concise; multi-file edit of checked source files with per-change diff approval and Undo; exact one-shot preview and explicit Send; reviewed A5 proposal Apply/Undo | See [AI-PLAN.en.md](AI-PLAN.en.md) |
-| Other | Word count; nonmodal Review sidebar (this file/project, resolved/unresolved, quote and diff, guarded source jump, local Accept/Reject with explicit Save and transaction-scoped Undo); existing Comments dialog (reply, suggestion, export/import); suggestion mode from a selection or AI result with live diff and Accept/Reject; local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); read-only GitHub/GitLab PR/MR status and checks through installed `gh`/`glab` CLI after showing the command; MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
+| Other | Word count (active file; LaTeX literal prose, headings and math are counted lexically, without macro expansion; source character and non-empty-line fields remain unchanged; Typst counts literal markup, smart quotes, supported adjacent literal content blocks and completed equations, excluding code/metadata/labels/references/raw code and nested comments without code evaluation (32 nested levels, conservative for incomplete input); LaTeX Project sources follows only literal input/include from the selected checked main, counts unique reachable source files once with unsaved buffers winning, and reports per-file totals, repeated/cyclic links, omissions and limits of 256 files/16 MiB/4096 include records/128 detail rows; no system search, macro or conditional evaluation; LaTeX Sections reports flat literal heading ranges in the live active file (heading words included, pre-heading bucket, additive word/header/math totals, up to 512 detailed headings plus aggregate tail, titles capped at 160 characters; no cross-file hierarchy); Typst Sections uses the same flat additive report and bounds from the existing markup scanner, with literal = heading levels and supported explicit heading content (level left unknown without code evaluation), including absolute source ranges through nested literal content; Typst Project sources uses the same bounds/unique-file graph for top-level literal include only (exact .typ inventory paths, source-relative or project-root slash; imports, nested/evaluated code and dynamic/package paths not followed)); nonmodal Review sidebar (this file/project, resolved/unresolved, quote and diff, guarded source jump, local Accept/Reject with explicit Save and transaction-scoped Undo); existing Comments dialog (reply, suggestion, export/import); suggestion mode from a selection or AI result with live diff and Accept/Reject; local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); read-only GitHub/GitLab PR/MR status and checks through installed `gh`/`glab` CLI after showing the command; MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
+
+Citation/reference submission checks and citation usage recognize supported literal LaTeX,
+natbib/biblatex/cleveref commands, including multiline key lists, simple range endpoints
+and direct nesting in known prose wrappers. Diagnostics point to the actual key line;
+comments, escaped control symbols, hidden math/verbatim, wildcard `\nocite{*}`, configuration
+commands and unsupported macro bodies do not supply literal citation keys. Argument scan is
+bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complete TeX parser,
+or proof of submission readiness. Direct literal LaTeX includegraphics (starred and multiline supported options/argument)
+is an advisory at the filename line using checked project-root-relative filenames and
+common extensionless image variants; outside-root paths are reported without host probing.
+Dynamic/absolute filenames, graphicspath, custom option and TeX search semantics are
+not resolved. The separate citation rename preview/write scope remains unchanged.
+Bibliography usage counts scan only TeX/Typst sources, never open bibliography metadata.
+The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
+literal citation expressions or unreadable source files; literal counts remain evidence only,
+not a proof that any particular entry is used or unused by the compiled document.
+Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
+point when present, rather than an outer line-box margin; box-only entries keep their old target.
+Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,
+ERROR and FATAL causes. Biber's temporary converted source locations are displayed as diagnostic
+text rather than misleading editor jump targets.
+Submission Check also tracks supported literal label definitions separately for LaTeX and
+Typst; comments/verbatim/raw text and Typst code label values do not establish a label,
+while supported LaTeX display/environment labels remain eligible. Every repeated literal definition is an
+advisory at its source line, not a proven compiler duplicate (alternative documents or
+conditional execution may differ). The global completion/hover/write index is unchanged.
+Submission Check also reports every parsed occurrence of duplicate citation keys in checked
+local bibliography files, including unsaved buffers, at its project-relative path and entry
+line. These are source advisories, not proof that alternate bibliographies are loaded together;
+duplicate DOI values alone do not trigger this advisory. No source is changed.
+Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
+string, and `#ref(<key>)` are checked at the actual key line. Citations require a
+bibliography key; normal refs may target either a bibliography key or a document
+label; an explicit literal `form: "page"` requires a document label. Shorthand
+`@key` follows the pinned Typst v0.15.1 literal-key grammar: Unicode XID continuation
+(including combining marks), underscore/hyphen, interior period/colon, and strips
+trailing period/colon from shorthand only. Angle labels keep literal punctuation
+and all key bytes are preserved without Unicode normalization. Read-only citation usage includes possible normal
+refs/cites but not explicit page-only refs. Computed arguments, unknown code,
+nested calls and set/show rule evaluation remain out of scope.
+Typst local dependency advisories recognize direct plain-string `#image(...)`,
+`#figure(image(...), ...)`, literal `#include`/`#import`, and
+`#bibliography` with one literal file or a complete array of literal files.
+Paths are normalized lexically relative to their source file, or to the project
+root with a leading slash. Findings compare only against the project's existing
+checked file inventory, and report missing-in-inventory or a path leaving the
+root at the actual string line. The existing project refresh updates inventory.
+This does not probe the host filesystem, resolve packages, evaluate dynamic
+paths, parse YAML bibliography keys, or prove the file can compile; escaped,
+computed, remote/package and unsupported nested paths are excluded.
+LaTeX local dependency advisories cover direct braced `\input`, `\include`,
+`\bibliography` comma lists and `\addbibresource` with plain local options.
+They use the PHO compiler's project working directory (not a child source's
+directory), exact name/default `.tex` for extensionless input, `.tex` include,
+`.bib` bibliography and the full addbibresource filename. The same checked
+inventory comparison applies; no TeX/Kpathsea/system class/package search,
+macro/conditional/includeonly evaluation or host path probing. Absolute,
+remote, glob and unsupported dynamic paths are excluded. Existing LaTeX
+figure checking remains unchanged.
 
 ## 4. Not there yet (possible later)
 

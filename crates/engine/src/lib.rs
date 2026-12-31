@@ -50,6 +50,7 @@ mod outline;
 mod pdf_fingerprint;
 pub mod pdf_preview;
 mod preflight;
+mod project_word_count;
 mod provider;
 mod recovery;
 mod references;
@@ -66,6 +67,12 @@ mod structures;
 pub mod table_boundary;
 mod tables;
 mod tex_lexer;
+mod typst_word_count;
+mod word_count;
+pub use project_word_count::{
+    ProjectSourceCounts, ProjectWordCount, ProjectWordCountFile, ProjectWordCountLimits, ProjectWordCountNotice, ProjectWordCountReason,
+};
+pub use word_count::{LatexSectionReport, SectionSourceCounts, SectionSourceKind, SectionSourceReport, SectionSourceRow};
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
@@ -273,7 +280,7 @@ impl Drop for BuildJob {
 
 type CitationCounts = std::collections::BTreeMap<String, u64>;
 /// One unopened file's citation counts, with the mtime/length they were read at.
-type BibUsageFile = (Option<std::time::SystemTime>, u64, CitationCounts);
+type BibUsageFile = (Option<std::time::SystemTime>, u64, CitationCounts, preflight::CitationCoverage);
 
 /// A build the scheduler can run: the external toolchain's plan or the retex worker's.
 enum BuildRun {
@@ -2253,7 +2260,6 @@ impl Session {
     pub fn preflight(&mut self, ignore_grammar: &[String]) -> Result<Value> {
         self.refresh_labels();
         let Some(project) = &self.project else { return Err(EngineError::NoProject) };
-        let root = project.root().to_path_buf();
         let mut sources: Vec<(String, String)> = self
             .documents
             .iter()
@@ -2269,15 +2275,53 @@ impl Session {
         }
         let bibliography = self.live_bibliography();
         let bibliography_keys: std::collections::HashSet<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
-        let labels: std::collections::HashSet<String> = self.label_choices().into_iter().collect();
+        // This is the project's existing checked inventory, not a host
+        // path lookup. Do not probe a path supplied by a Typst document.
+        let checked_paths: std::collections::HashSet<&str> = project.files().iter().map(|file| file.relative.as_str()).collect();
+        // Preflight is a source-level check, not the existing deduplicated
+        // completion/write index. Retain locations and separate the engines:
+        // a label in an unrelated Typst source cannot satisfy a LaTeX ref.
+        let mut tex_labels: std::collections::BTreeMap<String, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        let mut typst_labels: std::collections::BTreeMap<String, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        for (relative, text) in &sources {
+            let (labels, definitions) = if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
+                (&mut typst_labels, preflight::typst_label_locations(text))
+            } else {
+                (&mut tex_labels, preflight::latex_label_locations(text))
+            };
+            for definition in definitions {
+                labels.entry(definition.key).or_default().push((relative, definition.line));
+            }
+        }
         let mut issues = Vec::new();
         for (relative, text) in &sources {
             if FileKind::from_path(Path::new(relative)) == FileKind::Typst {
                 for (line, key) in preflight::typst_citation_locations(text) {
                     // @key can be a bibliography citation or a document label in Typst.
-                    if !bibliography_keys.contains(&key) && !labels.contains(&key) {
+                    if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) {
                         issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                     }
+                }
+                for usage in preflight::typst_explicit_uses(text) {
+                    let key = usage.key;
+                    let kind = match usage.kind {
+                        preflight::TypstUseKind::Cite if !bibliography_keys.contains(&key) => "citation",
+                        preflight::TypstUseKind::PageReference if !typst_labels.contains_key(&key) => "reference",
+                        preflight::TypstUseKind::Reference if !bibliography_keys.contains(&key) && !typst_labels.contains_key(&key) => {
+                            "typst-reference"
+                        }
+                        _ => continue,
+                    };
+                    issues.push(json!({"kind":kind,"file":relative,"line":usage.line,"key":key}));
+                }
+                for dependency in preflight::typst_dependencies(text) {
+                    let kind = match preflight::typst_project_path(relative, &dependency.path) {
+                        preflight::CheckedProjectPath::OutsideRoot => "typst-dependency-outside",
+                        preflight::CheckedProjectPath::Local(path) if !checked_paths.contains(path.as_str()) => "typst-dependency",
+                        _ => continue,
+                    };
+                    issues
+                        .push(json!({"kind":kind,"file":relative,"line":dependency.line,"key":dependency.path,"dependency":dependency.kind.name()}));
                 }
             } else {
                 for finding in preflight::findings(text) {
@@ -2285,14 +2329,32 @@ impl Session {
                         preflight::Finding::Citation { line, key } if !bibliography_keys.contains(&key) => {
                             issues.push(json!({ "kind": "citation", "file": relative, "line": line, "key": key }));
                         }
-                        preflight::Finding::Reference { line, key } if !labels.contains(&key) => {
+                        preflight::Finding::Reference { line, key } if !tex_labels.contains_key(&key) => {
                             issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                         }
-                        preflight::Finding::Image { line, path } if !latex_image_exists(&root, &path) => {
-                            issues.push(json!({ "kind": "image", "file": relative, "line": line, "key": path }));
+                        preflight::Finding::Image { line, path } => {
+                            let kind = match preflight::latex_project_path(&path) {
+                                preflight::CheckedProjectPath::OutsideRoot => "image-outside",
+                                preflight::CheckedProjectPath::Local(path) if !latex_checked_image_exists(&checked_paths, &path) => "image",
+                                _ => continue,
+                            };
+                            issues.push(json!({ "kind": kind, "file": relative, "line": line, "key": path }));
                         }
                         _ => {}
                     }
+                }
+                for dependency in preflight::latex_dependencies(text) {
+                    let kind = match preflight::latex_project_path(&dependency.path) {
+                        preflight::CheckedProjectPath::OutsideRoot => "latex-dependency-outside",
+                        preflight::CheckedProjectPath::Local(path)
+                            if !dependency.kind.candidates(&path).iter().any(|candidate| checked_paths.contains(candidate.as_str())) =>
+                        {
+                            "latex-dependency"
+                        }
+                        _ => continue,
+                    };
+                    issues
+                        .push(json!({"kind":kind,"file":relative,"line":dependency.line,"key":dependency.path,"dependency":dependency.kind.name()}));
                 }
             }
             for (line, word) in preflight::doubled_words(text) {
@@ -2303,6 +2365,34 @@ impl Session {
                     continue;
                 }
                 issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message, "rule": rule }));
+            }
+        }
+        // Every location of a repeated literal definition is advisory
+        // evidence. Alternate documents or macro branches may not execute
+        // together, so never claim a proven compiler duplicate or delete it.
+        for labels in [&mut tex_labels, &mut typst_labels] {
+            for (key, locations) in labels.iter_mut().filter(|(_, locations)| locations.len() > 1) {
+                locations.sort_unstable();
+                for &(file, line) in locations.iter() {
+                    issues.push(json!({ "kind": "duplicate-label", "file": file, "line": line, "key": key }));
+                }
+            }
+        }
+        // Use only parsed entries in the existing checked .bib inventory. The
+        // live projection includes unsaved buffers, and retains every duplicate
+        // occurrence (including the first), rather than the deduplicated key index.
+        let checked_bib: std::collections::HashMap<_, _> =
+            project.files().iter().filter(|file| file.kind == FileKind::Bib).map(|file| (file.path.as_path(), file.relative.as_str())).collect();
+        let mut bib_locations: std::collections::BTreeMap<&str, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        for (file, entry) in bibliography.entries() {
+            if let Some(relative) = checked_bib.get(file.path.as_path()) {
+                bib_locations.entry(entry.key.as_str()).or_default().push((relative, entry.start_line));
+            }
+        }
+        for (key, locations) in bib_locations.iter_mut().filter(|(_, locations)| locations.len() > 1) {
+            locations.sort_unstable();
+            for &(file, line) in locations.iter() {
+                issues.push(json!({ "kind": "duplicate-citation-key", "file": file, "line": line, "key": key }));
             }
         }
         // Typesetting warnings from the last build already carry a file and line; they are the
@@ -4379,6 +4469,18 @@ impl Session {
                 let document = self.active_document().ok_or(EngineError::NoProject)?;
                 Ok(text_stats(&document.text, FileKind::from_path(&document.path)))
             }
+            "document.sections" => {
+                let document = self.active_document().ok_or(EngineError::NoProject)?;
+                let report = match FileKind::from_path(&document.path) {
+                    FileKind::Tex => word_count::latex_section_report(&document.text, document.relative.clone()),
+                    FileKind::Typst => typst_word_count::typst_section_report(&document.text, document.relative.clone()),
+                    _ => return Err(EngineError::Io("Section source count requires a LaTeX or Typst active file".into())),
+                };
+                serde_json::to_value(report).map_err(|_| EngineError::Io("Could not serialize section source count".into()))
+            }
+            "project.stats" => {
+                serde_json::to_value(self.project_word_count()?).map_err(|_| EngineError::Io("Could not serialize project source count".into()))
+            }
             "build.run" => {
                 let trusted = params.get("trusted").and_then(Value::as_bool) == Some(true);
                 let backend = match params.get("backend").and_then(Value::as_str) {
@@ -4420,9 +4522,15 @@ impl Session {
             "bib.usage" => {
                 let mut counts: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
                 let mut counted: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+                let mut latex_coverage = preflight::CitationCoverage::default();
+                let mut unreadable_sources = 0usize;
                 for document in &self.documents {
+                    let kind = FileKind::from_path(&document.path);
+                    if !matches!(kind, FileKind::Tex | FileKind::Typst) {
+                        continue;
+                    }
                     counted.insert(document.path.clone());
-                    add_citations(&mut counts, &document.text, FileKind::from_path(&document.path));
+                    latex_coverage.merge(add_citations(&mut counts, &document.text, kind));
                 }
                 let files: Vec<(PathBuf, FileKind)> = self
                     .project
@@ -4439,23 +4547,29 @@ impl Session {
                 for (path, kind) in files {
                     let metadata = fs::metadata(&path).ok();
                     let key = (metadata.as_ref().and_then(|metadata| metadata.modified().ok()), metadata.as_ref().map_or(0, fs::Metadata::len));
-                    if let Some((mtime, len, cached)) = self.bib_usage_files.get(&path)
+                    if let Some((mtime, len, cached, coverage)) = self.bib_usage_files.get(&path)
                         && (*mtime, *len) == key
                     {
                         for (citation, count) in cached {
                             *counts.entry(citation.clone()).or_default() += count;
                         }
+                        latex_coverage.merge(*coverage);
                         continue;
                     }
-                    let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else { continue };
+                    let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else {
+                        unreadable_sources += 1;
+                        continue;
+                    };
                     let mut file_counts = std::collections::BTreeMap::new();
-                    add_citations(&mut file_counts, &text, kind);
+                    let coverage = add_citations(&mut file_counts, &text, kind);
+                    latex_coverage.merge(coverage);
                     for (citation, count) in &file_counts {
                         *counts.entry(citation.clone()).or_default() += count;
                     }
-                    self.bib_usage_files.insert(path, (key.0, key.1, file_counts));
+                    self.bib_usage_files.insert(path, (key.0, key.1, file_counts, coverage));
                 }
-                Ok(json!({ "counts": counts }))
+                Ok(json!({ "counts": counts, "latex_wildcard": latex_coverage.wildcard,
+                    "latex_unsupported": latex_coverage.unsupported, "unreadable_sources": unreadable_sources }))
             }
             "recovery.status" => Ok(json!({ "pending": self.pending_recovery_count() })),
             "recovery.restore" => {
@@ -5104,15 +5218,27 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
         if !line.trim().is_empty() {
             lines += 1;
         }
-        words += line
-            .split_whitespace()
-            .filter(|word| {
-                let word = word.trim_matches(|ch: char| !ch.is_alphanumeric());
-                !word.is_empty() && !word.starts_with('\\') && !word.starts_with('#')
-            })
-            .count();
+        if !matches!(kind, FileKind::Tex | FileKind::Typst) {
+            words += line
+                .split_whitespace()
+                .filter(|word| {
+                    let word = word.trim_matches(|ch: char| !ch.is_alphanumeric());
+                    !word.is_empty() && !word.starts_with('\\') && !word.starts_with('#')
+                })
+                .count();
+        }
     }
-    let (headers, math_inline, math_display) = structure_counts(text, kind);
+    let (headers, math_inline, math_display) = if kind == FileKind::Tex {
+        let stats = word_count::latex_stats(text);
+        words = stats.words;
+        (stats.headers, stats.math_inline, stats.math_display)
+    } else if kind == FileKind::Typst {
+        let stats = typst_word_count::typst_stats(text);
+        words = stats.words;
+        (stats.headers, stats.math_inline, stats.math_display)
+    } else {
+        structure_counts(text)
+    };
     json!({
         "words": words,
         "characters": text.chars().count(),
@@ -5126,30 +5252,11 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
 
 /// Headings, inline math and display math in `text`, ignoring comments; Overleaf's word count
 /// lists the same three.
-fn structure_counts(text: &str, kind: FileKind) -> (usize, usize, usize) {
+fn structure_counts(text: &str) -> (usize, usize, usize) {
     let (mut headers, mut inline, mut display) = (0, 0, 0);
     for line in text.lines() {
-        let line = if kind == FileKind::Typst { line.split("//").next().unwrap_or("") } else { strip_tex_comment(line) };
+        let line = strip_tex_comment(line);
         let trimmed = line.trim_start();
-        if kind == FileKind::Typst {
-            if trimmed.starts_with('=') && trimmed.trim_start_matches('=').starts_with(' ') {
-                headers += 1;
-            }
-            // Typst: `$x$` is inline, `$ x $` (spaces inside) is display.
-            let mut rest = line;
-            while let Some(open) = rest.find('$') {
-                let after = &rest[open + 1..];
-                let Some(close) = after.find('$') else { break };
-                let body = &after[..close];
-                if body.starts_with(' ') && body.ends_with(' ') && body.len() > 1 {
-                    display += 1
-                } else {
-                    inline += 1
-                }
-                rest = &after[close + 1..];
-            }
-            continue;
-        }
         for name in ["\\section", "\\subsection", "\\subsubsection", "\\chapter", "\\paragraph", "\\subparagraph"] {
             if trimmed.starts_with(&format!("{name}{{")) || trimmed.starts_with(&format!("{name}*{{")) {
                 headers += 1;
@@ -5200,26 +5307,40 @@ fn string_array(params: &Value, name: &str, cmd: &str) -> Result<Vec<String>> {
         .ok_or_else(|| EngineError::BadParams { cmd: cmd.into(), message: format!("missing string list `{name}`") })
 }
 
-// Common graphicx formats can be resolved when the source omits the extension. Dynamic
-// graphics paths and TeX macro-expanded filenames remain outside this conservative check.
-fn latex_image_exists(root: &Path, path: &str) -> bool {
-    let target = root.join(path);
-    target.is_file()
-        || (target.extension().is_none()
-            && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"].iter().any(|extension| target.with_extension(extension).is_file()))
+// Check only normalized, compile-root relative names in the existing
+// checked inventory, not host filesystem paths or TeX's search database.
+fn latex_checked_image_exists(checked: &std::collections::HashSet<&str>, path: &str) -> bool {
+    checked.contains(path)
+        || (Path::new(path).extension().is_none()
+            && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"]
+                .iter()
+                .any(|extension| checked.contains(format!("{path}.{extension}").as_str())))
 }
 
-fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
-    for finding in preflight::findings(text) {
-        if let preflight::Finding::Citation { key, .. } = finding {
-            *counts.entry(key).or_default() += 1;
-        }
-    }
+fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) -> preflight::CitationCoverage {
     if matches!(kind, FileKind::Typst) {
         for key in preflight::typst_citations(text) {
             *counts.entry(key).or_default() += 1;
         }
+        for usage in preflight::typst_explicit_uses(text) {
+            // Normal ref and @ can resolve against the bibliography; page
+            // references cannot. Counts remain possible literal uses.
+            if usage.kind != preflight::TypstUseKind::PageReference {
+                *counts.entry(usage.key).or_default() += 1;
+            }
+        }
+        return preflight::CitationCoverage::default();
     }
+    if kind != FileKind::Tex {
+        return preflight::CitationCoverage::default();
+    }
+    let (findings, coverage) = preflight::findings_with_citation_coverage(text);
+    for finding in findings {
+        if let preflight::Finding::Citation { key, .. } = finding {
+            *counts.entry(key).or_default() += 1;
+        }
+    }
+    coverage
 }
 
 /// Stable identity for a replace preview: query, options and every open buffer's text.
@@ -5476,7 +5597,7 @@ pub fn build_diagnostics(typst: bool, root: &Path, log: &str, bibliography_log: 
     }
     let mut diagnostics = pho_typeset_log::parse(log, root);
     if let Some(text) = bibliography_log {
-        diagnostics.extend(pho_typeset_log::parse_bibliography(text, pho_typeset_log::Source::Bibtex));
+        diagnostics.extend(pho_typeset_log::parse_bibliography(text, pho_typeset_log::bibliography_source(text)));
     }
     diagnostics.sort_by(|a, b| {
         (a.file.is_none(), a.file.as_deref().unwrap_or_default(), a.line.unwrap_or(0)).cmp(&(
@@ -5573,6 +5694,8 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("history.label", "Label a History Snapshot"),
         ("history.restore", "Restore History Snapshot"),
         ("document.stats", "Word Count"),
+        ("document.sections", "Section Source Word Count"),
+        ("project.stats", "Project Source Word Count"),
         ("project.outline", "Project Outline"),
         ("editor.definition", "Go to Definition"),
         ("editor.replace_range", "Replace Range"),
@@ -7971,6 +8094,41 @@ mod tests {
     }
 
     #[test]
+    fn bib_usage_reports_latex_coverage_and_never_scans_open_bib_metadata() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let extra = root.path().join("extra.tex");
+        let bib = root.path().join("refs.bib");
+        fs::write(&main, "\\cite{actual}\n% \\nocite{*}\n\\verb|\\cite{hidden}|\n").unwrap();
+        fs::write(&extra, "\\nocite{*}\n\\cite{\\dynamic}\n").unwrap();
+        let metadata = "@misc{actual, title={Example \\cite{fake}}}\n";
+        fs::write(&bib, metadata).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib).unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["counts"], json!({"actual":1}));
+        assert_eq!(result["latex_wildcard"], true);
+        assert_eq!(result["latex_unsupported"], true);
+        assert_eq!(result["unreadable_sources"], 0);
+        // Unopened-file cache must retain the same coverage flags.
+        assert_eq!(session.execute("bib.usage", &json!({})).unwrap(), result);
+        fs::write(&extra, "% \\nocite{*}\n").unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["latex_wildcard"], false);
+        assert_eq!(result["latex_unsupported"], false);
+        assert_eq!(result["counts"], json!({"actual":1}));
+        session.open_file(&extra).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\nocite{known,*}\n"})).unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["counts"], json!({"actual":1,"known":1}));
+        assert_eq!(result["latex_wildcard"], true);
+        assert_eq!(result["latex_unsupported"], false);
+        assert_eq!(fs::read_to_string(bib).unwrap(), metadata);
+        assert_eq!(fs::read_to_string(extra).unwrap(), "% \\nocite{*}\n");
+    }
+
+    #[test]
     fn citation_key_rename_updates_open_citations_and_the_bib_entry() {
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\\begin{document}\\cite{old}\\end{document}\n").unwrap();
@@ -8193,6 +8351,123 @@ mod tests {
     }
 
     #[test]
+    fn submission_preflight_checks_literal_multiline_and_nested_live_keys_without_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = "\\documentclass{article}\n\\nocite{*}\n\\citestyle{authoryear}\n\\cref{sec:a,sec:b}\n\\Cref{sec:missing}\n\\citep[see][p.~2]{known,\n missing}\n\\caption{A \\cite{nested-missing}.}\n\\newcommand{\\demo}{\\cite{macro-body}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(root.path().join("refs.bib"), "@article{known,title={Known}}\n").unwrap();
+        fs::write(root.path().join("sections.tex"), "\\label{sec:a}\\label{sec:b}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"\\autocite{live-missing}\n"})).unwrap();
+        assert!(session.active_document().unwrap().dirty);
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("citation" | "reference")))
+            .map(|issue| (issue["kind"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(
+            observed,
+            vec![("reference", "sec:missing", 5), ("citation", "missing", 7), ("citation", "nested-missing", 8), ("citation", "live-missing", 10),]
+        );
+        let usage = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(usage["counts"], json!({"known":1,"missing":1,"nested-missing":1,"live-missing":1}));
+        assert_eq!(fs::read_to_string(main).unwrap(), source);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn submission_preflight_uses_literal_engine_specific_label_locations_and_advisory_duplicates() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let tex = "\\documentclass{article}\n\\ref{commented}\n% \\label{commented}\n\\label{dup}\n\\label{dup}\n\\begin{equation}\nx=1\\label{eq:real}\n\\end{equation}\n\\ref{eq:real}\n\\verb|\\label{verbatim}|\n\\ref{verbatim}\n\\ref{typ-only}\n\\label{tex-only}\n\\ref{live-label}\n\\label{shared}\n";
+        let typst = root.path().join("notes.typ");
+        let typ = "= Heading <typ-only>\nSee @tex-only\n// <typ-comment>\nSee @typ-comment\n= Another <typ-dup>\n= Last <typ-dup>\n#cite(<code-value>)\nSee @code-value\n#figure(rect(), caption: [A]) <fig-real>\nSee @fig-real\n= Shared <shared>\n";
+        let sections = root.path().join("sections.tex");
+        let saved = "% Empty section\n";
+        fs::write(&main, tex).unwrap();
+        fs::write(&typst, typ).unwrap();
+        fs::write(&sections, saved).unwrap();
+        let config = root.path().join("pho-typeset.toml");
+        let config_text = "main = \"main.tex\"\n";
+        fs::write(&config, config_text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&sections).unwrap();
+        session.execute("file.insert", &json!({"offset":saved.chars().count(),"text":"\\label{live-label}\n\\label{dup}\n"})).unwrap();
+        assert!(session.active_document().unwrap().dirty);
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let mut observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("reference" | "duplicate-label")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap())
+            })
+            .collect();
+        observed.sort_unstable();
+        let mut expected = vec![
+            ("reference", "main.tex", "commented", 2),
+            ("reference", "main.tex", "verbatim", 11),
+            ("reference", "main.tex", "typ-only", 12),
+            ("reference", "notes.typ", "tex-only", 2),
+            ("reference", "notes.typ", "typ-comment", 4),
+            ("reference", "notes.typ", "code-value", 8),
+            ("duplicate-label", "main.tex", "dup", 4),
+            ("duplicate-label", "main.tex", "dup", 5),
+            ("duplicate-label", "sections.tex", "dup", 3),
+            ("duplicate-label", "notes.typ", "typ-dup", 5),
+            ("duplicate-label", "notes.typ", "typ-dup", 6),
+        ];
+        expected.sort_unstable();
+        assert_eq!(observed, expected);
+        assert_eq!(fs::read_to_string(main).unwrap(), tex);
+        assert_eq!(fs::read_to_string(typst).unwrap(), typ);
+        assert_eq!(fs::read_to_string(sections).unwrap(), saved);
+        assert_eq!(fs::read_to_string(config).unwrap(), config_text);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn submission_preflight_reports_every_duplicate_bib_key_with_live_relative_locations() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "\\cite{same}\n").unwrap();
+        let one = root.path().join("one");
+        let two = root.path().join("two");
+        fs::create_dir(&one).unwrap();
+        fs::create_dir(&two).unwrap();
+        let first = one.join("refs.bib");
+        let second = two.join("refs.bib");
+        let saved_first = "@misc{same, title={A}}\n@misc{distinct, doi={10.1/test}}\n@misc{same, title={B}}\n";
+        let saved_second = "@misc{other, doi={10.1/test}}\n@misc{Same, title={Case}}\n";
+        fs::write(&first, saved_first).unwrap();
+        fs::write(&second, saved_second).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&second).unwrap();
+        session.execute("file.insert", &json!({"offset":saved_second.chars().count(),"text":"@misc{same, title={Live}}\n"})).unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| issue["kind"] == "duplicate-citation-key")
+            .map(|issue| (issue["file"].as_str().unwrap(), issue["line"].as_u64().unwrap(), issue["key"].as_str().unwrap()))
+            .collect();
+        assert_eq!(observed, vec![("one/refs.bib", 1, "same"), ("one/refs.bib", 3, "same"), ("two/refs.bib", 3, "same")]);
+        assert!(result["issues"].as_array().unwrap().iter().all(|issue| issue["kind"] != "citation"));
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(first).unwrap(), saved_first);
+        assert_eq!(fs::read_to_string(second).unwrap(), saved_second);
+    }
+
+    #[test]
     fn preflight_detects_typst_references_and_accepts_extensionless_latex_images() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.typ"), "= Introduction <known>\nSee @known and @paper\n// @commented\nSee @missing\n").unwrap();
@@ -8213,6 +8488,317 @@ mod tests {
         let images = result["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "image").collect::<Vec<_>>();
         assert_eq!(images.len(), 1, "{result}");
         assert_eq!(images[0]["key"], "missing");
+    }
+
+    #[test]
+    fn latex_image_advisories_check_only_inventory_and_live_literal_paths() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("project");
+        fs::create_dir_all(root.join("figures")).unwrap();
+        fs::create_dir_all(root.join("sections")).unwrap();
+        fs::write(root.join("figures/present.pdf"), b"fixture").unwrap();
+        fs::write(root.join(".hidden.png"), b"hidden project file").unwrap();
+        fs::write(fixture.path().join("outside.png"), b"outside project").unwrap();
+        let main = root.join("main.tex");
+        let source = "\\includegraphics{figures/present}\n\\includegraphics*[width=\\linewidth]{\n figures/missing.png\n}\n\\includegraphics{../outside.png}\n\\includegraphics{.hidden.png}\n\\includegraphics{/outside.png}\n\\includegraphics{\\dynamic}\n\\includegraphics{figures/../figures/present.pdf}\n";
+        fs::write(&main, source).unwrap();
+        let child = root.join("sections/child.tex");
+        fs::write(&child, "\\includegraphics{figures/present}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(&root).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\includegraphics{live.png}\n"})).unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let mut observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("image" | "image-outside")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["line"].as_u64().unwrap(), issue["key"].as_str().unwrap())
+            })
+            .collect();
+        observed.sort_unstable();
+        let mut expected = vec![
+            ("image", "main.tex", 3, "figures/missing.png"),
+            ("image-outside", "main.tex", 5, "../outside.png"),
+            ("image", "main.tex", 6, ".hidden.png"),
+            ("image", "sections/child.tex", 1, "live.png"),
+        ];
+        expected.sort_unstable();
+        assert_eq!(observed, expected);
+        assert_eq!(fs::read_to_string(main).unwrap(), source);
+        assert_eq!(fs::read_to_string(child).unwrap(), "\\includegraphics{figures/present}\n");
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn typst_literal_cite_ref_and_page_use_correct_sources_and_live_usage() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r##"= Heading <known-label>
+#cite(<missing-paper>)
+#ref(<missing-label>)
+#cite(<known-paper>)
+#ref(<known-label>)
+#cite(<known-label>)
+#ref(<known-paper>)
+#ref(<known-paper>, form: "page")
+#cite(label("DBLP:books/lib/Key"))
+#cite(
+  <thiếu>,
+  form: "prose",
+)
+#ref(<known-label>, form: "page")
+#ref(<known-paper>, supplement: [form: "page"])
+`\cite{not-latex}`
+#bibliography("refs.bib")
+"##;
+        let bib = root.path().join("refs.bib");
+        let bibliography = "@article{known-paper,title={Known}}\n@article{DBLP:books/lib/Key,title={Known Key}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, bibliography).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session
+            .execute("file.insert", &json!({"offset":source.chars().count(),"text":"#cite(<live-missing>)\n#ref(<live-page>, form: \"page\")\n"}))
+            .unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("citation" | "reference" | "typst-reference")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap())
+            })
+            .collect();
+        assert_eq!(
+            observed,
+            vec![
+                ("citation", "main.typ", "missing-paper", 2),
+                ("typst-reference", "main.typ", "missing-label", 3),
+                ("citation", "main.typ", "known-label", 6),
+                ("reference", "main.typ", "known-paper", 8),
+                ("citation", "main.typ", "thiếu", 11),
+                ("citation", "main.typ", "live-missing", 18),
+                ("reference", "main.typ", "live-page", 19),
+            ]
+        );
+        let usage = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(
+            usage["counts"],
+            json!({
+                "missing-paper":1,"missing-label":1,"known-paper":3,"known-label":2,
+                "DBLP:books/lib/Key":1,"thiếu":1,"live-missing":1
+            })
+        );
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bibliography);
+    }
+
+    #[test]
+    fn typst_shorthand_preflight_and_usage_preserve_unicode_keys_and_ignore_trailing_punctuation() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = "= Vietnamese <mục>\n= Combining <cafe\u{301}>\n= Part <sec:one>\nSee @mục.\nSee @cafe\u{301}:\nSee @known.paper.\nSee @sec:one:\nSee @missing.\n#ref(<cafe\u{301}>)\n#cite(<mục-bib>)\n#bibliography(\"refs.bib\")\n";
+        let bib = root.path().join("refs.bib");
+        let bibliography = "@article{known.paper,title={Known}}\n@article{mục-bib,title={Vietnamese}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, bibliography).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"See @thiếu:\n"})).unwrap();
+        let issues = session.execute("project.preflight", &json!({})).unwrap();
+        let references = issues["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("reference" | "citation" | "typst-reference" | "duplicate-label")))
+            .map(|issue| (issue["kind"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(references, vec![("reference", "missing", 8), ("reference", "thiếu", 12)]);
+        assert_eq!(
+            session.execute("bib.usage", &json!({})).unwrap()["counts"],
+            json!({"mục":1,"cafe\u{301}":2,"known.paper":1,"sec:one":1,"missing":1,"mục-bib":1,"thiếu":1})
+        );
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bibliography);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn typst_dependency_preflight_uses_only_checked_inventory_and_live_source() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let child = root.path().join("sections/child.typ");
+        let source = r##"#figure(image("missing-diagram.png"), caption: [A diagram])
+#include "sections/missing.typ"
+#import "missing-module.typ": *
+#bibliography(("refs.bib", "more.bib"))
+#image("/assets/logo.png")
+#image("../unavailable.png")
+#include "sections/child.typ"
+#import "@preview/example:0.1.0": *
+#image(path("dynamic.png"))
+#image(".hidden.png")
+"##;
+        let child_source = "#image(\"../assets/logo.png\")\n#image(\"missing-local.png\")\n";
+        fs::create_dir_all(root.path().join("assets")).unwrap();
+        fs::create_dir_all(root.path().join("sections")).unwrap();
+        fs::write(&main, source).unwrap();
+        fs::write(&child, child_source).unwrap();
+        let bib = root.path().join("refs.bib");
+        let image = root.path().join("assets/logo.png");
+        let hidden = root.path().join(".hidden.png");
+        fs::write(&bib, "@article{known,title={Known}}\n").unwrap();
+        fs::write(&image, b"synthetic image").unwrap();
+        fs::write(&hidden, b"not in checked inventory").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":child_source.chars().count(),"text":"#image(\"live-missing.png\")\n"})).unwrap();
+        let observed = |session: &mut Session| {
+            let result = session.execute("project.preflight", &json!({})).unwrap();
+            let mut deps = result["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("typst-dependency" | "typst-dependency-outside")))
+                .map(|issue| {
+                    (
+                        issue["kind"].as_str().unwrap().to_owned(),
+                        issue["file"].as_str().unwrap().to_owned(),
+                        issue["line"].as_u64().unwrap(),
+                        issue["key"].as_str().unwrap().to_owned(),
+                        issue["dependency"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            deps.sort();
+            deps
+        };
+        let mut expected = [
+            ("typst-dependency", "main.typ", 1, "missing-diagram.png", "image"),
+            ("typst-dependency", "main.typ", 2, "sections/missing.typ", "include"),
+            ("typst-dependency", "main.typ", 3, "missing-module.typ", "import"),
+            ("typst-dependency", "main.typ", 4, "more.bib", "bibliography"),
+            ("typst-dependency-outside", "main.typ", 6, "../unavailable.png", "image"),
+            ("typst-dependency", "main.typ", 10, ".hidden.png", "image"),
+            ("typst-dependency", "sections/child.typ", 2, "missing-local.png", "image"),
+            ("typst-dependency", "sections/child.typ", 3, "live-missing.png", "image"),
+        ]
+        .into_iter()
+        .map(|(kind, file, line, path, dep)| (kind.to_owned(), file.to_owned(), line, path.to_owned(), dep.to_owned()))
+        .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "@article{known,title={Known}}\n");
+        assert_eq!(fs::read(&image).unwrap(), b"synthetic image");
+        assert_eq!(fs::read(&hidden).unwrap(), b"not in checked inventory");
+        // Actual file arrival is recognized via the existing checked refresh
+        // route, with no dependency-directed file probing or source writes.
+        fs::write(root.path().join("more.bib"), "@article{new,title={New}}\n").unwrap();
+        session.refresh_project().unwrap();
+        expected.retain(|(_, _, _, path, _)| path != "more.bib");
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+    }
+
+    #[test]
+    fn latex_dependency_preflight_uses_checked_compile_root_inventory_and_live_source() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let child = root.path().join("sections/known.tex");
+        let alternate = root.path().join("alternate.tex");
+        let source = r"\documentclass{article}
+\begin{document}
+\input{sections/known}
+\input{sections/missing}
+\input{raw-file}
+\include{chapter.tex}
+\include{chapters/missing}
+\bibliography{refs,more}
+\input{.hidden.tex}
+\input{/unavailable.tex}
+\end{document}
+";
+        let child_source = "\\input{shared/known}\n\\input{local-missing}\n\\input{../unavailable}\n";
+        let alternate_source = "\\documentclass{article}\n\\usepackage{biblatex}\n\\addbibresource[location=local]{missing-modern.bib}\n\\addbibresource{refs.bib}\n\\addbibresource{refs}\n\\addbibresource[location=remote]{remote.bib}\n";
+        fs::create_dir_all(root.path().join("sections")).unwrap();
+        fs::create_dir_all(root.path().join("shared")).unwrap();
+        fs::write(&main, source).unwrap();
+        fs::write(&child, child_source).unwrap();
+        fs::write(&alternate, alternate_source).unwrap();
+        let config = root.path().join("pho-typeset.toml");
+        fs::write(&config, "main = \"main.tex\"\n").unwrap();
+        let bib = root.path().join("refs.bib");
+        let hidden = root.path().join(".hidden.tex");
+        fs::write(&bib, "@article{known,title={Known}}\n").unwrap();
+        fs::write(&hidden, b"excluded from checked inventory").unwrap();
+        fs::write(root.path().join("raw-file"), "Known").unwrap();
+        fs::write(root.path().join("chapter.tex"), "Known").unwrap();
+        fs::write(root.path().join("shared/known.tex"), "Known").unwrap();
+        // This is not the compile-root file referenced by the child.
+        fs::write(root.path().join("sections/local-missing.tex"), "Known").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":child_source.chars().count(),"text":"\\input{live-missing}\n"})).unwrap();
+        let observed = |session: &mut Session| {
+            let result = session.execute("project.preflight", &json!({})).unwrap();
+            let mut deps = result["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("latex-dependency" | "latex-dependency-outside")))
+                .map(|issue| {
+                    (
+                        issue["kind"].as_str().unwrap().to_owned(),
+                        issue["file"].as_str().unwrap().to_owned(),
+                        issue["line"].as_u64().unwrap(),
+                        issue["key"].as_str().unwrap().to_owned(),
+                        issue["dependency"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            deps.sort();
+            deps
+        };
+        let mut expected = [
+            ("latex-dependency", "main.tex", 4, "sections/missing", "input"),
+            ("latex-dependency", "main.tex", 7, "chapters/missing", "include"),
+            ("latex-dependency", "main.tex", 8, "more", "bibliography"),
+            ("latex-dependency", "main.tex", 9, ".hidden.tex", "input"),
+            ("latex-dependency", "alternate.tex", 3, "missing-modern.bib", "addbibresource"),
+            ("latex-dependency", "alternate.tex", 5, "refs", "addbibresource"),
+            ("latex-dependency", "sections/known.tex", 2, "local-missing", "input"),
+            ("latex-dependency-outside", "sections/known.tex", 3, "../unavailable", "input"),
+            ("latex-dependency", "sections/known.tex", 4, "live-missing", "input"),
+        ]
+        .into_iter()
+        .map(|(kind, file, line, path, dep)| (kind.to_owned(), file.to_owned(), line, path.to_owned(), dep.to_owned()))
+        .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+        assert_eq!(fs::read_to_string(&alternate).unwrap(), alternate_source);
+        assert_eq!(fs::read_to_string(&config).unwrap(), "main = \"main.tex\"\n");
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "@article{known,title={Known}}\n");
+        assert_eq!(fs::read(&hidden).unwrap(), b"excluded from checked inventory");
+        fs::write(root.path().join("local-missing.tex"), "Known").unwrap();
+        session.refresh_project().unwrap();
+        expected.retain(|(_, _, _, path, _)| path != "local-missing");
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
     }
 
     #[test]
@@ -9217,6 +9803,128 @@ mod tests {
         let error = session.execute("history.restore", &json!({ "id": id })).unwrap_err();
         assert!(error.to_string().contains("symlink"), "{error}");
         assert!(!outside.path().join("a.tex").exists());
+    }
+
+    #[test]
+    fn document_stats_latex_uses_live_literal_source_and_retains_existing_fields() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = "\\relax\n\\newpage\n% hidden text\n";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(
+            stats,
+            json!({"words":0,"characters":source.chars().count(),"charactersNoSpaces":14,"paragraphs":2,"headers":0,"mathInline":0,"mathDisplay":0})
+        );
+        session
+            .execute("file.insert", &json!({"offset":source.chars().count(),"text":"\\section{Tiếng Việt}\n50\\% off $x$ $$y$$ \\cite{hidden}\n"}))
+            .unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(
+            (stats["words"].as_u64(), stats["headers"].as_u64(), stats["mathInline"].as_u64(), stats["mathDisplay"].as_u64()),
+            (Some(4), Some(1), Some(1), Some(1))
+        );
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(
+            text_stats("= Title\nText #emph[words] // hidden\n", FileKind::Typst),
+            json!({"words":3,"characters":36,"charactersNoSpaces":22,"paragraphs":2,"headers":1,"mathInline":0,"mathDisplay":0})
+        );
+    }
+
+    #[test]
+    fn document_stats_typst_uses_live_literal_markup_and_preserves_raw_fields() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r#"#set page(width: 100pt)
+#let url = "https://example.invalid/path" // hidden comment
+= Tiếng Việt
+Visible "quoted words" and #emph[more words].
+$ x + y $
+$x$
+`not prose`
+@citation <label>
+/* hidden
+fake = title $z$
+*/
+"#;
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(stats, json!({"words":8,"characters":217,"charactersNoSpaces":143,"paragraphs":11,"headers":1,"mathInline":1,"mathDisplay":1}));
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 11);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+
+    #[test]
+    fn document_sections_uses_live_latex_and_matches_document_totals_without_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = r"Intro prose. $x$
+\section{First heading}
+Alpha beta gamma. $$display$$
+\subsection[short]{Nested title}
+Delta epsilon. \cite{hidden}
+\section*{Final}
+Last. \(y\)
+";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        assert!(session.execute("document.sections", &json!({})).is_err());
+        session.open_project(root.path()).unwrap();
+        let stats_before = session.execute("document.stats", &json!({})).unwrap();
+        let mut report: LatexSectionReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.file, "main.tex");
+        assert_eq!(report.totals, SectionSourceCounts { words: 13, headers: 3, math_inline: 2, math_display: 1 });
+        assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap(), stats_before);
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        report = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.totals.words, 16);
+        assert_eq!(report.sections.last().unwrap().counts.words, 5);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 16);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        let other = tempfile::tempdir().unwrap();
+        fs::write(other.path().join("main.tex"), "Main.").unwrap();
+        fs::write(other.path().join("references.bib"), "@article{a,title={Title}}").unwrap();
+        let mut other_session = Session::new();
+        other_session.open_project(other.path()).unwrap();
+        other_session.open_file(other.path().join("references.bib")).unwrap();
+        assert!(other_session.execute("document.sections", &json!({})).is_err());
+    }
+
+    #[test]
+    fn document_sections_typst_live_source_matches_existing_document_totals() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r"Intro prose. $x$
+= First heading
+Alpha beta gamma. $ display $
+== Nested title
+Delta epsilon. @hidden
+#heading(level: 1)[Final]
+Last. $y$
+";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats_before = session.execute("document.stats", &json!({})).unwrap();
+        let report: SectionSourceReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.file, "main.typ");
+        assert_eq!(report.totals, SectionSourceCounts { words: 13, headers: 3, math_inline: 2, math_display: 1 });
+        assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+        assert_eq!(report.sections.last().unwrap().level, None);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap(), stats_before);
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        let report: SectionSourceReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!((report.totals.words, report.sections.last().unwrap().counts.words), (16, 5));
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 16);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]

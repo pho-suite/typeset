@@ -1496,10 +1496,22 @@ impl PhoTypesetApp {
             let message = match issue["kind"].as_str() {
                 Some("citation") => i18n::tf("Citation {key} is not in the bibliography", &[("key", key)]),
                 Some("reference") => i18n::tf("Reference {key} has no label", &[("key", key)]),
+                Some("typst-reference") => i18n::tf("Reference {key} has no label or bibliography entry", &[("key", key)]),
+                Some("typst-dependency") => i18n::tf("Typst dependency {path} is not in the scanned project", &[("path", key)]),
+                Some("typst-dependency-outside") => i18n::tf("Typst dependency path {path} leaves the project root", &[("path", key)]),
+                Some("latex-dependency") => i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", key)]),
+                Some("latex-dependency-outside") => i18n::tf("LaTeX dependency path {path} leaves the project root", &[("path", key)]),
+                Some("duplicate-label") => i18n::tf("Literal label {key} appears more than once in the scanned sources", &[("key", key)]),
+                Some("duplicate-citation-key") => i18n::tf(
+                    "Citation key {key} appears more than once in the scanned bibliography ({path})",
+                    &[("key", key), ("path", issue["file"].as_str().unwrap_or_default())],
+                ),
                 Some("writing") => i18n::tf("Repeated word “{key}”", &[("key", key)]),
                 Some("grammar") => key.to_owned(),
                 Some("typeset") => key.to_owned(),
-                _ => i18n::tf("Image {path} does not exist", &[("path", key)]),
+                Some("image-outside") => i18n::tf("LaTeX image path {path} leaves the project root", &[("path", key)]),
+                Some("image") => i18n::tf("LaTeX image {path} is not in the scanned project", &[("path", key)]),
+                _ => key.to_owned(),
             };
             let file = issue["file"].as_str().map(|relative| root.join(relative));
             let rule = issue["rule"].as_str().map(str::to_owned);

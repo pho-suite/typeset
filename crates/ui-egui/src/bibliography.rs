@@ -65,6 +65,11 @@ impl PhoTypesetApp {
                 .as_object()
                 .map(|counts| counts.iter().filter_map(|(key, count)| Some((key.clone(), count.as_u64()?))).collect())
                 .unwrap_or_default();
+            self.bib_usage_coverage = (
+                value["latex_wildcard"].as_bool().unwrap_or(false),
+                value["latex_unsupported"].as_bool().unwrap_or(false),
+                value["unreadable_sources"].as_u64().unwrap_or(0) != 0,
+            );
             self.bib_usage_revision = Some(revision);
         }
         enum Action {
@@ -171,6 +176,15 @@ impl PhoTypesetApp {
         if !rows.is_empty() {
             ui.label(RichText::new(i18n::tf("{count} entries", &[("count", &rows.len().to_string())])).small().weak());
         }
+        if has_entries && self.bib_usage_revision == Some(revision) && self.session.local_reference_pending_path().is_none() {
+            let (wildcard, unsupported, unreadable) = self.bib_usage_coverage;
+            if wildcard {
+                ui.label(i18n::t("LaTeX nocite wildcard observed; literal counts do not represent all included references."));
+            }
+            if unsupported || unreadable {
+                ui.label(i18n::t("Some citation expressions or source files could not be scanned; counts may be incomplete."));
+            }
+        }
         if !issues.is_empty() {
             let key = ui.make_persistent_id("bibliography-issues-open");
             let title = i18n::tf("Bibliography issues ({count})", &[("count", &issues.len().to_string())]);
@@ -230,7 +244,7 @@ impl PhoTypesetApp {
                                 ui.label(
                                     RichText::new(i18n::tf("{count} cites", &[("count", &uses.to_string())])).small().color(tokens.text_secondary),
                                 )
-                                .on_hover_text(i18n::t("Citations in the project"));
+                                .on_hover_text(i18n::t("Observed literal citations in project sources, not proof of use or non-use"));
                             });
                         });
                         ui.add(egui::Label::new(RichText::new(title).small().color(tokens.text_secondary)).wrap());

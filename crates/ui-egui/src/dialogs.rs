@@ -57,6 +57,8 @@ pub(crate) const DIAGNOSTIC: &str = "diagnostic";
 pub(crate) const SPELLING: &str = "spelling";
 pub(crate) const SETTINGS: &str = "settings";
 pub(crate) const WORD_COUNT: &str = "word-count";
+pub(crate) const PROJECT_WORD_COUNT: &str = "project-word-count";
+pub(crate) const SECTION_WORD_COUNT: &str = "section-word-count";
 pub(crate) const RENAME_PROJECT: &str = "rename-project";
 pub(crate) const SETUP: &str = "setup";
 
@@ -365,6 +367,12 @@ pub(crate) enum AppDialog {
     WordCount {
         stats: WordCount,
     },
+    ProjectWordCount {
+        report: pho_typeset_engine::ProjectWordCount,
+    },
+    SectionWordCount {
+        report: pho_typeset_engine::SectionSourceReport,
+    },
     RenameProject {
         id: String,
         title: String,
@@ -381,6 +389,9 @@ pub(crate) enum AppDialog {
 #[derive(Clone)]
 pub(crate) struct WordCount {
     pub file: String,
+    pub literal_latex: bool,
+    pub literal_typst: bool,
+    pub project_available: bool,
     pub words: u64,
     pub headers: u64,
     pub math_inline: u64,
@@ -485,6 +496,8 @@ impl AppDialog {
             AppDialog::Spelling { .. } => SPELLING,
             AppDialog::Settings { .. } => SETTINGS,
             AppDialog::WordCount { .. } => WORD_COUNT,
+            AppDialog::ProjectWordCount { .. } => PROJECT_WORD_COUNT,
+            AppDialog::SectionWordCount { .. } => SECTION_WORD_COUNT,
             AppDialog::RenameProject { .. } => RENAME_PROJECT,
             AppDialog::Setup { .. } => SETUP,
             AppDialog::About => ABOUT,
@@ -550,6 +563,8 @@ impl AppDialog {
             AppDialog::Spelling { .. } => t("Spelling").to_owned(),
             AppDialog::Settings { .. } => t("Settings").to_owned(),
             AppDialog::WordCount { .. } => t("Word count").to_owned(),
+            AppDialog::ProjectWordCount { .. } => t("Project source count").to_owned(),
+            AppDialog::SectionWordCount { .. } => t("Section source count").to_owned(),
             AppDialog::RenameProject { .. } => t("Rename project").to_owned(),
             AppDialog::Setup { .. } => t("Install compilers").to_owned(),
             AppDialog::About => t("About PHO Typeset").to_owned(),
@@ -680,6 +695,10 @@ pub(crate) enum AppDialogResult {
     Diagnostic(DiagnosticAction),
     Spelling(SpellAction),
     Settings(Box<Preferences>),
+    OpenProjectWordCount,
+    OpenFileWordCount,
+    OpenSectionWordCount,
+    OpenFileWordCountFromSections,
     RenameProject(String, String),
     Conflict(String, ConflictAction),
     MergeApply(u64),
@@ -866,6 +885,10 @@ impl AppDialogResult {
             AppDialogResult::Diagnostic(_) => DIAGNOSTIC,
             AppDialogResult::Spelling(_) => SPELLING,
             AppDialogResult::Settings(_) => SETTINGS,
+            AppDialogResult::OpenProjectWordCount => WORD_COUNT,
+            AppDialogResult::OpenFileWordCount => PROJECT_WORD_COUNT,
+            AppDialogResult::OpenSectionWordCount => WORD_COUNT,
+            AppDialogResult::OpenFileWordCountFromSections => SECTION_WORD_COUNT,
             AppDialogResult::RenameProject(..) => RENAME_PROJECT,
             AppDialogResult::Setup(_) => SETUP,
         }
@@ -911,7 +934,11 @@ impl StackDialog for AppDialog {
             // results are dropped.
             if pho_ui::runtime::measure::active(ui.ctx()) {
                 let mut copy = self.clone();
-                if matches!(copy, Self::WordCount { .. } | Self::About | Self::VisualAsset { .. }) || copy.key() == "project-copy" {
+                if matches!(
+                    copy,
+                    Self::WordCount { .. } | Self::ProjectWordCount { .. } | Self::SectionWordCount { .. } | Self::About | Self::VisualAsset { .. }
+                ) || copy.key() == "project-copy"
+                {
                     // Craft can sweep these bodies more than once at different widths
                     // in one pass. Give each measuring copy its own widget IDs;
                     // reset the ordinal each show so measurement IDs remain bounded.
@@ -3843,7 +3870,14 @@ impl AppDialog {
                 });
             }
             AppDialog::WordCount { stats } => {
-                ui.label(egui::RichText::new(tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])).small().weak());
+                let caption = if stats.literal_latex {
+                    tf("In {file}; source estimate, no macro expansion.", &[("file", &stats.file)])
+                } else if stats.literal_typst {
+                    tf("In {file}; literal source estimate, no code evaluation.", &[("file", &stats.file)])
+                } else {
+                    tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])
+                };
+                ui.label(egui::RichText::new(caption).small().weak());
                 ui.add_space(crate::theme::spacing::SM);
                 egui::Grid::new("word-count-grid").num_columns(2).spacing([32.0, 6.0]).show(ui, |ui| {
                     for (label, value) in [
@@ -3860,6 +3894,193 @@ impl AppDialog {
                         ui.end_row();
                     }
                 });
+                if stats.literal_latex || stats.literal_typst {
+                    ui.add_space(crate::theme::spacing::SM);
+                    ui.horizontal(|ui| {
+                        if stats.project_available
+                            && crate::components::button(ui, t("Project sources…"), crate::components::Kind::Secondary).clicked()
+                        {
+                            result = Some(AppDialogResult::OpenProjectWordCount);
+                        }
+                        if crate::components::button(ui, t("Sections…"), crate::components::Kind::Secondary).clicked() {
+                            result = Some(AppDialogResult::OpenSectionWordCount);
+                        }
+                    });
+                } else if stats.project_available {
+                    ui.add_space(crate::theme::spacing::SM);
+                    if crate::components::button(ui, t("Project sources…"), crate::components::Kind::Secondary).clicked() {
+                        result = Some(AppDialogResult::OpenProjectWordCount);
+                    }
+                }
+            }
+            AppDialog::ProjectWordCount { report } => {
+                use pho_typeset_engine::ProjectWordCountReason as Reason;
+                let typst = pho_typeset_project::FileKind::from_path(std::path::Path::new(&report.main)) == pho_typeset_project::FileKind::Typst;
+                let reason_label = |reason| match reason {
+                    Reason::Repeated => t("Repeated include"),
+                    Reason::Cycle => t("Include cycle"),
+                    Reason::Missing => t("Missing source"),
+                    Reason::Ambiguous => t("Ambiguous source"),
+                    Reason::OutsideRoot => t("Outside project"),
+                    Reason::Unsupported => t("Unsupported include"),
+                    Reason::NotSource if typst => t("Not a Typst source"),
+                    Reason::NotSource => t("Not a LaTeX source"),
+                    Reason::Unavailable => t("Source unavailable"),
+                    Reason::Limit => t("Count limit reached"),
+                };
+                ui.set_width(ui.ctx().content_rect().width().min(560.0) * 0.88);
+                ui.label(egui::RichText::new(tf("Main: {file}", &[("file", &report.main)])).strong());
+                ui.label(
+                    egui::RichText::new(if typst {
+                        t("Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.")
+                    } else {
+                        t("Literal LaTeX source estimate; each reachable file counted once. No macro or conditional evaluation.")
+                    })
+                    .small()
+                    .weak(),
+                );
+                egui::ScrollArea::vertical()
+                    .id_salt("project-count-results")
+                    .max_height((ui.ctx().content_rect().height() * 0.48).clamp(140.0, 470.0))
+                    .show(ui, |ui| {
+                        let totals = &report.totals;
+                        egui::Grid::new("project-count-totals").num_columns(2).spacing([32.0, 6.0]).show(ui, |ui| {
+                            for (label, value) in [
+                                ("Total words", totals.words),
+                                ("Headers", totals.headers),
+                                ("Math inline", totals.math_inline),
+                                ("Math display", totals.math_display),
+                                ("Characters", totals.characters),
+                                ("Characters (no spaces)", totals.characters_no_spaces),
+                                ("Non-empty lines", totals.paragraphs),
+                                ("Files counted", report.files.len() as u64),
+                            ] {
+                                ui.label(t(label));
+                                ui.label(egui::RichText::new(value.to_string()).strong());
+                                ui.end_row();
+                            }
+                        });
+                        ui.add_space(crate::theme::spacing::SM);
+                        ui.label(egui::RichText::new(t("Source files counted")).strong());
+                        for row in &report.files {
+                            ui.label(tf(
+                                "{file}: {words} words, {headers} headers",
+                                &[("file", &row.file), ("words", &row.counts.words.to_string()), ("headers", &row.counts.headers.to_string())],
+                            ));
+                        }
+                        ui.add_space(crate::theme::spacing::SM);
+                        ui.label(tf(
+                            "{repeated} repeated, {cycles} cycles, {omitted} omission notices",
+                            &[
+                                ("repeated", &report.repeated.to_string()),
+                                ("cycles", &report.cycles.to_string()),
+                                ("omitted", &report.omitted.to_string()),
+                            ],
+                        ));
+                        if report.limited {
+                            ui.label(egui::RichText::new(t("Partial count: a processing limit was reached.")).strong());
+                        }
+                        for notice in &report.notices {
+                            let location = if notice.line == 0 { notice.source.clone() } else { format!("{}:{}", notice.source, notice.line) };
+                            ui.label(format!(
+                                "{location} — {}{}",
+                                reason_label(notice.reason),
+                                notice.path.as_ref().map(|path| format!(" ({path})")).unwrap_or_default()
+                            ));
+                        }
+                        if report.notices_total > report.notices.len() as u64 {
+                            ui.label(tf(
+                                "{count} additional notices not listed",
+                                &[("count", &(report.notices_total - report.notices.len() as u64).to_string())],
+                            ));
+                        }
+                        ui.label(
+                            egui::RichText::new(t("Limits: 256 source files, 16 MiB, 4096 include records; up to 128 notice details."))
+                                .small()
+                                .weak(),
+                        );
+                    });
+                ui.add_space(crate::theme::spacing::SM);
+                if crate::components::button(ui, t("Back to file count"), crate::components::Kind::Secondary).clicked() {
+                    result = Some(AppDialogResult::OpenFileWordCount);
+                }
+            }
+            AppDialog::SectionWordCount { report } => {
+                use pho_typeset_engine::{SectionSourceCounts, SectionSourceKind};
+                let metrics = |counts: &SectionSourceCounts| {
+                    tf(
+                        "{words} words, {headers} headers, {inline} inline math, {display} display math",
+                        &[
+                            ("words", &counts.words.to_string()),
+                            ("headers", &counts.headers.to_string()),
+                            ("inline", &counts.math_inline.to_string()),
+                            ("display", &counts.math_display.to_string()),
+                        ],
+                    )
+                };
+                ui.set_width(ui.ctx().content_rect().width().min(560.0) * 0.88);
+                let caption = if pho_typeset_project::FileKind::from_path(std::path::Path::new(&report.file)) == pho_typeset_project::FileKind::Typst
+                {
+                    tf(
+                        "In {file}; flat literal sections, heading words included; no code evaluation or cross-file expansion.",
+                        &[("file", &report.file)],
+                    )
+                } else {
+                    tf("In {file}; flat literal sections, heading words included; no macro or cross-file expansion.", &[("file", &report.file)])
+                };
+                ui.label(egui::RichText::new(caption).small().weak());
+                ui.label(egui::RichText::new(t("Total source count")).strong());
+                ui.label(metrics(&report.totals));
+                egui::ScrollArea::vertical()
+                    .id_salt("section-source-count")
+                    .max_height((ui.ctx().content_rect().height() * 0.48).clamp(140.0, 470.0))
+                    .show(ui, |ui| {
+                        for row in &report.sections {
+                            ui.add_space(crate::theme::spacing::SM);
+                            let title = match row.kind {
+                                SectionSourceKind::BeforeFirstHeading => t("Before first heading").to_owned(),
+                                SectionSourceKind::RemainingHeadings => {
+                                    tf("Remaining {count} headings", &[("count", &report.additional_sections.to_string())])
+                                }
+                                SectionSourceKind::Heading => {
+                                    let literal = row.title.as_deref().unwrap_or_default();
+                                    let title = if row.title_truncated { format!("{literal}…") } else { literal.to_owned() };
+                                    if let Some(level) = row.level {
+                                        tf("Level {level}: {title}", &[("level", &level.to_string()), ("title", &title)])
+                                    } else {
+                                        tf("Heading: {title}", &[("title", &title)])
+                                    }
+                                }
+                            };
+                            ui.label(egui::RichText::new(title).strong());
+                            if row.start_byte == row.end_byte {
+                                ui.label(egui::RichText::new(t("Empty source range")).small().weak());
+                            } else {
+                                ui.label(
+                                    egui::RichText::new(tf(
+                                        "Lines {start}–{end}",
+                                        &[("start", &row.start_line.to_string()), ("end", &row.end_line.to_string())],
+                                    ))
+                                    .small()
+                                    .weak(),
+                                );
+                            }
+                            ui.label(metrics(&row.counts));
+                        }
+                        ui.add_space(crate::theme::spacing::SM);
+                        ui.label(
+                            egui::RichText::new(tf(
+                                "Up to {rows} heading details; titles shortened to {chars} characters. Remaining headings are aggregated.",
+                                &[("rows", &report.section_detail_limit.to_string()), ("chars", &report.title_character_limit.to_string())],
+                            ))
+                            .small()
+                            .weak(),
+                        );
+                    });
+                ui.add_space(crate::theme::spacing::SM);
+                if crate::components::button(ui, t("Back to file count"), crate::components::Kind::Secondary).clicked() {
+                    result = Some(AppDialogResult::OpenFileWordCountFromSections);
+                }
             }
             AppDialog::About => {
                 let fill = crate::theme::tokens(ui).dialog;

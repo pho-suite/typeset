@@ -360,7 +360,15 @@
 	Submission check	Kiểm tra bài nộp
 	Citation {key} is not in the bibliography	Trích dẫn {key} không có trong thư mục
 	Reference {key} has no label	Tham chiếu {key} không có nhãn
-	Image {path} does not exist	Hình {path} không tồn tại
+	Reference {key} has no label or bibliography entry	Tham chiếu {key} không có nhãn hay mục thư mục tham khảo
+	Typst dependency {path} is not in the scanned project	Tệp phụ thuộc Typst {path} không có trong dự án đã quét
+	Typst dependency path {path} leaves the project root	Đường dẫn tệp phụ thuộc Typst {path} vượt khỏi thư mục gốc dự án
+	LaTeX dependency {path} is not in the scanned project	Tệp phụ thuộc LaTeX {path} không có trong dự án đã quét
+	LaTeX dependency path {path} leaves the project root	Đường dẫn tệp phụ thuộc LaTeX {path} vượt khỏi thư mục gốc dự án
+	Literal label {key} appears more than once in the scanned sources	Nhãn tường minh {key} xuất hiện nhiều lần trong các nguồn đã quét
+	Citation key {key} appears more than once in the scanned bibliography ({path})	Khóa trích dẫn {key} xuất hiện nhiều lần trong thư mục tài liệu tham khảo đã quét ({path})
+	LaTeX image path {path} leaves the project root	Đường dẫn hình LaTeX {path} ra ngoài thư mục gốc dự án
+	LaTeX image {path} is not in the scanned project	Hình LaTeX {path} không nằm trong dự án đã quét
 	The PDF is not current; compile before submitting.	PDF chưa phải bản mới nhất; hãy biên dịch lại trước khi nộp.
 	No unresolved citations, references or figures found.	Không thấy trích dẫn, tham chiếu hoặc hình nào chưa giải quyết.
 	Conservative source scan; it does not prove the PDF is submission-ready.	Quét nguồn thận trọng; không chứng minh PDF đã sẵn sàng nộp.
@@ -515,12 +523,51 @@
 	Download source (.zip)…	Tải mã nguồn (.zip)…
 	Headers	Tiêu đề
 	In {file}; comments and commands are not counted.	Trong {file}; không tính chú thích và lệnh.
+	In {file}; source estimate, no macro expansion.	Trong {file}; ước tính từ nguồn, không khai triển macro.
+	In {file}; literal source estimate, no code evaluation.	Trong {file}; ước tính từ nguồn tường minh, không thực thi mã.
 	Math display	Toán khối
 	Math inline	Toán trong dòng
 	Non-empty lines	Dòng có nội dung
 	Saved {count} files to {path}	Đã lưu {count} tệp vào {path}
 	Total words	Tổng số từ
 	Word count	Đếm từ
+	Up to {rows} heading details; titles shortened to {chars} characters. Remaining headings are aggregated.	Tối đa {rows} chi tiết tiêu đề; tên rút gọn còn {chars} ký tự. Các tiêu đề còn lại được tính gộp.
+	Lines {start}–{end}	Dòng {start}–{end}
+	Empty source range	Vùng nguồn rỗng
+	Level {level}: {title}	Cấp {level}: {title}
+	Heading: {title}	Tiêu đề: {title}
+	In {file}; flat literal sections, heading words included; no code evaluation or cross-file expansion.	Trong {file}; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không thực thi mã hay khai triển liên tệp.
+	Remaining {count} headings	{count} tiêu đề còn lại
+	Before first heading	Trước tiêu đề đầu tiên
+	{words} words, {headers} headers, {inline} inline math, {display} display math	{words} từ, {headers} tiêu đề, {inline} toán trong dòng, {display} toán khối
+	Total source count	Tổng số liệu nguồn
+	In {file}; flat literal sections, heading words included; no macro or cross-file expansion.	Trong {file}; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không khai triển macro hay liên tệp.
+	Could not calculate section source count.	Không thể đếm từ nguồn theo mục.
+	Section source count	Đếm từ theo mục
+	Sections…	Các mục…
+	Limits: 256 source files, 16 MiB, 4096 include records; up to 128 notice details.	Giới hạn: 256 tệp nguồn, 16 MiB, 4096 liên kết; tối đa 128 chi tiết thông báo.
+	{count} additional notices not listed	{count} thông báo khác không liệt kê
+	Partial count: a processing limit was reached.	Số liệu chưa đầy đủ: đã đạt giới hạn xử lý.
+	{repeated} repeated, {cycles} cycles, {omitted} omission notices	{repeated} trùng lặp, {cycles} vòng lặp, {omitted} thông báo bỏ qua
+	{file}: {words} words, {headers} headers	{file}: {words} từ, {headers} tiêu đề
+	Source files counted	Các tệp nguồn đã tính
+	Files counted	Số tệp đã tính
+	Count limit reached	Đã đạt giới hạn đếm
+	Source unavailable	Không đọc được nguồn
+	Not a LaTeX source	Không phải nguồn LaTeX
+	Not a Typst source	Không phải nguồn Typst
+	Literal Typst source estimate; each directly included file counted once. Imports and evaluated code are not followed.	Ước tính từ nguồn Typst tường minh; mỗi tệp include trực tiếp chỉ tính một lần. Không theo import hay mã được thực thi.
+	Unsupported include	Liên kết chưa hỗ trợ
+	Outside project	Ngoài dự án
+	Ambiguous source	Tệp nguồn không rõ
+	Missing source	Thiếu tệp nguồn
+	Include cycle	Vòng lặp liên kết
+	Repeated include	Tệp đã tính
+	Literal LaTeX source estimate; each reachable file counted once. No macro or conditional evaluation.	Ước tính từ nguồn LaTeX tường minh; mỗi tệp liên kết chỉ tính một lần. Không đánh giá macro hay điều kiện.
+	Could not calculate project source count.	Không thể đếm từ nguồn dự án.
+	Back to file count	Về đếm từ tệp
+	Project sources…	Nguồn dự án…
+	Project source count	Đếm từ nguồn dự án
 	Equation preview	Xem trước phương trình
 	Show equation preview	Hiện xem trước phương trình
 	Approve compiling to see equation previews	Hãy cho phép biên dịch để xem trước phương trình
@@ -686,7 +733,9 @@
 	Use regular expression	Dùng biểu thức chính quy
 	$1 refers to captured groups.	$1 tham chiếu nhóm đã bắt.
 	{count} cites	{count} trích dẫn
-	Citations in the project	Trích dẫn trong dự án
+	Observed literal citations in project sources, not proof of use or non-use	Trích dẫn tường minh tìm thấy trong nguồn dự án, không chứng minh đã dùng hay chưa dùng
+	LaTeX nocite wildcard observed; literal counts do not represent all included references.	Tìm thấy nocite wildcard của LaTeX; số đếm tường minh không thể hiện mọi tài liệu được đưa vào.
+	Some citation expressions or source files could not be scanned; counts may be incomplete.	Không quét được một số biểu thức trích dẫn hoặc tệp nguồn; số đếm có thể chưa đầy đủ.
 	Most cited	Được trích nhiều nhất
 	Compile with retex (experimental)	Biên dịch bằng retex (thử nghiệm)
 	Insert row below	Chèn hàng bên dưới
