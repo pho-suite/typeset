@@ -33,6 +33,118 @@ fn sample_project_builds_and_produces_synctex() {
 }
 
 #[test]
+fn latex_input_error_and_cancel_keep_last_good_pdf_and_synctex_then_recover() {
+    let copy = tempfile::tempdir().expect("temporary LaTeX fixture");
+    let root = copy.path();
+    fs::create_dir(root.join("sections")).unwrap();
+    fs::write(root.join("main.tex"), "\\documentclass{article}\n\\begin{document}\n\\input{sections/part}\n\\end{document}\n").unwrap();
+    let section = root.join("sections/part.tex");
+    fs::write(&section, "First synthetic paragraph.\n").unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    if session.toolchain().pdflatex.is_none() {
+        eprintln!("Skipped LaTeX recovery integration: pdflatex not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    let pdf = session.last_good_pdf().unwrap().to_path_buf();
+    let original_pdf = fs::read(&pdf).unwrap();
+    assert!(original_pdf.starts_with(b"%PDF-"));
+    let sync = pdf.with_extension("synctex.gz");
+    let original_sync = fs::read(&sync).expect("published SyncTeX");
+    assert!(session.synctex().is_some());
+
+    fs::write(&section, "First line.\n\\notARealCommand\n").unwrap();
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Failed, "{:?}", session.diagnostics());
+    let project_root = session.project().unwrap().root();
+    assert!(
+        session.diagnostics().iter().any(|diagnostic| {
+            diagnostic.severity == pho_typeset_log::Severity::Error
+                && diagnostic.absolute_file(project_root).as_deref() == Some(project_root.join("sections/part.tex").as_path())
+                && diagnostic.line == Some(2)
+        }),
+        "{:?}",
+        session.diagnostics()
+    );
+    assert_eq!(session.last_good_pdf(), Some(pdf.as_path()));
+    assert_eq!(fs::read(&pdf).unwrap(), original_pdf);
+    assert_eq!(fs::read(&sync).unwrap(), original_sync);
+    assert!(session.synctex().is_some());
+
+    fs::write(&section, "Recovered synthetic paragraph, with changed text.\n").unwrap();
+    session.start_build(true).unwrap();
+    assert!(session.cancel_build());
+    assert_eq!(session.status(), BuildStatus::Cancelling);
+    let deadline = Instant::now() + Duration::from_secs(90);
+    while session.status().is_running() {
+        assert!(Instant::now() < deadline, "cancel did not finish");
+        session.poll_build();
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(session.status(), BuildStatus::Cancelled);
+    assert_eq!(fs::read(&pdf).unwrap(), original_pdf);
+    assert_eq!(fs::read(&sync).unwrap(), original_sync);
+    assert!(session.take_accepted_build_evidence().is_none());
+
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    assert_ne!(fs::read(&pdf).unwrap(), original_pdf);
+    assert!(session.synctex().is_some());
+    assert!(session.take_accepted_build_evidence().is_some());
+}
+
+#[test]
+fn latex_bibtex_compile_failure_keeps_pdf_and_rebuilds_after_bibliography_fix() {
+    let copy = tempfile::tempdir().expect("temporary LaTeX bibliography fixture");
+    let root = copy.path();
+    let main = root.join("main.tex");
+    fs::write(
+        &main,
+        "\\documentclass{article}\n\\begin{document}\nRead \\cite{paper}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n",
+    )
+    .unwrap();
+    let bib = root.join("refs.bib");
+    let good = "@book{paper,\n author={Synthetic Author},\n title={Original Example},\n publisher={Example Press},\n year={2025}\n}\n";
+    fs::write(&bib, good).unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    let chain = session.toolchain();
+    if chain.pdflatex.is_none() || chain.bibtex.is_none() {
+        eprintln!("Skipped LaTeX bibliography integration: pdflatex/BibTeX not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    assert!(!session.diagnostics().iter().any(|diagnostic| diagnostic.message.contains("undefined")));
+    let pdf = session.last_good_pdf().unwrap().to_path_buf();
+    let old_pdf = fs::read(&pdf).unwrap();
+
+    // Missing separator is a real BibTeX parse error, not a synthetic compiler failure.
+    fs::write(&bib, good.replace("author={Synthetic Author},", "author={Synthetic Author}")).unwrap();
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Failed, "{:?}", session.diagnostics());
+    assert!(
+        session
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.source == pho_typeset_log::Source::Bibtex && diagnostic.severity == pho_typeset_log::Severity::Error),
+        "{:?}",
+        session.diagnostics()
+    );
+    assert_eq!(fs::read(&pdf).unwrap(), old_pdf);
+    fs::write(&bib, good.replace("Original Example", "Revised Bibliography Example")).unwrap();
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    assert!(!session.diagnostics().iter().any(|diagnostic| diagnostic.message.contains("undefined")));
+    assert_ne!(fs::read(&pdf).unwrap(), old_pdf);
+    assert!(session.synctex().is_some());
+}
+
+#[test]
 fn typst_import_error_keeps_the_last_good_pdf_and_rebuilds_after_a_fix() {
     let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample/typst");
     let copy = tempfile::tempdir().expect("temporary sample directory");
