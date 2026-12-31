@@ -266,8 +266,8 @@ pub(crate) fn vdivider(ui: &mut Ui, height: f32) {
 pub(crate) mod radius {
     /// Small things: badges, checkboxes, swatches.
     pub const SM: f32 = 4.0;
-    /// Controls: fields, selects, icon buttons, tabs, rows (Overleaf's 4 px). Buttons with a label
-    /// and toolbar switches are pills: half their height.
+    /// Fluent-inspired 4 pt control corners: fields, selects, text/icon buttons, tabs and rows.
+    /// Toolbar mode switches and status badges keep their pill shape.
     pub const MD: f32 = 4.0;
     /// Containers: cards, tables.
     pub const CONTAINER: f32 = 8.0;
@@ -434,7 +434,7 @@ pub(crate) fn solid_action_outline(ui: &Ui, response: &egui::Response, action: A
     }
     let stroke = if response.has_focus() { Some(egui::Stroke::new(2.0, action.ink)) } else { action.edge.map(|color| egui::Stroke::new(1.0, color)) };
     if let Some(stroke) = stroke {
-        ui.painter().rect_stroke(response.rect, response.rect.height() / 2.0, stroke, egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(response.rect, radius::MD, stroke, egui::StrokeKind::Inside);
     }
 }
 
@@ -581,7 +581,8 @@ fn definition() -> &'static Arc<pho_theme::ThemeDef> {
                 pins.colors.insert(token, color);
             }
         }
-        // Keep the existing 4 pt control corners and the primary pill.
+        // Keep the existing 4 pt control radius, and resolve Craft button faces to the same
+        // radius (including its gallery SplitButton). This override is Typeset-local.
         let mut shape = def.shape.unwrap_or(pho_theme::ShapeSeed {
             radius: None,
             radius_offset: None,
@@ -593,6 +594,7 @@ fn definition() -> &'static Arc<pho_theme::ThemeDef> {
             locator: None,
         });
         shape.radius_offset = Some(pho_theme::RadiusOffset { control: radius::MD - 3.0, surface: 0.0, window: 0.0 });
+        shape.button_radius = Some(radius::MD);
         def.shape = Some(shape);
         Arc::new(def)
     });

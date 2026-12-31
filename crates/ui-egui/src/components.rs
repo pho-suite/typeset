@@ -31,8 +31,8 @@ pub enum Kind {
     Danger,
 }
 
-// The kit provides the same accessible Button and variant state table. Only
-// the neutral text-button corners differ from the primary/danger pill.
+// Keep Craft's accessible activation and state table; all text buttons use the
+// same Fluent-inspired control corners. Status badges and mode selectors stay distinct.
 const OUTLINE: CustomVariant = CustomVariant::new::<pho_ui::buttons::button::ButtonStyleKey>("pho_typeset.outline", outline_look);
 const GHOST: CustomVariant = CustomVariant::new::<pho_ui::buttons::button::ButtonStyleKey>("pho_typeset.ghost", ghost_look);
 
@@ -1092,9 +1092,9 @@ mod tests {
                 theme::painted_rects(&rest.shapes).iter().any(|paint| {
                     theme::matching_face(paint.rect, primary_rect)
                         && paint.fill == tokens.accent
-                        && f32::from(paint.corner_radius.nw) >= primary_rect.height() / 2.0 - 1.0
+                        && paint.corner_radius == egui::CornerRadius::same(theme::radius::MD as u8)
                 }),
-                "actual primary capsule ({egui_theme:?})"
+                "actual primary control corners ({egui_theme:?})"
             );
             assert!(
                 theme::painted_rects(&rest.shapes).iter().any(|paint| {
@@ -1105,7 +1105,14 @@ mod tests {
                 }),
                 "actual outline with control corners"
             );
-            assert!(has_fill(&rest, buttons[3].response.rect, tokens.danger.rest));
+            assert!(
+                theme::painted_rects(&rest.shapes).iter().any(|paint| {
+                    theme::matching_face(paint.rect, buttons[3].response.rect)
+                        && paint.fill == tokens.danger.rest
+                        && paint.corner_radius == egui::CornerRadius::same(theme::radius::MD as u8)
+                }),
+                "actual danger control corners"
+            );
             assert!(!has_fill(&rest, buttons[4].response.rect, tokens.accent));
             assert!(!has_fill(&rest, ghost_rect, tokens.hover), "ghost has no idle plate");
 
@@ -1114,7 +1121,10 @@ mod tests {
             assert!(current[0].response.has_focus(), "primary actual keyboard/AT focus");
             assert!(
                 theme::painted_rects(&focused.shapes).iter().any(|paint| {
-                    theme::matching_face(paint.rect, current[0].response.rect) && paint.stroke.color == tokens.on_accent && paint.stroke.width >= 2.0
+                    theme::matching_face(paint.rect, current[0].response.rect)
+                        && paint.stroke.color == tokens.on_accent
+                        && paint.stroke.width >= 2.0
+                        && paint.corner_radius == egui::CornerRadius::same(theme::radius::MD as u8)
                 }),
                 "visible focus against the solid accent"
             );

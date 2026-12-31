@@ -65,12 +65,12 @@ Every size is a multiple of the **4 px grid** (`theme::size::UNIT`). Bars keep f
 
 | `theme::size` | Value | Used for |
 |---|---|---|
-| `TOP_BAR` / `TAB_BAR` | 32 / 32 | Menu + project name; tab row |
+| `TOP_BAR` / `TAB_BAR` | 36 / 32 | Menu + project name; tab row |
 | `TOOLBAR` | 36 | Editor toolbar and PDF toolbar (equal) |
 | `STATUS_BAR` | 24 | Status bar |
-| `RAIL` / `RAIL_BUTTON` | 48 / 36 | Left rail and each button cell (hit area ≥ 24) |
+| `RAIL` / `RAIL_BUTTON` | 44 / 36 | Left rail and each button cell (hit area ≥ 24) |
 | `ROW` | 28 | File tree, outline and list rows |
-| `SIDE_PANEL` / `PDF_PANE` | 248 / 480 | Default widths, resizable |
+| `SIDE_PANEL` / `PDF_PANE` | 272 / 480 | Default widths, resizable |
 | `PAD` | 8 | Horizontal padding inside panels/toolbars |
 
 - **Spacing** (`theme::spacing`): 4, 8, 12, 16, 24, 32. Default item spacing (8, 6).
@@ -128,7 +128,7 @@ widgets in `widgets.rs`. See them all, in every state, in both themes:
 | `text_field` | craft-ui `TextField` | Simple input; search boxes are `field` with `search: true` |
 | `field` + `FieldOptions` | craft-ui `TextField` | Every other input: placeholder, full row (`fill`) or fixed width (`width`), take focus, monospace (`mono`); returns `submitted` (Enter) and `changed` |
 | `select` | craft-ui `Select` | Every dropdown (Settings, spelling language); width equals the longest entry and at least one field length, so inputs in a column align |
-| `widgets::split_action` | hand-drawn from tokens | Compile button: accent pill `size::SLIM` (24), icon + label, full-height divider, 26 px arrow part opens a craft-ui menu; separate hover and press per part |
+| `widgets::split_action` | hand-drawn from tokens | Compile button: 4 pt rectangular accent `size::SLIM` (24), icon + label, full-height divider, 26 px arrow part opens a craft-ui menu; separate hover and press per part |
 | `widgets::count_over` | hand-drawn | Error/warning count overlaid on the log button corner |
 | `menu_button` | craft-ui `Button` + `trailing_icon` | Quiet button that opens a menu (zoom, heading level): text then arrow icon, no ▾ character; `room_for` keeps the width |
 | `widgets::toolbar_switch` | hand-drawn | 2–4 choice switch in a toolbar (Code/Visual): pill track high `size::SWITCH`, measures text so nothing clips, each cell is a radio for AccessKit |
@@ -169,10 +169,10 @@ on it (covers Enter, Space, AccessKit), not on `.response`. Menus opened from ki
 **Toolbar:** groups are separated by `theme::vrule`; groups that must keep order in a right-to-left
 layout use `widgets::fitted`.
 
-**Shapes (following Overleaf, measured from their CSS 2026-11-28):** text buttons are pills
-(Primary, Secondary, Danger, Ghost, the 24 px Compile bar with a 26 px arrow part and full-height
-divider); toolbar switches (Code | Visual) are a 26 px pill track with the selected part in accent
-colour. Everything else uses `radius::MD` = 4 px: fields, selects, icon buttons (craft-ui hover area
+**Shapes (PHO Fluent-inspired, while retaining the Overleaf workflow):** text buttons use 4 pt
+control corners (Primary, Secondary, Danger, Ghost, and the 24 px Compile bar with a 26 px arrow
+part and full-height divider). Toolbar switches (Code | Visual) retain the 26 px pill track with
+the selected part in accent colour. `radius::MD` = 4 px also applies to fields, selects, icon buttons (craft-ui hover area
 follows the button radius), tabs, rows, page number box. Status badges (main, LaTeX, Built, error
 count on the log button) and switch tracks are pills (`radius::PILL`). Cards/panes `CONTAINER 8`
 (Overleaf keeps them flat; here rounded following the VS Code-like request); menus/toasts

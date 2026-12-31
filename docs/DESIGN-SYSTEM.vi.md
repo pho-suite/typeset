@@ -62,12 +62,12 @@ Mọi kích thước là bội của **lưới 4 px** (`theme::size::UNIT`). Tha
 
 | `theme::size` | Giá trị | Dùng cho |
 |---|---|---|
-| `TOP_BAR` / `TAB_BAR` | 32 / 32 | Menu + tên project; hàng tab |
+| `TOP_BAR` / `TAB_BAR` | 36 / 32 | Menu + tên project; hàng tab |
 | `TOOLBAR` | 36 | Toolbar editor và toolbar PDF (bằng nhau) |
 | `STATUS_BAR` | 24 | Status bar |
-| `RAIL` / `RAIL_BUTTON` | 48 / 36 | Rail trái và ô mỗi nút (vùng bấm ≥ 24) |
+| `RAIL` / `RAIL_BUTTON` | 44 / 36 | Rail trái và ô mỗi nút (vùng bấm ≥ 24) |
 | `ROW` | 28 | Hàng cây file, outline, danh sách |
-| `SIDE_PANEL` / `PDF_PANE` | 248 / 480 | Chiều rộng mặc định, kéo được |
+| `SIDE_PANEL` / `PDF_PANE` | 272 / 480 | Chiều rộng mặc định, kéo được |
 | `PAD` | 8 | Đệm ngang trong panel/toolbar |
 
 - **Spacing** (`theme::spacing`): 4, 8, 12, 16, 24, 32. Item spacing mặc định (8, 6).
@@ -124,7 +124,7 @@ Bộ component ("kit") ở `components.rs`; mọi màn hình chỉ dùng kit và
 | `text_field` | craft-ui `TextField` | Ô nhập đơn giản; ô tìm kiếm là `field` với `search: true` |
 | `field` + `FieldOptions` | craft-ui `TextField` | Mọi ô nhập khác: placeholder, rộng hết hàng (`fill`) hoặc rộng cố định (`width`), lấy focus, chữ đơn cách (`mono`); trả về `submitted` (Enter) và `changed` |
 | `select` | craft-ui `Select` | Mọi danh sách thả xuống (Settings, ngôn ngữ chính tả); rộng bằng mục dài nhất và ít nhất một độ dài field, nên các ô trong một cột thẳng hàng |
-| `widgets::split_action` | vẽ tay theo token | Nút Compile: viên thuốc accent cao `size::SLIM` (24), icon + chữ, vạch kẻ hết chiều cao, phần mũi tên 26 px mở menu craft-ui; hover và nhấn riêng từng phần |
+| `widgets::split_action` | vẽ tay theo token | Nút Compile: chữ nhật accent bo 4 pt cao `size::SLIM` (24), icon + chữ, vạch kẻ hết chiều cao, phần mũi tên 26 px mở menu craft-ui; hover và nhấn riêng từng phần |
 | `widgets::count_over` | vẽ tay | Số lỗi/cảnh báo đè lên góc nút log |
 | `menu_button` | craft-ui `Button` + `trailing_icon` | Nút yên mở menu (zoom, mức heading): chữ rồi icon mũi tên, không dùng ký tự ▾; `room_for` giữ độ rộng |
 | `widgets::toolbar_switch` | vẽ tay | Công tắc 2–4 lựa chọn trong thanh công cụ (Code/Visual): rãnh viên thuốc cao `size::SWITCH`, tự đo chữ nên không bị cắt, mỗi ô là radio cho AccessKit |
@@ -164,10 +164,10 @@ trên nó (tính cả Enter, Space, AccessKit), không gọi trên `.response`. 
 **Toolbar:** nhóm cách nhau bằng `theme::vrule`; nhóm cần giữ thứ tự trong layout phải-sang-trái
 dùng `widgets::fitted`.
 
-**Hình dạng (theo Overleaf, đo từ CSS của họ 2026-11-28):** nút có chữ là viên thuốc (Primary,
-Secondary, Danger, Ghost, thanh Compile 24 px với phần mũi tên 26 px và vạch kẻ hết chiều cao); công
-tắc toolbar (Code | Visual) là rãnh viên thuốc 26 px, phần chọn màu nhấn. Mọi thứ khác bo
-`radius::MD` = 4 px: field, select, nút icon (vùng hover của craft-ui theo bán kính nút), tab, row,
+**Hình dạng (PHO theo Fluent, giữ luồng làm việc Overleaf):** nút có chữ bo góc 4 pt (Primary,
+Secondary, Danger, Ghost, cả thanh Compile 24 px với phần mũi tên 26 px và vạch kẻ hết chiều cao).
+Công tắc toolbar (Code | Visual) giữ rãnh viên thuốc 26 px, phần chọn màu nhấn. Góc
+`radius::MD` = 4 px cũng áp dụng cho field, select, nút icon (vùng hover của craft-ui theo bán kính nút), tab, row,
 ô số trang. Badge trạng thái (main, LaTeX, Built, số lỗi trên nút log) và rãnh switch là viên thuốc
 (`radius::PILL`). Card/pane `CONTAINER 8` (Overleaf để phẳng; ở
 đây bo theo yêu cầu kiểu VS Code); menu/toast `FLOATING 8`; dialog `DIALOG 12`. craft-ui nhận quy

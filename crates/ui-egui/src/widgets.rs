@@ -244,7 +244,7 @@ pub(crate) struct SplitAction<T> {
     pub chosen: Option<T>,
 }
 
-/// The toolbar's main action with a menu, drawn as Overleaf draws Recompile: a slim accent bar
+/// The toolbar's main action with a menu: a slim Fluent-inspired accent control
 /// with the icon and the label, a hairline, then a narrow arrow part that opens `entries`. Each
 /// part has its own hover and press, its own focus stop and accessible name.
 #[allow(clippy::too_many_arguments)]
@@ -262,8 +262,8 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
     let tokens = theme::tokens(ui);
     let font = ui.style().text_styles.get(&crate::fonts::label()).cloned().unwrap_or_default();
     let text = ui.painter().layout_no_wrap(label.to_owned(), font, Color32::PLACEHOLDER);
-    // Overleaf's Recompile: a pill 24 high, 16 points either side of the content, a 26-point
-    // arrow part after a full-height hairline.
+    // Keep the 24-point height, existing text allocation and independent 26-point arrow.
+    // The outside corners match the other text buttons; the shared edge remains straight.
     let (pad, icon_side, gap) = (spacing::LG, ROW_ICON - 2.0, spacing::XS + 2.0);
     let main_width = pad + icon_side + gap + text.size().x + spacing::MD;
     let size = vec2(main_width + size::SPLIT_ARROW, size::SLIM);
@@ -280,7 +280,7 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
         let painter = ui.painter();
         let base = if enabled { action.rest } else { tokens.disabled_fill };
         let ink = if enabled { action.ink } else { tokens.disabled_text };
-        let round = rect.height() / 2.0;
+        let round = radius::MD;
         painter.rect_filled(rect, round, base);
         let r = round as u8;
         if enabled {
@@ -711,9 +711,17 @@ mod tests {
             };
             let tokens = theme::tokens_ctx(&ctx);
             assert!(has_fill(&output, rect(code_node), tokens.accent), "active Code cell is the solid accent pill");
-            assert!(has_fill(&output, rect(main_node), tokens.accent));
-            assert!(has_fill(&output, rect(arrow_node), tokens.accent));
-            assert!(has_fill(&output, rect(stop_node), tokens.danger.rest), "Stop stays semantic red, not primary accent");
+            let corners = radius::MD as u8;
+            let left = egui::CornerRadius { nw: corners, sw: corners, ne: 0, se: 0 };
+            let right = egui::CornerRadius { nw: 0, sw: 0, ne: corners, se: corners };
+            let shaped = |rect, fill, corner_radius| {
+                theme::painted_rects(&output.shapes)
+                    .iter()
+                    .any(|paint| theme::matching_face(paint.rect, rect) && paint.fill == fill && paint.corner_radius == corner_radius)
+            };
+            assert!(shaped(rect(main_node), tokens.accent, left));
+            assert!(shaped(rect(arrow_node), tokens.accent, right));
+            assert!(shaped(rect(stop_node), tokens.danger.rest, left), "Stop stays semantic red and rectangular");
             assert!(
                 theme::painted_rects(&output.shapes)
                     .iter()
@@ -721,7 +729,7 @@ mod tests {
                 "pale toggle has a separate marker"
             );
             let disabled_bounds = rect(disabled_node).union(rect(disabled_arrow_node));
-            assert!(has_fill(&output, disabled_bounds, tokens.disabled_fill));
+            assert!(shaped(disabled_bounds, tokens.disabled_fill, egui::CornerRadius::same(corners)));
             assert!(rect(main_node).right() <= rect(arrow_node).left() + 0.5, "split controls are separate targets");
 
             frame(vec![action(visual, Action::Click)], &mut selected, &mut inverted, &mut activated, &mut disabled_activated);
