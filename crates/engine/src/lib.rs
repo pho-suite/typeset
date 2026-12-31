@@ -8419,6 +8419,36 @@ mod tests {
     }
 
     #[test]
+    fn typst_shorthand_preflight_and_usage_preserve_unicode_keys_and_ignore_trailing_punctuation() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = "= Vietnamese <mục>\n= Combining <cafe\u{301}>\n= Part <sec:one>\nSee @mục.\nSee @cafe\u{301}:\nSee @known.paper.\nSee @sec:one:\nSee @missing.\n#ref(<cafe\u{301}>)\n#cite(<mục-bib>)\n#bibliography(\"refs.bib\")\n";
+        let bib = root.path().join("refs.bib");
+        let bibliography = "@article{known.paper,title={Known}}\n@article{mục-bib,title={Vietnamese}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, bibliography).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"See @thiếu:\n"})).unwrap();
+        let issues = session.execute("project.preflight", &json!({})).unwrap();
+        let references = issues["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("reference" | "citation" | "typst-reference" | "duplicate-label")))
+            .map(|issue| (issue["kind"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(references, vec![("reference", "missing", 8), ("reference", "thiếu", 12)]);
+        assert_eq!(
+            session.execute("bib.usage", &json!({})).unwrap()["counts"],
+            json!({"mục":1,"cafe\u{301}":2,"known.paper":1,"sec:one":1,"missing":1,"mục-bib":1,"thiếu":1})
+        );
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bibliography);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
     fn unsaved_bibliography_buffer_feeds_citation_completion() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.tex"), "\\documentclass{article}\n\\begin{document}\n\\cite{new}\n\\end{document}\n").unwrap();

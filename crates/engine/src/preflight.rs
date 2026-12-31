@@ -417,6 +417,23 @@ pub(crate) fn latex_label_locations(text: &str) -> Vec<LabelLocation> {
     label_lines(text, found)
 }
 
+/// Typst v0.15.1's literal label grammar uses Unicode identifier
+/// continuation (including combining marks), underscore/hyphen, plus
+/// interior colon/dot. The opener requires an identifier-continuation
+/// character. Keep keys byte-exact; do not normalize Unicode spellings.
+fn typst_identifier_continue(ch: char) -> bool {
+    unicode_ident::is_xid_continue(ch) || matches!(ch, '_' | '-')
+}
+
+fn typst_label_character(ch: char) -> bool {
+    typst_identifier_continue(ch) || matches!(ch, ':' | '.')
+}
+
+fn typst_valid_literal_label(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars.next().is_some_and(typst_identifier_continue) && chars.all(typst_label_character)
+}
+
 /// Return the end of an opaque Typst lexical span. Shared by the
 /// conservative definition and explicit literal-use scans.
 fn typst_label_hidden_end(bytes: &[u8], start: usize) -> Option<usize> {
@@ -550,7 +567,7 @@ fn typst_label_code_end(text: &str, hash: usize) -> usize {
     }
     let mut cursor = start;
     for ch in text[start..].chars() {
-        if !(ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.')) {
+        if !(typst_identifier_continue(ch) || ch == '.') {
             break;
         }
         cursor += ch.len_utf8();
@@ -601,7 +618,7 @@ pub(crate) fn typst_label_locations(text: &str) -> Vec<LabelLocation> {
                 }
                 if end < limit && bytes[end] == b'>' {
                     let label = &text[start..end];
-                    if !label.is_empty() && label.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+                    if typst_valid_literal_label(label) {
                         found.push((start, label.to_owned()));
                     }
                     index = end + 1;
@@ -664,7 +681,7 @@ fn typst_literal_angle(text: &str, bytes: &[u8], index: usize) -> Option<(usize,
         return None;
     }
     let key = &text[start..end];
-    if key.is_empty() || !key.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.')) {
+    if !typst_valid_literal_label(key) {
         return None;
     }
     Some((start, end))
@@ -945,25 +962,28 @@ pub fn typst_citation_locations(text: &str) -> Vec<(u32, String)> {
                     }
                 }
             }
-            b'@' if index == 0 || bytes[index - 1] != b'\\' => {
+            b'\\' => index = (index + 2).min(bytes.len()),
+            b'@' => {
                 let start = index + 1;
-                let mut end = start;
-                while end < bytes.len() {
-                    let ch = bytes[end] as char;
-                    if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.') {
-                        end += 1;
-                    } else {
-                        break;
-                    }
+                if !text[start..].chars().next().is_some_and(typst_identifier_continue) {
+                    index += 1;
+                    continue;
                 }
-                if end > start {
+                let mut end = start;
+                for ch in text[start..].chars().take_while(|&ch| typst_label_character(ch)) {
+                    end += ch.len_utf8();
+                }
+                // Typst's ref-marker grammar excludes trailing stop/colon
+                // punctuation; interior dots and colons remain key bytes.
+                let key = text[start..end].trim_end_matches(['.', ':']);
+                if !key.is_empty() && key.len() <= MAX_LITERAL_ARGUMENT_BYTES {
                     line = line.saturating_add(bytes[counted_until..start].iter().filter(|&&byte| byte == b'\n').count() as u32);
                     counted_until = start;
-                    found.push((line, text[start..end].to_owned()));
-                    index = end;
-                } else {
-                    index += 1;
+                    found.push((line, key.to_owned()));
                 }
+                // Advance over the entire literal token, including a too
+                // long/malformed key and its trailing punctuation.
+                index = end.max(start);
             }
             _ => index += 1,
         }
@@ -1359,6 +1379,44 @@ mod tests {
     fn typst_citations_skip_escapes_and_stop_at_punctuation() {
         assert_eq!(typst_citations("See @smith2020, @doe:2021 and \\@escaped."), vec!["smith2020", "doe:2021"]);
         assert!(typst_citations("no citations @ alone").is_empty());
+    }
+
+    #[test]
+    fn typst_shorthand_preserves_unicode_interior_punctuation_and_literal_key_bytes() {
+        let text = "See @known.paper. @sec:one: @mục...\nSee @cafe\u{301}: @a-b_1[7] @-dash. @_: @.invalid @:invalid.\n";
+        assert_eq!(
+            typst_citation_locations(text),
+            [(1, "known.paper"), (1, "sec:one"), (1, "mục"), (2, "cafe\u{301}"), (2, "a-b_1"), (2, "-dash"), (2, "_")]
+                .into_iter()
+                .map(|(line, key)| (line, key.into()))
+                .collect::<Vec<_>>()
+        );
+        let text = r"\@escaped \\@real. @a::b..";
+        assert_eq!(typst_citations(text), vec!["real", "a::b"]);
+        assert_eq!(typst_citations(&format!("@{}.\n@after.", "x".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1))), vec!["after"]);
+    }
+
+    #[test]
+    fn typst_angle_definitions_and_explicit_uses_share_unicode_literal_grammar() {
+        let text = "= A <mục>\n= B <cafe\u{301}>\n= C <sec.one:>\n= Bad <:bad> <.bad>\n#label-e\u{301}( <opaque> )\n";
+        let labels = typst_label_locations(text);
+        assert_eq!(
+            labels,
+            [
+                LabelLocation { line: 1, key: "mục".into() },
+                LabelLocation { line: 2, key: "cafe\u{301}".into() },
+                LabelLocation { line: 3, key: "sec.one:".into() },
+            ]
+        );
+        let uses = typst_explicit_uses("#ref(<cafe\u{301}>)\n#cite(<mục>)\n#ref(<:bad>)\n#cite(<.bad>)\n");
+        assert_eq!(
+            uses,
+            [
+                TypstLiteralUse { line: 1, key: "cafe\u{301}".into(), kind: TypstUseKind::Reference },
+                TypstLiteralUse { line: 2, key: "mục".into(), kind: TypstUseKind::Cite },
+            ]
+        );
+        assert_ne!("cafe\u{301}", "café");
     }
 
     #[test]

@@ -82,8 +82,11 @@ conditional execution may differ). The global completion/hover/write index is un
 Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
 string, and `#ref(<key>)` are checked at the actual key line. Citations require a
 bibliography key; normal refs may target either a bibliography key or a document
-label; an explicit literal `form: "page"` requires a document label. The existing
-`@key` behavior is unchanged. Read-only citation usage includes possible normal
+label; an explicit literal `form: "page"` requires a document label. Shorthand
+`@key` follows the pinned Typst v0.15.1 literal-key grammar: Unicode XID continuation
+(including combining marks), underscore/hyphen, interior period/colon, and strips
+trailing period/colon from shorthand only. Angle labels keep literal punctuation
+and all key bytes are preserved without Unicode normalization. Read-only citation usage includes possible normal
 refs/cites but not explicit page-only refs. Computed arguments, unknown code,
 nested calls and set/show rule evaluation remain out of scope.
 

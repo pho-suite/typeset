@@ -82,8 +82,11 @@ Chỉ mục completion/hover/ghi toàn cục vẫn giữ nguyên.
 Các lời gọi Typst tường minh trực tiếp `#cite(<key>)`, `#cite(label("a/b"))` với
 chuỗi nguyên văn không escape, và `#ref(<key>)` được kiểm tra tại dòng của khóa.
 Citation cần khóa thư mục tham khảo; ref thông thường có thể là khóa thư mục
-tham khảo hoặc nhãn tài liệu; `form: "page"` tường minh cần nhãn tài liệu. Giữ
-nguyên hành vi `@key`. Số lần sử dụng citation (chỉ đọc) tính các ref/cite thông
+tham khảo hoặc nhãn tài liệu; `form: "page"` tường minh cần nhãn tài liệu.
+Cú pháp `@key` theo quy tắc khóa tường minh Typst v0.15.1: ký tự tiếp nối XID
+Unicode (kể cả dấu kết hợp), gạch dưới/gạch ngang, dấu chấm/hai chấm ở giữa;
+bỏ dấu chấm/hai chấm cuối chỉ với cú pháp `@key`. Nhãn góc giữ dấu câu tường
+minh, giữ nguyên từng byte khóa, không chuẩn hóa Unicode. Số lần sử dụng citation (chỉ đọc) tính các ref/cite thông
 thường có khả năng tham chiếu thư mục, không tính ref chỉ tới số trang. Không
 đánh giá đối số động, code chưa biết, lời gọi lồng hay quy tắc set/show.
 

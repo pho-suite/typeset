@@ -1741,6 +1741,29 @@ fn submission_check_distinguishes_typst_citation_normal_reference_and_page_refer
 }
 
 #[test]
+fn submission_check_typst_unicode_and_punctuation_only_reports_actual_missing_key() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = "= Vietnamese <mục>\n= Combining <cafe\u{301}>\n= Part <sec:one>\nSee @mục.\nSee @cafe\u{301}:\nSee @known.paper.\nSee @sec:one:\nSee @missing.\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@article{known.paper,title={Known}}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let expected = i18n::tf("Reference {key} has no label", &[("key", "missing")]);
+        let refs = issues.iter().filter(|issue| issue.origin == dialogs::PreflightIssueOrigin::Source).collect::<Vec<_>>();
+        assert_eq!(refs.len(), 1, "{lang}");
+        assert_eq!((refs[0].line, refs[0].message.as_str()), (8, expected.as_str()));
+        assert_eq!(refs[0].file.as_deref(), Some(main.as_path()));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
