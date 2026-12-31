@@ -205,6 +205,10 @@ the focused row scrolls itself into view.
 File/Edit/Help menus. Sidebar (`surface`): All projects, Templates, Workspace, Archive, Trash, tags;
 Open folder… and Open sample at the bottom. Content on `frame`: `HEADING` title, search box, New
 project button, project table as `surface` cards (select, name + path, last modified, ⋯ menu).
+The search is bounded to 440 logical points, keeps its left edge aligned with the content and
+reserves the measured localized New project button at the right edge. When there is no room for
+a 160-point search and the complete button, stack the existing controls without changing their
+order or the independent project/template queries. The empty-state actions remain contextual.
 
 ### 6.2. Editor
 

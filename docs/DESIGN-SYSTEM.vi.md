@@ -197,6 +197,10 @@ tầm nhìn.
 Menu File/Edit/Help. Sidebar (`surface`): All projects, Templates, Workspace, Archive, Trash, tag;
 Open folder… và Open sample ở đáy. Nội dung trên `frame`: tiêu đề `HEADING`, ô tìm kiếm, nút
 New project, bảng project dạng card `surface` (chọn, tên + đường dẫn, sửa lần cuối, menu ⋯).
+Ô tìm kiếm rộng tối đa 440 điểm logic, căn mép trái với nội dung và chừa đủ chiều rộng thực
+đo của nút dự án mới theo ngôn ngữ ở mép phải. Khi không đủ chỗ cho ô tìm kiếm 160 điểm và
+toàn bộ nút, xếp hai điều khiển theo chiều dọc, giữ nguyên thứ tự và truy vấn dự án/mẫu độc
+lập. Các thao tác theo ngữ cảnh ở trạng thái trống vẫn được giữ.
 
 ### 6.2. Editor
 

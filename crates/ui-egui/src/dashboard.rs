@@ -70,6 +70,31 @@ impl Section {
     const ALL: [Self; 7] = [Self::All, Self::Recent, Self::Favorites, Self::Templates, Self::Workspace, Self::Archive, Self::Trash];
 }
 
+/// Reserve the actual localized command before capping the search, with
+/// room for the placeholder even if a deliberately narrow canvas stacks the row.
+fn header_search_width(width: f32, action_width: f32, gap: f32) -> (bool, f32) {
+    const MIN_SEARCH: f32 = 160.0;
+    const MAX_SEARCH: f32 = 440.0;
+    let remaining = width - action_width - gap;
+    let inline = remaining >= MIN_SEARCH;
+    (inline, if inline { remaining } else { width }.clamp(1.0, MAX_SEARCH))
+}
+
+#[cfg(test)]
+#[test]
+fn dashboard_header_search_width_reserves_localized_action() {
+    // Exercise short and long measured-width inputs. Actual localized
+    // measurement is checked by the shell matrix; reserve all of it here.
+    for action in [102.0, 160.0] {
+        let threshold = 160.0 + action + 8.0;
+        assert_eq!(header_search_width(threshold, action, 8.0), (true, 160.0));
+        assert_eq!(header_search_width(threshold - 1.0, action, 8.0), (false, threshold - 1.0));
+        assert_eq!(header_search_width(600.0, action, 8.0), (true, (600.0_f32 - action - 8.0).min(440.0)));
+        assert_eq!(header_search_width(1080.0, action, 8.0), (true, 440.0));
+        assert_eq!(header_search_width(120.0, action, 8.0), (false, 120.0));
+    }
+}
+
 struct Status {
     text: String,
     error: bool,
@@ -402,31 +427,39 @@ impl DashboardState {
             ui.label(RichText::new(&title).text_style(crate::fonts::HEADING).color(tokens.text_primary));
         }
         ui.add_space(crate::theme::spacing::MD);
-        let mut enter = false;
-        ui.horizontal(|ui| {
-            // Templates keep their own query; a project search must not hide every template.
-            let templates = self.section == Section::Templates;
-            let query = if templates { &mut self.template_search } else { &mut self.search };
-            let field = crate::components::field(
+        // Templates keep their own query; a project search must not hide every template.
+        let templates = self.section == Section::Templates;
+        let query = if templates { &mut self.template_search } else { &mut self.search };
+        let new_label = crate::i18n::t("New project");
+        let width = ui.available_width();
+        let action_width = components::primary_icon_button_width(ui, new_label, crate::icons::PLUS).ceil() + 2.0;
+        let (inline, search_width) = header_search_width(width, action_width, ui.spacing().item_spacing.x);
+        let layout = if inline { egui::Layout::left_to_right(egui::Align::Center) } else { egui::Layout::top_down(egui::Align::Min) };
+        ui.with_layout(layout, |ui| {
+            let field = components::field(
                 ui,
                 crate::i18n::t(if templates { "Search templates" } else { "Search projects" }),
                 query,
-                crate::components::FieldOptions {
+                components::FieldOptions {
                     search: true,
                     placeholder: Some(crate::i18n::t(if templates { "Search templates…" } else { "Search in all projects…" })),
-                    width: Some((ui.available_width() - 150.0).max(160.0)),
+                    width: Some(search_width),
                     focus: std::mem::take(&mut self.focus_search),
                     ..Default::default()
                 },
             );
-            enter = field.submitted;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::components::button_icon(ui, crate::i18n::t("New project"), crate::components::Kind::Primary, crate::icons::PLUS).clicked() {
+            // The primary action stays at the library's right edge, not at the
+            // variable-width input's edge. The same two focusable widgets are
+            // registered in the same order when the row becomes a stack.
+            let remaining = ui.available_width().max(0.0);
+            ui.allocate_ui_with_layout(egui::vec2(remaining, theme::size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if components::button_icon(ui, new_label, components::Kind::Primary, crate::icons::PLUS).clicked() {
                     *action = Some(DashboardAction::NewProject);
                 }
             });
-        });
-        enter
+            field.submitted
+        })
+        .inner
     }
 
     fn main(

@@ -78,6 +78,11 @@ fn vux3a_dashboard_cta_full_label_paint_and_focus() {
         assert!(new.rect.right() <= import.rect.left() && (new.rect.center().y - import.rect.center().y).abs() <= 2.0);
         let search = one(&h, Role::TextInput, i18n::t("Search projects"));
         let header_new = controls(&h, Role::Button, i18n::t("New project"))[0];
+        full_label_paint(&h, i18n::t("New project"), header_new);
+        assert!(search.rect.width() <= 440.5, "desktop search should not grow the full library width");
+        assert!(search.rect.width() >= 160.0 && search.rect.right() < header_new.rect.left());
+        assert!((search.rect.center().y - header_new.rect.center().y).abs() <= 2.0);
+        assert!(h.ctx.content_rect().contains_rect(search.rect) && h.ctx.content_rect().contains_rect(header_new.rect));
         let center = (search.rect.left() + header_new.rect.right()) * 0.5;
         let button_row_center = (new.rect.left() + import.rect.right()) * 0.5;
         assert!((button_row_center - center).abs() <= 3.0, "expected centered CTA row, {button_row_center} vs {center}");
@@ -113,6 +118,45 @@ fn vux3a_dashboard_cta_full_label_paint_and_focus() {
             new.rect,
             import.rect,
         );
+    }
+    assert!(i18n::set_language("en"));
+}
+
+/// Exercise a deliberately constrained shell below the native minimum as
+/// well as the real compact desktop size, using the same live search and
+/// header action throughout. No hidden library mutation may result.
+#[test]
+fn vux3a_dashboard_header_search_resize_keeps_live_route() {
+    for c in cases(&[(900, 600)], &[100]) {
+        let (f, mut h) = shell(c, View::Empty, false);
+        let search_label = i18n::t("Search projects");
+        let new_label = i18n::t("New project");
+        tap(&mut h, Role::TextInput, search_label);
+        event(&mut h, egui::Event::Text("synthetic-query".into()));
+        let check = |h: &H, inline: bool| {
+            let search = one(h, Role::TextInput, search_label);
+            let new = one(h, Role::Button, new_label);
+            full_label_paint(h, new_label, new);
+            assert_eq!(h.get_by_role_and_label(Role::TextInput, search_label).accesskit_node().value().as_deref(), Some("synthetic-query"));
+            assert!(h.ctx.content_rect().contains_rect(search.rect));
+            if inline {
+                assert!(search.rect.right() < new.rect.left() && (search.rect.center().y - new.rect.center().y).abs() < 2.0);
+            } else {
+                assert!(search.rect.bottom() <= new.rect.top());
+            }
+        };
+        check(&h, true);
+        h.set_size(vec2(480.0, 600.0));
+        settle(&mut h);
+        check(&h, false);
+        h.set_size(vec2(900.0, 600.0));
+        settle(&mut h);
+        check(&h, true);
+        tap(&mut h, Role::Button, new_label);
+        assert!(h.state().host_has_dialog(dialogs::NEW_PROJECT));
+        tap(&mut h, Role::Button, i18n::t("Cancel"));
+        assert!(!h.state().host_has_dialog(dialogs::NEW_PROJECT));
+        f.verify(h.state(), View::Empty, false);
     }
     assert!(i18n::set_language("en"));
 }

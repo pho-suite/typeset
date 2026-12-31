@@ -538,6 +538,11 @@ pub(crate) fn ghost_icon_button_width(ui: &Ui, label: &str, icon: &'static str) 
     button_face(label, Kind::Ghost, Some(icon), Density::Regular, true).measure_in(ui, pho_behavior::Proposal::Ideal).x
 }
 
+/// Measure the exact enabled primary icon face before laying out a command row.
+pub(crate) fn primary_icon_button_width(ui: &Ui, label: &str, icon: &'static str) -> f32 {
+    button_face(label, Kind::Primary, Some(icon), Density::Regular, true).measure_in(ui, pho_behavior::Proposal::Ideal).x
+}
+
 /// A quiet toolbar button that opens a menu: its label, then a chevron icon (the zoom percent, the
 /// heading level). `room_for` keeps one width while the label changes ("400%").
 pub fn menu_button(ui: &mut Ui, label: &str, room_for: Option<&str>) -> ButtonOutput {
