@@ -5597,7 +5597,7 @@ pub fn build_diagnostics(typst: bool, root: &Path, log: &str, bibliography_log: 
     }
     let mut diagnostics = pho_typeset_log::parse(log, root);
     if let Some(text) = bibliography_log {
-        diagnostics.extend(pho_typeset_log::parse_bibliography(text, pho_typeset_log::Source::Bibtex));
+        diagnostics.extend(pho_typeset_log::parse_bibliography(text, pho_typeset_log::bibliography_source(text)));
     }
     diagnostics.sort_by(|a, b| {
         (a.file.is_none(), a.file.as_deref().unwrap_or_default(), a.line.unwrap_or(0)).cmp(&(

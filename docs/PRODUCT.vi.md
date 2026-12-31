@@ -81,6 +81,9 @@ Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung 
 Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
 không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh
 mục cụ thể đã dùng hay chưa dùng trong bản biên dịch.
+Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân
+WARN, ERROR, FATAL của Biber. Vị trí tạm trong tệp dữ liệu đã chuyển đổi của Biber chỉ
+hiển thị dạng văn bản, không tạo liên kết sai đến nguồn trong trình soạn thảo.
 Kiểm tra bài nộp cũng báo mọi vị trí khóa trích dẫn trùng trong các tệp thư mục tài liệu
 tham khảo được quét, kể cả bộ đệm chưa lưu, với đường dẫn tương đối và dòng bắt đầu mục.
 Đây là cảnh báo nguồn, không khẳng định các thư mục tham khảo thay thế được nạp cùng lúc;

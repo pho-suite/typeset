@@ -81,6 +81,9 @@ Bibliography usage counts scan only TeX/Typst sources, never open bibliography m
 The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
 literal citation expressions or unreadable source files; literal counts remain evidence only,
 not a proof that any particular entry is used or unused by the compiled document.
+Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,
+ERROR and FATAL causes. Biber's temporary converted source locations are displayed as diagnostic
+text rather than misleading editor jump targets.
 Submission Check also tracks supported literal label definitions separately for LaTeX and
 Typst; comments/verbatim/raw text and Typst code label values do not establish a label,
 while supported LaTeX display/environment labels remain eligible. Every repeated literal definition is an

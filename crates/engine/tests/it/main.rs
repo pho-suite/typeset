@@ -145,6 +145,67 @@ fn latex_bibtex_compile_failure_keeps_pdf_and_rebuilds_after_bibliography_fix() 
 }
 
 #[test]
+fn latex_biber_reports_real_warning_and_syntax_error_then_recovers_last_good_pdf() {
+    let copy = tempfile::tempdir().expect("temporary LaTeX Biber fixture");
+    let root = copy.path();
+    let main = root.join("main.tex");
+    let valid_source = "\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\nRead \\cite{paper}.\n\\printbibliography\n\\end{document}\n";
+    fs::write(&main, valid_source).unwrap();
+    let bib = root.join("refs.bib");
+    let good = "@book{paper,\n author={Synthetic Author},\n title={Original Example},\n publisher={Example Press},\n year={2025}\n}\n";
+    fs::write(&bib, good).unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    let chain = session.toolchain();
+    if chain.pdflatex.is_none() || chain.biber.is_none() {
+        eprintln!("Skipped Biber integration: pdflatex/Biber not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    let pdf = session.last_good_pdf().unwrap().to_path_buf();
+    let old_pdf = fs::read(&pdf).unwrap();
+    let sync = pdf.with_extension("synctex.gz");
+    let old_sync = fs::read(&sync).unwrap();
+
+    fs::write(&bib, good.replace("author={Synthetic Author},", "author={Synthetic Author}")).unwrap();
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Failed, "{:?}", session.diagnostics());
+    let diagnostic = session.diagnostics().iter().find(|diagnostic| {
+        diagnostic.source == pho_typeset_log::Source::Biber
+            && diagnostic.severity == pho_typeset_log::Severity::Error
+            && diagnostic.message.contains("syntax error")
+    });
+    assert!(diagnostic.is_some(), "{:?}", session.diagnostics());
+    let diagnostic = diagnostic.unwrap();
+    // Biber may report a converted temporary data source rather than our
+    // original .bib. Do not turn that path/line into a false source jump.
+    assert_eq!(diagnostic.file, None);
+    assert_eq!(diagnostic.line, None);
+    assert_eq!(fs::read(&pdf).unwrap(), old_pdf);
+    assert_eq!(fs::read(&sync).unwrap(), old_sync);
+
+    fs::write(&bib, good.replace("Original Example", "Revised Biber Example")).unwrap();
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    assert_ne!(fs::read(&pdf).unwrap(), old_pdf);
+    assert!(session.synctex().is_some());
+
+    // A missing key is a Biber warning, not a BibTeX error.
+    fs::write(&main, valid_source.replace("cite{paper}", "cite{paper,missing}")).unwrap();
+    session.open_project(root).unwrap();
+    build_and_wait(&mut session);
+    assert!(
+        session.diagnostics().iter().any(|diagnostic| diagnostic.source == pho_typeset_log::Source::Biber
+            && diagnostic.severity == pho_typeset_log::Severity::Warning
+            && diagnostic.message.contains("missing")),
+        "{:?}",
+        session.diagnostics()
+    );
+}
+
+#[test]
 fn typst_import_error_keeps_the_last_good_pdf_and_rebuilds_after_a_fix() {
     let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample/typst");
     let copy = tempfile::tempdir().expect("temporary sample directory");
