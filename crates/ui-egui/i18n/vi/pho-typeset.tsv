@@ -363,6 +363,8 @@
 	Reference {key} has no label or bibliography entry	Tham chiếu {key} không có nhãn hay mục thư mục tham khảo
 	Typst dependency {path} is not in the scanned project	Tệp phụ thuộc Typst {path} không có trong dự án đã quét
 	Typst dependency path {path} leaves the project root	Đường dẫn tệp phụ thuộc Typst {path} vượt khỏi thư mục gốc dự án
+	LaTeX dependency {path} is not in the scanned project	Tệp phụ thuộc LaTeX {path} không có trong dự án đã quét
+	LaTeX dependency path {path} leaves the project root	Đường dẫn tệp phụ thuộc LaTeX {path} vượt khỏi thư mục gốc dự án
 	Literal label {key} appears more than once in the scanned sources	Nhãn tường minh {key} xuất hiện nhiều lần trong các nguồn đã quét
 	Image {path} does not exist	Hình {path} không tồn tại
 	The PDF is not current; compile before submitting.	PDF chưa phải bản mới nhất; hãy biên dịch lại trước khi nộp.

@@ -1499,6 +1499,8 @@ impl PhoTypesetApp {
                 Some("typst-reference") => i18n::tf("Reference {key} has no label or bibliography entry", &[("key", key)]),
                 Some("typst-dependency") => i18n::tf("Typst dependency {path} is not in the scanned project", &[("path", key)]),
                 Some("typst-dependency-outside") => i18n::tf("Typst dependency path {path} leaves the project root", &[("path", key)]),
+                Some("latex-dependency") => i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", key)]),
+                Some("latex-dependency-outside") => i18n::tf("LaTeX dependency path {path} leaves the project root", &[("path", key)]),
                 Some("duplicate-label") => i18n::tf("Literal label {key} appears more than once in the scanned sources", &[("key", key)]),
                 Some("writing") => i18n::tf("Repeated word “{key}”", &[("key", key)]),
                 Some("grammar") => key.to_owned(),

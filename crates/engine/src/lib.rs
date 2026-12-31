@@ -2311,8 +2311,8 @@ impl Session {
                 }
                 for dependency in preflight::typst_dependencies(text) {
                     let kind = match preflight::typst_project_path(relative, &dependency.path) {
-                        preflight::TypstProjectPath::OutsideRoot => "typst-dependency-outside",
-                        preflight::TypstProjectPath::Local(path) if !checked_paths.contains(path.as_str()) => "typst-dependency",
+                        preflight::CheckedProjectPath::OutsideRoot => "typst-dependency-outside",
+                        preflight::CheckedProjectPath::Local(path) if !checked_paths.contains(path.as_str()) => "typst-dependency",
                         _ => continue,
                     };
                     issues
@@ -2332,6 +2332,19 @@ impl Session {
                         }
                         _ => {}
                     }
+                }
+                for dependency in preflight::latex_dependencies(text) {
+                    let kind = match preflight::latex_project_path(&dependency.path) {
+                        preflight::CheckedProjectPath::OutsideRoot => "latex-dependency-outside",
+                        preflight::CheckedProjectPath::Local(path)
+                            if !dependency.kind.candidates(&path).iter().any(|candidate| checked_paths.contains(candidate.as_str())) =>
+                        {
+                            "latex-dependency"
+                        }
+                        _ => continue,
+                    };
+                    issues
+                        .push(json!({"kind":kind,"file":relative,"line":dependency.line,"key":dependency.path,"dependency":dependency.kind.name()}));
                 }
             }
             for (line, word) in preflight::doubled_words(text) {
@@ -8537,6 +8550,97 @@ mod tests {
         fs::write(root.path().join("more.bib"), "@article{new,title={New}}\n").unwrap();
         session.refresh_project().unwrap();
         expected.retain(|(_, _, _, path, _)| path != "more.bib");
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+    }
+
+    #[test]
+    fn latex_dependency_preflight_uses_checked_compile_root_inventory_and_live_source() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let child = root.path().join("sections/known.tex");
+        let alternate = root.path().join("alternate.tex");
+        let source = r"\documentclass{article}
+\begin{document}
+\input{sections/known}
+\input{sections/missing}
+\input{raw-file}
+\include{chapter.tex}
+\include{chapters/missing}
+\bibliography{refs,more}
+\input{.hidden.tex}
+\input{/unavailable.tex}
+\end{document}
+";
+        let child_source = "\\input{shared/known}\n\\input{local-missing}\n\\input{../unavailable}\n";
+        let alternate_source = "\\documentclass{article}\n\\usepackage{biblatex}\n\\addbibresource[location=local]{missing-modern.bib}\n\\addbibresource{refs.bib}\n\\addbibresource{refs}\n\\addbibresource[location=remote]{remote.bib}\n";
+        fs::create_dir_all(root.path().join("sections")).unwrap();
+        fs::create_dir_all(root.path().join("shared")).unwrap();
+        fs::write(&main, source).unwrap();
+        fs::write(&child, child_source).unwrap();
+        fs::write(&alternate, alternate_source).unwrap();
+        let config = root.path().join("pho-typeset.toml");
+        fs::write(&config, "main = \"main.tex\"\n").unwrap();
+        let bib = root.path().join("refs.bib");
+        let hidden = root.path().join(".hidden.tex");
+        fs::write(&bib, "@article{known,title={Known}}\n").unwrap();
+        fs::write(&hidden, b"excluded from checked inventory").unwrap();
+        fs::write(root.path().join("raw-file"), "Known").unwrap();
+        fs::write(root.path().join("chapter.tex"), "Known").unwrap();
+        fs::write(root.path().join("shared/known.tex"), "Known").unwrap();
+        // This is not the compile-root file referenced by the child.
+        fs::write(root.path().join("sections/local-missing.tex"), "Known").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":child_source.chars().count(),"text":"\\input{live-missing}\n"})).unwrap();
+        let observed = |session: &mut Session| {
+            let result = session.execute("project.preflight", &json!({})).unwrap();
+            let mut deps = result["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("latex-dependency" | "latex-dependency-outside")))
+                .map(|issue| {
+                    (
+                        issue["kind"].as_str().unwrap().to_owned(),
+                        issue["file"].as_str().unwrap().to_owned(),
+                        issue["line"].as_u64().unwrap(),
+                        issue["key"].as_str().unwrap().to_owned(),
+                        issue["dependency"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            deps.sort();
+            deps
+        };
+        let mut expected = [
+            ("latex-dependency", "main.tex", 4, "sections/missing", "input"),
+            ("latex-dependency", "main.tex", 7, "chapters/missing", "include"),
+            ("latex-dependency", "main.tex", 8, "more", "bibliography"),
+            ("latex-dependency", "main.tex", 9, ".hidden.tex", "input"),
+            ("latex-dependency", "alternate.tex", 3, "missing-modern.bib", "addbibresource"),
+            ("latex-dependency", "alternate.tex", 5, "refs", "addbibresource"),
+            ("latex-dependency", "sections/known.tex", 2, "local-missing", "input"),
+            ("latex-dependency-outside", "sections/known.tex", 3, "../unavailable", "input"),
+            ("latex-dependency", "sections/known.tex", 4, "live-missing", "input"),
+        ]
+        .into_iter()
+        .map(|(kind, file, line, path, dep)| (kind.to_owned(), file.to_owned(), line, path.to_owned(), dep.to_owned()))
+        .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(observed(&mut session), expected);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&child).unwrap(), child_source);
+        assert_eq!(fs::read_to_string(&alternate).unwrap(), alternate_source);
+        assert_eq!(fs::read_to_string(&config).unwrap(), "main = \"main.tex\"\n");
+        assert_eq!(fs::read_to_string(&bib).unwrap(), "@article{known,title={Known}}\n");
+        assert_eq!(fs::read(&hidden).unwrap(), b"excluded from checked inventory");
+        fs::write(root.path().join("local-missing.tex"), "Known").unwrap();
+        session.refresh_project().unwrap();
+        expected.retain(|(_, _, _, path, _)| path != "local-missing");
         assert_eq!(observed(&mut session), expected);
         assert!(session.active_document().unwrap().dirty);
         assert_eq!(fs::read_to_string(&child).unwrap(), child_source);

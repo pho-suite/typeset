@@ -1003,7 +1003,7 @@ pub(crate) fn typst_dependencies(text: &str) -> Vec<TypstDependency> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum TypstProjectPath {
+pub(crate) enum CheckedProjectPath {
     Local(String),
     OutsideRoot,
     Unsupported,
@@ -1013,34 +1013,206 @@ pub(crate) enum TypstProjectPath {
 /// not the machine's filesystem. Typst's leading slash denotes its
 /// project root (PHO's compiler is invoked with --root .). This routine
 /// neither builds nor probes a host path; it grants no read authority.
-pub(crate) fn typst_project_path(source: &str, path: &str) -> TypstProjectPath {
+pub(crate) fn typst_project_path(source: &str, path: &str) -> CheckedProjectPath {
     if source.is_empty()
         || source.contains('\\')
         || source.split('/').any(|part| matches!(part, "" | "." | ".."))
-        || path.is_empty()
-        || path.starts_with('@') // package identifiers
-        || path.starts_with("//") // ambiguous host/UNC form outside this literal scope
+        || !checked_literal_path_supported(path)
+    {
+        return CheckedProjectPath::Unsupported;
+    }
+    let parts =
+        if path.starts_with('/') { Vec::new() } else { source.rsplit_once('/').map_or_else(Vec::new, |(parent, _)| parent.split('/').collect()) };
+    normalize_checked_project_path(parts, path)
+}
+
+/// TeX starts in PHO's project root, unlike Typst source-relative
+/// paths. An absolute TeX pathname is not a project-relative literal;
+/// do not resolve it or interpret TeX/Kpathsea search paths.
+pub(crate) fn latex_project_path(path: &str) -> CheckedProjectPath {
+    if path.starts_with('/') || !checked_literal_path_supported(path) {
+        return CheckedProjectPath::Unsupported;
+    }
+    normalize_checked_project_path(Vec::new(), path)
+}
+
+fn checked_literal_path_supported(path: &str) -> bool {
+    !(path.is_empty()
+        || path.starts_with('@')
+        || path.starts_with("//")
         || path.contains("://")
         || path.contains('\\')
         || path.chars().any(char::is_control)
-        || (path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && path.as_bytes().get(1) == Some(&b':'))
-    {
-        return TypstProjectPath::Unsupported;
-    }
-    let mut parts: Vec<&str> =
-        if path.starts_with('/') { Vec::new() } else { source.rsplit_once('/').map_or_else(Vec::new, |(parent, _)| parent.split('/').collect()) };
+        || (path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && path.as_bytes().get(1) == Some(&b':')))
+}
+
+fn normalize_checked_project_path<'a>(mut parts: Vec<&'a str>, path: &'a str) -> CheckedProjectPath {
     for part in path.split('/') {
         match part {
             "" | "." => {}
             ".." => {
                 if parts.pop().is_none() {
-                    return TypstProjectPath::OutsideRoot;
+                    return CheckedProjectPath::OutsideRoot;
                 }
             }
             _ => parts.push(part),
         }
     }
-    if parts.is_empty() { TypstProjectPath::Unsupported } else { TypstProjectPath::Local(parts.join("/")) }
+    if parts.is_empty() { CheckedProjectPath::Unsupported } else { CheckedProjectPath::Local(parts.join("/")) }
+}
+
+/// Direct literal local LaTeX file uses. Unlike compiler resolution,
+/// this source check does not infer macros, system packages/classes,
+/// input paths, includeonly execution or TeX's search databases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LatexDependencyKind {
+    Input,
+    Include,
+    Bibliography,
+    BibResource,
+}
+
+impl LatexDependencyKind {
+    fn from_command(name: &str) -> Option<Self> {
+        Some(match name {
+            "input" => Self::Input,
+            "include" => Self::Include,
+            "bibliography" => Self::Bibliography,
+            "addbibresource" => Self::BibResource,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Input => "input",
+            Self::Include => "include",
+            Self::Bibliography => "bibliography",
+            Self::BibResource => "addbibresource",
+        }
+    }
+
+    /// Candidate filenames in the checked root inventory only. Standard
+    /// braced input permits an exact name or default .tex for extensionless
+    /// files; include uses .tex, classic bibliography uses .bib, and
+    /// biblatex addbibresource requires the complete literal filename.
+    pub(crate) fn candidates(self, path: &str) -> Vec<String> {
+        match self {
+            Self::Input => {
+                if path.rsplit('/').next().is_some_and(|name| !name.contains('.')) {
+                    vec![path.to_owned(), format!("{path}.tex")]
+                } else {
+                    vec![path.to_owned()]
+                }
+            }
+            Self::Include => vec![if path.ends_with(".tex") { path.to_owned() } else { format!("{path}.tex") }],
+            Self::Bibliography => vec![if path.ends_with(".bib") { path.to_owned() } else { format!("{path}.bib") }],
+            Self::BibResource => vec![path.to_owned()],
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LatexDependency {
+    pub line: u32,
+    pub path: String,
+    pub kind: LatexDependencyKind,
+}
+
+fn literal_tex_file_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\\' | '{' | '}' | '[' | ']' | '%' | '#' | '$' | '&' | '^' | '~' | '*' | '?' | '|' | '"'))
+}
+
+/// Biblatex permits resource options that change local-path semantics.
+/// Recognize only plain/default-local options; do not guess remote, glob,
+/// non-file or computed options. Other commands take just a braced path.
+fn latex_dependency_options(kind: LatexDependencyKind, prefix: &str) -> bool {
+    let prefix = prefix.trim();
+    if prefix.is_empty() {
+        return true;
+    }
+    if kind != LatexDependencyKind::BibResource {
+        return false;
+    }
+    let Some(options) = prefix.strip_prefix('[').and_then(|value| value.strip_suffix(']')) else { return false };
+    if options.trim().is_empty() {
+        return true;
+    }
+    options.split(',').all(|option| {
+        let Some((name, value)) = option.split_once('=') else { return false };
+        let name = name.trim();
+        let value = value.trim();
+        match name {
+            "location" => value == "local",
+            "type" => value == "file",
+            "glob" => value == "false",
+            "datatype" | "bibencoding" | "label" => {
+                !value.is_empty() && value.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':' | '.'))
+            }
+            _ => false,
+        }
+    })
+}
+
+/// Bounded direct braced dependency declarations with the actual source
+/// line of each path. The existing LaTeX figure and citation/rename
+/// scanners remain separate and unchanged.
+pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
+    use crate::tex_lexer::TokenKind;
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
+    let hidden = lexed.hidden_spans();
+    let overlaps_hidden = |range: &std::ops::Range<usize>| {
+        hidden.get(hidden.partition_point(|&(_, end)| end <= range.start)).is_some_and(|&(start, _)| start < range.end)
+    };
+    let line_starts: Vec<_> =
+        std::iter::once(0).chain(text.bytes().enumerate().filter_map(|(index, byte)| (byte == b'\n').then_some(index + 1))).collect();
+    let mut found = Vec::new();
+    let mut skipped_until = 0;
+    for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
+        if token.depth != 0 || token.start < skipped_until {
+            continue;
+        }
+        let name = &text[token.start + 1..token.end];
+        let Some(kind) = LatexDependencyKind::from_command(name) else {
+            if let Some(end) = unsupported_option_end(&visible, name, token.end) {
+                skipped_until = end;
+            }
+            continue;
+        };
+        let Some(mut args) = literal_arguments(&visible, token.end, 1) else {
+            if let Some(end) = unsupported_option_end(&visible, name, token.end) {
+                skipped_until = end;
+            }
+            continue;
+        };
+        let argument = args.remove(0);
+        skipped_until = argument.end + 1;
+        if overlaps_hidden(&argument) || !latex_dependency_options(kind, &visible[token.end..argument.start - 1]) {
+            continue;
+        }
+        let raw = &text[argument.clone()];
+        let entries = if kind == LatexDependencyKind::Bibliography {
+            if raw.split(',').any(|part| part.trim().is_empty()) {
+                continue;
+            }
+            keys(raw)
+        } else {
+            let trimmed = raw.trim();
+            vec![(raw.len() - raw.trim_start().len(), trimmed)]
+        };
+        if entries.is_empty() || entries.iter().any(|(_, path)| !literal_tex_file_path(path)) {
+            continue;
+        }
+        for (offset, path) in entries {
+            let line = line_starts.partition_point(|&start| start <= argument.start + offset) as u32;
+            found.push(LatexDependency { line, path: path.to_owned(), kind });
+        }
+    }
+    found
 }
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
@@ -1598,6 +1770,87 @@ mod tests {
     }
 
     #[test]
+    fn latex_dependencies_keep_literal_multiline_paths_and_standard_extensions() {
+        use LatexDependencyKind::{BibResource, Bibliography, Include, Input};
+        let text = r"\input{sections/a}
+\include{chapters/part.tex}
+\bibliography{refs,
+   more, third.bib}
+\addbibresource[location=local,glob=false,label=refs]{bibliography/biểu đồ.bib}
+\input% explanatory comment
+{raw-file}
+\addbibresource{full-name.bib}";
+        assert_eq!(
+            latex_dependencies(text),
+            [
+                (1, "sections/a", Input),
+                (2, "chapters/part.tex", Include),
+                (3, "refs", Bibliography),
+                (4, "more", Bibliography),
+                (4, "third.bib", Bibliography),
+                (5, "bibliography/biểu đồ.bib", BibResource),
+                (7, "raw-file", Input),
+                (8, "full-name.bib", BibResource),
+            ]
+            .into_iter()
+            .map(|(line, path, kind)| LatexDependency { line, path: path.into(), kind })
+            .collect::<Vec<_>>()
+        );
+        assert_eq!(Input.candidates("sections/a"), ["sections/a", "sections/a.tex"]);
+        assert_eq!(Input.candidates("sections/a.ltx"), ["sections/a.ltx"]);
+        assert_eq!(Include.candidates("part"), ["part.tex"]);
+        assert_eq!(Include.candidates("part.tex"), ["part.tex"]);
+        assert_eq!(Include.candidates("part.name"), ["part.name.tex"]);
+        assert_eq!(Bibliography.candidates("refs"), ["refs.bib"]);
+        assert_eq!(Bibliography.candidates("refs.bib"), ["refs.bib"]);
+        assert_eq!(BibResource.candidates("refs"), ["refs"]);
+    }
+
+    #[test]
+    fn latex_dependencies_exclude_opaque_dynamic_remote_glob_and_system_commands() {
+        let text = r"% \input{comment}
+\verb|\input{verbatim}|
+$\input{math}$
+\newcommand{\foo}[1]{\input{macro}}
+\foo[\input{unknown-option}]
+\input{\dynamic}
+\input{a% part
+b}
+\addbibresource[location=remote]{relative.bib}
+\addbibresource[glob=true]{refs*.bib}
+\addbibresource[type=other]{non-file.bib}
+\input{wild*}
+\includeonly{ignored}
+\usepackage{system}
+\documentclass{article}
+\\input{escaped}
+\input[unsupported]{ignored}
+\bibliography{refs,,other}
+\input{valid}";
+        assert_eq!(latex_dependencies(text), [LatexDependency { line: 19, path: "valid".into(), kind: LatexDependencyKind::Input }]);
+        let huge = format!("\\input{{{}}}\n\\input{{after}}", "x".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1));
+        assert_eq!(latex_dependencies(&huge), [LatexDependency { line: 2, path: "after".into(), kind: LatexDependencyKind::Input }]);
+        assert!(latex_dependencies("\\input{unclosed").is_empty());
+    }
+
+    #[test]
+    fn latex_dependency_paths_use_compile_root_without_host_resolution() {
+        use CheckedProjectPath::{Local, OutsideRoot, Unsupported};
+        assert_eq!(latex_project_path("sections/./child"), Local("sections/child".into()));
+        assert_eq!(latex_project_path("sections/../shared/known.tex"), Local("shared/known.tex".into()));
+        assert_eq!(latex_project_path("../unavailable"), OutsideRoot);
+        for path in
+            ["/unavailable.tex", "C:/unavailable.tex", "//host/path", "https://example.invalid/resource.bib", r"dir\file.tex", "@package/file", ""]
+        {
+            assert_eq!(latex_project_path(path), Unsupported);
+        }
+        // Typst's existing root-relative and source-relative semantics
+        // remain distinct after sharing the pure namespace normalizer.
+        assert_eq!(typst_project_path("sections/child.typ", "/assets/logo.png"), Local("assets/logo.png".into()));
+        assert_eq!(typst_project_path("sections/child.typ", "logo.png"), Local("sections/logo.png".into()));
+    }
+
+    #[test]
     fn typst_dependencies_recognize_literal_forms_and_exact_path_lines() {
         use TypstDependencyKind::{Bibliography, Image, Import, Include};
         let text = r##"#image("assets/logo.png", width: 80%)
@@ -1663,7 +1916,7 @@ mod tests {
 
     #[test]
     fn typst_dependency_paths_normalize_only_within_checked_project_namespace() {
-        use TypstProjectPath::{Local, OutsideRoot, Unsupported};
+        use CheckedProjectPath::{Local, OutsideRoot, Unsupported};
         assert_eq!(typst_project_path("sections/child.typ", "../assets/logo.png"), Local("assets/logo.png".into()));
         assert_eq!(typst_project_path("sections/child.typ", "/assets/./logo.png"), Local("assets/logo.png".into()));
         assert_eq!(typst_project_path("sections/child.typ", "local.png"), Local("sections/local.png".into()));

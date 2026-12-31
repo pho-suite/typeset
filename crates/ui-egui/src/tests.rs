@@ -1805,6 +1805,47 @@ fn submission_check_typst_dependency_advisories_keep_exact_path_and_source_file(
 }
 
 #[test]
+fn submission_check_latex_dependency_advisories_keep_exact_source_path_and_line() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let child = root.path().join("sections/child.tex");
+    std::fs::create_dir_all(root.path().join("sections")).unwrap();
+    let source = "\\input{missing}\n\\include{sections/child}\n\\bibliography{missing-bib}\n";
+    let child_source = "\\input{../unavailable}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&child, child_source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let missing = i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", "missing")]);
+        let bib = i18n::tf("LaTeX dependency {path} is not in the scanned project", &[("path", "missing-bib")]);
+        let outside = i18n::tf("LaTeX dependency path {path} leaves the project root", &[("path", "../unavailable")]);
+        if lang == "vi" {
+            assert_eq!(missing, "Tệp phụ thuộc LaTeX missing không có trong dự án đã quét");
+        }
+        let rows = issues
+            .iter()
+            .filter(|issue| [&missing, &bib, &outside].contains(&&issue.message))
+            .map(|issue| (issue.file.as_deref(), issue.line, issue.message.as_str(), issue.origin))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rows,
+            vec![
+                (Some(main.as_path()), 1, missing.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(main.as_path()), 3, bib.as_str(), dialogs::PreflightIssueOrigin::Source),
+                (Some(child.as_path()), 1, outside.as_str(), dialogs::PreflightIssueOrigin::Source),
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(std::fs::read_to_string(&child).unwrap(), child_source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_unresolved_items_and_a_stale_pdf() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(

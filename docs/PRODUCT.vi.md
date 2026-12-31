@@ -98,6 +98,15 @@ chiếu danh sách tệp dự án đã kiểm tra, báo tệp không có trong d
 sách. Không dò hệ thống tệp máy, phân giải package, đánh giá đường dẫn động,
 đọc khóa bibliography YAML hay chứng minh biên dịch thành công; bỏ qua đường
 dẫn escape, tính toán, từ xa/package hoặc lời gọi lồng chưa được hỗ trợ.
+Lưu ý tệp phụ thuộc LaTeX hỗ trợ đối số ngoặc nhọn trực tiếp của `\input`,
+`\include`, danh sách `\bibliography` và `\addbibresource` với tùy chọn
+cục bộ đơn giản. Dùng thư mục gốc dự án là thư mục làm việc của compiler PHO
+(không phải thư mục tệp con), tên chính xác hoặc đuôi mặc định `.tex` cho input
+không đuôi, `.tex` cho include, `.bib` cho bibliography và tên đầy đủ cho
+addbibresource. Cùng đối chiếu danh sách tệp đã kiểm tra; không dò TeX/Kpathsea,
+class/package hệ thống, đánh giá macro/điều kiện/includeonly hay hệ thống tệp
+máy. Bỏ qua đường dẫn tuyệt đối, từ xa, glob và động chưa hỗ trợ. Kiểm tra
+hình LaTeX hiện có không đổi.
 
 ## 4. Chưa có (có thể làm sau)
 
