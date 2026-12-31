@@ -1,9 +1,9 @@
 //! Checked, single-use citation rename preview. This is a buffer transaction,
 //! not a source-file writer or macro expander.
 
-use crate::{BufferEdit, Document, EngineError, Result, Session, preflight, search};
+use crate::{BufferEdit, Document, EngineError, Result, Session, history_io::RootIdentity, preflight, search};
 use pho_typeset_bib::{BibFile, Bibliography};
-use pho_typeset_project::{FileKind, Project};
+use pho_typeset_project::{FileKind, MAX_FILE_BYTES, Project};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -11,12 +11,16 @@ use std::{
     path::PathBuf,
 };
 
+// Bound retained file handles and pairwise platform-identity checks.
+const MAX_SOURCES: usize = 512;
+
 pub(crate) struct RenameGrant {
     token: String,
     from: String,
     to: String,
     revision: u64,
     digest: [u8; 32],
+    pins: Vec<RootIdentity>,
 }
 
 struct PlannedEdit {
@@ -31,6 +35,7 @@ struct RenamePlan {
     total: usize,
     bib_paths: Vec<PathBuf>,
     bib_buffers: HashMap<PathBuf, String>,
+    pins: Vec<RootIdentity>,
 }
 
 fn stale() -> EngineError {
@@ -51,7 +56,10 @@ fn inventory(project: &Project) -> Result<BTreeMap<String, (PathBuf, FileKind)>>
     for file in project.files().iter().filter(|file| matches!(file.kind, FileKind::Tex | FileKind::Bib)) {
         // The UI joins relative names to the project root. Reject ambiguous or
         // lossy display paths rather than issue a misleading rename preview.
-        if project.root().join(&file.relative) != file.path || files.insert(file.relative.clone(), (file.path.clone(), file.kind)).is_some() {
+        if files.len() >= MAX_SOURCES
+            || project.root().join(&file.relative) != file.path
+            || files.insert(file.relative.clone(), (file.path.clone(), file.kind)).is_some()
+        {
             return Err(unavailable());
         }
     }
@@ -83,7 +91,7 @@ impl Session {
         let mut result = report(&plan);
         result["token"] = json!(token);
         self.citation_rename_grant =
-            Some(RenameGrant { token, from: from.to_owned(), to: to.to_owned(), revision: self.revision, digest: plan.digest });
+            Some(RenameGrant { token, from: from.to_owned(), to: to.to_owned(), revision: self.revision, digest: plan.digest, pins: plan.pins });
         Ok(result)
     }
 
@@ -95,8 +103,13 @@ impl Session {
         // Re-sample every checked source and compare exact disk/live byte
         // identity before opening a single tab or mutating a buffer.
         let plan = self.citation_rename_plan(from, to).map_err(|_| stale())?;
-        if plan.digest != grant.digest {
+        if plan.digest != grant.digest || plan.pins.len() != grant.pins.len() {
             return Err(stale());
+        }
+        for (old, new) in grant.pins.iter().zip(&plan.pins) {
+            if !old.same(new).map_err(|_| stale())? {
+                return Err(stale());
+            }
         }
         let result = report(&plan);
         let mut unopened = Vec::new();
@@ -135,6 +148,11 @@ impl Session {
     }
 
     fn citation_rename_plan(&self, from: &str, to: &str) -> Result<RenamePlan> {
+        // Pending unopened recovery text is not the sampled disk source.
+        // Resolve it explicitly before preparing any project-wide edits.
+        if self.pending_recovery_count() > 0 {
+            return Err(EngineError::PendingRecovery);
+        }
         if from == to || !preflight::rename_key_valid(from) || !preflight::rename_key_valid(to) {
             return Err(EngineError::Io(
                 "Use two different literal citation keys without spaces, commas, TeX command characters or wildcard syntax.".into(),
@@ -167,16 +185,31 @@ impl Session {
         let mut definitions = 0usize;
         let mut bib_paths = Vec::new();
         let mut bib_buffers = HashMap::new();
+        let mut pins: Vec<RootIdentity> = Vec::new();
         for (relative, (path, kind)) in accepted {
             let source_relative = path.strip_prefix(project.root()).map_err(|_| unavailable())?;
-            let disk = search::read_source(&root, source_relative, &mut remaining).map_err(|_| unavailable())?.ok_or_else(unavailable)?;
+            let parent = root.subdirectory(source_relative.parent().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
+            let name = source_relative.file_name().ok_or_else(unavailable)?;
+            let parent_pin = parent.pin_identity().map_err(|_| unavailable())?;
+            let file_pin = parent.pin_regular(name).map_err(|_| unavailable())?;
+            for previous in &pins {
+                if previous.same(&file_pin).map_err(|_| unavailable())? {
+                    return Err(EngineError::Io("Aliased project source files cannot be renamed safely.".into()));
+                }
+            }
+            let checked = parent.read_pinned(name, (remaining as u64).min(MAX_FILE_BYTES), Some(&file_pin)).map_err(|_| unavailable())?;
+            parent.verify_identity(&parent_pin).map_err(|_| unavailable())?;
+            root.verify().map_err(|_| unavailable())?;
+            let disk = String::from_utf8(checked.bytes).map_err(|_| unavailable())?;
+            remaining = remaining.checked_sub(disk.len()).ok_or_else(unavailable)?;
+            pins.push(file_pin);
             let mut open = self.documents.iter().filter(|document| document.path == path);
             let document = open.next();
             if open.next().is_some() {
                 return Err(unavailable());
             }
             let text = if let Some(document) = document {
-                if document.original != disk {
+                if document.original != disk || (!document.dirty && document.text != disk) {
                     return Err(EngineError::SourceChanged(path));
                 }
                 if document.text != disk {
@@ -239,6 +272,6 @@ impl Session {
         if definitions != 1 || edits.is_empty() {
             return Err(EngineError::CitationRenameMissingDefinition);
         }
-        Ok(RenamePlan { digest: hash.finalize().into(), edits, total, bib_paths, bib_buffers })
+        Ok(RenamePlan { digest: hash.finalize().into(), edits, total, bib_paths, bib_buffers, pins })
     }
 }

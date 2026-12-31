@@ -8255,6 +8255,84 @@ other}
         assert_eq!(fs::read_to_string(&main).unwrap(), tex);
     }
 
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn citation_rename_rejects_same_inode_aliases_and_replaced_identical_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let extra = root.path().join("extra.tex");
+        let bib = root.path().join("refs.bib");
+        let tex = "\\cite{old}\n";
+        let bib_text = "@misc{old,title={Old}}\n";
+        fs::write(&main, tex).unwrap();
+        fs::write(&extra, tex).unwrap();
+        fs::write(&bib, bib_text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let preview = session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})).unwrap();
+        fs::remove_file(&extra).unwrap();
+        fs::hard_link(&main, &extra).unwrap();
+        assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey","token":preview["token"]})).is_err());
+        assert!(session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})).is_err());
+        assert_eq!(session.documents().len(), 1);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), tex);
+        assert_eq!(fs::read_to_string(&extra).unwrap(), tex);
+        fs::remove_file(&extra).unwrap();
+        fs::write(&extra, tex).unwrap();
+        let preview = session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})).unwrap();
+        let replacement = root.path().join(".replacement");
+        fs::write(&replacement, tex).unwrap();
+        fs::remove_file(&extra).unwrap();
+        fs::rename(&replacement, &extra).unwrap();
+        assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey","token":preview["token"]})).is_err());
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(session.active_document().unwrap().text, tex);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&extra).unwrap(), tex);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bib_text);
+    }
+
+    #[test]
+    fn citation_rename_refuses_unresolved_recovery_without_mutating_drafts_or_tabs() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let chapter = root.path().join("chapter.tex");
+        let bib = root.path().join("refs.bib");
+        let tex = "\\cite{old}\n";
+        let bib_text = "@misc{old,title={Old}}\n";
+        fs::write(&main, tex).unwrap();
+        fs::write(&chapter, tex).unwrap();
+        fs::write(&bib, bib_text).unwrap();
+        {
+            let mut first = Session::with_recovery(storage.path().to_path_buf());
+            first.open_project(root.path()).unwrap();
+            first.open_file(&chapter).unwrap();
+            first.execute("file.insert", &json!({"offset":0,"text":"Unsaved draft.\n"})).unwrap();
+            first.checkpoint_recovery().unwrap();
+        }
+        let mut session = Session::with_recovery(storage.path().to_path_buf());
+        session.open_project(root.path()).unwrap();
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert!(session.has_pending_draft(&chapter));
+        assert!(matches!(session.execute("bib.rename.preview", &json!({"from":"old","to":"newkey"})), Err(EngineError::PendingRecovery)));
+        assert!(session.execute("bib.rename.apply", &json!({"from":"old","to":"newkey","token":"stale"})).is_err());
+        assert_eq!(session.pending_recovery_count(), 1);
+        assert!(session.has_pending_draft(&chapter));
+        assert_eq!(session.documents().len(), 1);
+        assert!(!session.active_document().unwrap().dirty);
+        assert_eq!(session.active_document().unwrap().text, tex);
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), tex);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bib_text);
+        drop(session);
+        let mut reopened = Session::with_recovery(storage.path().to_path_buf());
+        reopened.open_project(root.path()).unwrap();
+        assert_eq!(reopened.pending_recovery_count(), 1);
+        reopened.execute("recovery.restore", &json!({})).unwrap();
+        assert!(reopened.documents().iter().any(|doc| doc.path == chapter && doc.dirty && doc.text == format!("Unsaved draft.\n{tex}")));
+    }
+
     #[test]
     fn duplicate_doi_entries_are_reported_as_bibliography_issues() {
         let root = tempfile::tempdir().unwrap();
