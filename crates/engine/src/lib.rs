@@ -67,6 +67,7 @@ mod structures;
 pub mod table_boundary;
 mod tables;
 mod tex_lexer;
+mod typst_word_count;
 mod word_count;
 pub use project_word_count::{
     ProjectSourceCounts, ProjectWordCount, ProjectWordCountFile, ProjectWordCountLimits, ProjectWordCountNotice, ProjectWordCountReason,
@@ -5174,7 +5175,7 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
         if !line.trim().is_empty() {
             lines += 1;
         }
-        if kind != FileKind::Tex {
+        if !matches!(kind, FileKind::Tex | FileKind::Typst) {
             words += line
                 .split_whitespace()
                 .filter(|word| {
@@ -5188,8 +5189,12 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
         let stats = word_count::latex_stats(text);
         words = stats.words;
         (stats.headers, stats.math_inline, stats.math_display)
+    } else if kind == FileKind::Typst {
+        let stats = typst_word_count::typst_stats(text);
+        words = stats.words;
+        (stats.headers, stats.math_inline, stats.math_display)
     } else {
-        structure_counts(text, kind)
+        structure_counts(text)
     };
     json!({
         "words": words,
@@ -5204,30 +5209,11 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
 
 /// Headings, inline math and display math in `text`, ignoring comments; Overleaf's word count
 /// lists the same three.
-fn structure_counts(text: &str, kind: FileKind) -> (usize, usize, usize) {
+fn structure_counts(text: &str) -> (usize, usize, usize) {
     let (mut headers, mut inline, mut display) = (0, 0, 0);
     for line in text.lines() {
-        let line = if kind == FileKind::Typst { line.split("//").next().unwrap_or("") } else { strip_tex_comment(line) };
+        let line = strip_tex_comment(line);
         let trimmed = line.trim_start();
-        if kind == FileKind::Typst {
-            if trimmed.starts_with('=') && trimmed.trim_start_matches('=').starts_with(' ') {
-                headers += 1;
-            }
-            // Typst: `$x$` is inline, `$ x $` (spaces inside) is display.
-            let mut rest = line;
-            while let Some(open) = rest.find('$') {
-                let after = &rest[open + 1..];
-                let Some(close) = after.find('$') else { break };
-                let body = &after[..close];
-                if body.starts_with(' ') && body.ends_with(' ') && body.len() > 1 {
-                    display += 1
-                } else {
-                    inline += 1
-                }
-                rest = &after[close + 1..];
-            }
-            continue;
-        }
         for name in ["\\section", "\\subsection", "\\subsubsection", "\\chapter", "\\paragraph", "\\subparagraph"] {
             if trimmed.starts_with(&format!("{name}{{")) || trimmed.starts_with(&format!("{name}*{{")) {
                 headers += 1;
@@ -9685,6 +9671,33 @@ mod tests {
             text_stats("= Title\nText #emph[words] // hidden\n", FileKind::Typst),
             json!({"words":3,"characters":36,"charactersNoSpaces":22,"paragraphs":2,"headers":1,"mathInline":0,"mathDisplay":0})
         );
+    }
+
+    #[test]
+    fn document_stats_typst_uses_live_literal_markup_and_preserves_raw_fields() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r#"#set page(width: 100pt)
+#let url = "https://example.invalid/path" // hidden comment
+= Tiếng Việt
+Visible "quoted words" and #emph[more words].
+$ x + y $
+$x$
+`not prose`
+@citation <label>
+/* hidden
+fake = title $z$
+*/
+"#;
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(stats, json!({"words":8,"characters":217,"charactersNoSpaces":143,"paragraphs":11,"headers":1,"mathInline":1,"mathDisplay":1}));
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 11);
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]

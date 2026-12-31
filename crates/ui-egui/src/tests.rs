@@ -3409,6 +3409,54 @@ fn localized_latex_word_count_status_and_dialog_share_literal_source_stats() {
 }
 
 #[test]
+fn localized_typst_word_count_status_and_dialog_share_literal_markup_stats() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = r#"#set page(width: 100pt)
+#let url = "https://example.invalid/path" // hidden comment
+= Tiếng Việt
+Visible "quoted words" and #emph[more words].
+$ x + y $
+$x$
+`not prose`
+@citation <label>
+/* hidden
+fake = title $z$
+*/
+"#;
+    fs::write(&main, source).unwrap();
+    for (language, caption) in [
+        ("en", "In main.typ; literal source estimate, no code evaluation."),
+        ("vi", "Trong main.typ; ước tính từ nguồn tường minh, không thực thi mã."),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 8);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => {
+                assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (8, 1, 1, 1));
+                assert_eq!((stats.characters, stats.characters_no_spaces, stats.lines), (217, 143, 11));
+                assert!(stats.literal_typst);
+                assert!(!stats.project_available);
+            }
+            _ => panic!("Word count dialog not open"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn project_word_count_dialog_routes_keep_active_counts_and_sources_unchanged() {
     use std::fs;
     let root = tempfile::tempdir().unwrap();

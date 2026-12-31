@@ -421,11 +421,11 @@ pub(crate) fn latex_label_locations(text: &str) -> Vec<LabelLocation> {
 /// continuation (including combining marks), underscore/hyphen, plus
 /// interior colon/dot. The opener requires an identifier-continuation
 /// character. Keep keys byte-exact; do not normalize Unicode spellings.
-fn typst_identifier_continue(ch: char) -> bool {
+pub(crate) fn typst_identifier_continue(ch: char) -> bool {
     unicode_ident::is_xid_continue(ch) || matches!(ch, '_' | '-')
 }
 
-fn typst_label_character(ch: char) -> bool {
+pub(crate) fn typst_label_character(ch: char) -> bool {
     typst_identifier_continue(ch) || matches!(ch, ':' | '.')
 }
 

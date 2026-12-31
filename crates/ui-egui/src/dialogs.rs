@@ -386,6 +386,7 @@ pub(crate) enum AppDialog {
 pub(crate) struct WordCount {
     pub file: String,
     pub literal_latex: bool,
+    pub literal_typst: bool,
     pub project_available: bool,
     pub words: u64,
     pub headers: u64,
@@ -3859,6 +3860,8 @@ impl AppDialog {
             AppDialog::WordCount { stats } => {
                 let caption = if stats.literal_latex {
                     tf("In {file}; source estimate, no macro expansion.", &[("file", &stats.file)])
+                } else if stats.literal_typst {
+                    tf("In {file}; literal source estimate, no code evaluation.", &[("file", &stats.file)])
                 } else {
                     tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])
                 };

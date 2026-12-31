@@ -522,6 +522,7 @@
 	Headers	Tiêu đề
 	In {file}; comments and commands are not counted.	Trong {file}; không tính chú thích và lệnh.
 	In {file}; source estimate, no macro expansion.	Trong {file}; ước tính từ nguồn, không khai triển macro.
+	In {file}; literal source estimate, no code evaluation.	Trong {file}; ước tính từ nguồn tường minh, không thực thi mã.
 	Math display	Toán khối
 	Math inline	Toán trong dòng
 	Non-empty lines	Dòng có nội dung

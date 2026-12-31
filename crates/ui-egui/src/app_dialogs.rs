@@ -550,8 +550,7 @@ impl PhoTypesetApp {
     }
 
     pub(crate) fn open_word_count(&mut self) {
-        let Some((file, literal_latex)) =
-            self.session.active_document().map(|document| (document.relative.clone(), FileKind::from_path(&document.path) == FileKind::Tex))
+        let Some((file, kind)) = self.session.active_document().map(|document| (document.relative.clone(), FileKind::from_path(&document.path)))
         else {
             return;
         };
@@ -560,7 +559,8 @@ impl PhoTypesetApp {
                 let count = |key: &str| value[key].as_u64().unwrap_or(0);
                 let stats = dialogs::WordCount {
                     file,
-                    literal_latex,
+                    literal_latex: kind == FileKind::Tex,
+                    literal_typst: kind == FileKind::Typst,
                     project_available: self.session.project().is_some_and(|project| !project.is_typst()),
                     words: count("words"),
                     headers: count("headers"),
