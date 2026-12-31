@@ -3542,8 +3542,44 @@ fn suggestions_move_real_focus_and_return_it_on_accept_or_escape() {
 }
 
 #[test]
+fn native_latex_label_completion_for_explicitly_opened_unindexed_source() {
+    let ctx = host_context();
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let added = root.path().join("added.tex");
+    std::fs::write(&main, "Text").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().into(), None, false));
+    app.autosave = false;
+    let source = "\\label{sec:added}\nViệt \\ref{sec:a}\n";
+    std::fs::write(&added, source).unwrap();
+    app.open_path(&ctx, added.clone());
+    assert_eq!(app.session.active_document().unwrap().path, added);
+    let cursor = source[..source.rfind('}').unwrap()].chars().count();
+    app.editor_cursor = Some((added.clone(), cursor));
+    let mut frames = Frames::new(&ctx);
+    frames.step(&mut app, vec![]);
+    frames.step(&mut app, vec![]);
+    let tree = frames.step(&mut app, vec![]);
+    let id =
+        tree.nodes.iter().find_map(|(id, node)| (node.role() == egui::Role::Button && node.label() == Some("sec:added")).then_some(*id)).unwrap();
+    frames.step(
+        &mut app,
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+    assert_eq!(app.session.active_document().unwrap().text, "\\label{sec:added}\nViệt \\ref{sec:added}\n");
+    assert_eq!(std::fs::read_to_string(&added).unwrap(), source);
+}
+
+#[test]
 fn unicode_completion_suggestions_accesskit_accept_and_undo_preserve_source() {
     for (main_name, before, prefix, name, delimiter, other_name, other_source) in [
+        ("main.tex", "Việt 😀 \\ref{", "sec:n", "sec:new", "}", "chapter.tex", "\\label{\n sec:new}\n% \\label{sec:never}\n"),
         ("main.tex", "ế \\cite{smith\u{a0}", "jo", "john2026", "}", "refs.bib", "@article{john2026, title={Paper}}\n"),
         ("main.typ", "Việt 😀 @", "đ", "đề:one", " ", "other.typ", "= One <đề:one>\n"),
     ] {

@@ -48,6 +48,7 @@ pub mod asset_boundary;
 mod citation_insert;
 pub use citation_insert::CitationInsertTarget;
 mod citation_rename;
+mod label_completion;
 mod latex_navigation;
 mod nav;
 mod outline;
@@ -388,6 +389,7 @@ pub struct Session {
     #[cfg(test)]
     ai_fake: Option<ai_grant::FakeTransport>,
     labels: Vec<String>,
+    latex_label_completion: label_completion::Index,
     tex_definitions: Vec<String>,
     typst_definitions: Vec<String>,
     revision: u64,
@@ -481,6 +483,7 @@ impl Default for Session {
             #[cfg(test)]
             ai_fake: None,
             labels: Vec::new(),
+            latex_label_completion: label_completion::Index::default(),
             tex_definitions: Vec::new(),
             typst_definitions: Vec::new(),
             revision: 0,
@@ -1403,6 +1406,7 @@ impl Session {
             }
         }
         self.labels = labels.into_iter().collect();
+        self.refresh_latex_label_completion();
         tex_definitions.sort();
         tex_definitions.dedup();
         typst_definitions.sort();
@@ -1760,7 +1764,7 @@ impl Session {
             let bibliography = self.live_bibliography();
             let mut values = match reference.kind {
                 completion::ReferenceKind::Citation => bibliography.citation_keys().into_iter().map(str::to_string).collect::<Vec<_>>(),
-                completion::ReferenceKind::Label => self.label_choices(),
+                completion::ReferenceKind::Label => self.latex_label_completion.choices(&doc.path, &self.documents),
                 completion::ReferenceKind::TypstAt => {
                     let mut values: Vec<String> = bibliography.citation_keys().into_iter().map(str::to_string).collect();
                     values.extend(self.label_choices());
@@ -1922,6 +1926,7 @@ impl Session {
         self.structured_epoch = Arc::new(());
         self.invalidate_structured_modal_grants();
         self.ai_scope_changed();
+        self.latex_label_completion.forget_open(&self.documents[index].path);
         self.documents.remove(index);
         self.active = match self.active {
             Some(active) if active == index => {
@@ -2047,6 +2052,7 @@ impl Session {
         let relative = project.relative(&canonical);
         self.documents.push(Document { path: canonical, relative, original: text.clone(), text, dirty: false });
         let index = self.documents.len() - 1;
+        self.authorize_open_latex_completion(index);
         self.set_active_with_epoch(Some(index));
         Ok(index)
     }
@@ -2706,6 +2712,7 @@ impl Session {
     /// rather than reopening an unverified path as part of partial-failure reconciliation.
     fn refresh_history_indexes(&mut self, root: &history_io::Directory) -> Option<String> {
         self.labels.clear();
+        self.latex_label_completion = label_completion::Index::default();
         self.tex_definitions.clear();
         self.typst_definitions.clear();
         self.bibliography = Bibliography::default();
@@ -2769,6 +2776,7 @@ impl Session {
             }
         }
         self.labels = labels.into_iter().collect();
+        self.refresh_latex_label_completion();
         self.tex_definitions.sort();
         self.tex_definitions.dedup();
         self.typst_definitions.sort();
@@ -9137,6 +9145,79 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn latex_label_completion_uses_per_path_live_literal_namespace() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let chapter = root.path().join("chapter.tex");
+        let other = root.path().join("other.tex");
+        let source = "Việt \\ref{sec:}\n";
+        let chapter_text = "\\label{sec:old}\n\\label{sec:shared}\n% \\label{sec:ghost}\n\\begin{verbatim}\n\\label{sec:verbatim}\n\\end{verbatim}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&chapter, chapter_text).unwrap();
+        fs::write(&other, "\\label{sec:shared}\n").unwrap();
+        fs::write(root.path().join("mixed.typ"), "<sec:typst>\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let offset = source[..source.find("sec:").unwrap() + "sec:".len()].chars().count();
+        assert_eq!(session.completions(offset), vec!["sec:old", "sec:shared"]);
+        session.open_file(&chapter).unwrap();
+        session.active_document_mut().unwrap().text = "\\label{\n sec:new}\n".into();
+        session.mark_dirty(session.active_index().unwrap());
+        session.open_file(&main).unwrap();
+        assert_eq!(session.completions(offset), vec!["sec:new", "sec:shared"]);
+        // No disk scan on repeated completion: unopened source changes only
+        // become visible on explicit project refresh.
+        fs::write(&other, "\\label{sec:diskchange}\n").unwrap();
+        assert_eq!(session.completions(offset), vec!["sec:new", "sec:shared"]);
+        session.refresh_project().unwrap();
+        assert_eq!(session.completions(offset), vec!["sec:diskchange", "sec:new"]);
+        session.documents.push(Document {
+            path: chapter.clone(),
+            relative: "chapter.tex".into(),
+            text: chapter_text.into(),
+            original: chapter_text.into(),
+            dirty: false,
+        });
+        assert!(session.completions(offset).is_empty());
+        session.documents.pop();
+        session.execute("editor.complete", &json!({"cursor":offset,"name":"sec:new"})).unwrap();
+        assert_eq!(session.active_document().unwrap().text, "Việt \\ref{sec:new}\n");
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), chapter_text);
+    }
+
+    #[test]
+    fn latex_label_completion_explicit_unindexed_source_is_checked_and_live_only() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let added = root.path().join("new.tex");
+        let external = outside.path().join("external.tex");
+        let text = "\\ref{sec:}\n";
+        fs::write(&main, text).unwrap();
+        let mut session = Session::new();
+        assert!(session.open_file(&main).is_err());
+        session.open_project(root.path()).unwrap();
+        fs::write(&added, "\\label{sec:new}\n\\ref{sec:}\n").unwrap();
+        let index = session.open_file(&added).unwrap();
+        let cursor = "\\label{sec:new}\n\\ref{sec:".chars().count();
+        assert_eq!(session.completions(cursor), vec!["sec:new"]);
+        session.open_file(&main).unwrap();
+        let cursor = "\\ref{sec:".chars().count();
+        assert_eq!(session.completions(cursor), vec!["sec:new"]);
+        assert!(session.close_document(index));
+        assert!(session.completions(cursor).is_empty());
+        fs::write(&external, "\\label{sec:external}\n\\ref{sec:}\n").unwrap();
+        // Historical no-recovery direct API may permit external file opening;
+        // it must not grant checked completion index membership.
+        if session.open_file(&external).is_ok() {
+            assert!(session.completions("\\label{sec:external}\n\\ref{sec:".chars().count()).is_empty());
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), text);
     }
 
     #[test]

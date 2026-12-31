@@ -90,6 +90,11 @@ khóa tường minh duy nhất trong nguồn TeX đã kiểm tra, kể cả đ�
 bộ đệm chưa lưu. Chú thích, verbatim và thân macro ẩn không cung cấp định nghĩa;
 nguồn trùng, không đọc được, vượt giới hạn (512 nguồn / 64 MiB văn bản), xung đột,
 danh sách nguồn thay đổi hoặc bản nháp chưa khôi phục đều không có đích. Trích dẫn LaTeX còn thiếu không chuyển nhầm sang nhãn tài liệu.
+Gợi ý nhãn LaTeX chỉ dùng định nghĩa tường minh từ nguồn TeX đã kiểm tra; mỗi bộ đệm
+đang mở thay thế mục nguồn đã lưu đệm của chính nó. Chú thích, verbatim và thân macro
+ẩn không tạo gợi ý. Tệp chưa mở được cập nhật khi làm mới chỉ mục; khung trình soạn
+thảo không đổi không đọc lại đĩa hay phân tích lại văn bản đang mở. Tệp TeX mới được mở
+trong dự án đã kiểm tra chỉ đóng góp khi đang mở và dữ liệu gốc đã xác minh.
 Tìm tham chiếu với khóa LaTeX tường minh được hỗ trợ hoạt động cùng trình biên dịch
 ngoài mà không cần Retex. Báo vị trí nguồn đã kiểm tra, tách nhãn và trích dẫn, bao gồm
 định nghĩa tường minh khi yêu cầu, báo định nghĩa trùng và kết quả không đầy đủ hay bị
