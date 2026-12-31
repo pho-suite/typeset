@@ -90,6 +90,12 @@ actual literal key in the checked TeX inventory, including multiline definitions
 buffers. Comments, verbatim and hidden macro bodies do not supply definitions; duplicate,
 unreadable, over-limit (512 sources / 64 MiB sampled text) or conflicting checked sources,
 a changed source inventory or unresolved recovery provide no target. Missing LaTeX citations do not fall through to document labels.
+Supported literal LaTeX/BibLaTeX citation and reference completion recognizes starred,
+optional-note and multiline forms, preserving adjacent keys and exact UTF-8 source.
+F12 uses checked complete literal invocations and does not navigate from comments or
+verbatim; unrelated provider, file and Typst routes remain separate. Citation definitions must be
+unique checked live BibTeX keys; missing, malformed, conflicting or duplicate sources
+produce no destination.
 LaTeX label completion uses checked TeX-only literal definitions, with each open buffer
 replacing its own cached source entries (not merging stale labels). Comments, verbatim
 and hidden macro bodies do not supply choices. Unopened sources update at index refresh;

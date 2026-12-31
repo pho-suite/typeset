@@ -67,7 +67,7 @@ fn latex_target(line: &str, at: usize) -> Option<Target> {
     let head = line[..open].trim_end();
     let slash = head.rfind('\\')?;
     let name = &head[slash + 1..];
-    let kind = if name.starts_with("cite") {
+    let kind = if crate::preflight::citation_command(name) {
         TargetKind::Citation
     } else if matches!(name, "ref" | "eqref" | "pageref" | "autoref" | "cref" | "Cref") {
         TargetKind::Label

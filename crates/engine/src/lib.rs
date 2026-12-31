@@ -390,6 +390,7 @@ pub struct Session {
     ai_fake: Option<ai_grant::FakeTransport>,
     labels: Vec<String>,
     latex_label_completion: label_completion::Index,
+    completion_reference_cache: completion::ReferenceCache,
     tex_definitions: Vec<String>,
     typst_definitions: Vec<String>,
     revision: u64,
@@ -484,6 +485,7 @@ impl Default for Session {
             ai_fake: None,
             labels: Vec::new(),
             latex_label_completion: label_completion::Index::default(),
+            completion_reference_cache: completion::ReferenceCache::default(),
             tex_definitions: Vec::new(),
             typst_definitions: Vec::new(),
             revision: 0,
@@ -937,16 +939,33 @@ impl Session {
     }
 
     pub fn definition(&mut self, cursor: usize) -> Result<Value> {
-        // Explicit LaTeX label/citation keys have separate namespaces. A
-        // missing or ambiguous checked label must not be replaced with a
-        // stale provider guess. Other macro/Typst routes retain their fallback.
-        let explicit_latex_key = self.active_document().is_some_and(|document| {
-            FileKind::from_path(&document.path) == FileKind::Tex
-                && nav::target(&document.text, cursor, FileKind::Tex)
+        let document = self.active_document().ok_or(EngineError::NoProject)?;
+        if FileKind::from_path(&document.path) == FileKind::Tex {
+            if let Some(caret) = completion::byte_offset(&document.text, cursor) {
+                if preflight::latex_hidden_invocation(&document.text, caret) {
+                    return Ok(json!({ "path": null }));
+                }
+                if let Some((kind, key)) = preflight::latex_literal_navigation_key(&document.text, caret) {
+                    return Ok(match kind {
+                        preflight::LiteralNavKind::Label => self.checked_latex_label_definition(&key).unwrap_or_else(|| json!({ "path": null })),
+                        preflight::LiteralNavKind::Citation => {
+                            self.checked_latex_citation_definition(&key).unwrap_or_else(|| json!({ "path": null }))
+                        }
+                    });
+                }
+            }
+            // Raw same-line guesses must never resolve supported keys that
+            // the shared lexer did not accept. The provider still handles
+            // unrelated macro symbols; file navigation is untouched.
+            if completion::byte_offset(&document.text, cursor).is_some_and(|caret| preflight::latex_raw_key_invocation(&document.text, caret))
+                || nav::target(&document.text, cursor, FileKind::Tex)
                     .is_some_and(|target| matches!(target.kind, nav::TargetKind::Label | nav::TargetKind::Citation))
-        });
+            {
+                return Ok(json!({ "path": null }));
+            }
+        }
         let local = self.local_definition(cursor)?;
-        if !local["path"].is_null() || explicit_latex_key {
+        if !local["path"].is_null() {
             return Ok(local);
         }
         match self.provider_definition(cursor) {
@@ -1760,7 +1779,7 @@ impl Session {
             return Vec::new();
         }
         let kind = FileKind::from_path(&doc.path);
-        if let Some(reference) = completion::reference(&doc.text, cursor, kind) {
+        if let Some(reference) = self.completion_reference_cache.reference(&doc.text, cursor, kind) {
             let bibliography = self.live_bibliography();
             let mut values = match reference.kind {
                 completion::ReferenceKind::Citation => bibliography.citation_keys().into_iter().map(str::to_string).collect::<Vec<_>>(),
@@ -1803,7 +1822,7 @@ impl Session {
             return Err(invalid());
         }
         let kind = FileKind::from_path(&doc.path);
-        let (byte_range, prefix) = if let Some(reference) = completion::reference(&doc.text, cursor, kind) {
+        let (byte_range, prefix) = if let Some(reference) = self.completion_reference_cache.reference(&doc.text, cursor, kind) {
             (reference.byte_range, reference.prefix)
         } else if let Some(token) = completion::at(&doc.text, cursor, kind) {
             (token.byte_range, token.prefix)
@@ -2002,6 +2021,7 @@ impl Session {
         self.last_history_capture = None;
         self.review_root_pin = review_root_pin;
         self.project = Some(project);
+        self.completion_reference_cache = completion::ReferenceCache::default();
         self.documents = vec![Document { path, relative, original: text.clone(), text, dirty: false }];
         self.structured_epoch = Arc::new(());
         self.invalidate_structured_modal_grants();
@@ -3998,8 +4018,20 @@ impl Session {
                     .and_then(|value| usize::try_from(value).ok())
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing caret offset".into() })?;
                 let include_declaration = params.get("include_declaration").and_then(Value::as_bool).unwrap_or(true);
+                if self.active_document().is_some_and(|doc| {
+                    FileKind::from_path(&doc.path) == FileKind::Tex
+                        && completion::byte_offset(&doc.text, offset).is_some_and(|caret| preflight::latex_hidden_invocation(&doc.text, caret))
+                }) {
+                    return Ok(json!({ "revision":self.revision,"locations":[] }));
+                }
                 if let Some(report) = self.literal_reference_report(offset, include_declaration) {
                     return Ok(report);
+                }
+                if self.active_document().is_some_and(|doc| {
+                    FileKind::from_path(&doc.path) == FileKind::Tex
+                        && completion::byte_offset(&doc.text, offset).is_some_and(|caret| preflight::latex_raw_key_invocation(&doc.text, caret))
+                }) {
+                    return Ok(json!({ "revision":self.revision,"locations":[] }));
                 }
                 let locations = self.provider_references(offset, include_declaration);
                 Ok(json!({ "revision": self.revision, "locations": locations }))
@@ -9145,6 +9177,94 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn latex_supported_citation_completion_and_invocation_share_literal_evidence() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let source = "Việt 😀 \\parencite[see][42]{ng, do2024}\n% \\cite{nguyen2024}\n\\begin{verbatim}\n\\cite{nguyen2024}\n\\end{verbatim}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, "@misc{nguyen2024,title={A}}\n@misc{do2024,title={B}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let cursor = source[..source.find("ng,").unwrap() + 2].chars().count();
+        assert_eq!(session.completions(cursor), vec!["nguyen2024"]);
+        session.execute("editor.complete", &json!({"cursor":cursor,"name":"nguyen2024"})).unwrap();
+        let active = session.active_document().unwrap().text.clone();
+        assert_eq!(active, source.replacen("{ng,", "{nguyen2024,", 1));
+        let key = active[..active.find("nguyen2024").unwrap()].chars().count() + 1;
+        let definition = session.definition(key).unwrap();
+        assert_eq!(definition["path"], bib.to_str().unwrap());
+        let refs = session.execute("semantic.references", &json!({"offset":key})).unwrap();
+        assert_eq!(refs["locations"].as_array().unwrap().len(), 2);
+        for (byte, _) in active.match_indices("nguyen2024").skip(1) {
+            let cursor = active[..byte].chars().count() + 1;
+            assert!(session.definition(cursor).unwrap()["path"].is_null());
+            assert!(session.execute("semantic.references", &json!({"offset":cursor})).unwrap()["locations"].as_array().unwrap().is_empty());
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+
+    #[test]
+    fn latex_citation_f12_uses_unique_checked_live_bibliography_key() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let extra = root.path().join("extra.bib");
+        let source = "Việt \\parencite[see][42]{key}\n";
+        let definition = "@misc{other,title={Other}} @misc{key,title={Known}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&bib, definition).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let cursor = source[..source.find("key").unwrap()].chars().count() + 1;
+        let found = session.definition(cursor).unwrap();
+        assert_eq!(found["path"], bib.to_str().unwrap());
+        assert_eq!(found["line"], 1);
+        assert_eq!(found["column"], definition.find("key").unwrap() + 1);
+        fs::write(&extra, "@misc{key,title={Duplicate}}").unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        fs::remove_file(&extra).unwrap();
+        fs::write(&bib, format!("{definition}@misc{{key,title={{Duplicate}}}}")).unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        fs::write(&bib, "@misc{key,title={Malformed").unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        fs::write(&bib, "@misc{other,title={Missing}}").unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        fs::write(&bib, definition).unwrap();
+        session.open_file(&bib).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"% live\n"})).unwrap();
+        session.open_file(&main).unwrap();
+        assert_eq!(session.definition(cursor).unwrap()["line"], 2);
+        fs::write(&bib, "@misc{key,title={External}}").unwrap();
+        assert!(session.definition(cursor).unwrap()["path"].is_null());
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+
+    #[test]
+    fn latex_literal_completion_rejects_hidden_dynamic_and_unrelated_commands() {
+        for (source, expected) in [
+            ("\\textcite*[see][42]{ng,do2024}", true),
+            ("\\autocite[see]{\n  ng,do2024}", true),
+            ("\\cite{ng", true),
+            ("% \\cite{ng}", false),
+            ("\\begin{verbatim}\n\\cite{ng}\n\\end{verbatim}", false),
+            ("\\newcommand{\\x}{\\cite{ng}}", false),
+            ("\\citestyle{ng}", false),
+            ("\\citecustom{ng}", false),
+            ("\\cites{ng}{other}", false),
+            ("\\cite{\\dynamic,ng}", false),
+        ] {
+            let cursor = source[..source.find("ng").unwrap() + 2].chars().count();
+            let reference = completion::reference(source, cursor, FileKind::Tex);
+            assert_eq!(reference.is_some(), expected, "{source}");
+            if let Some(reference) = reference {
+                assert_eq!(reference.prefix, "ng");
+                assert_eq!(reference.kind, completion::ReferenceKind::Citation);
+            }
+        }
     }
 
     #[test]

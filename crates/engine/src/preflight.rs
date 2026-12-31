@@ -33,7 +33,7 @@ fn reference_form(name: &str) -> Option<ReferenceForm> {
 
 /// Common literal-key commands from LaTeX, natbib and biblatex. Configuration
 /// commands (e.g. citestyle), custom commands, and multicite grammars are not inferred.
-fn citation_command(name: &str) -> bool {
+pub(crate) fn citation_command(name: &str) -> bool {
     matches!(
         name,
         "cite"
@@ -412,6 +412,163 @@ pub(crate) fn latex_literal_navigation_occurrences(text: &str, kind: LiteralNavK
     found.sort_unstable();
     found.dedup();
     found
+}
+
+/// Comment/verbatim caret cannot establish a literal invocation or fall
+/// through to a stale provider. Math remains available to the provider.
+pub(crate) fn latex_hidden_invocation(text: &str, caret: usize) -> bool {
+    crate::tex_lexer::lex(text).tokens.iter().any(|token| {
+        matches!(token.kind, crate::tex_lexer::TokenKind::Comment | crate::tex_lexer::TokenKind::Verbatim)
+            && token.start <= caret
+            && caret < token.end
+    })
+}
+
+/// Select the bounded literal argument at a caret. A sole unfinished final
+/// argument at EOF is allowed for completion; earlier groups must balance.
+fn completion_argument(visible: &str, command_end: usize, required: usize, caret: usize) -> Option<std::ops::Range<usize>> {
+    let bytes = visible.as_bytes();
+    let limit = bytes.len().min(command_end.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let mut cursor = command_end;
+    if bytes.get(cursor) == Some(&b'*') {
+        cursor += 1;
+    }
+    let skip_space = |cursor: &mut usize| {
+        while *cursor < limit && bytes[*cursor].is_ascii_whitespace() {
+            *cursor += 1;
+        }
+    };
+    for _ in 0..2 {
+        skip_space(&mut cursor);
+        if bytes.get(cursor) != Some(&b'[') {
+            break;
+        }
+        cursor = literal_group(bytes, cursor, limit, b'[')?.end + 1;
+    }
+    for _ in 0..required {
+        skip_space(&mut cursor);
+        if cursor >= limit || bytes.get(cursor) != Some(&b'{') {
+            return None;
+        }
+        if let Some(range) = literal_group(bytes, cursor, limit, b'{') {
+            if (range.start..=range.end).contains(&caret) {
+                return Some(range);
+            }
+            cursor = range.end + 1;
+        } else if caret == bytes.len() && caret == limit && caret > cursor {
+            return Some(cursor + 1..caret);
+        } else {
+            return None;
+        }
+    }
+    None
+}
+
+/// A raw bounded supported invocation is only a reason to refuse a
+/// provider guess when the checked lexer did not establish literal evidence.
+/// It never supplies a key, location, or mutation authority.
+pub(crate) fn latex_raw_key_invocation(text: &str, caret: usize) -> bool {
+    let bytes = text.as_bytes();
+    let floor = caret.saturating_sub(MAX_LITERAL_ARGUMENT_BYTES);
+    let Some(tail) = bytes.get(floor..caret) else { return false };
+    for (relative, _) in tail.iter().enumerate().rev().filter(|(_, byte)| **byte == b'\\') {
+        let start = floor + relative + 1;
+        let end = bytes[start..caret].iter().take_while(|byte| byte.is_ascii_alphabetic()).count() + start;
+        let Some(name) = text.get(start..end) else { continue };
+        let reference = reference_form(name);
+        if !citation_command(name) && reference.is_none() && name != "label" {
+            continue;
+        }
+        let required = if matches!(reference, Some(ReferenceForm::Range)) { 2 } else { 1 };
+        if completion_argument(text, end, required, caret).is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Supported exact prefix immediately before the caret. Reuse the lexical
+/// visibility, wrapper scopes and command grammar used by source findings.
+pub(crate) fn latex_literal_completion_prefix(text: &str, caret: usize) -> Option<(LiteralNavKind, std::ops::Range<usize>)> {
+    use crate::tex_lexer::TokenKind;
+    if text.len() as u64 > pho_typeset_project::MAX_FILE_BYTES {
+        return None;
+    }
+    let after = text.get(caret..)?.chars().next();
+    if after.is_some_and(|ch| !matches!(ch, '}' | ',') && !ch.is_whitespace()) {
+        return None;
+    }
+    // Typical prose frames have no open literal argument near the caret.
+    // Avoid lexing them before the bounded candidate can possibly match.
+    let floor = caret.saturating_sub(MAX_LITERAL_ARGUMENT_BYTES);
+    let tail = text.as_bytes().get(floor..caret)?;
+    let open = tail.iter().rposition(|byte| *byte == b'{')?;
+    if tail[open + 1..].contains(&b'}') || !tail[..open].contains(&b'\\') {
+        return None;
+    }
+    let lexed = crate::tex_lexer::lex(text);
+    if lexed
+        .tokens
+        .iter()
+        .any(|token| matches!(token.kind, TokenKind::Comment | TokenKind::Verbatim | TokenKind::Math(_)) && token.start <= caret && caret < token.end)
+    {
+        return None;
+    }
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
+    let opaque: Vec<_> = lexed
+        .tokens
+        .iter()
+        .filter(|token| matches!(token.kind, TokenKind::Verbatim | TokenKind::Math(_)))
+        .map(|token| (token.start, token.end))
+        .collect();
+    let mut scopes: Vec<(std::ops::Range<usize>, i32)> = Vec::new();
+    let mut unsupported_until = 0;
+    for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command && token.start < caret) {
+        if token.start < unsupported_until {
+            continue;
+        }
+        while scopes.last().is_some_and(|(range, _)| token.start >= range.end) {
+            scopes.pop();
+        }
+        if token.depth != 0 && !scopes.last().is_some_and(|(range, depth)| *depth == token.depth && range.contains(&token.start)) {
+            continue;
+        }
+        let name = &text[token.start + 1..token.end];
+        if prose_wrapper(name) {
+            if let Some(mut arguments) = literal_arguments(&visible, token.end, 1) {
+                scopes.push((arguments.remove(0), token.depth + 1));
+            }
+            continue;
+        }
+        let citation = citation_command(name);
+        let reference = reference_form(name);
+        if !citation && reference.is_none() {
+            if let Some(end) = unsupported_option_end(&visible, name, token.end) {
+                unsupported_until = end;
+            }
+            continue;
+        }
+        if caret.saturating_sub(token.end) > MAX_LITERAL_ARGUMENT_BYTES {
+            continue;
+        }
+        let required = if matches!(reference, Some(ReferenceForm::Range)) { 2 } else { 1 };
+        let Some(argument) = completion_argument(&visible, token.end, required, caret) else { continue };
+        if opaque.iter().any(|&(start, end)| start < argument.end && end > argument.start) {
+            return None;
+        }
+        let raw = &visible[argument.clone()];
+        if raw.split(|ch: char| ch == ',' || ch.is_whitespace()).any(|key| !key.is_empty() && !literal_key(key)) {
+            return None;
+        }
+        let before = &visible[argument.start..caret];
+        let cut = before.char_indices().rev().find(|(_, ch)| *ch == ',' || ch.is_whitespace()).map_or(0, |(i, ch)| i + ch.len_utf8());
+        let prefix = argument.start + cut..caret;
+        if text.get(prefix.clone()) != visible.get(prefix.clone()) {
+            return None;
+        }
+        return Some((if citation { LiteralNavKind::Citation } else { LiteralNavKind::Label }, prefix));
+    }
+    None
 }
 
 /// Source location of one supported literal label definition. Unlike the
