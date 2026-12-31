@@ -963,6 +963,7 @@ pub struct PhoTypesetApp {
     bib_sort: u8,
     /// Citation counts per key in the open buffers, refreshed at most once a second.
     bib_usage: HashMap<String, u64>,
+    bib_usage_coverage: (bool, bool, bool),
     bib_usage_revision: Option<u64>,
     cite_open: bool,
     cite_query: String,
@@ -1248,6 +1249,7 @@ impl PhoTypesetApp {
             bib_search: String::new(),
             bib_sort: 0,
             bib_usage: HashMap::new(),
+            bib_usage_coverage: (false, false, false),
             bib_usage_revision: None,
             cite_open: false,
             cite_query: String::new(),

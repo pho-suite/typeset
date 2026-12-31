@@ -732,7 +732,9 @@
 	Use regular expression	Dùng biểu thức chính quy
 	$1 refers to captured groups.	$1 tham chiếu nhóm đã bắt.
 	{count} cites	{count} trích dẫn
-	Citations in the project	Trích dẫn trong dự án
+	Observed literal citations in project sources, not proof of use or non-use	Trích dẫn tường minh tìm thấy trong nguồn dự án, không chứng minh đã dùng hay chưa dùng
+	LaTeX nocite wildcard observed; literal counts do not represent all included references.	Tìm thấy nocite wildcard của LaTeX; số đếm tường minh không thể hiện mọi tài liệu được đưa vào.
+	Some citation expressions or source files could not be scanned; counts may be incomplete.	Không quét được một số biểu thức trích dẫn hoặc tệp nguồn; số đếm có thể chưa đầy đủ.
 	Most cited	Được trích nhiều nhất
 	Compile with retex (experimental)	Biên dịch bằng retex (thử nghiệm)
 	Insert row below	Chèn hàng bên dưới

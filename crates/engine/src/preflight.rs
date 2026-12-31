@@ -225,6 +225,24 @@ fn literal_key(key: &str) -> bool {
 
 /// Findings in `text`; membership against the bibliography/labels/files is the caller's.
 pub fn findings(text: &str) -> Vec<Finding> {
+    findings_with_citation_coverage(text).0
+}
+
+/// Source observations only; custom macros and conditional execution remain unknown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CitationCoverage {
+    pub(crate) wildcard: bool,
+    pub(crate) unsupported: bool,
+}
+
+impl CitationCoverage {
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.wildcard |= other.wildcard;
+        self.unsupported |= other.unsupported;
+    }
+}
+
+pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, CitationCoverage) {
     use crate::tex_lexer::TokenKind;
     let lexed = crate::tex_lexer::lex(text);
     let visible = crate::tex_lexer::visible_text(text, &lexed);
@@ -240,6 +258,7 @@ pub fn findings(text: &str) -> Vec<Finding> {
     let has_opaque = |range: &std::ops::Range<usize>| {
         opaque.get(opaque.partition_point(|&(_, end)| end <= range.start)).is_some_and(|&(start, _)| start < range.end)
     };
+    let mut coverage = CitationCoverage::default();
     let mut found = Vec::new();
     let mut prose_scopes: Vec<(std::ops::Range<usize>, i32)> = Vec::new();
     let mut unsupported_until = 0;
@@ -269,10 +288,14 @@ pub fn findings(text: &str) -> Vec<Finding> {
             continue;
         }
         let required = if matches!(reference, Some(ReferenceForm::Range)) { 2 } else { 1 };
-        let Some(arguments) = literal_arguments(&visible, token.end, required) else { continue };
+        let Some(arguments) = literal_arguments(&visible, token.end, required) else {
+            coverage.unsupported |= citation;
+            continue;
+        };
         // A masked math/verbatim expression is not evidence for a literal
         // key, even if its remaining visible bytes happen to form one.
         if arguments.iter().any(has_opaque) {
+            coverage.unsupported |= citation;
             continue;
         }
         let mut entries = Vec::new();
@@ -294,10 +317,12 @@ pub fn findings(text: &str) -> Vec<Finding> {
         // containing an empty entry is also incomplete evidence, except normal
         // surrounding whitespace handled by `keys`.
         if entries.is_empty() || entries.iter().any(|(_, key)| !literal_key(key)) {
+            coverage.unsupported |= citation;
             continue;
         }
         for (offset, key) in entries {
             if name == "nocite" && key == "*" {
+                coverage.wildcard = true;
                 continue;
             }
             let line = line_of(offset);
@@ -329,7 +354,7 @@ pub fn findings(text: &str) -> Vec<Finding> {
         offset += line.len();
     }
     found.sort_by_key(|(position, _)| *position);
-    found.into_iter().map(|(_, finding)| finding).collect()
+    (found.into_iter().map(|(_, finding)| finding).collect(), coverage)
 }
 
 /// Source location of one supported literal label definition. Unlike the

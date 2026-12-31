@@ -74,6 +74,10 @@ commands and unsupported macro bodies do not supply literal citation keys. Argum
 bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complete TeX parser,
 or proof of submission readiness. Figure scanning and the separate citation
 rename preview/write scope remain unchanged.
+Bibliography usage counts scan only TeX/Typst sources, never open bibliography metadata.
+The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
+literal citation expressions or unreadable source files; literal counts remain evidence only,
+not a proof that any particular entry is used or unused by the compiled document.
 Submission Check also tracks supported literal label definitions separately for LaTeX and
 Typst; comments/verbatim/raw text and Typst code label values do not establish a label,
 while supported LaTeX display/environment labels remain eligible. Every repeated literal definition is an

@@ -4814,6 +4814,29 @@ fn bibliography_usage_follows_each_buffer_revision() {
 }
 
 #[test]
+fn bibliography_usage_exposes_latex_wildcard_and_incomplete_caveats_in_existing_panel() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("references.bib"), "@book{a, title={Alpha}}\n").unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\cite{a}\n\\nocite{*}\n\\cite{\\dynamic}\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let ctx = host_context();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| app.show_bibliography(ui));
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.unwrap();
+        let labels: Vec<_> = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect();
+        assert!(labels.contains(&i18n::t("LaTeX nocite wildcard observed; literal counts do not represent all included references.")), "{labels:?}");
+        assert!(labels.contains(&i18n::t("Some citation expressions or source files could not be scanned; counts may be incomplete.")), "{labels:?}");
+        assert_eq!(app.bib_usage.get("a"), Some(&1));
+        assert_eq!(app.bib_usage_coverage, (true, true, false));
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn fp5a_reference_labels_and_passive_routes_at_compact_width() {
     use egui::accesskit::{Action, ActionRequest, NodeId, TreeId, TreeUpdate};
     use std::{collections::BTreeMap, fs};

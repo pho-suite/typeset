@@ -74,6 +74,10 @@ lệnh cấu hình và thân macro không được hỗ trợ không cung cấp 
 Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
 đầy đủ hay chứng nhận bài nộp. Quét hình và phạm vi preview/ghi khi đổi
 khóa citation riêng vẫn giữ nguyên.
+Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung metadata .bib đang mở.
+Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
+không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh
+mục cụ thể đã dùng hay chưa dùng trong bản biên dịch.
 Kiểm tra bài nộp cũng báo mọi vị trí khóa trích dẫn trùng trong các tệp thư mục tài liệu
 tham khảo được quét, kể cả bộ đệm chưa lưu, với đường dẫn tương đối và dòng bắt đầu mục.
 Đây là cảnh báo nguồn, không khẳng định các thư mục tham khảo thay thế được nạp cùng lúc;

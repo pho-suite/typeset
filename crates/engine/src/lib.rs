@@ -280,7 +280,7 @@ impl Drop for BuildJob {
 
 type CitationCounts = std::collections::BTreeMap<String, u64>;
 /// One unopened file's citation counts, with the mtime/length they were read at.
-type BibUsageFile = (Option<std::time::SystemTime>, u64, CitationCounts);
+type BibUsageFile = (Option<std::time::SystemTime>, u64, CitationCounts, preflight::CitationCoverage);
 
 /// A build the scheduler can run: the external toolchain's plan or the retex worker's.
 enum BuildRun {
@@ -4518,9 +4518,15 @@ impl Session {
             "bib.usage" => {
                 let mut counts: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
                 let mut counted: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+                let mut latex_coverage = preflight::CitationCoverage::default();
+                let mut unreadable_sources = 0usize;
                 for document in &self.documents {
+                    let kind = FileKind::from_path(&document.path);
+                    if !matches!(kind, FileKind::Tex | FileKind::Typst) {
+                        continue;
+                    }
                     counted.insert(document.path.clone());
-                    add_citations(&mut counts, &document.text, FileKind::from_path(&document.path));
+                    latex_coverage.merge(add_citations(&mut counts, &document.text, kind));
                 }
                 let files: Vec<(PathBuf, FileKind)> = self
                     .project
@@ -4537,23 +4543,29 @@ impl Session {
                 for (path, kind) in files {
                     let metadata = fs::metadata(&path).ok();
                     let key = (metadata.as_ref().and_then(|metadata| metadata.modified().ok()), metadata.as_ref().map_or(0, fs::Metadata::len));
-                    if let Some((mtime, len, cached)) = self.bib_usage_files.get(&path)
+                    if let Some((mtime, len, cached, coverage)) = self.bib_usage_files.get(&path)
                         && (*mtime, *len) == key
                     {
                         for (citation, count) in cached {
                             *counts.entry(citation.clone()).or_default() += count;
                         }
+                        latex_coverage.merge(*coverage);
                         continue;
                     }
-                    let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else { continue };
+                    let Some(text) = self.project.as_ref().and_then(|project| project.read_text(&path).ok()) else {
+                        unreadable_sources += 1;
+                        continue;
+                    };
                     let mut file_counts = std::collections::BTreeMap::new();
-                    add_citations(&mut file_counts, &text, kind);
+                    let coverage = add_citations(&mut file_counts, &text, kind);
+                    latex_coverage.merge(coverage);
                     for (citation, count) in &file_counts {
                         *counts.entry(citation.clone()).or_default() += count;
                     }
-                    self.bib_usage_files.insert(path, (key.0, key.1, file_counts));
+                    self.bib_usage_files.insert(path, (key.0, key.1, file_counts, coverage));
                 }
-                Ok(json!({ "counts": counts }))
+                Ok(json!({ "counts": counts, "latex_wildcard": latex_coverage.wildcard,
+                    "latex_unsupported": latex_coverage.unsupported, "unreadable_sources": unreadable_sources }))
             }
             "recovery.status" => Ok(json!({ "pending": self.pending_recovery_count() })),
             "recovery.restore" => {
@@ -5300,7 +5312,7 @@ fn latex_image_exists(root: &Path, path: &str) -> bool {
             && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"].iter().any(|extension| target.with_extension(extension).is_file()))
 }
 
-fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) {
+fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) -> preflight::CitationCoverage {
     if matches!(kind, FileKind::Typst) {
         for key in preflight::typst_citations(text) {
             *counts.entry(key).or_default() += 1;
@@ -5312,13 +5324,18 @@ fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &st
                 *counts.entry(usage.key).or_default() += 1;
             }
         }
-        return;
+        return preflight::CitationCoverage::default();
     }
-    for finding in preflight::findings(text) {
+    if kind != FileKind::Tex {
+        return preflight::CitationCoverage::default();
+    }
+    let (findings, coverage) = preflight::findings_with_citation_coverage(text);
+    for finding in findings {
         if let preflight::Finding::Citation { key, .. } = finding {
             *counts.entry(key).or_default() += 1;
         }
     }
+    coverage
 }
 
 /// Stable identity for a replace preview: query, options and every open buffer's text.
@@ -8069,6 +8086,41 @@ mod tests {
         assert_eq!(counts["a"], 2);
         assert_eq!(counts["dd"], 1);
         assert!(counts.get("c").is_none());
+    }
+
+    #[test]
+    fn bib_usage_reports_latex_coverage_and_never_scans_open_bib_metadata() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let extra = root.path().join("extra.tex");
+        let bib = root.path().join("refs.bib");
+        fs::write(&main, "\\cite{actual}\n% \\nocite{*}\n\\verb|\\cite{hidden}|\n").unwrap();
+        fs::write(&extra, "\\nocite{*}\n\\cite{\\dynamic}\n").unwrap();
+        let metadata = "@misc{actual, title={Example \\cite{fake}}}\n";
+        fs::write(&bib, metadata).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&bib).unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["counts"], json!({"actual":1}));
+        assert_eq!(result["latex_wildcard"], true);
+        assert_eq!(result["latex_unsupported"], true);
+        assert_eq!(result["unreadable_sources"], 0);
+        // Unopened-file cache must retain the same coverage flags.
+        assert_eq!(session.execute("bib.usage", &json!({})).unwrap(), result);
+        fs::write(&extra, "% \\nocite{*}\n").unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["latex_wildcard"], false);
+        assert_eq!(result["latex_unsupported"], false);
+        assert_eq!(result["counts"], json!({"actual":1}));
+        session.open_file(&extra).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\nocite{known,*}\n"})).unwrap();
+        let result = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(result["counts"], json!({"actual":1,"known":1}));
+        assert_eq!(result["latex_wildcard"], true);
+        assert_eq!(result["latex_unsupported"], false);
+        assert_eq!(fs::read_to_string(bib).unwrap(), metadata);
+        assert_eq!(fs::read_to_string(extra).unwrap(), "% \\nocite{*}\n");
     }
 
     #[test]
