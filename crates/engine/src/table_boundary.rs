@@ -343,6 +343,7 @@ impl Session {
         // A source/session invalidation also retires any unconsumed positive
         // Save notification, even if the numeric revision could wrap.
         self.verified_save_event = None;
+        self.citation_rename_grant = None;
         self.caption_grant = None;
         self.formula_grant = None;
         self.asset_modal = None;

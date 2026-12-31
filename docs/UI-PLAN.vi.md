@@ -877,6 +877,12 @@ và snapshot `snapshot_line_editor_matches_text_edit` xác nhận ảnh giống 
 hoặc `TYPESETCRAFT_TEXT_EDIT=1` quay lại TextEdit. 50k/100k vẫn vượt 4 ms nhưng line editor
 nhanh hơn khoảng 2,5–3 lần và không còn regression 5k.
 
+**TC11 đổi khóa có kiểm tra (2026-12-31, thay thế phạm vi lịch sử bên dưới):** Yêu cầu dự án chỉ có LaTeX, sửa khóa
+LaTeX tường minh hỗ trợ và đúng một định nghĩa bibliography duy nhất đã phân tích; kiểm tra chính xác
+văn bản đĩa/buffer có giới hạn, không sửa metadata hoặc macro không hỗ trợ. Preview cấp token
+dùng một lần; apply bắt buộc token, từ chối nguồn/dự án đã thay đổi trước khi mở tab, chỉ sửa
+buffer và Undo nguyên tử. Confirmation/Cancel gắn với token. MCP phải preview và truyền token trả về.
+
 **TC11 rename v1 (2026-12-11):** panel Bibliography có Rename… cho từng key; engine
 `bib.rename.preview/apply` chỉ đổi token trong lệnh cite của **buffer đang mở** (bỏ comment,
 giữ `\ref` và text khác), chặn key mới trùng hoặc chứa space/comma/brace, preview trước và

@@ -8,6 +8,11 @@ impl PhoTypesetApp {
     pub(crate) fn confirm(&mut self, ctx: &egui::Context, confirmation: Confirmation) {
         // A confirmation replaces whatever dialog is open, so keep the wizard's live edits.
         self.preserve_new_project_state();
+        if self.pending.as_ref().is_some_and(|pending| matches!(pending.confirmation, Confirmation::RenameCitation { .. }))
+            && !matches!(confirmation, Confirmation::RenameCitation { .. })
+        {
+            self.session.discard_citation_rename_preview();
+        }
         if matches!(confirmation, Confirmation::RecoverDrafts) {
             if self.recovery_tabs.is_empty() {
                 self.recovery_tabs = self
@@ -129,7 +134,7 @@ impl PhoTypesetApp {
                 None,
                 i18n::t("Build anyway"),
             ),
-            Confirmation::RenameCitation { from, to, files, total } => (
+            Confirmation::RenameCitation { from, to, files, total, .. } => (
                 i18n::t("Rename citation key"),
                 i18n::tf(
                     "Rename {from} to {to} in {count} place(s)? Open files become unsaved; disk files change only when you save. Files: {files}",
@@ -306,6 +311,22 @@ impl PhoTypesetApp {
         }
     }
 
+    fn notify_citation_rename_error(&mut self, error: pho_typeset_engine::EngineError) {
+        let message = match error {
+            pho_typeset_engine::EngineError::CitationRenameStale => {
+                i18n::t("The citation rename preview is no longer current. Preview it again.").to_owned()
+            }
+            pho_typeset_engine::EngineError::CitationRenameMixed => {
+                i18n::t("Checked citation rename requires a LaTeX-only project; Typst sources are present.").to_owned()
+            }
+            pho_typeset_engine::EngineError::CitationRenameMissingDefinition => {
+                i18n::t("The source citation key must have one unique bibliography definition.").to_owned()
+            }
+            error => error.to_string(),
+        };
+        self.notify_error(message);
+    }
+
     fn preview_rename_citation(&mut self, ctx: &egui::Context, from: &str, to: &str) {
         match self.session.execute("bib.rename.preview", &serde_json::json!({ "from": from, "to": to })) {
             Ok(value) => {
@@ -317,9 +338,13 @@ impl PhoTypesetApp {
                     .collect::<Vec<_>>()
                     .join(", ");
                 let total = value["total"].as_u64().unwrap_or(0) as usize;
-                self.confirm(ctx, Confirmation::RenameCitation { from: from.to_owned(), to: to.to_owned(), files, total });
+                let Some(token) = value["token"].as_str() else {
+                    self.notify_error(i18n::t("The citation rename preview is no longer current. Preview it again."));
+                    return;
+                };
+                self.confirm(ctx, Confirmation::RenameCitation { from: from.to_owned(), to: to.to_owned(), files, total, token: token.to_owned() });
             }
-            Err(error) => self.notify_error(error.to_string()),
+            Err(error) => self.notify_citation_rename_error(error),
         }
     }
 
@@ -330,6 +355,9 @@ impl PhoTypesetApp {
         if choice == dialogs::ConfirmChoice::Cancel {
             self.main_reset_pending = None;
             self.pending_project_close = None;
+            if matches!(pending.confirmation, Confirmation::RenameCitation { .. }) {
+                self.session.discard_citation_rename_preview();
+            }
             if matches!(pending.confirmation, Confirmation::RecoverDrafts) {
                 // "Later": disk text stays, so the saved workspace caret now applies to it.
                 self.workspace_restore_pending = false;
@@ -389,9 +417,9 @@ impl PhoTypesetApp {
                 // The prompt is answered even if the command failed; persistence must resume.
                 self.finish_workspace_recovery();
             }
-            Confirmation::RenameCitation { from, to, .. } => {
+            Confirmation::RenameCitation { from, to, token, .. } => {
                 if choice == dialogs::ConfirmChoice::Continue {
-                    match self.session.execute("bib.rename.apply", &serde_json::json!({ "from": from, "to": to })) {
+                    match self.session.execute("bib.rename.apply", &serde_json::json!({ "from": from, "to": to, "token": token })) {
                         Ok(value) => {
                             // The buffer text changed outside the editor: its old undo must not
                             // bring back the previous key together with later edits.
@@ -406,8 +434,10 @@ impl PhoTypesetApp {
                             }
                             self.notify(i18n::tf("Renamed in {count} place(s)", &[("count", &value["total"].to_string())]));
                         }
-                        Err(error) => self.notify_error(error.to_string()),
+                        Err(error) => self.notify_citation_rename_error(error),
                     }
+                } else {
+                    self.session.discard_citation_rename_preview();
                 }
             }
             Confirmation::ReviewReconcile { root, comment, accepted } => {

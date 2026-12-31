@@ -2975,7 +2975,8 @@ impl AppDialog {
                 }
             }
             AppDialog::RenameCitation { from, to, focus } => {
-                ui.label(tf("Rename {key} in open files and the bibliography entry.", &[("key", from)]));
+                ui.label(tf("Rename {key} in supported literal LaTeX citations and its unique bibliography definition.", &[("key", from)]));
+                ui.label(t("Requires a LaTeX-only project; unsupported macro arguments are not changed."));
                 ui.label(t("New citation key"));
                 crate::components::field(
                     ui,
@@ -2984,16 +2985,17 @@ impl AppDialog {
                     crate::components::FieldOptions { focus: std::mem::take(focus), mono: true, ..Default::default() },
                 );
                 let trimmed = to.trim();
-                let valid = !trimmed.is_empty()
-                    && trimmed != from
-                    && !trimmed.chars().any(|ch| ch.is_whitespace() || matches!(ch, ',' | '{' | '}' | '%' | '#'));
+                let valid = trimmed != from && pho_typeset_engine::Session::citation_rename_key_valid(trimmed);
                 if !trimmed.is_empty() && !valid {
                     let response = ui.label(
-                        egui::RichText::new(t("Use letters, digits, ':', '-', '_' or '.' only, and a new name.")).color(crate::theme::error(ui)),
+                        egui::RichText::new(t(
+                            "Use a different literal citation key without spaces, commas, TeX command characters or wildcard syntax.",
+                        ))
+                        .color(crate::theme::error(ui)),
                     );
                     ui.ctx().accesskit_node_builder(response.id, |node| node.set_live(egui::accesskit::Live::Polite));
                 }
-                ui.label(egui::RichText::new(t("Only open files change now; saving writes them.")).small().weak());
+                ui.label(egui::RichText::new(t("Matching checked files open as unsaved buffers; disk changes only on Save.")).small().weak());
                 let (cancel, rename) = crate::components::dialog_footer(ui, t("Cancel"), t("Rename"), crate::components::Confirm::Primary, valid);
                 if cancel.clicked() {
                     cancelled = true;

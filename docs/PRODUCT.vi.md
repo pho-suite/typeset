@@ -72,7 +72,7 @@ tham chiếu phạm vi đơn giản, và lồng trực tiếp trong các lệnh 
 dòng của từng khóa; comment, ký hiệu escape, math/verbatim ẩn, wildcard `\nocite{*}`,
 lệnh cấu hình và thân macro không được hỗ trợ không cung cấp khóa citation tường minh.
 Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
-đầy đủ hay chứng nhận bài nộp. Phạm vi preview/ghi khi đổi khóa citation riêng vẫn giữ nguyên.
+đầy đủ hay chứng nhận bài nộp. Đổi khóa citation yêu cầu dự án chỉ có LaTeX (từ chối nguồn Typst và thiếu/trùng định nghĩa bibliography) và dùng đúng vị trí khóa LaTeX tường minh hỗ trợ (không sửa macro/Typst/metadata .bib). Giới hạn 512 đường dẫn nguồn và tổng văn bản đĩa/bộ đệm đã kiểm tra và đầu ra thay đổi đều 64 MiB (kiểm tra giới hạn từng tệp trước mở rộng); lỗi đọc, xung đột, cùng định danh tệp, bản nháp khôi phục chưa xử lý hoặc bibliography không hợp lệ/trùng sẽ từ chối. Xem trước cấp token dùng một lần gắn với nội dung và dự án; apply phải truyền token, kiểm tra lại định danh tệp và dữ liệu trước khi mở tab, chỉ sửa buffer và Undo nguyên tử. API/MCP bắt buộc preview rồi truyền token vào apply.
 Lệnh includegraphics tường minh của LaTeX (hỗ trợ dấu sao, đối số nhiều dòng) báo
 cảnh báo ở dòng tên tệp, chỉ dựa vào tệp dự án đã quét tương đối với thư mục gốc
 và các đuôi ảnh phổ biến. Đường dẫn ra ngoài gốc bị báo mà không dò máy chủ; tên

@@ -773,7 +773,7 @@ enum Confirmation {
     BuildTrust { save: bool },
     RetexConfinement { confinement: String, save: bool },
     ExportStalePdf { generation: u64 },
-    RenameCitation { from: String, to: String, files: String, total: usize },
+    RenameCitation { from: String, to: String, files: String, total: usize, token: String },
     GitFetch,
     GitPush,
     GitDeleteRemoteBranch { remote: String, branch: String },

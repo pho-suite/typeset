@@ -1670,6 +1670,75 @@ fn citation_rename_previews_then_requires_confirmation() {
 }
 
 #[test]
+fn citation_rename_confirmation_rejects_stale_source_and_revokes_cancelled_token() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\cite{old}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@misc{old,title={Old}}\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = host_context();
+    let begin = |app: &mut PhoTypesetApp| {
+        app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameCitation("old".into(), "newkey".into())), None);
+    };
+    begin(&mut app);
+    assert!(matches!(app.pending.as_ref().map(|pending| &pending.confirmation), Some(Confirmation::RenameCitation { .. })));
+    app.session.execute("file.insert", &serde_json::json!({"offset":0,"text":"% Changed\n"})).unwrap();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Confirmation(dialogs::ConfirmChoice::Continue)), None);
+    assert_eq!(app.session.active_document().unwrap().text, format!("% Changed\n{source}"));
+    assert_eq!(app.session.documents().len(), 1);
+    assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("The citation rename preview is no longer current. Preview it again."));
+    begin(&mut app);
+    let Some(Confirmation::RenameCitation { token, .. }) = app.pending.as_ref().map(|pending| &pending.confirmation) else {
+        panic!("rename confirmation")
+    };
+    let token = token.clone();
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Confirmation(dialogs::ConfirmChoice::Cancel)), None);
+    assert!(app.session.execute("bib.rename.apply", &serde_json::json!({"from":"old","to":"newkey","token":token})).is_err());
+    assert_eq!(app.session.active_document().unwrap().text, format!("% Changed\n{source}"));
+    assert_eq!(std::fs::read_to_string(main).unwrap(), source);
+}
+
+#[test]
+fn citation_rename_native_preview_localizes_mixed_and_missing_definition_refusal() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let typst = root.path().join("notes.typ");
+    let bib = root.path().join("refs.bib");
+    let tex = "\\cite{old}\n";
+    let bib_text = "@misc{old,title={Old}}\n";
+    std::fs::write(&main, tex).unwrap();
+    std::fs::write(&bib, bib_text).unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        std::fs::write(&typst, "@old\n").unwrap();
+        let mut app = PhoTypesetApp::empty();
+        let ctx = host_context();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let begin = |app: &mut PhoTypesetApp| {
+            app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::RenameCitation("old".into(), "newkey".into())), None)
+        };
+        begin(&mut app);
+        assert!(app.pending.is_none());
+        assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("Checked citation rename requires a LaTeX-only project; Typst sources are present."));
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), bib_text);
+        assert_eq!(std::fs::read_to_string(&typst).unwrap(), "@old\n");
+        std::fs::remove_file(&typst).unwrap();
+        std::fs::write(&bib, "@misc{other,title={Other}}").unwrap();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        begin(&mut app);
+        assert!(app.pending.is_none());
+        assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("The source citation key must have one unique bibliography definition."));
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), tex);
+        std::fs::write(&bib, bib_text).unwrap();
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_lists_localized_literal_label_advisories_at_source_lines() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");

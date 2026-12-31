@@ -720,8 +720,9 @@
 	The install stopped unexpectedly.	Việc cài dừng bất ngờ.
 	Rename citation key	Đổi khóa trích dẫn
 	New citation key	Khóa trích dẫn mới
-	Rename {key} in open files and the bibliography entry.	Đổi {key} trong các tệp đang mở và mục bibliography.
-	Use letters, digits, ':', '-', '_' or '.' only, and a new name.	Chỉ dùng chữ, số, ':', '-', '_' hoặc '.' và phải là tên mới.
+	Rename {key} in supported literal LaTeX citations and its unique bibliography definition.	Đổi {key} trong các trích dẫn LaTeX tường minh được hỗ trợ và định nghĩa bibliography duy nhất.
+	Requires a LaTeX-only project; unsupported macro arguments are not changed.	Yêu cầu dự án chỉ có LaTeX; không thay đổi đối số macro không được hỗ trợ.
+	Use a different literal citation key without spaces, commas, TeX command characters or wildcard syntax.	Dùng khóa trích dẫn tường minh khác, không có khoảng trắng, dấu phẩy, ký tự lệnh TeX hay wildcard.
 	Only open files change now; saving writes them.	Chỉ các tệp đang mở thay đổi; lưu mới ghi ra đĩa.
 	Renamed in {count} place(s)	Đã đổi tại {count} vị trí
 	Rename {from} to {to} in {count} place(s)? Open files become unsaved; disk files change only when you save. Files: {files}	Đổi {from} thành {to} tại {count} vị trí? Các tệp đang mở sẽ thành chưa lưu; tệp trên đĩa chỉ đổi khi bạn lưu. Tệp: {files}
@@ -1546,3 +1547,7 @@
 	PDF publication could not be verified. Compile again.	Không thể xác minh việc xuất bản PDF. Hãy biên dịch lại.
 	Previous PDF checks are stale. Compile again and reopen Submission check.	Các kiểm tra PDF trước đó đã cũ. Hãy biên dịch lại và mở lại Kiểm tra nộp bài.
 	PDF publication could not be verified. Showing the previous PDF preview; compile again.	Không thể xác minh việc xuất bản PDF. Đang hiển thị bản xem trước trước đó; hãy biên dịch lại.
+	The citation rename preview is no longer current. Preview it again.	Bản xem trước đổi khóa trích dẫn không còn hiện hành. Hãy xem trước lại.
+	Checked citation rename requires a LaTeX-only project; Typst sources are present.	Đổi khóa trích dẫn có kiểm tra yêu cầu dự án chỉ dùng LaTeX; phát hiện nguồn Typst.
+	The source citation key must have one unique bibliography definition.	Khóa trích dẫn nguồn phải có đúng một định nghĩa bibliography duy nhất.
+	Matching checked files open as unsaved buffers; disk changes only on Save.	Các tệp đã kiểm tra khớp sẽ mở thành bộ đệm chưa lưu; chỉ ghi đĩa khi Lưu.
