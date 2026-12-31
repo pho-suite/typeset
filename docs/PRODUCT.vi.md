@@ -66,6 +66,15 @@ Bổ sung đã merge: Regex Find có giới hạn; Copy project từ source đã
 | Khác | Đếm từ; panel Góp ý bên cạnh nguồn (tệp này/toàn dự án, đã/chưa xử lý, đoạn trích và diff, đi tới nguồn có kiểm tra, Chấp nhận/Từ chối cục bộ với Lưu rõ ràng và Undo theo giao dịch); hộp thoại Bình luận hiện có (reply, suggestion, export/import); chế độ đề xuất từ vùng chọn hoặc kết quả AI với diff trực tiếp và Chấp nhận/Bỏ; Git cục bộ (status/diff/commit/branch/fetch/push/xoá remote branch có xác nhận); xem trạng thái/check PR/MR GitHub/GitLab (chỉ đọc) qua CLI `gh`/`glab` đã cài sau khi hiện lệnh; MCP server stdio; thư viện template; cài đặt (Editor, Compiler, Appearance, Spelling, AI), sáng/tối, tiếng Anh + tiếng Việt | Một số chuỗi phụ hiếm chưa dịch sẽ hiện tiếng Anh |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` dùng chung engine; Ctrl+C dừng build cùng tiến trình TeX (mã 130), `--timeout SECONDS` (mã 124) | retex thử nghiệm Unix-only |
 
+Kiểm tra citation/ref trước nộp bài và đếm citation nhận các lệnh LaTeX,
+natbib/biblatex/cleveref có khóa tường minh được hỗ trợ: danh sách nhiều dòng, hai đầu
+tham chiếu phạm vi đơn giản, và lồng trực tiếp trong các lệnh văn bản đã biết. Báo đúng
+dòng của từng khóa; comment, ký hiệu escape, math/verbatim ẩn, wildcard `\nocite{*}`,
+lệnh cấu hình và thân macro không được hỗ trợ không cung cấp khóa citation tường minh.
+Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
+đầy đủ hay chứng nhận bài nộp. Quét hình, kiểm tra Typst và phạm vi preview/ghi khi đổi
+khóa citation riêng vẫn giữ nguyên.
+
 ## 4. Chưa có (có thể làm sau)
 
 - Matrix đầy đủ tính đúng đắn và thời gian tài liệu 100/200/300 trang, capture FAC0 mới thực tế và hiển thị native **NOT_RUN**. Giữ biên dịch ngoài sạch; chưa có cache incremental runtime đã xác minh, backend chạy lâu dài mới hay preview chỉ trang hiện tại.

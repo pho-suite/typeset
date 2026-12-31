@@ -8193,6 +8193,36 @@ mod tests {
     }
 
     #[test]
+    fn submission_preflight_checks_literal_multiline_and_nested_live_keys_without_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = "\\documentclass{article}\n\\nocite{*}\n\\citestyle{authoryear}\n\\cref{sec:a,sec:b}\n\\Cref{sec:missing}\n\\citep[see][p.~2]{known,\n missing}\n\\caption{A \\cite{nested-missing}.}\n\\newcommand{\\demo}{\\cite{macro-body}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(root.path().join("refs.bib"), "@article{known,title={Known}}\n").unwrap();
+        fs::write(root.path().join("sections.tex"), "\\label{sec:a}\\label{sec:b}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"\\autocite{live-missing}\n"})).unwrap();
+        assert!(session.active_document().unwrap().dirty);
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("citation" | "reference")))
+            .map(|issue| (issue["kind"].as_str().unwrap(), issue["key"].as_str().unwrap(), issue["line"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(
+            observed,
+            vec![("reference", "sec:missing", 5), ("citation", "missing", 7), ("citation", "nested-missing", 8), ("citation", "live-missing", 10),]
+        );
+        let usage = session.execute("bib.usage", &json!({})).unwrap();
+        assert_eq!(usage["counts"], json!({"known":1,"missing":1,"nested-missing":1,"live-missing":1}));
+        assert_eq!(fs::read_to_string(main).unwrap(), source);
+        assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
     fn preflight_detects_typst_references_and_accepts_extensionless_latex_images() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("main.typ"), "= Introduction <known>\nSee @known and @paper\n// @commented\nSee @missing\n").unwrap();

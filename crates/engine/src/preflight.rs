@@ -12,40 +12,324 @@ pub enum Finding {
     Image { line: u32, path: String },
 }
 
-const REFERENCE_COMMANDS: [&str; 5] = ["ref", "eqref", "autoref", "pageref", "cref"];
+const MAX_LITERAL_ARGUMENT_BYTES: usize = 16 * 1024;
+const MAX_LITERAL_GROUP_DEPTH: usize = 32;
+
+#[derive(Clone, Copy)]
+enum ReferenceForm {
+    Single,
+    List,
+    Range,
+}
+
+fn reference_form(name: &str) -> Option<ReferenceForm> {
+    match name {
+        "ref" | "eqref" | "autoref" | "autopageref" | "pageref" | "nameref" | "Nameref" | "vref" | "Vref" => Some(ReferenceForm::Single),
+        "cref" | "Cref" | "labelcref" | "cpageref" | "Cpageref" | "labelcpageref" => Some(ReferenceForm::List),
+        "crefrange" | "Crefrange" | "cpagerefrange" | "Cpagerefrange" => Some(ReferenceForm::Range),
+        _ => None,
+    }
+}
+
+/// Common literal-key commands from LaTeX, natbib and biblatex. Configuration
+/// commands (e.g. citestyle), custom commands, and multicite grammars are not inferred.
+fn citation_command(name: &str) -> bool {
+    matches!(
+        name,
+        "cite"
+            | "Cite"
+            | "nocite"
+            | "citet"
+            | "Citet"
+            | "citep"
+            | "Citep"
+            | "citealt"
+            | "Citealt"
+            | "citealp"
+            | "Citealp"
+            | "citeauthor"
+            | "Citeauthor"
+            | "citeyear"
+            | "citeyearpar"
+            | "citenum"
+            | "citetalias"
+            | "citepalias"
+            | "citetitle"
+            | "citedate"
+            | "citeurl"
+            | "parencite"
+            | "Parencite"
+            | "textcite"
+            | "Textcite"
+            | "autocite"
+            | "Autocite"
+            | "footcite"
+            | "Footcite"
+            | "footcitetext"
+            | "Footcitetext"
+            | "smartcite"
+            | "Smartcite"
+            | "supercite"
+            | "fullcite"
+            | "footfullcite"
+            | "notecite"
+            | "Notecite"
+            | "pnotecite"
+            | "Pnotecite"
+            | "fnotecite"
+    )
+}
+
+/// Only these ordinary prose wrappers grant a direct nested command a scan.
+/// Unknown or definition bodies are not recursively interpreted.
+fn prose_wrapper(name: &str) -> bool {
+    matches!(
+        name,
+        "caption"
+            | "footnote"
+            | "footnotetext"
+            | "section"
+            | "subsection"
+            | "subsubsection"
+            | "paragraph"
+            | "subparagraph"
+            | "emph"
+            | "textbf"
+            | "textit"
+            | "textrm"
+            | "textsf"
+            | "texttt"
+            | "textnormal"
+            | "underline"
+            | "title"
+            | "author"
+            | "thanks"
+            | "citetext"
+    )
+}
+
+/// Scan a balanced group without interpreting its contents. An optional
+/// bracket group may contain braced text (and delimiters escaped with \).
+/// Both work and nesting are bounded at each command.
+fn literal_group(bytes: &[u8], start: usize, limit: usize, opening: u8) -> Option<std::ops::Range<usize>> {
+    if start >= limit || bytes.get(start) != Some(&opening) {
+        return None;
+    }
+    let mut braces = usize::from(opening == b'{');
+    let mut brackets = usize::from(opening == b'[');
+    let mut cursor = start + 1;
+    while cursor < limit {
+        match bytes[cursor] {
+            b'\\' => {
+                cursor = (cursor + 2).min(limit);
+                continue;
+            }
+            b'{' => braces += 1,
+            b'}' if braces > 0 => {
+                braces -= 1;
+                if braces == 0 && brackets == 0 {
+                    return Some(start + 1..cursor);
+                }
+            }
+            b'}' => return None,
+            b'[' if braces == 0 => brackets += 1,
+            b']' if braces == 0 => {
+                brackets -= 1;
+                if brackets == 0 {
+                    return Some(start + 1..cursor);
+                }
+            }
+            _ => {}
+        }
+        if braces + brackets > MAX_LITERAL_GROUP_DEPTH {
+            return None;
+        }
+        cursor += 1;
+    }
+    None
+}
+
+/// The supported grammar is an optional star, up to two optional groups,
+/// then one or two literal braced arguments. Comments are already masked
+/// without changing offsets. Do not walk unbounded whitespace or malformed
+/// arguments into the rest of the document.
+fn literal_arguments(visible: &str, command_end: usize, required: usize) -> Option<Vec<std::ops::Range<usize>>> {
+    let bytes = visible.as_bytes();
+    let limit = bytes.len().min(command_end.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let mut cursor = command_end;
+    if cursor < limit && bytes[cursor] == b'*' {
+        cursor += 1;
+    }
+    let skip_space = |cursor: &mut usize| {
+        while *cursor < limit && bytes[*cursor].is_ascii_whitespace() {
+            *cursor += 1;
+        }
+    };
+    for _ in 0..2 {
+        skip_space(&mut cursor);
+        if cursor >= limit || bytes[cursor] != b'[' {
+            break;
+        }
+        cursor = literal_group(bytes, cursor, limit, b'[')?.end + 1;
+    }
+    let mut arguments = Vec::with_capacity(required);
+    for _ in 0..required {
+        skip_space(&mut cursor);
+        let range = literal_group(bytes, cursor, limit, b'{')?;
+        cursor = range.end + 1;
+        arguments.push(range);
+    }
+    Some(arguments)
+}
+
+/// Optional text belonging to an unsupported command is not a body that
+/// the scanner can interpret. For standard macro/environment definitions,
+/// the first braced name may precede their optional count/default fields.
+/// Return only a checked, bounded end; no definition is expanded.
+fn unsupported_option_end(visible: &str, name: &str, command_end: usize) -> Option<usize> {
+    let bytes = visible.as_bytes();
+    let limit = bytes.len().min(command_end.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let mut cursor = command_end;
+    if cursor < limit && bytes[cursor] == b'*' {
+        cursor += 1;
+    }
+    let skip_space = |cursor: &mut usize| {
+        while *cursor < limit && bytes[*cursor].is_ascii_whitespace() {
+            *cursor += 1;
+        }
+    };
+    skip_space(&mut cursor);
+    if matches!(name, "newcommand" | "renewcommand" | "providecommand" | "DeclareRobustCommand" | "newenvironment" | "renewenvironment")
+        && bytes.get(cursor) == Some(&b'{')
+    {
+        cursor = literal_group(bytes, cursor, limit, b'{')?.end + 1;
+    }
+    let mut end = None;
+    for _ in 0..2 {
+        skip_space(&mut cursor);
+        if cursor >= limit || bytes[cursor] != b'[' {
+            break;
+        }
+        cursor = literal_group(bytes, cursor, limit, b'[')?.end + 1;
+        end = Some(cursor);
+    }
+    end
+}
+
+fn literal_key(key: &str) -> bool {
+    !key.is_empty()
+        && !key
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control() || matches!(ch, '\\' | '{' | '}' | '[' | ']' | '%' | '$' | '#' | '&' | '^' | '~'))
+}
 
 /// Findings in `text`; membership against the bibliography/labels/files is the caller's.
 pub fn findings(text: &str) -> Vec<Finding> {
+    use crate::tex_lexer::TokenKind;
     let lexed = crate::tex_lexer::lex(text);
     let visible = crate::tex_lexer::visible_text(text, &lexed);
+    let line_starts: Vec<usize> =
+        std::iter::once(0).chain(text.bytes().enumerate().filter_map(|(i, byte)| (byte == b'\n').then_some(i + 1))).collect();
+    let line_of = |offset| line_starts.partition_point(|&start| start <= offset) as u32;
+    let opaque: Vec<_> = lexed
+        .tokens
+        .iter()
+        .filter(|token| matches!(token.kind, TokenKind::Verbatim | TokenKind::Math(_)))
+        .map(|token| (token.start, token.end))
+        .collect();
+    let has_opaque = |range: &std::ops::Range<usize>| {
+        opaque.get(opaque.partition_point(|&(_, end)| end <= range.start)).is_some_and(|&(start, _)| start < range.end)
+    };
     let mut found = Vec::new();
-    for (index, line) in visible.lines().enumerate() {
-        for command in commands(line) {
-            let (name, argument) = (&command.name, &command.argument);
-            let line = index as u32 + 1;
-            match name.as_str() {
-                "includegraphics" => {
-                    let path = argument.trim();
-                    if !path.is_empty() {
-                        found.push(Finding::Image { line, path: path.to_owned() });
-                    }
+    let mut prose_scopes: Vec<(std::ops::Range<usize>, i32)> = Vec::new();
+    let mut unsupported_until = 0;
+    for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
+        if token.start < unsupported_until {
+            continue;
+        }
+        while prose_scopes.last().is_some_and(|(range, _)| token.start >= range.end) {
+            prose_scopes.pop();
+        }
+        if token.depth != 0 && !prose_scopes.last().is_some_and(|(range, depth)| *depth == token.depth && range.contains(&token.start)) {
+            continue;
+        }
+        let name = &text[token.start + 1..token.end];
+        if prose_wrapper(name) {
+            if let Some(mut arguments) = literal_arguments(&visible, token.end, 1) {
+                prose_scopes.push((arguments.remove(0), token.depth + 1));
+            }
+            continue;
+        }
+        let citation = citation_command(name);
+        let reference = reference_form(name);
+        if !citation && reference.is_none() {
+            if let Some(end) = unsupported_option_end(&visible, name, token.end) {
+                unsupported_until = end;
+            }
+            continue;
+        }
+        let required = if matches!(reference, Some(ReferenceForm::Range)) { 2 } else { 1 };
+        let Some(arguments) = literal_arguments(&visible, token.end, required) else { continue };
+        // A masked math/verbatim expression is not evidence for a literal
+        // key, even if its remaining visible bytes happen to form one.
+        if arguments.iter().any(has_opaque) {
+            continue;
+        }
+        let mut entries = Vec::new();
+        let split = citation || matches!(reference, Some(ReferenceForm::List));
+        for argument in arguments {
+            let raw = &visible[argument.clone()];
+            if split {
+                if raw.split(',').any(|part| part.trim().is_empty()) {
+                    entries.clear();
+                    break;
                 }
-                name if REFERENCE_COMMANDS.contains(&name) => {
-                    let key = argument.trim();
-                    if !key.is_empty() {
-                        found.push(Finding::Reference { line, key: key.to_owned() });
-                    }
-                }
-                name if name.contains("cite") => {
-                    for key in argument.split(',').map(str::trim).filter(|key| !key.is_empty()) {
-                        found.push(Finding::Citation { line, key: key.to_owned() });
-                    }
-                }
-                _ => {}
+                entries.extend(keys(raw).into_iter().map(|(offset, key)| (argument.start + offset, key)));
+            } else {
+                let key = raw.trim();
+                entries.push((argument.start + raw.len() - raw.trim_start().len(), key));
             }
         }
+        // Do not guess any part of a dynamic or malformed argument. A list
+        // containing an empty entry is also incomplete evidence, except normal
+        // surrounding whitespace handled by `keys`.
+        if entries.is_empty() || entries.iter().any(|(_, key)| !literal_key(key)) {
+            continue;
+        }
+        for (offset, key) in entries {
+            if name == "nocite" && key == "*" {
+                continue;
+            }
+            let line = line_of(offset);
+            let finding = if citation { Finding::Citation { line, key: key.to_owned() } } else { Finding::Reference { line, key: key.to_owned() } };
+            found.push((offset, finding));
+        }
     }
-    found
+
+    // Figures retain the existing conservative line-based behavior; this
+    // reference/citation change neither broadens image path authority nor
+    // changes the separate source-writing citation rename function.
+    let mut offset = 0;
+    for line in visible.split_inclusive('\n') {
+        let command_line = line.strip_suffix('\n').unwrap_or(line);
+        let command_line = command_line.strip_suffix('\r').unwrap_or(command_line);
+        // The old parser cannot return this command without its literal
+        // spelling; avoid a second command parse on ordinary prose lines.
+        if command_line.contains("\\includegraphics") {
+            for command in commands(command_line) {
+                if command.name == "includegraphics" {
+                    let path = command.argument.trim();
+                    if !path.is_empty() {
+                        let start = offset + command.start;
+                        found.push((start, Finding::Image { line: line_of(start), path: path.to_owned() }));
+                    }
+                }
+            }
+        }
+        offset += line.len();
+    }
+    found.sort_by_key(|(position, _)| *position);
+    found.into_iter().map(|(_, finding)| finding).collect()
 }
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
@@ -379,6 +663,89 @@ mod tests {
                 Finding::Image { line: 4, path: "figs/a_b.pdf".into() },
                 Finding::Citation { line: 5, key: "shown".into() },
             ]
+        );
+    }
+
+    #[test]
+    fn literal_citation_names_wildcard_and_escaped_control_symbol() {
+        let source = "\\nocite{*}\n\\citestyle{authoryear}\n\\setcitestyle{numbers}\n\\customcite{unknown}\n\\\\cite{literal}\n\\nocite{known, *}\n\\parencite*{paper}\n\\Citet{author}\n";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Citation { line: 6, key: "known".into() },
+                Finding::Citation { line: 7, key: "paper".into() },
+                Finding::Citation { line: 8, key: "author".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn documented_numeric_alias_and_note_citations_keep_literal_usage() {
+        // Natbib alias definition is configuration, not an actual use.
+        let source = "\\defcitealias{unused}{Paper I}\n\\citenum{number}\n\\citetalias{alias-a}\n\\citepalias{alias-b}\n\\fnotecite{note}\n";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Citation { line: 2, key: "number".into() },
+                Finding::Citation { line: 3, key: "alias-a".into() },
+                Finding::Citation { line: 4, key: "alias-b".into() },
+                Finding::Citation { line: 5, key: "note".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn literal_multiline_lists_ranges_and_unicode_keep_exact_key_lines() {
+        let source = "\\citep[see {p. [2]}][chap.~3]{alpha,% comment\r\n βeta}\r\n\\Cref{sec:a,\r\nfig:b}\r\n\\crefrange{sec:a}\r\n{sec:b}\r\n\\nameref{\r\nsec:c}\r\n";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Citation { line: 1, key: "alpha".into() },
+                Finding::Citation { line: 2, key: "βeta".into() },
+                Finding::Reference { line: 3, key: "sec:a".into() },
+                Finding::Reference { line: 4, key: "fig:b".into() },
+                Finding::Reference { line: 5, key: "sec:a".into() },
+                Finding::Reference { line: 6, key: "sec:b".into() },
+                Finding::Reference { line: 8, key: "sec:c".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn literal_nested_prose_is_scanned_but_unknown_definition_and_hidden_bodies_are_not() {
+        let source = "\\caption[Short]{A \\textbf{nested \\cite{caption-key}} and \\ref{fig:x}.}\n\\footnote{See \\autocite{foot-key}.}\n\\mycommand{\\cite{custom-body}}\n\\newcommand{\\custommacro}{\\caption{\\cite{definition-body}}}\n\\newcommand{\\optional}[1][\\cite{definition-default}]{text}\n\\unknown[\\cite{unknown-option}]{text}\n% \\cite{comment}\n\\verb|\\cite{verbatim}|\n$\\cite{math}$\n";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Citation { line: 1, key: "caption-key".into() },
+                Finding::Reference { line: 1, key: "fig:x".into() },
+                Finding::Citation { line: 2, key: "foot-key".into() },
+            ],
+        );
+    }
+
+    #[test]
+    fn literal_malformed_dynamic_and_bounded_arguments_do_not_invent_keys() {
+        let source = "\\cite{\\macro}\n\\cite{x,\\macro}\n\\cite{x,$y$}\n\\cite{x $$y$$}\n\\cite{x,,y}\n\\crefrange{a}{\\macro}\n\\cite[one][two][three]{x}\n\\cite{}\n\\cite{ok}\n";
+        assert_eq!(findings(source), vec![Finding::Citation { line: 9, key: "ok".into() }]);
+        let long = format!("\\cite{{{}}}\n\\cite{{after}}", "a".repeat(MAX_LITERAL_ARGUMENT_BYTES + 1));
+        assert_eq!(findings(&long), vec![Finding::Citation { line: 2, key: "after".into() }]);
+        let deep = format!("\\cite{{{}x{}}}\n\\ref{{after}}", "{".repeat(MAX_LITERAL_GROUP_DEPTH), "}".repeat(MAX_LITERAL_GROUP_DEPTH));
+        assert_eq!(findings(&deep), vec![Finding::Reference { line: 2, key: "after".into() }]);
+    }
+
+    #[test]
+    fn existing_figure_order_and_literal_reference_routes_are_unchanged() {
+        let source = "\\includegraphics[width=3cm]{plot.pdf} \\cite{paper} \\includegraphics{other}\n\\ref{sec:a} and \\eqref{eq:a}";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Image { line: 1, path: "plot.pdf".into() },
+                Finding::Citation { line: 1, key: "paper".into() },
+                Finding::Image { line: 1, path: "other".into() },
+                Finding::Reference { line: 2, key: "sec:a".into() },
+                Finding::Reference { line: 2, key: "eq:a".into() },
+            ],
         );
     }
 

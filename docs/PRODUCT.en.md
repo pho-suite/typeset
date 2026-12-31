@@ -66,6 +66,15 @@ declaration and unsupported/complex figure/table internals still require Code; c
 | Other | Word count; nonmodal Review sidebar (this file/project, resolved/unresolved, quote and diff, guarded source jump, local Accept/Reject with explicit Save and transaction-scoped Undo); existing Comments dialog (reply, suggestion, export/import); suggestion mode from a selection or AI result with live diff and Accept/Reject; local Git (status/diff/commit/branch/fetch/push/delete remote branch with confirmation); read-only GitHub/GitLab PR/MR status and checks through installed `gh`/`glab` CLI after showing the command; MCP server over stdio; template library; settings (Editor, Compiler, Appearance, Spelling, AI), light/dark, English + Vietnamese | Some rare secondary strings remain untranslated and show English |
 | CLI | `pho-typeset-cli build|retex|diagnose|bib|mcp|setup|version … [--json]` shares the engine; Ctrl+C stops the build and its TeX process tree (code 130), `--timeout SECONDS` (code 124) | retex is experimental, Unix-only |
 
+Citation/reference submission checks and citation usage recognize supported literal LaTeX,
+natbib/biblatex/cleveref commands, including multiline key lists, simple range endpoints
+and direct nesting in known prose wrappers. Diagnostics point to the actual key line;
+comments, escaped control symbols, hidden math/verbatim, wildcard `\nocite{*}`, configuration
+commands and unsupported macro bodies do not supply literal citation keys. Argument scan is
+bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complete TeX parser,
+or proof of submission readiness. Figure scanning, Typst checks and the separate citation
+rename preview/write scope remain unchanged.
+
 ## 4. Not there yet (possible later)
 
 - Long-document 100/200/300-page full correctness and timing matrix, actual new FAC0 capture and native display measurement **NOT_RUN**. Existing fresh external compilation remains; no verified production incremental cache, new persistent backend or current-page-only preview.
