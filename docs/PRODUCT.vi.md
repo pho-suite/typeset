@@ -114,6 +114,11 @@ vay dòng của cảnh báo kế bên, và phần tiếp nối MessageBreak gi�
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân
 WARN, ERROR, FATAL của Biber. Vị trí tạm trong tệp dữ liệu đã chuyển đổi của Biber chỉ
 hiển thị dạng văn bản, không tạo liên kết sai đến nguồn trong trình soạn thảo.
+Với nguồn LaTeX gốc biên dịch đã kiểm tra có các tệp tài liệu tham khảo cục bộ khai báo trực tiếp,
+Kiểm tra bài nộp lưu ý trích dẫn tường minh có khóa duy nhất chỉ nằm trong tệp tài liệu tham khảo khác.
+Bỏ lưu ý nếu đường dẫn, include, phạm vi tài liệu tham khảo không được hỗ trợ hoặc nguồn đã kiểm tra
+không hợp lệ/cũ. Đây là bằng chứng nguồn trực tiếp, không phải kết quả phân giải của trình biên dịch;
+kiểm tra trích dẫn toàn dự án giữ nguyên.
 Kiểm tra bài nộp cũng báo mọi vị trí khóa trích dẫn trùng trong các tệp thư mục tài liệu
 tham khảo được quét, kể cả bộ đệm chưa lưu, với đường dẫn tương đối và dòng bắt đầu mục.
 Đây là cảnh báo nguồn, không khẳng định các thư mục tham khảo thay thế được nạp cùng lúc;

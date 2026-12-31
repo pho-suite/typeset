@@ -358,6 +358,7 @@
 	Check for submission…	Kiểm tra trước khi nộp…
 	Submission check	Kiểm tra bài nộp
 	Citation {key} is not in the bibliography	Trích dẫn {key} không có trong thư mục
+	Citation key {key} is not found in directly declared bibliography files (advisory)	Không tìm thấy khóa trích dẫn {key} trong các tệp tài liệu tham khảo được khai báo trực tiếp (lưu ý)
 	Reference {key} has no label	Tham chiếu {key} không có nhãn
 	Reference {key} has no label or bibliography entry	Tham chiếu {key} không có nhãn hay mục thư mục tham khảo
 	Typst dependency {path} is not in the scanned project	Tệp phụ thuộc Typst {path} không có trong dự án đã quét

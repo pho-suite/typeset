@@ -1497,6 +1497,9 @@ impl PhoTypesetApp {
             let key = issue["key"].as_str().unwrap_or_default();
             let message = match issue["kind"].as_str() {
                 Some("citation") => i18n::tf("Citation {key} is not in the bibliography", &[("key", key)]),
+                Some("citation-direct-resource") => {
+                    i18n::tf("Citation key {key} is not found in directly declared bibliography files (advisory)", &[("key", key)])
+                }
                 Some("reference") => i18n::tf("Reference {key} has no label", &[("key", key)]),
                 Some("typst-reference") => i18n::tf("Reference {key} has no label or bibliography entry", &[("key", key)]),
                 Some("typst-dependency") => i18n::tf("Typst dependency {path} is not in the scanned project", &[("path", key)]),

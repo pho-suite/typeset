@@ -2512,6 +2512,7 @@ impl Session {
                 issues.push(json!({ "kind": "grammar", "file": relative, "line": line, "key": message, "rule": rule }));
             }
         }
+        issues.extend(self.latex_direct_bibliography_advisories(&bibliography_keys).unwrap_or_default());
         // Every location of a repeated literal definition is advisory
         // evidence. Alternate documents or macro branches may not execute
         // together, so never claim a proven compiler duplicate or delete it.
@@ -2555,6 +2556,67 @@ impl Session {
             }
         }
         Ok(json!({ "issues": issues }))
+    }
+
+    /// Read-only source advisory for the checked compile-root source only.
+    /// This is not compiler resolution, and never overrides ordinary citation checks.
+    fn latex_direct_bibliography_advisories(&self, ordinary_keys: &std::collections::HashSet<String>) -> Option<Vec<Value>> {
+        let project = self.project.as_ref()?;
+        if FileKind::from_path(project.main()) != FileKind::Tex {
+            return None;
+        }
+        let mut main_findings = None;
+        let mut declared = None;
+        let mut bib_entries = std::collections::HashMap::new();
+        self.checked_latex_navigation_sources(true, |path, kind, text| {
+            if path == project.main() {
+                let resources = preflight::latex_direct_bib_resources(text)?;
+                let mut paths = std::collections::HashSet::new();
+                for resource in resources {
+                    let preflight::CheckedProjectPath::Local(local) = preflight::latex_project_path(&resource.path) else { return None };
+                    let candidates = resource.kind.candidates(&local);
+                    let mut checked = candidates
+                        .iter()
+                        .filter_map(|candidate| project.files().iter().find(|file| file.kind == FileKind::Bib && file.relative == *candidate));
+                    let path = checked.next()?.path.as_path();
+                    if checked.next().is_some() {
+                        return None;
+                    }
+                    paths.insert(path.to_path_buf());
+                }
+                main_findings = Some(preflight::findings(text));
+                declared = Some(paths);
+            } else if kind == FileKind::Bib {
+                let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
+                if !parsed.errors.is_empty() {
+                    return None;
+                }
+                bib_entries.insert(path.to_path_buf(), parsed.entries.into_iter().map(|entry| entry.key).collect::<Vec<_>>());
+            }
+            Some(())
+        })?;
+        let declared = declared?;
+        if !declared.iter().all(|path| bib_entries.contains_key(path)) {
+            return None;
+        }
+        let mut keys = std::collections::HashMap::<String, (usize, bool)>::new();
+        for (path, entries) in bib_entries {
+            for key in entries {
+                let count = keys.entry(key).or_default();
+                count.0 = count.0.saturating_add(1);
+                count.1 |= declared.contains(&path);
+            }
+        }
+        let mut issues = Vec::new();
+        for finding in main_findings? {
+            if let preflight::Finding::Citation { line, key } = finding
+                && ordinary_keys.contains(&key)
+                && keys.get(&key) == Some(&(1, false))
+            {
+                issues.push(json!({ "kind": "citation-direct-resource", "file": project.main_relative(), "line": line, "key": key }));
+            }
+        }
+        Some(issues)
     }
 
     /// Writes the project's source files (not build artifacts) to a ZIP at `dest`.
@@ -8704,6 +8766,90 @@ other}
         assert_eq!(usage["counts"], json!({"known":1,"missing":1,"nested-missing":1,"live-missing":1}));
         assert_eq!(fs::read_to_string(main).unwrap(), source);
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn latex_direct_bibliography_advisory_checks_only_main_literal_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let selected = root.path().join("selected.bib");
+        let unrelated = root.path().join("unrelated.bib");
+        let source = "\\documentclass{article}\n\\begin{document}\nRead \\cite{declared,orphan,missing}.\n\\bibliographystyle{plain}\n\\bibliography{selected}\n\\end{document}\n";
+        let selected_source = "@book{declared,author={Example Author},title={Selected Book},publisher={Example Press},year={2020}}\n";
+        let unrelated_source = "@book{orphan,author={Example Author},title={Unselected Book},publisher={Example Press},year={2021}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&selected, selected_source).unwrap();
+        fs::write(&unrelated, unrelated_source).unwrap();
+        fs::write(root.path().join("alternate.tex"), "\\cite{orphan}\n").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let observed = |session: &mut Session| {
+            session.execute("project.preflight", &json!({})).unwrap()["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("citation" | "citation-direct-resource")))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let issues = observed(&mut session);
+        assert!(issues.iter().any(|issue| issue["kind"] == "citation" && issue["key"] == "missing"));
+        let advisory = json!({"kind":"citation-direct-resource","file":"main.tex","line":3,"key":"orphan"});
+        assert_eq!(issues.iter().filter(|issue| issue["kind"] == "citation-direct-resource").collect::<Vec<_>>(), vec![&advisory]);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&selected).unwrap(), selected_source);
+        assert_eq!(fs::read_to_string(&unrelated).unwrap(), unrelated_source);
+        let has_advisory = |session: &mut Session| observed(session).iter().any(|issue| issue["kind"] == "citation-direct-resource");
+        // Unsaved selected bibliography is authoritative, and source bytes stay unchanged.
+        session.open_file(&selected).unwrap();
+        session.execute("file.insert", &json!({"offset":selected_source.chars().count(),"text":unrelated_source})).unwrap();
+        assert!(!has_advisory(&mut session));
+        assert_eq!(fs::read_to_string(&selected).unwrap(), selected_source);
+        // Fresh checked inventory changes, conflicting open source, malformed Bib and
+        // unsupported/missing resources must not produce a confident advisory.
+        for changed in
+            ["\\bibliography{missing}", "\\input{alternate}", "\\addbibresource[location=remote]{remote.bib}", "\\begin{refsection}\\end{refsection}"]
+        {
+            let mut session = Session::new();
+            session.open_project(root.path()).unwrap();
+            session.execute("file.insert", &json!({"offset":0,"text":format!("{changed}\n")})).unwrap();
+            assert!(!has_advisory(&mut session), "{changed}");
+            assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        }
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        assert!(has_advisory(&mut session));
+        let extra = root.path().join("extra.bib");
+        fs::write(&extra, unrelated_source).unwrap();
+        assert!(!has_advisory(&mut session));
+        session.refresh_project().unwrap();
+        assert!(!has_advisory(&mut session));
+        fs::remove_file(&extra).unwrap();
+        session.refresh_project().unwrap();
+        assert!(has_advisory(&mut session));
+        session.open_file(&unrelated).unwrap();
+        fs::write(&unrelated, "@book{broken, title={").unwrap();
+        assert!(!has_advisory(&mut session));
+        fs::write(&unrelated, unrelated_source).unwrap();
+        assert!(has_advisory(&mut session));
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&selected).unwrap(), selected_source);
+
+        // Avoid a contradictory additive advisory beside the existing cached
+        // project-wide missing-key finding for an unopened disk edit.
+        fs::write(&unrelated, "@book{other,title={Other}}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        fs::write(&unrelated, unrelated_source).unwrap();
+        let stale = observed(&mut session);
+        assert!(stale.iter().any(|issue| issue["kind"] == "citation" && issue["key"] == "orphan"));
+        assert!(!stale.iter().any(|issue| issue["kind"] == "citation-direct-resource"));
+        session.refresh_project().unwrap();
+        let fresh = observed(&mut session);
+        assert!(!fresh.iter().any(|issue| issue["kind"] == "citation" && issue["key"] == "orphan"));
+        assert!(fresh.iter().any(|issue| issue == &advisory));
+        assert_eq!(fs::read_to_string(&unrelated).unwrap(), unrelated_source);
     }
 
     #[test]

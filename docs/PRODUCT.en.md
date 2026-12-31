@@ -126,6 +126,11 @@ Submission Check also reports every parsed occurrence of duplicate citation keys
 local bibliography files, including unsaved buffers, at its project-relative path and entry
 line. These are source advisories, not proof that alternate bibliographies are loaded together;
 duplicate DOI values alone do not trigger this advisory. No source is changed.
+For a checked LaTeX compile-root source with directly declared local bibliography files,
+Submission Check additionally flags a literal citation whose unique checked entry is only
+in another bibliography file. Unsupported dependency paths, includes, bibliography scopes,
+malformed or stale checked inputs suppress this advisory. It describes direct source evidence,
+not compiler citation resolution; the normal project-wide citation check stays unchanged.
 Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
 string, and `#ref(<key>)` are checked at the actual key line. Citations require a
 bibliography key; normal refs may target either a bibliography key or a document
