@@ -4,6 +4,7 @@
 //! still calculated by the existing document.stats contract.
 
 use crate::preflight::{typst_identifier_continue as ident_continue, typst_label_character as label_character};
+use crate::word_count::{SectionSourceCounts, SectionSourceReport, SectionTracker};
 
 const MAX_DEPTH: usize = 32;
 
@@ -279,7 +280,38 @@ fn code_span(text: &str, hash: usize, depth: usize) -> CodeSpan {
     CodeSpan { end: i.max(start), prose, heading: name == "heading" && prose.is_some() }
 }
 
-fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
+/// A source-title snippet, not a rendered heading: stop at the physical
+/// line end or a real trailing markup comment; URLs, raw spans and code
+/// strings do not turn // into a markup comment.
+fn heading_source_title(text: &str, start: usize) -> &str {
+    let line_end = text[start..].find('\n').map_or(text.len(), |offset| start + offset);
+    let bytes = text.as_bytes();
+    let mut i = start;
+    while i < line_end {
+        if bytes[i..].starts_with(b"//") {
+            return &text[start..i];
+        }
+        i = if let Some(end) = autolink_end(text, i).or_else(|| opaque_end(text, i, false)) {
+            end
+        } else {
+            match bytes[i] {
+                b'\\' => escape_end(text, i),
+                b'#' => code_span(text, i, 1).end,
+                b'$' => math_end(text, i, 1).unwrap_or(text.len()),
+                _ => next_char(text, i),
+            }
+        };
+    }
+    &text[start..line_end]
+}
+
+struct SectionScan<'a, 'b> {
+    original: &'a str,
+    base: usize,
+    tracker: &'b mut SectionTracker,
+}
+
+fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize, mut sections: Option<SectionScan<'_, '_>>) {
     if depth >= MAX_DEPTH {
         return;
     }
@@ -309,6 +341,10 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
             let end = i + bytes[i..].iter().take_while(|&&b| b == b'=').count();
             if text[end..].chars().next().is_some_and(|ch| ch.is_whitespace() && ch != '\n') {
                 stats.headers += 1;
+                if let Some(scan) = sections.as_mut() {
+                    let level = u8::try_from(end - i).ok();
+                    scan.tracker.heading(scan.original, scan.base + i, level, heading_source_title(text, end));
+                }
                 i = end;
                 line_start = false;
                 continue;
@@ -333,7 +369,16 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
                 let span = code_span(text, i, depth + 1);
                 if let Some((start, end)) = span.prose {
                     stats.headers += usize::from(span.heading);
-                    scan_markup(&text[start..end], stats, depth + 1);
+                    if span.heading
+                        && let Some(scan) = sections.as_mut()
+                    {
+                        // Explicit #heading may use evaluated level options;
+                        // never guess a computed level in the source report.
+                        scan.tracker.heading(scan.original, scan.base + i, None, &text[start..end]);
+                    }
+                    let child =
+                        sections.as_mut().map(|scan| SectionScan { original: scan.original, base: scan.base + start, tracker: &mut *scan.tracker });
+                    scan_markup(&text[start..end], stats, depth + 1, child);
                 }
                 i = span.end;
                 in_word = false;
@@ -342,10 +387,14 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
                 let Some(end) = math_end(text, i, depth + 1) else { break };
                 let body = &text[i + 1..end - 1];
                 if !body.trim().is_empty() {
-                    if body.starts_with(char::is_whitespace) && body.ends_with(char::is_whitespace) {
+                    let display = body.starts_with(char::is_whitespace) && body.ends_with(char::is_whitespace);
+                    if display {
                         stats.math_display += 1;
                     } else {
                         stats.math_inline += 1;
+                    }
+                    if let Some(scan) = sections.as_mut() {
+                        scan.tracker.math(display);
                     }
                 }
                 i = end;
@@ -368,7 +417,12 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
                 // Markup autolinks are literal visible tokens, unlike URLs
                 // inside code strings. Do not mistake their // for comments.
                 let Some(end) = autolink_end(text, i) else { break };
-                stats.words += usize::from(!in_word);
+                if !in_word {
+                    stats.words += 1;
+                    if let Some(scan) = sections.as_mut() {
+                        scan.tracker.word();
+                    }
+                }
                 i = end;
                 in_word = true;
             }
@@ -379,6 +433,9 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
             _ => {
                 if ch.is_alphanumeric() && !in_word {
                     stats.words += 1;
+                    if let Some(scan) = sections.as_mut() {
+                        scan.tracker.word();
+                    }
                     in_word = true;
                 }
                 i += ch.len_utf8();
@@ -389,8 +446,24 @@ fn scan_markup(text: &str, stats: &mut TypstStats, depth: usize) {
 
 pub(crate) fn typst_stats(text: &str) -> TypstStats {
     let mut stats = TypstStats::default();
-    scan_markup(text, &mut stats, 0);
+    scan_markup(text, &mut stats, 0, None);
     stats
+}
+
+pub(crate) fn typst_section_report(text: &str, file: String) -> SectionSourceReport {
+    let mut tracker = SectionTracker::new();
+    let mut stats = TypstStats::default();
+    scan_markup(text, &mut stats, 0, Some(SectionScan { original: text, base: 0, tracker: &mut tracker }));
+    tracker.finish_source(text);
+    tracker.into_report(
+        file,
+        SectionSourceCounts {
+            words: stats.words as u64,
+            headers: stats.headers as u64,
+            math_inline: stats.math_inline as u64,
+            math_display: stats.math_display as u64,
+        },
+    )
 }
 
 /// Direct literal top-level markup includes for a project source estimate;
@@ -448,6 +521,95 @@ pub(crate) fn typst_source_includes(text: &str, limit: usize) -> (Vec<TypstSourc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sum_sections(report: &SectionSourceReport) -> SectionSourceCounts {
+        report.sections.iter().fold(SectionSourceCounts::default(), |mut total, row| {
+            total.words += row.counts.words;
+            total.headers += row.counts.headers;
+            total.math_inline += row.counts.math_inline;
+            total.math_display += row.counts.math_display;
+            total
+        })
+    }
+
+    #[test]
+    fn typst_sections_preserve_flat_literal_ranges_and_existing_markup_stats() {
+        use crate::word_count::SectionSourceKind;
+        let source = r#"Intro prose. $x$
+/* = fake heading $hidden$ */
+= First heading // ignored
+Alpha beta gamma. $ display $
+== Nested title
+Delta epsilon. @hidden
+#heading(level: computed)[Final]
+Last. $y$
+"#;
+        let report = typst_section_report(source, "main.typ".into());
+        let stats = typst_stats(source);
+        assert_eq!(
+            report.totals,
+            SectionSourceCounts {
+                words: stats.words as u64,
+                headers: stats.headers as u64,
+                math_inline: stats.math_inline as u64,
+                math_display: stats.math_display as u64,
+            }
+        );
+        assert_eq!(sum_sections(&report), report.totals);
+        assert_eq!(report.totals, SectionSourceCounts { words: 13, headers: 3, math_inline: 2, math_display: 1 });
+        let rows = &report.sections;
+        assert_eq!(rows.len(), 4);
+        assert_eq!((rows[0].kind, rows[0].counts.words), (SectionSourceKind::BeforeFirstHeading, 2));
+        assert_eq!(
+            (rows[1].title.as_deref(), rows[1].level, rows[1].start_line, rows[1].end_line, rows[1].counts.words),
+            (Some("First heading"), Some(1), 3, 4, 5)
+        );
+        assert_eq!((rows[2].title.as_deref(), rows[2].level, rows[2].counts.words), (Some("Nested title"), Some(2), 4));
+        assert_eq!((rows[3].title.as_deref(), rows[3].level, rows[3].counts.words, rows[3].counts.math_inline), (Some("Final"), None, 2, 1));
+        assert!(rows.windows(2).all(|pair| pair[0].end_byte == pair[1].start_byte));
+        assert_eq!(rows[0].start_byte, 0);
+        assert_eq!(rows.last().unwrap().end_byte, source.len());
+        // Recursive supported source content retains absolute offsets, while
+        // unknown code and comments do not create phantom headings.
+        let nested = r#"Before
+#emph[
+= Tiếng Việt
+Words here
+#heading(level: unknown)[Nested]
+End.
+]
+#let x = [= Hidden]
+"#;
+        let report = typst_section_report(nested, "nested.typ".into());
+        assert_eq!(report.totals, SectionSourceCounts { words: 7, headers: 2, math_inline: 0, math_display: 0 });
+        assert_eq!(sum_sections(&report), report.totals);
+        assert_eq!(report.sections[1].start_byte, nested.find("= Tiếng").unwrap());
+        assert_eq!(report.sections[2].start_byte, nested.find("#heading").unwrap());
+        assert!(report.sections.iter().all(|row| nested.is_char_boundary(row.start_byte) && nested.is_char_boundary(row.end_byte)));
+    }
+
+    #[test]
+    fn typst_sections_share_detail_and_title_bounds_without_dropping_counts() {
+        use crate::word_count::SectionSourceKind;
+        let source = format!("= {}\n{}", "ț".repeat(170), "= Title\nbody $x$\n".repeat(514));
+        let report = typst_section_report(&source, "main.typ".into());
+        assert_eq!(report.section_detail_limit, 512);
+        assert_eq!(report.title_character_limit, 160);
+        assert_eq!(report.sections.len(), 514);
+        assert_eq!(report.additional_sections, 3);
+        assert_eq!(report.sections[0].start_byte, report.sections[0].end_byte);
+        assert!(report.sections[1].title_truncated);
+        assert_eq!(report.sections[1].title.as_ref().unwrap().chars().count(), 160);
+        let tail = report.sections.last().unwrap();
+        assert_eq!(tail.kind, SectionSourceKind::RemainingHeadings);
+        assert_eq!((tail.counts.words, tail.counts.headers, tail.counts.math_inline), (6, 3, 3));
+        assert_eq!(sum_sections(&report), report.totals);
+        let stats = typst_stats(&source);
+        assert_eq!(
+            (report.totals.words, report.totals.headers, report.totals.math_inline),
+            (stats.words as u64, stats.headers as u64, stats.math_inline as u64)
+        );
+    }
 
     #[test]
     fn direct_include_graph_collection_is_mode_aware_exact_and_bounded() {

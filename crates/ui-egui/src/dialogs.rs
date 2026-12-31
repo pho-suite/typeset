@@ -371,7 +371,7 @@ pub(crate) enum AppDialog {
         report: pho_typeset_engine::ProjectWordCount,
     },
     SectionWordCount {
-        report: pho_typeset_engine::LatexSectionReport,
+        report: pho_typeset_engine::SectionSourceReport,
     },
     RenameProject {
         id: String,
@@ -3894,7 +3894,7 @@ impl AppDialog {
                         ui.end_row();
                     }
                 });
-                if stats.literal_latex {
+                if stats.literal_latex || stats.literal_typst {
                     ui.add_space(crate::theme::spacing::SM);
                     ui.horizontal(|ui| {
                         if stats.project_available
@@ -4019,14 +4019,16 @@ impl AppDialog {
                     )
                 };
                 ui.set_width(ui.ctx().content_rect().width().min(560.0) * 0.88);
-                ui.label(
-                    egui::RichText::new(tf(
-                        "In {file}; flat literal sections, heading words included; no macro or cross-file expansion.",
+                let caption = if pho_typeset_project::FileKind::from_path(std::path::Path::new(&report.file)) == pho_typeset_project::FileKind::Typst
+                {
+                    tf(
+                        "In {file}; flat literal sections, heading words included; no code evaluation or cross-file expansion.",
                         &[("file", &report.file)],
-                    ))
-                    .small()
-                    .weak(),
-                );
+                    )
+                } else {
+                    tf("In {file}; flat literal sections, heading words included; no macro or cross-file expansion.", &[("file", &report.file)])
+                };
+                ui.label(egui::RichText::new(caption).small().weak());
                 ui.label(egui::RichText::new(t("Total source count")).strong());
                 ui.label(metrics(&report.totals));
                 egui::ScrollArea::vertical()
@@ -4043,7 +4045,11 @@ impl AppDialog {
                                 SectionSourceKind::Heading => {
                                     let literal = row.title.as_deref().unwrap_or_default();
                                     let title = if row.title_truncated { format!("{literal}…") } else { literal.to_owned() };
-                                    tf("Level {level}: {title}", &[("level", &row.level.unwrap_or_default().to_string()), ("title", &title)])
+                                    if let Some(level) = row.level {
+                                        tf("Level {level}: {title}", &[("level", &level.to_string()), ("title", &title)])
+                                    } else {
+                                        tf("Heading: {title}", &[("title", &title)])
+                                    }
                                 }
                             };
                             ui.label(egui::RichText::new(title).strong());

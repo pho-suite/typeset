@@ -533,6 +533,8 @@
 	Lines {start}–{end}	Dòng {start}–{end}
 	Empty source range	Vùng nguồn rỗng
 	Level {level}: {title}	Cấp {level}: {title}
+	Heading: {title}	Tiêu đề: {title}
+	In {file}; flat literal sections, heading words included; no code evaluation or cross-file expansion.	Trong {file}; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không thực thi mã hay khai triển liên tệp.
 	Remaining {count} headings	{count} tiêu đề còn lại
 	Before first heading	Trước tiêu đề đầu tiên
 	{words} words, {headers} headers, {inline} inline math, {display} display math	{words} từ, {headers} tiêu đề, {inline} toán trong dòng, {display} toán khối

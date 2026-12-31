@@ -68,7 +68,7 @@ pub struct SectionSourceRow {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LatexSectionReport {
+pub struct SectionSourceReport {
     pub file: String,
     pub totals: SectionSourceCounts,
     pub sections: Vec<SectionSourceRow>,
@@ -78,7 +78,11 @@ pub struct LatexSectionReport {
     pub title_character_limit: usize,
 }
 
-struct SectionTracker {
+/// Keep the earlier public LaTeX report name available; both engines use
+/// the same additive source report contract.
+pub type LatexSectionReport = SectionSourceReport;
+
+pub(crate) struct SectionTracker {
     rows: Vec<SectionSourceRow>,
     heading_rows: usize,
     additional_sections: usize,
@@ -87,7 +91,7 @@ struct SectionTracker {
 }
 
 impl SectionTracker {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             rows: vec![SectionSourceRow {
                 kind: SectionSourceKind::BeforeFirstHeading,
@@ -120,17 +124,21 @@ impl SectionTracker {
         }
     }
 
-    fn heading(&mut self, text: &str, offset: usize, level: u8, literal_title: &str) {
+    pub(crate) fn heading(&mut self, text: &str, offset: usize, level: Option<u8>, literal_title: &str) {
         let detailed = self.heading_rows < SECTION_DETAIL_LIMIT;
         if detailed || self.additional_sections == 0 {
             let line = self.line_at(text, offset);
             self.close_previous(text, offset, line);
             let (kind, title, title_truncated, level) = if detailed {
-                let normalized = literal_title.split_whitespace().collect::<Vec<_>>().join(" ");
-                let mut chars = normalized.chars();
+                // Stream normalized source-title characters so a very long
+                // Typst heading line does not allocate a second full line.
+                let mut chars = literal_title
+                    .split_whitespace()
+                    .enumerate()
+                    .flat_map(|(index, word)| std::iter::once(' ').filter(move |_| index > 0).chain(word.chars()));
                 let short: String = chars.by_ref().take(SECTION_TITLE_LIMIT).collect();
                 self.heading_rows += 1;
-                (SectionSourceKind::Heading, Some(short), chars.next().is_some(), Some(level))
+                (SectionSourceKind::Heading, Some(short), chars.next().is_some(), level)
             } else {
                 (SectionSourceKind::RemainingHeadings, None, false, None)
             };
@@ -154,7 +162,7 @@ impl SectionTracker {
         }
     }
 
-    fn math(&mut self, display: bool) {
+    pub(crate) fn math(&mut self, display: bool) {
         if let Some(row) = self.rows.last_mut() {
             if display {
                 row.counts.math_display += 1;
@@ -164,9 +172,19 @@ impl SectionTracker {
         }
     }
 
-    fn finish(&mut self, text: &str, prose: &str) {
+    pub(crate) fn word(&mut self) {
+        if let Some(row) = self.rows.last_mut() {
+            row.counts.words += 1;
+        }
+    }
+
+    pub(crate) fn finish_source(&mut self, text: &str) {
         let line = self.line_at(text, text.len());
         self.close_previous(text, text.len(), line);
+    }
+
+    fn finish(&mut self, text: &str, prose: &str) {
+        self.finish_source(text);
         let mut offset = 0;
         let mut row = 0;
         // Same source word separator/acceptance as the existing total;
@@ -181,6 +199,17 @@ impl SectionTracker {
             offset += part.len();
         }
     }
+
+    pub(crate) fn into_report(self, file: String, totals: SectionSourceCounts) -> SectionSourceReport {
+        SectionSourceReport {
+            file,
+            totals,
+            sections: self.rows,
+            additional_sections: self.additional_sections,
+            section_detail_limit: SECTION_DETAIL_LIMIT,
+            title_character_limit: SECTION_TITLE_LIMIT,
+        }
+    }
 }
 
 fn word_separator(ch: char) -> bool {
@@ -190,14 +219,7 @@ fn word_separator(ch: char) -> bool {
 pub(crate) fn latex_section_report(text: &str, file: String) -> LatexSectionReport {
     let mut tracker = SectionTracker::new();
     let total = latex_stats_impl(text, Some(&mut tracker));
-    LatexSectionReport {
-        file,
-        totals: SectionSourceCounts::from(&total),
-        sections: tracker.rows,
-        additional_sections: tracker.additional_sections,
-        section_detail_limit: SECTION_DETAIL_LIMIT,
-        title_character_limit: SECTION_TITLE_LIMIT,
-    }
+    tracker.into_report(file, SectionSourceCounts::from(&total))
 }
 
 /// A bounded cursor into the lexically visible source. The same balanced
@@ -367,7 +389,7 @@ fn latex_stats_impl(text: &str, mut sections: Option<&mut SectionTracker>) -> La
                         if let Some(level) = heading_level(name) {
                             stats.headers += 1;
                             if let Some(tracker) = sections.as_deref_mut() {
-                                tracker.heading(text, token.start, level, &visible[body.clone()]);
+                                tracker.heading(text, token.start, Some(level), &visible[body.clone()]);
                             }
                         }
                     } else {

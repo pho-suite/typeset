@@ -72,7 +72,7 @@ mod word_count;
 pub use project_word_count::{
     ProjectSourceCounts, ProjectWordCount, ProjectWordCountFile, ProjectWordCountLimits, ProjectWordCountNotice, ProjectWordCountReason,
 };
-pub use word_count::{LatexSectionReport, SectionSourceCounts, SectionSourceKind, SectionSourceRow};
+pub use word_count::{LatexSectionReport, SectionSourceCounts, SectionSourceKind, SectionSourceReport, SectionSourceRow};
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
@@ -4450,11 +4450,12 @@ impl Session {
             }
             "document.sections" => {
                 let document = self.active_document().ok_or(EngineError::NoProject)?;
-                if FileKind::from_path(&document.path) != FileKind::Tex {
-                    return Err(EngineError::Io("Section source count requires a LaTeX active file".into()));
-                }
-                serde_json::to_value(word_count::latex_section_report(&document.text, document.relative.clone()))
-                    .map_err(|_| EngineError::Io("Could not serialize section source count".into()))
+                let report = match FileKind::from_path(&document.path) {
+                    FileKind::Tex => word_count::latex_section_report(&document.text, document.relative.clone()),
+                    FileKind::Typst => typst_word_count::typst_section_report(&document.text, document.relative.clone()),
+                    _ => return Err(EngineError::Io("Section source count requires a LaTeX or Typst active file".into())),
+                };
+                serde_json::to_value(report).map_err(|_| EngineError::Io("Could not serialize section source count".into()))
             }
             "project.stats" => {
                 serde_json::to_value(self.project_word_count()?).map_err(|_| EngineError::Io("Could not serialize project source count".into()))
@@ -9738,11 +9739,42 @@ Last. \(y\)
         assert_eq!(report.sections.last().unwrap().counts.words, 5);
         assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 16);
         assert_eq!(fs::read_to_string(&main).unwrap(), source);
-        let typst = tempfile::tempdir().unwrap();
-        fs::write(typst.path().join("main.typ"), "= Heading").unwrap();
-        let mut typst_session = Session::new();
-        typst_session.open_project(typst.path()).unwrap();
-        assert!(typst_session.execute("document.sections", &json!({})).is_err());
+        let other = tempfile::tempdir().unwrap();
+        fs::write(other.path().join("main.tex"), "Main.").unwrap();
+        fs::write(other.path().join("references.bib"), "@article{a,title={Title}}").unwrap();
+        let mut other_session = Session::new();
+        other_session.open_project(other.path()).unwrap();
+        other_session.open_file(other.path().join("references.bib")).unwrap();
+        assert!(other_session.execute("document.sections", &json!({})).is_err());
+    }
+
+    #[test]
+    fn document_sections_typst_live_source_matches_existing_document_totals() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.typ");
+        let source = r"Intro prose. $x$
+= First heading
+Alpha beta gamma. $ display $
+== Nested title
+Delta epsilon. @hidden
+#heading(level: 1)[Final]
+Last. $y$
+";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats_before = session.execute("document.stats", &json!({})).unwrap();
+        let report: SectionSourceReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!(report.file, "main.typ");
+        assert_eq!(report.totals, SectionSourceCounts { words: 13, headers: 3, math_inline: 2, math_display: 1 });
+        assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+        assert_eq!(report.sections.last().unwrap().level, None);
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap(), stats_before);
+        session.execute("file.insert", &json!({"offset":source.chars().count(),"text":"More live prose.\n"})).unwrap();
+        let report: SectionSourceReport = serde_json::from_value(session.execute("document.sections", &json!({})).unwrap()).unwrap();
+        assert_eq!((report.totals.words, report.sections.last().unwrap().counts.words), (16, 5));
+        assert_eq!(session.execute("document.stats", &json!({})).unwrap()["words"], 16);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]

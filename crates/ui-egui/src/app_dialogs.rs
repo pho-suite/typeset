@@ -593,7 +593,7 @@ impl PhoTypesetApp {
 
     pub(crate) fn open_section_word_count(&mut self) {
         match self.session.execute("document.sections", &serde_json::json!({})) {
-            Ok(value) => match serde_json::from_value::<pho_typeset_engine::LatexSectionReport>(value) {
+            Ok(value) => match serde_json::from_value::<pho_typeset_engine::SectionSourceReport>(value) {
                 Ok(report) => {
                     self.dialogs.open(dialogs::AppDialog::SectionWordCount { report });
                 }

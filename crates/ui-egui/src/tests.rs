@@ -3442,7 +3442,7 @@ fake = title $z$
         let tree = frames.step(&mut app, vec![]);
         let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
         assert!(labels.contains(&caption), "{language}: {labels:?}");
-        assert!(!labels.contains(&i18n::t("Sections…")));
+        assert!(labels.contains(&i18n::t("Sections…")));
         match app.dialogs.get_mut::<dialogs::AppDialog>() {
             Some(dialogs::AppDialog::WordCount { stats }) => {
                 assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (8, 1, 1, 1));
@@ -3664,6 +3664,86 @@ Last. \(y\)
         match app.dialogs.get_mut::<dialogs::AppDialog>() {
             Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 13),
             _ => panic!("file count not restored"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn typst_section_word_count_routes_preserve_active_document_totals() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.typ");
+    let source = r"Intro prose. $x$
+= First heading
+Alpha beta gamma. $ display $
+== Nested title
+Delta epsilon. @hidden
+#heading(level: 1)[Final]
+Last. $y$
+";
+    fs::write(&main, source).unwrap();
+    for (language, action, back, caption, explicit_heading) in [
+        (
+            "en",
+            "Sections…",
+            "Back to file count",
+            "In main.typ; flat literal sections, heading words included; no code evaluation or cross-file expansion.",
+            "Heading: Final",
+        ),
+        (
+            "vi",
+            "Các mục…",
+            "Về đếm từ tệp",
+            "Trong main.typ; các mục tường minh theo thứ tự, gồm từ trong tiêu đề; không thực thi mã hay khai triển liên tệp.",
+            "Tiêu đề: Final",
+        ),
+    ] {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 13);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        assert!(labels.contains(&explicit_heading), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::SectionWordCount { report }) => {
+                assert_eq!((report.totals.words, report.totals.headers, report.totals.math_inline, report.totals.math_display), (13, 3, 2, 1));
+                assert_eq!(report.sections.iter().map(|row| row.counts.words).collect::<Vec<_>>(), [2, 5, 4, 2]);
+                assert_eq!(report.sections.iter().map(|row| row.level).collect::<Vec<_>>(), [None, Some(1), Some(2), None]);
+            }
+            _ => panic!("Typst section source count not open"),
+        }
+        assert_eq!(app.word_count, 13);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 13),
+            _ => panic!("Typst file count not restored"),
         }
         assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
