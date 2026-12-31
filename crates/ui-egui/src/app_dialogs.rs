@@ -561,6 +561,7 @@ impl PhoTypesetApp {
                 let stats = dialogs::WordCount {
                     file,
                     literal_latex,
+                    project_available: self.session.project().is_some_and(|project| !project.is_typst()),
                     words: count("words"),
                     headers: count("headers"),
                     math_inline: count("mathInline"),
@@ -572,6 +573,18 @@ impl PhoTypesetApp {
                 self.dialogs.open(dialogs::AppDialog::WordCount { stats });
             }
             Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    pub(crate) fn open_project_word_count(&mut self) {
+        match self.session.execute("project.stats", &serde_json::json!({})) {
+            Ok(value) => match serde_json::from_value::<pho_typeset_engine::ProjectWordCount>(value) {
+                Ok(report) => {
+                    self.dialogs.open(dialogs::AppDialog::ProjectWordCount { report });
+                }
+                Err(_) => self.notify_error(i18n::t("Could not calculate project source count.")),
+            },
+            Err(_) => self.notify_error(i18n::t("Could not calculate project source count.")),
         }
     }
 
@@ -1561,6 +1574,8 @@ impl PhoTypesetApp {
                 }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Setup(action)) => self.apply_setup(action),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenProjectWordCount) => self.open_project_word_count(),
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenFileWordCount) => self.open_word_count(),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Settings(prefs)) => {
                 self.apply_settings(ctx, *prefs);
             }

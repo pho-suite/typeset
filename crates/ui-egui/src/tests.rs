@@ -3409,6 +3409,69 @@ fn localized_latex_word_count_status_and_dialog_share_literal_source_stats() {
 }
 
 #[test]
+fn project_word_count_dialog_routes_keep_active_counts_and_sources_unchanged() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let one = root.path().join("one.tex");
+    let two = root.path().join("two.tex");
+    let config = root.path().join("pho-typeset.toml");
+    fs::write(&main, "\\section{Main title}\nOne two.\n\\input{one}\n\\input{one}\n\\input{missing}\n").unwrap();
+    fs::write(&one, "\\section{Chapter one}\nThree four five.\n\\input{two}\n").unwrap();
+    fs::write(&two, "Six seven.\n\\input{one}\n").unwrap();
+    fs::write(&config, "main = \"main.tex\"\n").unwrap();
+    let paths = [&main, &one, &two, &config];
+    let original = paths.map(|path| fs::read(path).unwrap());
+    for (language, action, back, title) in
+        [("en", "Project sources…", "Back to file count", "Project source count"), ("vi", "Nguồn dự án…", "Về đếm từ tệp", "Đếm từ nguồn dự án")]
+    {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::sized(&ctx, egui::vec2(900.0, 600.0));
+        let click = |tree: &egui::accesskit::TreeUpdate, label| {
+            let target_node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(label) && !node.is_disabled())
+                .unwrap_or_else(|| panic!("missing {label:?}"))
+                .0;
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })]
+        };
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        frames.step(&mut app, click(&tree, action));
+        frames.step(&mut app, vec![]);
+        let tree = frames.step(&mut app, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Dialog && node.label() == Some(title)));
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::ProjectWordCount { report }) => {
+                assert_eq!((report.totals.words, report.files.len(), report.repeated, report.cycles, report.omitted), (11, 3, 1, 1, 1));
+            }
+            _ => panic!("project source count not open"),
+        }
+        assert_eq!(app.word_count, 4);
+        frames.step(&mut app, click(&tree, back));
+        frames.step(&mut app, vec![]);
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => assert_eq!(stats.words, 4),
+            _ => panic!("file count not restored"),
+        }
+        assert_eq!(paths.map(|path| fs::read(path).unwrap()), original);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn escape_dismisses_host_dialogs() {
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();

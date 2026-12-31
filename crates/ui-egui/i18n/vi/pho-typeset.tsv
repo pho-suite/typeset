@@ -528,6 +528,27 @@
 	Saved {count} files to {path}	Đã lưu {count} tệp vào {path}
 	Total words	Tổng số từ
 	Word count	Đếm từ
+	Limits: 256 source files, 16 MiB, 4096 include records; up to 128 notice details.	Giới hạn: 256 tệp nguồn, 16 MiB, 4096 liên kết; tối đa 128 chi tiết thông báo.
+	{count} additional notices not listed	{count} thông báo khác không liệt kê
+	Partial count: a processing limit was reached.	Số liệu chưa đầy đủ: đã đạt giới hạn xử lý.
+	{repeated} repeated, {cycles} cycles, {omitted} omission notices	{repeated} trùng lặp, {cycles} vòng lặp, {omitted} thông báo bỏ qua
+	{file}: {words} words, {headers} headers	{file}: {words} từ, {headers} tiêu đề
+	Source files counted	Các tệp nguồn đã tính
+	Files counted	Số tệp đã tính
+	Count limit reached	Đã đạt giới hạn đếm
+	Source unavailable	Không đọc được nguồn
+	Not a LaTeX source	Không phải nguồn LaTeX
+	Unsupported include	Liên kết chưa hỗ trợ
+	Outside project	Ngoài dự án
+	Ambiguous source	Tệp nguồn không rõ
+	Missing source	Thiếu tệp nguồn
+	Include cycle	Vòng lặp liên kết
+	Repeated include	Tệp đã tính
+	Literal LaTeX source estimate; each reachable file counted once. No macro or conditional evaluation.	Ước tính từ nguồn LaTeX tường minh; mỗi tệp liên kết chỉ tính một lần. Không đánh giá macro hay điều kiện.
+	Could not calculate project source count.	Không thể đếm từ nguồn dự án.
+	Back to file count	Về đếm từ tệp
+	Project sources…	Nguồn dự án…
+	Project source count	Đếm từ nguồn dự án
 	Equation preview	Xem trước phương trình
 	Show equation preview	Hiện xem trước phương trình
 	Approve compiling to see equation previews	Hãy cho phép biên dịch để xem trước phương trình

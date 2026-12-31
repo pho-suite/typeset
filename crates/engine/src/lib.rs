@@ -50,6 +50,7 @@ mod outline;
 mod pdf_fingerprint;
 pub mod pdf_preview;
 mod preflight;
+mod project_word_count;
 mod provider;
 mod recovery;
 mod references;
@@ -67,6 +68,9 @@ pub mod table_boundary;
 mod tables;
 mod tex_lexer;
 mod word_count;
+pub use project_word_count::{
+    ProjectSourceCounts, ProjectWordCount, ProjectWordCountFile, ProjectWordCountLimits, ProjectWordCountNotice, ProjectWordCountReason,
+};
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
@@ -4442,6 +4446,9 @@ impl Session {
                 let document = self.active_document().ok_or(EngineError::NoProject)?;
                 Ok(text_stats(&document.text, FileKind::from_path(&document.path)))
             }
+            "project.stats" => {
+                serde_json::to_value(self.project_word_count()?).map_err(|_| EngineError::Io("Could not serialize project source count".into()))
+            }
             "build.run" => {
                 let trusted = params.get("trusted").and_then(Value::as_bool) == Some(true);
                 let backend = match params.get("backend").and_then(Value::as_str) {
@@ -5652,6 +5659,7 @@ pub fn commands() -> &'static [(&'static str, &'static str)] {
         ("history.label", "Label a History Snapshot"),
         ("history.restore", "Restore History Snapshot"),
         ("document.stats", "Word Count"),
+        ("project.stats", "Project Source Word Count"),
         ("project.outline", "Project Outline"),
         ("editor.definition", "Go to Definition"),
         ("editor.replace_range", "Replace Range"),

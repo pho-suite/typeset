@@ -1157,10 +1157,36 @@ fn latex_dependency_options(kind: LatexDependencyKind, prefix: &str) -> bool {
     })
 }
 
+/// A direct source include for the main-project word-count graph.
+/// Unsupported direct input/include declarations have only a source line;
+/// their dynamic values are never interpreted or traversed.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LatexSourceInclude {
+    Literal(LatexDependency),
+    Unsupported { line: u32 },
+}
+
 /// Bounded direct braced dependency declarations with the actual source
 /// line of each path. The existing LaTeX figure and citation/rename
 /// scanners remain separate and unchanged.
 pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
+    scan_latex_dependencies(text, false, usize::MAX)
+        .0
+        .into_iter()
+        .filter_map(|record| match record {
+            LatexSourceInclude::Literal(dependency) => Some(dependency),
+            LatexSourceInclude::Unsupported { .. } => None,
+        })
+        .collect()
+}
+
+/// The same literal scanner, restricted to input/include with explicit
+/// unsupported notices and a caller-provided retained-link budget.
+pub(crate) fn latex_source_includes(text: &str, limit: usize) -> (Vec<LatexSourceInclude>, bool) {
+    scan_latex_dependencies(text, true, limit)
+}
+
+fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<LatexSourceInclude>, bool) {
     use crate::tex_lexer::TokenKind;
     let lexed = crate::tex_lexer::lex(text);
     let visible = crate::tex_lexer::visible_text(text, &lexed);
@@ -1170,9 +1196,20 @@ pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
     };
     let line_starts: Vec<_> =
         std::iter::once(0).chain(text.bytes().enumerate().filter_map(|(index, byte)| (byte == b'\n').then_some(index + 1))).collect();
+    let line_of = |offset| line_starts.partition_point(|&start| start <= offset) as u32;
     let mut found = Vec::new();
+    let mut limited = false;
+    let mut push = |record| {
+        if found.len() >= limit {
+            limited = true;
+            false
+        } else {
+            found.push(record);
+            true
+        }
+    };
     let mut skipped_until = 0;
-    for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
+    'scan: for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
         if token.depth != 0 || token.start < skipped_until {
             continue;
         }
@@ -1183,15 +1220,26 @@ pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
             }
             continue;
         };
+        let source = matches!(kind, LatexDependencyKind::Input | LatexDependencyKind::Include);
+        let unsupported = || LatexSourceInclude::Unsupported { line: line_of(token.start) };
         let Some(mut args) = literal_arguments(&visible, token.end, 1) else {
             if let Some(end) = unsupported_option_end(&visible, name, token.end) {
                 skipped_until = end;
+            }
+            if source_only && source && !push(unsupported()) {
+                break;
             }
             continue;
         };
         let argument = args.remove(0);
         skipped_until = argument.end + 1;
+        if source_only && !source {
+            continue;
+        }
         if overlaps_hidden(&argument) || !latex_dependency_options(kind, &visible[token.end..argument.start - 1]) {
+            if source_only && !push(unsupported()) {
+                break;
+            }
             continue;
         }
         let raw = &text[argument.clone()];
@@ -1205,14 +1253,19 @@ pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
             vec![(raw.len() - raw.trim_start().len(), trimmed)]
         };
         if entries.is_empty() || entries.iter().any(|(_, path)| !literal_tex_file_path(path)) {
+            if source_only && !push(unsupported()) {
+                break;
+            }
             continue;
         }
         for (offset, path) in entries {
-            let line = line_starts.partition_point(|&start| start <= argument.start + offset) as u32;
-            found.push(LatexDependency { line, path: path.to_owned(), kind });
+            let line = line_of(argument.start + offset);
+            if !push(LatexSourceInclude::Literal(LatexDependency { line, path: path.to_owned(), kind })) {
+                break 'scan;
+            }
         }
     }
-    found
+    (found, limited)
 }
 
 /// Local prose checks for the submission preflight: wordy phrases, `alot`, and a space before
@@ -1767,6 +1820,31 @@ mod tests {
         assert!(typst_explicit_uses("#cite(<unclosed>").is_empty());
         assert!(typst_explicit_uses("#ref(<bad>, form: [})").is_empty());
         assert!(typst_explicit_uses(&format!("#cite(<deep>, supplement: {})", "(".repeat(MAX_LITERAL_GROUP_DEPTH + 1))).is_empty());
+    }
+
+    #[test]
+    fn latex_source_graph_scan_reports_direct_unsupported_and_bounded_links_without_changing_preflight() {
+        let text = r"\input{a}
+\input{\dynamic}
+\bibliography{refs}
+\include{b}
+\input unbraced
+\foo[\input{hidden}]";
+        let (includes, limited) = latex_source_includes(text, 10);
+        assert!(!limited);
+        assert_eq!(
+            includes,
+            [
+                LatexSourceInclude::Literal(LatexDependency { line: 1, path: "a".into(), kind: LatexDependencyKind::Input }),
+                LatexSourceInclude::Unsupported { line: 2 },
+                LatexSourceInclude::Literal(LatexDependency { line: 4, path: "b".into(), kind: LatexDependencyKind::Include }),
+                LatexSourceInclude::Unsupported { line: 5 },
+            ]
+        );
+        let (limited_records, limited) = latex_source_includes(text, 2);
+        assert!(limited);
+        assert_eq!(limited_records, &includes[..2]);
+        assert_eq!(latex_dependencies(text).iter().map(|dep| dep.path.as_str()).collect::<Vec<_>>(), ["a", "refs", "b"]);
     }
 
     #[test]
