@@ -81,6 +81,8 @@ Bibliography usage counts scan only TeX/Typst sources, never open bibliography m
 The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
 literal citation expressions or unreadable source files; literal counts remain evidence only,
 not a proof that any particular entry is used or unused by the compiled document.
+Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
+point when present, rather than an outer line-box margin; box-only entries keep their old target.
 Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,
 ERROR and FATAL causes. Biber's temporary converted source locations are displayed as diagnostic
 text rather than misleading editor jump targets.

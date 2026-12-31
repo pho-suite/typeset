@@ -206,6 +206,40 @@ fn latex_biber_reports_real_warning_and_syntax_error_then_recovers_last_good_pdf
 }
 
 #[test]
+fn real_latex_synctex_distinguishes_nested_same_basename_sources_and_pages() {
+    let copy = tempfile::tempdir().expect("temporary LaTeX SyncTeX fixture");
+    let root = copy.path();
+    for directory in ["one", "two"] {
+        fs::create_dir(root.join(directory)).unwrap();
+    }
+    let main = root.join("main.tex");
+    fs::write(&main, "\\documentclass{article}\n\\begin{document}\n\\input{one/chapter}\n\\newpage\n\\input{two/chapter}\n\\end{document}\n")
+        .unwrap();
+    let first = root.join("one/chapter.tex");
+    let second = root.join("two/chapter.tex");
+    fs::write(&first, "\\section*{First}\n\\noindent First synthetic paragraph.\\par\n").unwrap();
+    fs::write(&second, "\\section*{Second}\n\\noindent Second synthetic paragraph.\\par\n").unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    if session.toolchain().pdflatex.is_none() {
+        eprintln!("Skipped real SyncTeX integration: pdflatex not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    for (source, expected_page) in [(&first, 1), (&second, 2)] {
+        let forward = session.execute("view.sync_forward", &serde_json::json!({"file":source,"line":2})).unwrap();
+        assert_eq!(forward["page"], expected_page, "{source:?}: {forward}");
+        let inverse = session.execute("view.sync_inverse", &serde_json::json!({"page":expected_page,"x":forward["x"],"y":forward["y"]})).unwrap();
+        assert_eq!(PathBuf::from(inverse["file"].as_str().unwrap()), source.canonicalize().unwrap(), "{forward}, {inverse}");
+        assert_eq!(inverse["line"], 2, "{forward}, {inverse}");
+    }
+    assert_eq!(session.sync_forward(&root.join("absent/chapter.tex"), 2).reason(), Some("no_record_for_file"));
+    assert_eq!(session.sync_inverse(3, 0.0, 0.0).reason(), Some("no_record_for_page"));
+}
+
+#[test]
 fn typst_import_error_keeps_the_last_good_pdf_and_rebuilds_after_a_fix() {
     let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sample/typst");
     let copy = tempfile::tempdir().expect("temporary sample directory");

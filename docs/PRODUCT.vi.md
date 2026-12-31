@@ -81,6 +81,8 @@ Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung 
 Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
 không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh
 mục cụ thể đã dùng hay chưa dùng trong bản biên dịch.
+SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
+đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân
 WARN, ERROR, FATAL của Biber. Vị trí tạm trong tệp dữ liệu đã chuyển đổi của Biber chỉ
 hiển thị dạng văn bản, không tạo liên kết sai đến nguồn trong trình soạn thảo.
