@@ -33,6 +33,33 @@ fn sample_project_builds_and_produces_synctex() {
 }
 
 #[test]
+fn latex_warning_in_space_containing_input_keeps_exact_project_path() {
+    let copy = tempfile::tempdir().expect("temporary space path fixture");
+    let root = copy.path();
+    fs::create_dir(root.join("sections")).unwrap();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\input{\"sections/chapter one.tex\"}\n\\end{document}\n";
+    let child = "First sentence.\n\\PackageWarning{dotfixture}{Space path warning}\nText paragraph.\n";
+    fs::write(root.join("main.tex"), source).unwrap();
+    fs::write(root.join("sections/chapter one.tex"), child).unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    if session.toolchain().pdflatex.is_none() {
+        eprintln!("Skipped space-path integration: pdflatex not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    let warning = session.diagnostics().iter().find(|d| d.message.contains("Space path warning")).unwrap();
+    let project_root = session.project().unwrap().root();
+    assert_eq!(warning.absolute_file(project_root).as_deref(), Some(project_root.join("sections/chapter one.tex").as_path()));
+    assert_eq!(warning.line, Some(2));
+    assert!(session.last_good_pdf().is_some_and(|pdf| pdf.is_file()));
+    assert_eq!(fs::read_to_string(root.join("main.tex")).unwrap(), source);
+    assert_eq!(fs::read_to_string(root.join("sections/chapter one.tex")).unwrap(), child);
+}
+
+#[test]
 fn latex_warning_no_line_does_not_borrow_neighbor_and_keeps_messagebreak_line() {
     let copy = tempfile::tempdir().expect("temporary warning fixture");
     let root = copy.path();
