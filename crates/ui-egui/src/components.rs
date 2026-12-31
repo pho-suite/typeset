@@ -589,7 +589,7 @@ pub(crate) fn centered_menu_button(ui: &mut Ui, label: &str, gap: egui::Rect, ce
     let natural = button.measure_in(ui, pho_behavior::Proposal::Ideal);
     let wanted = natural.x.ceil() + 2.0;
     if room < wanted && room < button.measure_in(ui, pho_behavior::Proposal::Min).x.ceil() + 2.0 {
-        let mut icon = pho_ui::buttons::IconButton::new(IconId::new(crate::icons::FOLDER)).label(label.to_owned()).tooltip(label.to_owned());
+        let mut icon = crate::icons::tool_icon_face(crate::icons::FOLDER).label(label.to_owned()).tooltip(label.to_owned());
         let size = icon.measure_in(ui, pho_behavior::Proposal::Ideal);
         return (size.x > 0.0 && size.y > 0.0 && size.x <= room && size.y <= gap.height()).then(|| icon.show_at(ui, place(size)));
     }

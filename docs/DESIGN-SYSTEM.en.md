@@ -103,14 +103,18 @@ Every size is a multiple of the **4 px grid** (`theme::size::UNIT`). Bars keep f
 
 ## 4. Icons
 
-- **Material Symbols Outlined** (Apache-2.0), 45 SVGs in `crates/ui-egui/icons/material/`,
-  registered as a craft-ui app icon set with the `ms_` prefix (`icons::install`). Source is recorded
-  in `ATTRIBUTION.md`.
+- **Fluent UI System Icons Regular 24** (MIT), 52 SVGs in `crates/ui-egui/icons/fluent/`,
+  registered as a craft-ui app icon set with the `fluent_` prefix (`icons::install`). Each role has
+  its own official glyph and pinned SHA-256 in `manifest.json`; the full licence is in `ATTRIBUTION.md`.
+  Native caption conventions and the PHO brand are retained; legacy Material assets are not registered.
 - `icons.rs` names icons by meaning (`FILE`, `FOLDER`, `BUILD`, `SEARCH`…); the
-  `every_icon_exists_in_the_craft_ui_set` test blocks wrong names.
-- `icons::icon_button` 24×24, label required (tooltip + AccessKit, describing the action).
-- Hand-drawn widgets use `widgets::paint_symbol` (through `craft_ui::primitives::paint_icon`) at any
-  size: rail 20, row 16, tab close 14.
+  `every_icon_exists_in_the_pho_ui_set` test blocks wrong names.
+- `icons::icon_button` retains its 24×24 hit target and required tooltip/AccessKit label; the
+  existing Craft Tool glyph role compensates the original Fluent viewBox padding without changing
+  SVG bytes. Native caption marks retain the control glyph role.
+- Hand-drawn widgets use `widgets::paint_symbol` (through `craft_ui::primitives::paint_icon`): rail
+  glyph 22, row glyph 18 in the existing 16 pt column, tab close 16, disclosure 14 in its unchanged
+  16 pt column. Glyph side is independent of layout and hit bounds.
 
 ## 5. Widgets
 

@@ -100,13 +100,17 @@ Mọi kích thước là bội của **lưới 4 px** (`theme::size::UNIT`). Tha
 
 ## 4. Icon
 
-- **Material Symbols Outlined** (Apache-2.0), 45 SVG trong `crates/ui-egui/icons/material/`, đăng ký
-  thành app icon set của craft-ui với tiền tố `ms_` (`icons::install`). Nguồn ghi ở `ATTRIBUTION.md`.
+- **Fluent UI System Icons Regular 24** (MIT), 52 SVG trong `crates/ui-egui/icons/fluent/`, đăng ký
+  thành app icon set của craft-ui với tiền tố `fluent_` (`icons::install`). Mỗi vai trò có glyph chính thức
+  riêng và SHA-256 trong `manifest.json`; giấy phép đầy đủ ở `ATTRIBUTION.md`. Giữ quy ước nút cửa sổ
+  và bản sắc PHO; asset Material cũ không còn được đăng ký.
 - `icons.rs` đặt tên theo nghĩa (`FILE`, `FOLDER`, `BUILD`, `SEARCH`…); test
-  `every_icon_exists_in_the_craft_ui_set` chặn tên sai.
-- `icons::icon_button` 24×24, bắt buộc label (tooltip + AccessKit, mô tả hành động).
-- Widget tự vẽ dùng `widgets::paint_symbol` (qua `craft_ui::primitives::paint_icon`), cỡ tuỳ ý:
-  rail 20, row 16, đóng tab 14.
+  `every_icon_exists_in_the_pho_ui_set` chặn tên sai.
+- `icons::icon_button` giữ vùng bấm 24×24 và tooltip/AccessKit label; vai trò glyph Tool sẵn có
+  của Craft bù khoảng đệm trong viewBox Fluent gốc, không đổi byte SVG. Nút cửa sổ giữ glyph Control.
+- Widget tự vẽ dùng `widgets::paint_symbol` (qua `craft_ui::primitives::paint_icon`): glyph rail 22,
+  row 18 trong cột dành chỗ 16 pt như cũ, đóng tab 16, mũi tên mở rộng 14 trong cột 16 pt như cũ.
+  Cỡ glyph không đổi bố cục hoặc vùng bấm.
 
 ## 5. Widget
 

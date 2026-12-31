@@ -58,6 +58,7 @@ fi
 [ "$failed" -eq 0 ] || exit 1
 
 python3 -I scripts/check-i18n.py
+python3 -I scripts/check-fluent-icons.py
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings

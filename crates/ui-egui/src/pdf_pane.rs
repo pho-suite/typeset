@@ -186,7 +186,7 @@ impl PhoTypesetApp {
             let busy = self.session.status().is_running();
             let entries = self.build_entries();
             let (label, icon) = if busy {
-                (i18n::t("Stop compiling"), icons::CLOSE)
+                (i18n::t("Stop compiling"), icons::STOP)
             } else if self.loaded_pdf.is_some() {
                 (i18n::t("Recompile"), icons::BUILD)
             } else {

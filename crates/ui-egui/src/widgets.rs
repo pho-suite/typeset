@@ -14,19 +14,21 @@ use pho_ui::style::DataColor;
 use crate::theme::{self, Tokens, radius, size, spacing};
 
 /// Icon size in the rail.
-const RAIL_ICON: f32 = 20.0;
-/// Icon size in rows.
+const RAIL_ICON: f32 = 22.0;
+/// Reserved icon column in rows; keep the text and hit geometry unchanged.
 const ROW_ICON: f32 = 16.0;
+/// Actual Fluent glyph side inside the row, compensating the viewBox padding.
+const ROW_GLYPH: f32 = 18.0;
 /// Close mark size in tabs.
-const TAB_CLOSE: f32 = 14.0;
+const TAB_CLOSE: f32 = 16.0;
 /// Size of the disclosure chevron.
-const CHEVRON: f32 = 12.0;
+const CHEVRON: f32 = 14.0;
 /// Thickness of the accent bar that marks the selected item.
 const INDICATOR: f32 = 3.0;
 /// Indent per nesting level in rows.
 pub(crate) const INDENT: f32 = 16.0;
 
-/// Paints a registered Material icon centred in `rect` at the rect's size, in `color`.
+/// Paints a registered Fluent icon centred in `rect` at the rect's size, in `color`.
 pub(crate) fn paint_symbol(ui: &Ui, icon: &'static str, rect: Rect, color: Color32) {
     let env = pho_ui::runtime::env::Env::of(ui);
     let spec = IconSpec::svg(IconId::new(icon)).data_color(DataColor::new(color));
@@ -72,12 +74,7 @@ pub(crate) fn dialog_close_overlay(ctx: &egui::Context, key: &'static str, dialo
             if let Some(fill) = fill {
                 painter.rect_filled(rect, radius::CONTAINER, fill);
             }
-            paint_symbol(
-                ui,
-                crate::icons::CLOSE,
-                Rect::from_center_size(rect.center(), vec2(size * 2.0 / 3.0, size * 2.0 / 3.0)),
-                tokens.text_primary,
-            );
+            paint_symbol(ui, crate::icons::CLOSE, Rect::from_center_size(rect.center(), vec2(ROW_GLYPH, ROW_GLYPH)), tokens.text_primary);
             let focused =
                 ctx.memory(|memory| memory.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|response| response.rect.intersects(cover));
             if focused {
@@ -294,12 +291,12 @@ pub(crate) fn split_action<T: pho_behavior::Value>(
             painter.rect_stroke(rect, round, Stroke::new(1.0, edge), StrokeKind::Inside);
         }
         let icon_rect = Rect::from_center_size(egui::pos2(main_rect.left() + pad + icon_side / 2.0, rect.center().y), vec2(icon_side, icon_side));
-        paint_symbol(ui, icon, icon_rect, ink);
+        paint_symbol(ui, icon, icon_rect.expand(1.0), ink);
         let text_pos = egui::pos2(icon_rect.right() + gap, rect.center().y - text.size().y / 2.0);
         painter.galley(text_pos, text, ink);
         // A legible divider even when either half is held down.
         painter.vline(arrow_rect.left(), rect.y_range(), Stroke::new(1.0, ink));
-        paint_symbol(ui, crate::icons::CHEVRON_DOWN, Rect::from_center_size(arrow_rect.center(), vec2(icon_side, icon_side)), ink);
+        paint_symbol(ui, crate::icons::CHEVRON_DOWN, Rect::from_center_size(arrow_rect.center(), vec2(icon_side + 2.0, icon_side + 2.0)), ink);
         if enabled {
             focus_ring_ink(ui, &main, main_rect, round, ink);
             focus_ring_ink(ui, &arrow, arrow_rect, round, ink);
@@ -337,7 +334,7 @@ pub(crate) fn toggle_icon(ui: &mut Ui, icon: &'static str, label: &str, on: bool
             // The toggle's independent edge remains visible on a pale plate.
             ui.painter().rect_stroke(rect, radius::MD, Stroke::new(1.0, tokens.accent_text), StrokeKind::Inside);
         }
-        paint_symbol(ui, icon, Rect::from_center_size(rect.center(), vec2(ROW_ICON + 2.0, ROW_ICON + 2.0)), color);
+        paint_symbol(ui, icon, Rect::from_center_size(rect.center(), vec2(ROW_GLYPH + 2.0, ROW_GLYPH + 2.0)), color);
         focus_ring(ui, &tokens, &response, rect, radius::MD);
     }
     response.on_hover_text(label)
@@ -453,7 +450,7 @@ pub(crate) fn row_with_role(ui: &mut Ui, row: Row<'_>, role: egui::Role) -> RowR
             ui.painter().rect_filled(bar, CornerRadius::same(2), tokens.accent_text);
         }
         if let Some(icon) = row.icon {
-            let icon_rect = Rect::from_center_size(pos2(x + ROW_ICON / 2.0, rect.center().y), vec2(ROW_ICON, ROW_ICON));
+            let icon_rect = Rect::from_center_size(pos2(x + ROW_ICON / 2.0, rect.center().y), vec2(ROW_GLYPH, ROW_GLYPH));
             paint_symbol(ui, icon, icon_rect, if row.selected { tokens.accent_text } else { tokens.text_secondary });
             x += ROW_ICON + size::UNIT * 1.5;
         }
@@ -479,7 +476,7 @@ pub(crate) fn disclosure_row(ui: &mut Ui, icon: Option<&'static str>, text: &str
     paint_symbol(
         ui,
         chevron,
-        // 12 px inside its 16 px column, leaving a gap before the folder icon.
+        // 14 pt glyph inside its existing 16 pt disclosure column.
         Rect::from_center_size(pos2(x + ROW_ICON / 2.0, response.rect.center().y), vec2(CHEVRON, CHEVRON)),
         tokens.text_secondary,
     );
@@ -664,7 +661,7 @@ mod tests {
                     if split.chosen.is_some() {
                         chosen.set(split.chosen);
                     }
-                    split_action(ui, "vux-stop", crate::icons::CLOSE, "Stop compiling", "Stop options", &entries, true, tokens.danger);
+                    split_action(ui, "vux-stop", crate::icons::STOP, "Stop compiling", "Stop options", &entries, true, tokens.danger);
                     let disabled = split_action(
                         ui,
                         "vux-disabled",

@@ -95,14 +95,14 @@ pub(crate) fn controls(ui: &mut Ui) -> bool {
     if !active(ui.ctx()) {
         return false;
     }
-    let close = ui.push_id("window-close", |ui| icons::icon_button(ui, icons::CLOSE, i18n::t("Close window")).clicked()).inner;
+    let close = ui.push_id("window-close", |ui| icons::caption_icon_button(ui, icons::CLOSE, i18n::t("Close window"), true).clicked()).inner;
     let max = maximized(ui.ctx());
     let (icon, label) = if max { ("copy", i18n::t("Restore window")) } else { ("square", i18n::t("Maximize window")) };
     let not_fullscreen = ui.input(|i| i.viewport().fullscreen == Some(false));
-    if ui.push_id("window-maximize", |ui| icons::icon_button_enabled(ui, icon, label, not_fullscreen).clicked()).inner {
+    if ui.push_id("window-maximize", |ui| icons::caption_icon_button(ui, icon, label, not_fullscreen).clicked()).inner {
         ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!max));
     }
-    if ui.push_id("window-minimize", |ui| icons::icon_button(ui, icons::MINUS, i18n::t("Minimize window")).clicked()).inner {
+    if ui.push_id("window-minimize", |ui| icons::caption_icon_button(ui, icons::MINUS, i18n::t("Minimize window"), true).clicked()).inner {
         ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
     }
     close

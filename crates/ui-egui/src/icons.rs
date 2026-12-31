@@ -1,4 +1,4 @@
-//! Semantic icons for the UI: Material Symbols registered as a craft-ui app icon set.
+//! Semantic icons for the UI: pinned Fluent Regular SVGs registered as a craft-ui app icon set.
 //!
 //! The constants are icon names, not font glyphs. Buttons and rows show them through `craft-ui`;
 //! there is no icon font to install.
@@ -7,156 +7,176 @@ use egui::Ui;
 use pho_behavior::IconId;
 use pho_ui::buttons::{ButtonOutput, IconButton};
 use pho_ui::contract::{Props as _, Show as _};
+use pho_ui::style::GlyphRole;
 
 // Files and documents.
-pub const FILE: &str = "ms_description";
-pub const FOLDER: &str = "ms_folder";
-pub const FOLDER_OPEN: &str = "ms_folder_open";
-pub const FILE_TEX: &str = "ms_description";
-pub const FILE_TYP: &str = "ms_description";
-pub const FILE_BIB: &str = "ms_menu_book";
-pub const FILE_IMAGE: &str = "ms_image";
-pub const TEMPLATE: &str = "ms_article";
+pub const FILE: &str = "fluent_document";
+pub const FOLDER: &str = "fluent_folder";
+pub const FOLDER_OPEN: &str = "fluent_folder_open";
+pub const FILE_TEX: &str = "fluent_document_code";
+pub const FILE_TYP: &str = "fluent_document_text";
+pub const FILE_BIB: &str = "fluent_book_database";
+pub const FILE_IMAGE: &str = "fluent_image";
+pub const TEMPLATE: &str = "fluent_document_multiple";
 
 // Actions and navigation.
-pub const BUILD: &str = "ms_play_arrow";
-/// The build log and its problems: a page of lines, as on Overleaf's logs button.
-pub const LOG: &str = "ms_article";
-pub const HISTORY: &str = "ms_history";
-pub const LAYOUT: &str = "ms_space_dashboard";
-pub const EXPORT: &str = "ms_download";
-pub const UPLOAD: &str = "ms_upload";
-pub const SEARCH: &str = "ms_search";
-/// The existing craft-ui note/chat glyph; no new icon assets.
-pub const REVIEW: &str = "note";
-pub const SETTINGS: &str = "ms_settings";
-pub const HELP: &str = "ms_help";
-pub const PLUS: &str = "ms_add";
-/// Zoom out: the horizontal bar of `add`.
-pub const MINUS: &str = "ms_remove";
-pub const CHEVRON_LEFT: &str = "ms_chevron_left";
-pub const CHEVRON_RIGHT: &str = "ms_chevron_right";
-pub const CHEVRON_UP: &str = "ms_expand_less";
-pub const CHEVRON_DOWN: &str = "ms_expand_more";
-pub const CLOSE: &str = "ms_close";
-pub const TRASH: &str = "ms_delete";
-pub const REFRESH: &str = "ms_refresh";
-pub const BOOK: &str = "ms_menu_book";
-pub const ARCHIVE: &str = "ms_inventory_2";
-pub const TAG: &str = "ms_label";
-pub const SYNC_TO_PDF: &str = "ms_arrow_forward";
-pub const SYNC_TO_CODE: &str = "ms_arrow_back";
+pub const BUILD: &str = "fluent_play";
+/// Stop the running compilation, not a window/tab dismissal.
+pub const STOP: &str = "fluent_stop";
+/// The build log and its problems: a document with a list, distinct from Templates.
+pub const LOG: &str = "fluent_document_bullet_list";
+pub const HISTORY: &str = "fluent_history";
+pub const LAYOUT: &str = "fluent_split_vertical";
+pub const EXPORT: &str = "fluent_arrow_download";
+pub const UPLOAD: &str = "fluent_arrow_upload";
+pub const SEARCH: &str = "fluent_search";
+/// Local review comments, distinct from bibliography and search.
+pub const REVIEW: &str = "fluent_comment";
+pub const SETTINGS: &str = "fluent_settings";
+pub const HELP: &str = "fluent_question_circle";
+pub const PLUS: &str = "fluent_add";
+/// Standard minus sign for zoom out and platform minimize.
+pub const MINUS: &str = "fluent_subtract";
+pub const CHEVRON_LEFT: &str = "fluent_chevron_left";
+pub const CHEVRON_RIGHT: &str = "fluent_chevron_right";
+pub const CHEVRON_UP: &str = "fluent_chevron_up";
+pub const CHEVRON_DOWN: &str = "fluent_chevron_down";
+pub const CLOSE: &str = "fluent_dismiss";
+pub const TRASH: &str = "fluent_delete";
+pub const REFRESH: &str = "fluent_arrow_clockwise";
+pub const BOOK: &str = "fluent_book_open_text";
+pub const ARCHIVE: &str = "fluent_archive";
+pub const TAG: &str = "fluent_tag";
+pub const SYNC_TO_PDF: &str = "fluent_arrow_right";
+pub const SYNC_TO_CODE: &str = "fluent_arrow_left";
 
 // Editor formatting.
-pub const CODE: &str = "ms_code";
-pub const BOLD: &str = "ms_format_bold";
-pub const ITALIC: &str = "ms_format_italic";
-pub const MATH: &str = "ms_functions";
-pub const CITE: &str = "ms_menu_book";
-pub const LINK: &str = "ms_link";
-pub const MORE: &str = "ms_more_horiz";
-pub const UNDO: &str = "ms_undo";
-pub const REDO: &str = "ms_redo";
-pub const CONTRAST: &str = "ms_contrast";
-pub const LIST: &str = "ms_format_list_bulleted";
-pub const LIST_NUMBERED: &str = "ms_format_list_numbered";
-pub const TABLE: &str = "ms_table_chart";
-pub const FONT_SYMBOL: &str = "ms_special_character";
-pub const CROSS_REFERENCE: &str = "ms_bookmark";
-/// Dashboard Favorites: the same bookmark glyph, named for its meaning here.
-pub const FAVORITE: &str = "ms_bookmark";
+pub const CODE: &str = "fluent_code";
+pub const BOLD: &str = "fluent_text_bold";
+pub const ITALIC: &str = "fluent_text_italic";
+pub const MATH: &str = "fluent_math_formula";
+pub const CITE: &str = "fluent_text_quote";
+pub const LINK: &str = "fluent_link";
+pub const MORE: &str = "fluent_more_horizontal";
+pub const UNDO: &str = "fluent_arrow_undo";
+pub const REDO: &str = "fluent_arrow_redo";
+pub const CONTRAST: &str = "fluent_circle_half_fill";
+pub const LIST: &str = "fluent_text_bullet_list";
+pub const LIST_NUMBERED: &str = "fluent_text_number_list_ltr";
+pub const TABLE: &str = "fluent_table";
+pub const FONT_SYMBOL: &str = "fluent_omega";
+pub const CROSS_REFERENCE: &str = "fluent_bookmark";
+/// Dashboard Favorites: star, distinct from Cross-reference bookmark.
+pub const FAVORITE: &str = "fluent_star";
 
 // Status.
-pub const CHECK: &str = "ms_check";
-pub const ERROR: &str = "ms_error";
-pub const INFO: &str = "ms_info";
+pub const CHECK: &str = "fluent_checkmark";
+pub const ERROR: &str = "fluent_error_circle";
+pub const INFO: &str = "fluent_info";
 
-/// Google Material Symbols (Outlined, weight 400, 24 px; Apache-2.0, see ATTRIBUTION.md), the
-/// icon family Overleaf uses, registered beside the craft-ui catalog under an `ms_` prefix so
-/// their names never clash with it.
-static MATERIAL: pho_ui::primitives::AppIcons = pho_ui::primitives::AppIcons::new(
-    "material-symbols",
+/// Official pinned Microsoft Fluent UI System Icons (Regular 24, MIT; see manifest and attribution).
+static FLUENT: pho_ui::primitives::AppIcons = pho_ui::primitives::AppIcons::new(
+    "fluent-regular",
     None,
     &[
-        ("ms_add", include_bytes!("../icons/material/add.svg")),
-        ("ms_arrow_back", include_bytes!("../icons/material/arrow_back.svg")),
-        ("ms_arrow_forward", include_bytes!("../icons/material/arrow_forward.svg")),
-        ("ms_article", include_bytes!("../icons/material/article.svg")),
-        ("ms_bookmark", include_bytes!("../icons/material/bookmark.svg")),
-        ("ms_check", include_bytes!("../icons/material/check.svg")),
-        ("ms_chevron_left", include_bytes!("../icons/material/chevron_left.svg")),
-        ("ms_chevron_right", include_bytes!("../icons/material/chevron_right.svg")),
-        ("ms_close", include_bytes!("../icons/material/close.svg")),
-        ("ms_code", include_bytes!("../icons/material/code.svg")),
-        ("ms_contrast", include_bytes!("../icons/material/contrast.svg")),
-        ("ms_delete", include_bytes!("../icons/material/delete.svg")),
-        ("ms_description", include_bytes!("../icons/material/description.svg")),
-        ("ms_download", include_bytes!("../icons/material/download.svg")),
-        ("ms_error", include_bytes!("../icons/material/error.svg")),
-        ("ms_expand_less", include_bytes!("../icons/material/expand_less.svg")),
-        ("ms_expand_more", include_bytes!("../icons/material/expand_more.svg")),
-        ("ms_folder", include_bytes!("../icons/material/folder.svg")),
-        ("ms_folder_open", include_bytes!("../icons/material/folder_open.svg")),
-        ("ms_format_bold", include_bytes!("../icons/material/format_bold.svg")),
-        ("ms_format_italic", include_bytes!("../icons/material/format_italic.svg")),
-        ("ms_format_list_bulleted", include_bytes!("../icons/material/format_list_bulleted.svg")),
-        ("ms_format_list_numbered", include_bytes!("../icons/material/format_list_numbered.svg")),
-        ("ms_functions", include_bytes!("../icons/material/functions.svg")),
-        ("ms_grid_view", include_bytes!("../icons/material/grid_view.svg")),
-        ("ms_help", include_bytes!("../icons/material/help.svg")),
-        ("ms_history", include_bytes!("../icons/material/history.svg")),
-        ("ms_image", include_bytes!("../icons/material/image.svg")),
-        ("ms_info", include_bytes!("../icons/material/info.svg")),
-        ("ms_inventory_2", include_bytes!("../icons/material/inventory_2.svg")),
-        ("ms_label", include_bytes!("../icons/material/label.svg")),
-        ("ms_link", include_bytes!("../icons/material/link.svg")),
-        ("ms_menu_book", include_bytes!("../icons/material/menu_book.svg")),
-        ("ms_more_horiz", include_bytes!("../icons/material/more_horiz.svg")),
-        ("ms_play_arrow", include_bytes!("../icons/material/play_arrow.svg")),
-        ("ms_redo", include_bytes!("../icons/material/redo.svg")),
-        ("ms_refresh", include_bytes!("../icons/material/refresh.svg")),
-        ("ms_remove", include_bytes!("../icons/material/remove.svg")),
-        ("ms_search", include_bytes!("../icons/material/search.svg")),
-        ("ms_settings", include_bytes!("../icons/material/settings.svg")),
-        ("ms_space_dashboard", include_bytes!("../icons/material/space_dashboard.svg")),
-        ("ms_special_character", include_bytes!("../icons/material/special_character.svg")),
-        ("ms_table_chart", include_bytes!("../icons/material/table_chart.svg")),
-        ("ms_undo", include_bytes!("../icons/material/undo.svg")),
-        ("ms_upload", include_bytes!("../icons/material/upload.svg")),
+        (FILE, include_bytes!("../icons/fluent/ic_fluent_document_24_regular.svg")),
+        (FILE_TEX, include_bytes!("../icons/fluent/ic_fluent_document_code_24_regular.svg")),
+        (FILE_TYP, include_bytes!("../icons/fluent/ic_fluent_document_text_24_regular.svg")),
+        (FILE_BIB, include_bytes!("../icons/fluent/ic_fluent_book_database_24_regular.svg")),
+        (FILE_IMAGE, include_bytes!("../icons/fluent/ic_fluent_image_24_regular.svg")),
+        (FOLDER, include_bytes!("../icons/fluent/ic_fluent_folder_24_regular.svg")),
+        (FOLDER_OPEN, include_bytes!("../icons/fluent/ic_fluent_folder_open_24_regular.svg")),
+        (TEMPLATE, include_bytes!("../icons/fluent/ic_fluent_document_multiple_24_regular.svg")),
+        (BUILD, include_bytes!("../icons/fluent/ic_fluent_play_24_regular.svg")),
+        (STOP, include_bytes!("../icons/fluent/ic_fluent_stop_24_regular.svg")),
+        (LOG, include_bytes!("../icons/fluent/ic_fluent_document_bullet_list_24_regular.svg")),
+        (HISTORY, include_bytes!("../icons/fluent/ic_fluent_history_24_regular.svg")),
+        (LAYOUT, include_bytes!("../icons/fluent/ic_fluent_split_vertical_24_regular.svg")),
+        (EXPORT, include_bytes!("../icons/fluent/ic_fluent_arrow_download_24_regular.svg")),
+        (UPLOAD, include_bytes!("../icons/fluent/ic_fluent_arrow_upload_24_regular.svg")),
+        (SEARCH, include_bytes!("../icons/fluent/ic_fluent_search_24_regular.svg")),
+        (REVIEW, include_bytes!("../icons/fluent/ic_fluent_comment_24_regular.svg")),
+        (SETTINGS, include_bytes!("../icons/fluent/ic_fluent_settings_24_regular.svg")),
+        (HELP, include_bytes!("../icons/fluent/ic_fluent_question_circle_24_regular.svg")),
+        (PLUS, include_bytes!("../icons/fluent/ic_fluent_add_24_regular.svg")),
+        (MINUS, include_bytes!("../icons/fluent/ic_fluent_subtract_24_regular.svg")),
+        (CHEVRON_LEFT, include_bytes!("../icons/fluent/ic_fluent_chevron_left_24_regular.svg")),
+        (CHEVRON_RIGHT, include_bytes!("../icons/fluent/ic_fluent_chevron_right_24_regular.svg")),
+        (CHEVRON_UP, include_bytes!("../icons/fluent/ic_fluent_chevron_up_24_regular.svg")),
+        (CHEVRON_DOWN, include_bytes!("../icons/fluent/ic_fluent_chevron_down_24_regular.svg")),
+        (CLOSE, include_bytes!("../icons/fluent/ic_fluent_dismiss_24_regular.svg")),
+        (TRASH, include_bytes!("../icons/fluent/ic_fluent_delete_24_regular.svg")),
+        (REFRESH, include_bytes!("../icons/fluent/ic_fluent_arrow_clockwise_24_regular.svg")),
+        (BOOK, include_bytes!("../icons/fluent/ic_fluent_book_open_text_24_regular.svg")),
+        (ARCHIVE, include_bytes!("../icons/fluent/ic_fluent_archive_24_regular.svg")),
+        (TAG, include_bytes!("../icons/fluent/ic_fluent_tag_24_regular.svg")),
+        (SYNC_TO_PDF, include_bytes!("../icons/fluent/ic_fluent_arrow_right_24_regular.svg")),
+        (SYNC_TO_CODE, include_bytes!("../icons/fluent/ic_fluent_arrow_left_24_regular.svg")),
+        (CODE, include_bytes!("../icons/fluent/ic_fluent_code_24_regular.svg")),
+        (BOLD, include_bytes!("../icons/fluent/ic_fluent_text_bold_24_regular.svg")),
+        (ITALIC, include_bytes!("../icons/fluent/ic_fluent_text_italic_24_regular.svg")),
+        (MATH, include_bytes!("../icons/fluent/ic_fluent_math_formula_24_regular.svg")),
+        (CITE, include_bytes!("../icons/fluent/ic_fluent_text_quote_24_regular.svg")),
+        (LINK, include_bytes!("../icons/fluent/ic_fluent_link_24_regular.svg")),
+        (MORE, include_bytes!("../icons/fluent/ic_fluent_more_horizontal_24_regular.svg")),
+        (UNDO, include_bytes!("../icons/fluent/ic_fluent_arrow_undo_24_regular.svg")),
+        (REDO, include_bytes!("../icons/fluent/ic_fluent_arrow_redo_24_regular.svg")),
+        (CONTRAST, include_bytes!("../icons/fluent/ic_fluent_circle_half_fill_24_regular.svg")),
+        (LIST, include_bytes!("../icons/fluent/ic_fluent_text_bullet_list_24_regular.svg")),
+        (LIST_NUMBERED, include_bytes!("../icons/fluent/ic_fluent_text_number_list_ltr_24_regular.svg")),
+        (TABLE, include_bytes!("../icons/fluent/ic_fluent_table_24_regular.svg")),
+        (FONT_SYMBOL, include_bytes!("../icons/fluent/ic_fluent_omega_24_regular.svg")),
+        (CROSS_REFERENCE, include_bytes!("../icons/fluent/ic_fluent_bookmark_24_regular.svg")),
+        (FAVORITE, include_bytes!("../icons/fluent/ic_fluent_star_24_regular.svg")),
+        (CHECK, include_bytes!("../icons/fluent/ic_fluent_checkmark_24_regular.svg")),
+        (ERROR, include_bytes!("../icons/fluent/ic_fluent_error_circle_24_regular.svg")),
+        (INFO, include_bytes!("../icons/fluent/ic_fluent_info_24_regular.svg")),
     ],
 );
 
-/// Registers the Material Symbols set; call once at startup, before the first frame.
+/// Registers the Fluent set; call once at startup, before the first frame.
 pub fn install() {
-    pho_ui::primitives::register_app_icons(&MATERIAL);
+    pho_ui::primitives::register_app_icons(&FLUENT);
+}
+
+/// Fluent's SVG viewBox includes its original optical padding. For app tools use Craft's
+/// Tool glyph side inside the existing control-height hit target, not a stretched SVG.
+pub(crate) fn tool_icon_face(icon: &'static str) -> IconButton<'static> {
+    IconButton::new(IconId::new(icon)).glyphs(GlyphRole::Tool)
+}
+
+/// Native-style caption marks keep the smaller control glyph size, including built-in
+/// Maximize/Restore marks. The accessible command/enablement is unchanged.
+pub(crate) fn caption_icon_button(ui: &mut Ui, icon: &'static str, label: &str, enabled: bool) -> ButtonOutput {
+    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).show(ui)
 }
 
 /// A 24x24 icon-only button with a tooltip and an AccessKit label.
 ///
 /// `label` is the accessible name and the tooltip text; it must describe the action, not the icon.
 pub fn icon_button(ui: &mut Ui, icon: &'static str, label: &str) -> ButtonOutput {
-    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).show(ui)
+    tool_icon_face(icon).label(label.to_owned()).tooltip(label.to_owned()).show(ui)
 }
 
 /// Measure the same icon-only control used by the editor toolbar.
 pub(crate) fn toolbar_icon_width(ui: &Ui) -> f32 {
-    IconButton::new(IconId::new(MORE)).measure_in(ui, pho_behavior::Proposal::Ideal).x
+    tool_icon_face(MORE).measure_in(ui, pho_behavior::Proposal::Ideal).x
 }
 
 /// An editor-toolbar action retains its own identity when neighbouring actions overflow.
 pub(crate) fn toolbar_icon_button(ui: &mut Ui, id: egui::Id, icon: &'static str, label: &str, enabled: bool) -> ButtonOutput {
-    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).id(id).show(ui)
+    tool_icon_face(icon).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).id(id).show(ui)
 }
 
 /// An icon button that stays lit while `on` (Invert colours): the kit's on look, the same size
 /// as every other icon button.
 pub fn icon_toggle(ui: &mut Ui, icon: &'static str, label: &str, on: bool) -> ButtonOutput {
-    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).selected(on).show(ui)
+    tool_icon_face(icon).label(label.to_owned()).tooltip(label.to_owned()).selected(on).show(ui)
 }
 
 /// [`icon_button`] with an enabled state.
 pub fn icon_button_enabled(ui: &mut Ui, icon: &'static str, label: &str, enabled: bool) -> ButtonOutput {
-    IconButton::new(IconId::new(icon)).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).show(ui)
+    tool_icon_face(icon).label(label.to_owned()).tooltip(label.to_owned()).enabled(enabled).show(ui)
 }
 
 /// The PHO Typeset logo as shipped (`assets/brand/pho-typeset.svg`): the app icon for the window
@@ -209,18 +229,22 @@ mod tests {
 
     const ALL: &[&str] = &[
         FILE,
-        LOG,
-        FOLDER,
-        FOLDER_OPEN,
         FILE_TEX,
         FILE_TYP,
         FILE_BIB,
         FILE_IMAGE,
+        FOLDER,
+        FOLDER_OPEN,
+        TEMPLATE,
         BUILD,
+        STOP,
+        LOG,
         HISTORY,
         LAYOUT,
         EXPORT,
+        UPLOAD,
         SEARCH,
+        REVIEW,
         SETTINGS,
         HELP,
         PLUS,
@@ -235,25 +259,24 @@ mod tests {
         BOOK,
         ARCHIVE,
         TAG,
-        TEMPLATE,
         SYNC_TO_PDF,
         SYNC_TO_CODE,
-        UPLOAD,
-        LINK,
-        MORE,
-        UNDO,
-        REDO,
-        CONTRAST,
         CODE,
         BOLD,
         ITALIC,
         MATH,
         CITE,
+        LINK,
+        MORE,
+        UNDO,
+        REDO,
+        CONTRAST,
         LIST,
         LIST_NUMBERED,
         TABLE,
         FONT_SYMBOL,
         CROSS_REFERENCE,
+        FAVORITE,
         CHECK,
         ERROR,
         INFO,
@@ -261,9 +284,56 @@ mod tests {
 
     #[test]
     fn every_icon_exists_in_the_pho_ui_set() {
+        use std::collections::HashSet;
         install();
+        let names: HashSet<_> = ALL.iter().copied().collect();
+        assert_eq!(names.len(), ALL.len(), "different semantic roles may not reuse a glyph name");
+        assert_eq!(names.len(), FLUENT.icons.len());
+        let bytes: HashSet<_> = FLUENT.icons.iter().map(|(_, svg)| *svg).collect();
+        assert_eq!(bytes.len(), names.len(), "different semantic roles may not reuse identical SVG bytes");
         for name in ALL {
             assert!(pho_ui::primitives::has_icon(&IconId::new(name)), "{name} is not a craft-ui icon");
+        }
+        for (name, _) in FLUENT.icons {
+            assert!(names.contains(name));
+        }
+    }
+
+    #[test]
+    fn fluent_tool_glyph_keeps_the_existing_hit_size() {
+        for appearance in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = crate::snapshots::context();
+            ctx.set_theme(appearance);
+            crate::fonts::pho_input(&ctx);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                for icon in [SEARCH, MORE, CLOSE, BOLD, CITE] {
+                    let original = IconButton::new(IconId::new(icon)).measure_in(ui, pho_behavior::Proposal::Ideal);
+                    let tool = tool_icon_face(icon).measure_in(ui, pho_behavior::Proposal::Ideal);
+                    assert_eq!(original, tool, "glyph role may not grow the control: {icon}");
+                    assert!(tool.x >= 24.0 && tool.y >= 24.0, "minimum hit target: {icon}");
+                }
+            });
+            output.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn every_fluent_svg_rasterizes_at_actual_control_sizes() {
+        use pho_svg::tree::{self, usvg};
+        for (name, svg) in FLUENT.icons {
+            let options = usvg::Options::default();
+            let parsed = tree::parse(svg, &tree::Limits::default(), &options).unwrap_or_else(|_| panic!("invalid icon {name}"));
+            assert_eq!((parsed.size().width(), parsed.size().height()), (24.0, 24.0), "{name}");
+            for size in [14_u32, 16, 20, 24] {
+                let scale = size as f32 / 24.0;
+                let budget = u64::from(size) * u64::from(size) * 4 * 8;
+                let pixmap = tree::draw::render(&parsed, usvg::Transform::from_scale(scale, scale), size, size, 0, budget)
+                    .unwrap_or_else(|_| panic!("cannot rasterize {name} at {size}"));
+                let rgba = pixmap.take_demultiplied();
+                assert_eq!(rgba.len(), size as usize * size as usize * 4);
+                assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0), "empty icon {name} at {size}");
+                assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 0), "opaque background on {name} at {size}");
+            }
         }
     }
 

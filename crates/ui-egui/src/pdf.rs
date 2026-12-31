@@ -1389,8 +1389,7 @@ impl PdfPane {
                 .sizing(Sizing::FillWidth)
                 .measure_in(ui, pho_behavior::Proposal::Min)
                 .x;
-            let icon =
-                pho_ui::buttons::IconButton::new(pho_behavior::IconId::new(crate::icons::CLOSE)).measure_in(ui, pho_behavior::Proposal::Ideal).x;
+            let icon = crate::icons::tool_icon_face(crate::icons::CLOSE).measure_in(ui, pho_behavior::Proposal::Ideal).x;
             let font = egui::TextStyle::Body.resolve(ui.style());
             let measure = |text: String| ui.painter().layout_no_wrap(text, font.clone(), Color32::PLACEHOLDER).size().x;
             // The count can appear in the very frame in which the user
