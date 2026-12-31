@@ -884,6 +884,13 @@ and snapshot `snapshot_line_editor_matches_text_edit` confirms image matches Tex
 or `TYPESETCRAFT_TEXT_EDIT=1` returns to TextEdit. 50k/100k still exceed 4 ms but line editor
 is about 2.5–3 times faster and no longer regresses at 5k.
 
+**TC11 checked rename (2026-12-31, supersedes historical rename scope below):** LaTeX-only projects, supported literal
+LaTeX citation keys and exactly one unique parsed bibliography definition; checked disk/live samples
+are bounded and exact, no metadata or unsupported macro edits. Preview issues a single-use token;
+apply requires this token, refuses stale project/source bytes before opening tabs, changes buffers
+only and keeps atomic Undo. Native confirmation and Cancel bind/revoke the token. MCP callers
+must preview and pass the exact returned token to apply.
+
 **TC11 rename v1 (2026-12-11):** Bibliography panel has Rename… per key; engine
 `bib.rename.preview/apply` only changes token in cite commands of the **open buffer** (skips comments,
 keeps `\ref` and other text), blocks duplicate new key or key with space/comma/brace, previews first and

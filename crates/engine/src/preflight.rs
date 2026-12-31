@@ -243,6 +243,11 @@ impl CitationCoverage {
 }
 
 pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, CitationCoverage) {
+    let (found, coverage) = scan_findings(text);
+    (found.into_iter().map(|(_, finding)| finding).collect(), coverage)
+}
+
+fn scan_findings(text: &str) -> (Vec<(usize, Finding)>, CitationCoverage) {
     use crate::tex_lexer::TokenKind;
     let lexed = crate::tex_lexer::lex(text);
     let visible = crate::tex_lexer::visible_text(text, &lexed);
@@ -351,7 +356,7 @@ pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, Cita
     }
 
     found.sort_by_key(|(position, _)| *position);
-    (found.into_iter().map(|(_, finding)| finding).collect(), coverage)
+    (found, coverage)
 }
 
 /// Source location of one supported literal label definition. Unlike the
@@ -1470,46 +1475,39 @@ pub fn typst_citation_locations(text: &str) -> Vec<(u32, String)> {
     found
 }
 
-/// Replace `from` with `to` inside citation commands (any command whose name contains
-/// `cite`), leaving comments, verbatim, math and every other occurrence untouched. Returns the
-/// new text and the number of keys changed.
-pub fn rename_citations(text: &str, from: &str, to: &str) -> (String, usize) {
-    let lexed = crate::tex_lexer::lex(text);
-    let visible = crate::tex_lexer::visible_text(text, &lexed);
-    let mut out = String::with_capacity(text.len());
-    let mut changed = 0;
-    for (original, masked) in text.split_inclusive('\n').zip(visible.split_inclusive('\n')) {
-        let (line, newline) = match original.strip_suffix('\n') {
-            Some(line) => (line, true),
-            None => (original, false),
-        };
-        let masked = masked.strip_suffix('\n').unwrap_or(masked);
-        let mut edits: Vec<(usize, usize)> = Vec::new();
-        for command in commands(masked) {
-            if !command.name.contains("cite") {
-                continue;
-            }
-            for (offset, key) in keys(&command.argument) {
-                if key == from {
-                    let start = command.start + offset;
-                    edits.push((start, start + key.len()));
-                }
-            }
-        }
-        edits.sort_unstable();
-        let mut next = 0;
-        for (start, end) in edits {
-            out.push_str(&line[next..start]);
-            out.push_str(to);
-            next = end;
-            changed += 1;
-        }
-        out.push_str(&line[next..]);
-        if newline {
-            out.push('\n');
+/// Replace only exact supported literal LaTeX citation-key spans from the
+/// same bounded scanner used by preflight. Unsupported, macro-generated,
+/// commented, opaque and wildcard arguments are not edited.
+pub fn rename_citations(text: &str, from: &str, to: &str) -> crate::Result<(String, usize)> {
+    let (findings, _) = scan_findings(text);
+    let mut edits = Vec::new();
+    for (offset, finding) in findings {
+        if let Finding::Citation { key, .. } = finding
+            && key == from
+            && text.get(offset..offset + key.len()) == Some(from)
+        {
+            edits.push(offset);
         }
     }
-    (out, changed)
+    edits.sort_unstable();
+    edits.dedup();
+    // Reject expansion before building a large replacement string.
+    crate::search::size_check(text, from, to, edits.len())?;
+    let mut out = String::with_capacity(text.len());
+    let mut next = 0;
+    for &offset in &edits {
+        out.push_str(&text[next..offset]);
+        out.push_str(to);
+        next = offset + from.len();
+    }
+    out.push_str(&text[next..]);
+    Ok((out, edits.len()))
+}
+
+/// A literal citation key accepted by our scanner, excluding list and nocite
+/// wildcard syntax. Use the same validation for the native rename dialog.
+pub(crate) fn rename_key_valid(key: &str) -> bool {
+    literal_key(key) && !key.contains(',') && key != "*"
 }
 
 /// Comma-separated citation keys with the byte offset of each trimmed key.
@@ -1567,50 +1565,6 @@ pub fn doubled_words(text: &str) -> Vec<(u32, String)> {
                 found.push((index as u32 + 1, pair[1].0.clone()));
             }
         }
-    }
-    found
-}
-
-/// One command and where its argument starts in the scanned text.
-pub struct Command {
-    pub name: String,
-    pub argument: String,
-    /// Byte offset of the argument's first character in the scanned text.
-    pub start: usize,
-}
-
-/// `\name` followed by optional `[...]` groups and one `{...}` argument.
-pub fn commands(line: &str) -> Vec<Command> {
-    let mut found = Vec::new();
-    let mut rest = line;
-    while let Some(start) = rest.find('\\') {
-        rest = &rest[start + 1..];
-        let name: String = rest.chars().take_while(|ch| ch.is_ascii_alphabetic()).collect();
-        if name.is_empty() {
-            continue;
-        }
-        rest = &rest[name.len()..];
-        // Starred forms (`\citet*{key}`) keep the star before optional arguments.
-        rest = rest.strip_prefix('*').unwrap_or(rest);
-        // Optional arguments, e.g. `\includegraphics[width=3cm]{plot}`.
-        loop {
-            let trimmed = rest.trim_start();
-            if let Some(after) = trimmed.strip_prefix('[') {
-                match after.find(']') {
-                    Some(end) => rest = &after[end + 1..],
-                    None => return found,
-                }
-            } else {
-                rest = trimmed;
-                break;
-            }
-        }
-        let Some(argument) = rest.strip_prefix('{') else { continue };
-        let Some(end) = argument.find('}') else { continue };
-        // Offset of the argument inside the original line: everything before `argument`.
-        let start = line.len() - rest.len() + 1;
-        found.push(Command { name, argument: argument[..end].to_owned(), start });
-        rest = &argument[end + 1..];
     }
     found
 }
@@ -1800,12 +1754,19 @@ b.png}
     }
 
     #[test]
+    fn citation_rename_rejects_large_expansion_before_allocating_replacement() {
+        let source = "\\cite{a}\n".repeat(100);
+        let target = "b".repeat(300_000);
+        assert!(rename_citations(&source, "a", &target).is_err());
+    }
+
+    #[test]
     fn rename_changes_only_citation_keys_and_keeps_other_text() {
         let source = "See \\cite{old, other} and \\citep[see][p.~2]{ old }.\n% \\cite{old} in a comment\n\\ref{old}\n";
-        let (renamed, count) = rename_citations(source, "old", "new");
+        let (renamed, count) = rename_citations(source, "old", "new").unwrap();
         assert_eq!(count, 2);
         assert_eq!(renamed, "See \\cite{new, other} and \\citep[see][p.~2]{ new }.\n% \\cite{old} in a comment\n\\ref{old}\n");
-        assert_eq!(rename_citations(&renamed, "old", "new"), (renamed, 0));
+        assert_eq!(rename_citations(&renamed, "old", "new").unwrap(), (renamed, 0));
     }
 
     #[test]
@@ -2121,7 +2082,7 @@ b}
         assert!(findings(source).is_empty(), "{:?}", findings(source));
         assert!(grammar(source).is_empty());
         assert!(doubled_words(source).is_empty());
-        assert_eq!(rename_citations(source, "hidden", "new"), (source.to_owned(), 0));
+        assert_eq!(rename_citations(source, "hidden", "new").unwrap(), (source.to_owned(), 0));
     }
 
     #[test]
