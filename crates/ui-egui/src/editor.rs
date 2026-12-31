@@ -2553,25 +2553,57 @@ impl PhoTypesetApp {
         }
     }
 
-    /// Opens the provider's references for the token under the caret.
+    /// Opens checked literal references, or the existing provider's results
+    /// for a build-defined symbol under the caret.
     pub(crate) fn find_references(&mut self) {
         match self.session.execute("semantic.references", &serde_json::json!({ "offset": self.cursor_char })) {
             Ok(value) => {
-                let locations: Vec<(PathBuf, u32, u32, String)> = value["locations"]
+                let literal = value["scope"] == "literal";
+                let truncated = value["truncated"].as_bool() == Some(true);
+                let complete = value["complete"].as_bool() == Some(true);
+                let revision = value["revision"].as_u64();
+                let locations: Vec<dialogs::ReferenceDialogRow> = value["locations"]
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter_map(|location| {
                         let path = PathBuf::from(location["path"].as_str()?);
-                        let line = location["line"].as_u64()? as u32;
-                        let column = location["column"].as_u64()? as u32;
+                        let line = u32::try_from(location["line"].as_u64()?).ok()?;
+                        let column = u32::try_from(location["column"].as_u64()?).ok()?;
                         let label = self.session.project().map(|project| project.relative(&path)).unwrap_or_else(|| path.display().to_string());
-                        Some((path, line, column, label))
+                        let checked = if literal { Some((revision?, location["source_digest"].as_str()?.to_owned())) } else { None };
+                        Some(dialogs::ReferenceDialogRow { path, line, column, label, checked, declaration: location["kind"] == "declaration" })
                     })
                     .collect();
-                self.dialogs.open(dialogs::AppDialog::References { locations });
+                let mut notes = Vec::new();
+                if literal {
+                    notes.push(i18n::t("Literal source matches only (not macro expansion).").to_owned());
+                    if truncated {
+                        notes.push(i18n::t("Showing at most 500 locations; more matches were omitted.").to_owned());
+                    } else if !complete {
+                        notes.push(i18n::t("Could not verify all checked sources. Refresh or recover the project and try again.").to_owned());
+                    }
+                    if value["declarations"].as_u64().is_some_and(|count| count > 1) {
+                        notes.push(i18n::t("Multiple literal definitions were found.").to_owned());
+                    }
+                }
+                self.dialogs.open(dialogs::AppDialog::References { locations, notes, show_empty: !literal || complete });
             }
             Err(error) => self.notify_error(error.to_string()),
+        }
+    }
+
+    pub(crate) fn open_checked_reference_location(&mut self, path: PathBuf, line: u32, column: u32, revision: u64, digest: &str) {
+        if self.session.open_checked_literal_reference(&path, revision, digest).is_err() {
+            self.notify_error(i18n::t("The reference location changed. Find references again."));
+            return;
+        }
+        self.activate_document();
+        self.workspace_scroll_pending = None;
+        if let Some(document) = self.session.active_document() {
+            let offset = char_offset_for_line(&document.text, line) + column.saturating_sub(1) as usize;
+            self.editor_goto = Some((document.path.clone(), line));
+            self.editor_cursor = Some((document.path.clone(), offset.min(document.text.chars().count())));
         }
     }
 

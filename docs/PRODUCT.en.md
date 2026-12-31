@@ -90,6 +90,12 @@ actual literal key in the checked TeX inventory, including multiline definitions
 buffers. Comments, verbatim and hidden macro bodies do not supply definitions; duplicate,
 unreadable, over-limit (512 sources / 64 MiB sampled text) or conflicting checked sources,
 a changed source inventory or unresolved recovery provide no target. Missing LaTeX citations do not fall through to document labels.
+Find References for supported literal LaTeX keys works with the external compiler,
+without a prior Retex build. It reports exact checked source positions and separates
+label/citation namespaces, includes literal definitions on request, identifies duplicate
+definitions, and marks unchecked/incomplete or capped (500 rows) results. Literal evidence
+is not macro expansion or proof of compiled resolution. Stale row source bytes/revision
+are rejected before navigation; no source writes.
 Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
 point when present, rather than an outer line-box margin; box-only entries keep their old target.
 Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,

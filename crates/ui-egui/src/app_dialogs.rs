@@ -1045,8 +1045,12 @@ impl PhoTypesetApp {
                 self.cancel_pdf_worker();
                 self.open_preflight_inner(false);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenLocation(path, line, column)) => {
-                self.open_definition_location(path, line, column);
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::OpenLocation(path, line, column, checked)) => {
+                if let Some((revision, digest)) = checked {
+                    self.open_checked_reference_location(path, line, column, revision, &digest);
+                } else {
+                    self.open_definition_location(path, line, column);
+                }
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::IgnoreGrammarRule(rule)) => {
                 if !self.ignored_grammar_rules.contains(&rule) {
