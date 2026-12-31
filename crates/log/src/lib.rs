@@ -551,6 +551,10 @@ fn open_files(lines: &[&str], root: &Path) -> Vec<Option<String>> {
             match chars[index] {
                 '(' => {
                     let token: String = chars[index + 1..].iter().take_while(|ch| !ch.is_whitespace() && **ch != '(' && **ch != ')').collect();
+                    // Keep the established simple-token interpretation first.
+                    // Actual TeX sometimes writes a complete unquoted path
+                    // containing spaces, even for a quoted input command.
+                    let token = if looks_like_path(&token) { token } else { space_path_token(&chars[index + 1..]).unwrap_or(token) };
                     let file = (!token.is_empty() && looks_like_path(&token)).then(|| normalize_log_path(&token, root));
                     index += 1 + token.chars().count();
                     stack.push(file);
@@ -564,6 +568,31 @@ fn open_files(lines: &[&str], root: &Path) -> Vec<Option<String>> {
         }
     }
     at_start
+}
+
+/// A narrow fallback for exact compiler-emitted open-path segments whose
+/// first whitespace token is not a path. Never probe the filesystem or
+/// join fragments across lines; reject ambiguous second path prefixes.
+fn space_path_token(chars: &[char]) -> Option<String> {
+    const MAX_PATH_CHARS: usize = 4096;
+    let tail: String = chars.iter().take_while(|ch| !matches!(**ch, '(' | ')')).take(MAX_PATH_CHARS + 1).collect();
+    if tail.chars().count() > MAX_PATH_CHARS {
+        return None;
+    }
+    let path = tail.trim_end_matches(' ');
+    if !path.contains(' ')
+        || !(path.starts_with("./") || path.starts_with('/') || Path::new(path).is_absolute())
+        || path.chars().any(|ch| ch.is_control() || ch == '"')
+        || path.contains(" ./")
+        || path.contains(" /")
+    {
+        return None;
+    }
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(extension.as_str(), "tex" | "ltx" | "sty" | "cls" | "bib" | "aux" | "bbl" | "def" | "clo" | "cfg" | "fd") {
+        return None;
+    }
+    Some(path.to_owned())
 }
 
 /// A token TeX printed after `(` that names a file: a path (`./x`, `/abs/x`, `dir/x`) with an extension.
@@ -824,6 +853,32 @@ mod tests {
         assert_eq!(file_of("`x'").as_deref(), Some("sections/method.tex"));
         assert_eq!(file_of("Overfull").as_deref(), Some("main.tex"));
         assert_eq!(file_of("There were undefined references").as_deref(), Some("main.tex"));
+    }
+
+    #[test]
+    fn warnings_keep_exact_compiler_open_path_with_spaces() {
+        // Actual pdfTeX emits the filename without quotes even when the
+        // input command quotes it.
+        let log = "(./main.tex\n(./sections/chapter one.tex\n\nPackage dotfixture Warning: Space path warning on input line 2.\n\n)\n)";
+        let diagnostics = parse(log, root());
+        assert_eq!(diagnostics[0].file.as_deref(), Some("sections/chapter one.tex"));
+        assert_eq!(diagnostics[0].line, Some(2));
+    }
+
+    #[test]
+    fn space_path_fallback_refuses_ambiguous_segments_and_preserves_simple_token() {
+        for (open, expected) in [
+            ("./sections/chapter one.tex", "sections/chapter one.tex"),
+            ("/project/dir one/chapter.tex", "dir one/chapter.tex"),
+            ("./bad note ./other.tex", "main.tex"),
+            ("./bad note.tex trailing", "main.tex"),
+            ("dir/chapter one.tex", "main.tex"),
+            ("./plain.tex extra words", "plain.tex"),
+        ] {
+            let log = format!("(./main.tex\n({open}\nPackage dotfixture Warning: Test on input line 2.\n)\n)");
+            let diagnostics = parse(&log, Path::new("/project"));
+            assert_eq!(diagnostics[0].file.as_deref(), Some(expected), "{open}");
+        }
     }
 
     #[test]

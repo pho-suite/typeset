@@ -107,6 +107,8 @@ giới hạn (500 dòng). Đây không phải mở rộng macro hay chứng minh
 Đích có dữ liệu nguồn/phiên bản thay đổi bị từ chối trước khi điều hướng; không ghi nguồn.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
+Khi TeX in đường dẫn nguồn đầy đủ có dấu cách, chẩn đoán giữ đúng đường dẫn đó;
+không suy đoán hay dò máy chủ với đoạn không rõ ràng.
 Dòng của cảnh báo LaTeX chỉ lấy từ chính bản ghi đó; cảnh báo không có dòng không
 vay dòng của cảnh báo kế bên, và phần tiếp nối MessageBreak giữ dòng nguồn thực tế.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân

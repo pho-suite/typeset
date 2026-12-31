@@ -109,6 +109,8 @@ is not macro expansion or proof of compiled resolution. Stale row source bytes/r
 are rejected before navigation; no source writes.
 Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
 point when present, rather than an outer line-box margin; box-only entries keep their old target.
+When TeX emits an explicit complete source path containing spaces, the warning
+file stack retains that exact path; ambiguous segments are not guessed or probed.
 LaTeX warning line attribution is limited to its own diagnostic record; no-line
 warnings cannot borrow a nearby warning line, and supported MessageBreak continuations
 retain their actual source line.
