@@ -381,6 +381,7 @@ pub(crate) enum AppDialog {
 #[derive(Clone)]
 pub(crate) struct WordCount {
     pub file: String,
+    pub literal_latex: bool,
     pub words: u64,
     pub headers: u64,
     pub math_inline: u64,
@@ -3843,7 +3844,12 @@ impl AppDialog {
                 });
             }
             AppDialog::WordCount { stats } => {
-                ui.label(egui::RichText::new(tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])).small().weak());
+                let caption = if stats.literal_latex {
+                    tf("In {file}; source estimate, no macro expansion.", &[("file", &stats.file)])
+                } else {
+                    tf("In {file}; comments and commands are not counted.", &[("file", &stats.file)])
+                };
+                ui.label(egui::RichText::new(caption).small().weak());
                 ui.add_space(crate::theme::spacing::SM);
                 egui::Grid::new("word-count-grid").num_columns(2).spacing([32.0, 6.0]).show(ui, |ui| {
                     for (label, value) in [

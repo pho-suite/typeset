@@ -66,6 +66,7 @@ mod structures;
 pub mod table_boundary;
 mod tables;
 mod tex_lexer;
+mod word_count;
 mod zipread;
 mod zotero;
 use recovery::{Draft, Recovery};
@@ -5129,15 +5130,23 @@ fn text_stats(text: &str, kind: FileKind) -> Value {
         if !line.trim().is_empty() {
             lines += 1;
         }
-        words += line
-            .split_whitespace()
-            .filter(|word| {
-                let word = word.trim_matches(|ch: char| !ch.is_alphanumeric());
-                !word.is_empty() && !word.starts_with('\\') && !word.starts_with('#')
-            })
-            .count();
+        if kind != FileKind::Tex {
+            words += line
+                .split_whitespace()
+                .filter(|word| {
+                    let word = word.trim_matches(|ch: char| !ch.is_alphanumeric());
+                    !word.is_empty() && !word.starts_with('\\') && !word.starts_with('#')
+                })
+                .count();
+        }
     }
-    let (headers, math_inline, math_display) = structure_counts(text, kind);
+    let (headers, math_inline, math_display) = if kind == FileKind::Tex {
+        let stats = word_count::latex_stats(text);
+        words = stats.words;
+        (stats.headers, stats.math_inline, stats.math_display)
+    } else {
+        structure_counts(text, kind)
+    };
     json!({
         "words": words,
         "characters": text.chars().count(),
@@ -9325,6 +9334,35 @@ mod tests {
         let error = session.execute("history.restore", &json!({ "id": id })).unwrap_err();
         assert!(error.to_string().contains("symlink"), "{error}");
         assert!(!outside.path().join("a.tex").exists());
+    }
+
+    #[test]
+    fn document_stats_latex_uses_live_literal_source_and_retains_existing_fields() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let source = "\\relax\n\\newpage\n% hidden text\n";
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(
+            stats,
+            json!({"words":0,"characters":source.chars().count(),"charactersNoSpaces":14,"paragraphs":2,"headers":0,"mathInline":0,"mathDisplay":0})
+        );
+        session
+            .execute("file.insert", &json!({"offset":source.chars().count(),"text":"\\section{Tiếng Việt}\n50\\% off $x$ $$y$$ \\cite{hidden}\n"}))
+            .unwrap();
+        let stats = session.execute("document.stats", &json!({})).unwrap();
+        assert_eq!(
+            (stats["words"].as_u64(), stats["headers"].as_u64(), stats["mathInline"].as_u64(), stats["mathDisplay"].as_u64()),
+            (Some(4), Some(1), Some(1), Some(1))
+        );
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(
+            text_stats("= Title\nText #emph[words] // hidden\n", FileKind::Typst),
+            json!({"words":3,"characters":36,"charactersNoSpaces":22,"paragraphs":2,"headers":1,"mathInline":0,"mathDisplay":0})
+        );
     }
 
     #[test]

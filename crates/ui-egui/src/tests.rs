@@ -3235,6 +3235,39 @@ fn word_count_dialog_lists_overleaf_figures() {
 }
 
 #[test]
+fn localized_latex_word_count_status_and_dialog_share_literal_source_stats() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\section{Tiếng Việt}\n50\\% off $x$ $$y$$ \\cite{hidden}\n";
+    fs::write(&main, source).unwrap();
+    for (language, caption) in
+        [("en", "In main.tex; source estimate, no macro expansion."), ("vi", "Trong main.tex; ước tính từ nguồn, không khai triển macro.")]
+    {
+        assert!(i18n::set_language(language));
+        let ctx = host_context();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let mut frames = Frames::new(&ctx);
+        frames.step(&mut app, vec![]);
+        assert_eq!(app.word_count, 4);
+        app.open_word_count();
+        let tree = frames.step(&mut app, vec![]);
+        let labels = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value())).collect::<Vec<_>>();
+        assert!(labels.contains(&caption), "{language}: {labels:?}");
+        match app.dialogs.get_mut::<dialogs::AppDialog>() {
+            Some(dialogs::AppDialog::WordCount { stats }) => {
+                assert_eq!((stats.words, stats.headers, stats.math_inline, stats.math_display), (4, 1, 1, 1));
+                assert!(stats.literal_latex);
+            }
+            _ => panic!("Word count dialog not open"),
+        }
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn escape_dismisses_host_dialogs() {
     let ctx = host_context();
     let mut app = PhoTypesetApp::empty();

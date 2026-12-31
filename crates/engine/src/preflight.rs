@@ -111,7 +111,7 @@ fn prose_wrapper(name: &str) -> bool {
 /// Scan a balanced group without interpreting its contents. An optional
 /// bracket group may contain braced text (and delimiters escaped with \).
 /// Both work and nesting are bounded at each command.
-fn literal_group(bytes: &[u8], start: usize, limit: usize, opening: u8) -> Option<std::ops::Range<usize>> {
+pub(crate) fn literal_group(bytes: &[u8], start: usize, limit: usize, opening: u8) -> Option<std::ops::Range<usize>> {
     if start >= limit || bytes.get(start) != Some(&opening) {
         return None;
     }
