@@ -359,6 +359,61 @@ fn scan_findings(text: &str) -> (Vec<(usize, Finding)>, CitationCoverage) {
     (found, coverage)
 }
 
+/// Namespaces for exact supported literal LaTeX navigation keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LiteralNavKind {
+    Citation,
+    Label,
+}
+
+/// A key under a source-byte caret, including a literal label declaration.
+/// Reuse the evidence scanner rather than broad command-name guesses.
+pub(crate) fn latex_literal_navigation_key(text: &str, caret: usize) -> Option<(LiteralNavKind, String)> {
+    let contains = |offset: usize, key: &str| (offset..=offset + key.len()).contains(&caret) && text.get(offset..offset + key.len()) == Some(key);
+    for (offset, finding) in scan_findings(text).0 {
+        let (kind, key) = match finding {
+            Finding::Citation { key, .. } => (LiteralNavKind::Citation, key),
+            Finding::Reference { key, .. } => (LiteralNavKind::Label, key),
+            _ => continue,
+        };
+        if contains(offset, &key) {
+            return Some((kind, key));
+        }
+    }
+    let mut declarations = Vec::new();
+    latex_label_offsets(text, 0, true, &mut declarations);
+    declarations.into_iter().find(|(offset, key)| contains(*offset, key)).map(|(_, key)| (LiteralNavKind::Label, key))
+}
+
+/// Sorted positions of exact, supported literal uses and declarations.
+/// The bool marks a label declaration; citation declarations come from BibTeX.
+pub(crate) fn latex_literal_navigation_occurrences(text: &str, kind: LiteralNavKind, key: &str) -> Vec<(usize, bool)> {
+    let mut found = Vec::new();
+    for (offset, finding) in scan_findings(text).0 {
+        let matches = match (kind, finding) {
+            (LiteralNavKind::Citation, Finding::Citation { key: found, .. }) | (LiteralNavKind::Label, Finding::Reference { key: found, .. }) => {
+                found == key
+            }
+            _ => false,
+        };
+        if matches && text.get(offset..offset + key.len()) == Some(key) {
+            found.push((offset, false));
+        }
+    }
+    if kind == LiteralNavKind::Label {
+        let mut declarations = Vec::new();
+        latex_label_offsets(text, 0, true, &mut declarations);
+        found.extend(
+            declarations
+                .into_iter()
+                .filter_map(|(offset, found)| (found == key && text.get(offset..offset + key.len()) == Some(key)).then_some((offset, true))),
+        );
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
 /// Source location of one supported literal label definition. Unlike the
 /// existing completion index, preflight needs every occurrence and its line.
 #[derive(Debug, PartialEq, Eq)]

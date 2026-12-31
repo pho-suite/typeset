@@ -90,6 +90,11 @@ khóa tường minh duy nhất trong nguồn TeX đã kiểm tra, kể cả đ�
 bộ đệm chưa lưu. Chú thích, verbatim và thân macro ẩn không cung cấp định nghĩa;
 nguồn trùng, không đọc được, vượt giới hạn (512 nguồn / 64 MiB văn bản), xung đột,
 danh sách nguồn thay đổi hoặc bản nháp chưa khôi phục đều không có đích. Trích dẫn LaTeX còn thiếu không chuyển nhầm sang nhãn tài liệu.
+Tìm tham chiếu với khóa LaTeX tường minh được hỗ trợ hoạt động cùng trình biên dịch
+ngoài mà không cần Retex. Báo vị trí nguồn đã kiểm tra, tách nhãn và trích dẫn, bao gồm
+định nghĩa tường minh khi yêu cầu, báo định nghĩa trùng và kết quả không đầy đủ hay bị
+giới hạn (500 dòng). Đây không phải mở rộng macro hay chứng minh liên kết sau biên dịch.
+Đích có dữ liệu nguồn/phiên bản thay đổi bị từ chối trước khi điều hướng; không ghi nguồn.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân

@@ -48,6 +48,7 @@ pub mod asset_boundary;
 mod citation_insert;
 pub use citation_insert::CitationInsertTarget;
 mod citation_rename;
+mod latex_navigation;
 mod nav;
 mod outline;
 mod pdf_fingerprint;
@@ -93,6 +94,8 @@ pub enum EngineError {
     InvalidProjectSearchQuery,
     #[error("search result is stale or unavailable; search again")]
     StaleSearchResult,
+    #[error("The reference location changed. Find references again.")]
+    SemanticReferenceStale,
     #[error("The citation rename preview is no longer current. Preview it again.")]
     CitationRenameStale,
     #[error("Checked citation rename requires a LaTeX-only project; Typst sources are present.")]
@@ -1000,10 +1003,24 @@ impl Session {
         Ok(json!({ "path": null }))
     }
 
-    /// Read the checked TeX inventory through the pinned root; the active
-    /// and other open buffers supply their unsaved text only when their
-    /// checked original still matches disk. Refuse partial/ambiguous results.
     fn checked_latex_label_definition(&self, key: &str) -> Option<Value> {
+        let mut location = None;
+        self.checked_latex_navigation_sources(false, |path, _, text| {
+            for (line, column) in preflight::latex_label_definition_locations(text, key) {
+                if location.is_some() {
+                    return None;
+                }
+                location = Some(json!({ "path": path, "line": line, "column": column, "key": key, "kind": "label" }));
+            }
+            Some(())
+        })?;
+        location
+    }
+
+    /// Read the checked TeX (and optionally bibliography) inventory through
+    /// the pinned root. Open buffers win only when their original still
+    /// matches disk. No partial result is authorized on a stale inventory.
+    fn checked_latex_navigation_sources(&self, include_bib: bool, mut visit: impl FnMut(&Path, FileKind, &str) -> Option<()>) -> Option<()> {
         const MAX_SOURCES: usize = 512;
         if self.pending_recovery_count() > 0 {
             return None;
@@ -1014,7 +1031,7 @@ impl Session {
         let active = self.active_document()?;
         let inventory = |project: &Project| -> Option<Vec<PathBuf>> {
             let mut paths = Vec::new();
-            for file in project.files().iter().filter(|file| file.kind == FileKind::Tex) {
+            for file in project.files().iter().filter(|file| file.kind == FileKind::Tex || (include_bib && file.kind == FileKind::Bib)) {
                 let relative = Path::new(&file.relative);
                 if paths.len() >= MAX_SOURCES
                     || relative.as_os_str().is_empty()
@@ -1041,7 +1058,6 @@ impl Session {
             return None;
         }
         let mut remaining = search::MAX_BYTES;
-        let mut location = None;
         for path in &accepted {
             let relative = path.strip_prefix(project.root()).ok()?;
             let disk = search::read_source(&root, relative, &mut remaining).ok()??;
@@ -1062,19 +1078,14 @@ impl Session {
             } else {
                 disk.as_str()
             };
-            for (line, column) in preflight::latex_label_definition_locations(text, key) {
-                if location.is_some() {
-                    return None;
-                }
-                location = Some(json!({ "path": path, "line": line, "column": column, "key": key, "kind": "label" }));
-            }
+            visit(path, FileKind::from_path(path), text)?;
         }
         fresh.refresh_files().ok()?;
         root.verify_file_identity(root_pin).ok()?;
         if inventory(&fresh)? != accepted {
             return None;
         }
-        location
+        Some(())
     }
 
     fn project_file(&self, relative: &str, new: bool) -> Result<PathBuf> {
@@ -3979,6 +3990,9 @@ impl Session {
                     .and_then(|value| usize::try_from(value).ok())
                     .ok_or(EngineError::BadParams { cmd: id.into(), message: "missing caret offset".into() })?;
                 let include_declaration = params.get("include_declaration").and_then(Value::as_bool).unwrap_or(true);
+                if let Some(report) = self.literal_reference_report(offset, include_declaration) {
+                    return Ok(report);
+                }
                 let locations = self.provider_references(offset, include_declaration);
                 Ok(json!({ "revision": self.revision, "locations": locations }))
             }
@@ -9123,6 +9137,125 @@ other}
         assert!(session.completions(cursor).iter().any(|value| value == "smith2020"));
         session.execute("editor.complete", &json!({ "cursor": cursor, "name": "smith2020" })).unwrap();
         assert_eq!(session.active_document().unwrap().text, "@smith2020\n");
+    }
+
+    #[test]
+    fn external_latex_find_references_separates_namespaces_and_includes_live_sources() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let chapter = root.path().join("chapter.tex");
+        let bib = root.path().join("refs.bib");
+        let source = "Việt \\ref{same}\n\\cite{same}\n% \\ref{same}\n";
+        let chapter_text = "\\label{same}\n\\cref{same,other}\n\\citep{same}\n";
+        let bib_text = "@misc{same,title={One}} @misc{same,title={Two}}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&chapter, chapter_text).unwrap();
+        fs::write(&bib, bib_text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        let label_offset = source[..source.find("same").unwrap()].chars().count() + 1;
+        let cite_offset = source[..source.find("\\cite{").unwrap() + "\\cite{".len()].chars().count() + 1;
+        let report = session.execute("semantic.references", &json!({"offset":label_offset})).unwrap();
+        let positions = report["locations"].as_array().unwrap();
+        assert_eq!(positions.len(), 3, "{report}");
+        assert!(
+            positions
+                .iter()
+                .any(|row| row["path"] == main.to_str().unwrap() && row["line"] == 1 && row["column"] == "Việt \\ref{".chars().count() + 1)
+        );
+        assert!(positions.iter().any(|row| row["path"] == chapter.to_str().unwrap() && row["line"] == 1 && row["kind"] == "declaration"));
+        let uses_only = session.execute("semantic.references", &json!({"offset":label_offset,"include_declaration":false})).unwrap();
+        assert_eq!(uses_only["locations"].as_array().unwrap().len(), 2);
+        let citations = session.execute("semantic.references", &json!({"offset":cite_offset})).unwrap();
+        assert_eq!(citations["locations"].as_array().unwrap().len(), 4);
+        assert_eq!(citations["declarations"], 2);
+        assert_eq!(citations["scope"], "literal");
+        let rows = citations["locations"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .filter(|row| row["path"] == bib.to_str().unwrap())
+                .map(|row| row["column"].as_u64().unwrap())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == 2
+        );
+        session.open_file(&chapter).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\ref{same}\n"})).unwrap();
+        session.open_file(&main).unwrap();
+        let updated = session.execute("semantic.references", &json!({"offset":label_offset})).unwrap();
+        assert_eq!(updated["locations"].as_array().unwrap().len(), 4);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), chapter_text);
+        assert_eq!(fs::read_to_string(&bib).unwrap(), bib_text);
+    }
+
+    #[test]
+    fn external_latex_find_references_reports_limits_stale_inventory_and_bib_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let bib = root.path().join("refs.bib");
+        let extra = root.path().join("extra.tex");
+        let source = format!("\\label{{key}}\n{}\\parencite[see]{{\n  paper\n}}\n", "\\ref{key}\n".repeat(501));
+        fs::write(&main, &source).unwrap();
+        fs::write(&bib, "@misc{paper,title={Open").unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        let key_offset = source.find("key").unwrap() + 1; // declaration under caret
+        let report = session.execute("semantic.references", &json!({"offset":key_offset})).unwrap();
+        assert_eq!(report["scope"], "literal");
+        assert_eq!(report["declarations"], 1);
+        assert_eq!(report["complete"], false);
+        assert_eq!(report["truncated"], true);
+        assert_eq!(report["locations"].as_array().unwrap().len(), 500);
+        fs::write(&extra, "\\ref{key}").unwrap();
+        let partial = session.execute("semantic.references", &json!({"offset":key_offset})).unwrap();
+        assert_eq!(partial["complete"], false);
+        assert_eq!(partial["truncated"], false);
+        assert!(partial["locations"].as_array().unwrap().is_empty());
+        assert!(partial["declarations"].is_null());
+        fs::remove_file(&extra).unwrap();
+        let citation = source.find("paper").unwrap() + 1;
+        let malformed = session.execute("semantic.references", &json!({"offset":citation})).unwrap();
+        assert_eq!(malformed["scope"], "literal");
+        assert_eq!(malformed["complete"], false);
+        assert!(malformed["locations"].as_array().unwrap().is_empty());
+        let uses = session.execute("semantic.references", &json!({"offset":citation,"include_declaration":false})).unwrap();
+        assert_eq!(uses["complete"], true);
+        assert!(uses["declarations"].is_null());
+        let rows = uses["locations"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["column"], 3);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+    }
+
+    #[test]
+    fn external_latex_find_references_revalidates_row_bytes_and_revision_before_opening() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        let chapter = root.path().join("chapter.tex");
+        let source = "\\ref{key}\n";
+        let definition = "\\label{key}\n";
+        fs::write(&main, source).unwrap();
+        fs::write(&chapter, definition).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        let report = session.execute("semantic.references", &json!({"offset":source.find("key").unwrap()+1})).unwrap();
+        let row = report["locations"].as_array().unwrap().iter().find(|row| row["path"] == chapter.to_str().unwrap()).unwrap();
+        let digest = row["source_digest"].as_str().unwrap();
+        let revision = report["revision"].as_u64().unwrap();
+        fs::write(&chapter, "Changed").unwrap();
+        assert!(matches!(session.open_checked_literal_reference(&chapter, revision, digest), Err(EngineError::SemanticReferenceStale)));
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(session.active_document().unwrap().path, main);
+        fs::write(&chapter, definition).unwrap();
+        session.open_checked_literal_reference(&chapter, revision, digest).unwrap();
+        assert_eq!(session.active_document().unwrap().text, definition);
+        session.execute("file.insert", &json!({"offset":0,"text":"% live\n"})).unwrap();
+        assert!(matches!(session.open_checked_literal_reference(&chapter, revision, digest), Err(EngineError::SemanticReferenceStale)));
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), definition);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
     }
 
     #[test]

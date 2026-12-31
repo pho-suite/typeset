@@ -1708,6 +1708,62 @@ fn native_bibliography_cite_card_inserts_at_caret_preserves_selection_and_disabl
 }
 
 #[test]
+fn native_find_references_external_latex_populates_checked_locations() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let chapter = root.path().join("chapter.tex");
+    let source = "Việt \\ref{key}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&chapter, "\\label{key}\n").unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.cursor_char = source[..source.find("key").unwrap()].chars().count() + 1;
+    app.find_references();
+    let Some(dialogs::AppDialog::References { locations, notes, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("references dialog")
+    };
+    assert_eq!(locations.len(), 2);
+    assert!(notes.iter().any(|note| note == i18n::t("Literal source matches only (not macro expansion).")));
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let row_label = format!("chapter.tex:1:8 ({})", i18n::t("Literal definition"));
+    let row = |frames: &mut Frames, app: &mut PhoTypesetApp| {
+        for _ in 0..3 {
+            let tree = frames.step(app, vec![]);
+            if let Some((id, _)) = tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::ListItem && node.label() == Some(row_label.as_str()))
+            {
+                return *id;
+            }
+        }
+        panic!("literal reference row not found");
+    };
+    let click = |target| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: target,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let stale = row(&mut frames, &mut app);
+    std::fs::write(&chapter, "Changed").unwrap();
+    frames.step(&mut app, click(stale));
+    assert_eq!(app.session.active_document().unwrap().path, main);
+    assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("The reference location changed. Find references again."));
+    std::fs::write(&chapter, "\\label{key}\n").unwrap();
+    app.cursor_char = source[..source.find("key").unwrap()].chars().count() + 1;
+    app.find_references();
+    let valid = row(&mut frames, &mut app);
+    frames.step(&mut app, click(valid));
+    assert_eq!(app.session.active_document().unwrap().path, chapter);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, "\\label{".chars().count());
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+}
+
+#[test]
 fn native_f12_navigates_to_live_literal_latex_label_not_a_comment() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");

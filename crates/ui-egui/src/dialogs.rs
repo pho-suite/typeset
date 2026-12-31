@@ -63,6 +63,16 @@ pub(crate) const RENAME_PROJECT: &str = "rename-project";
 pub(crate) const SETUP: &str = "setup";
 
 #[derive(Clone)]
+pub(crate) struct ReferenceDialogRow {
+    pub path: std::path::PathBuf,
+    pub line: u32,
+    pub column: u32,
+    pub label: String,
+    pub checked: Option<(u64, String)>,
+    pub declaration: bool,
+}
+
+#[derive(Clone)]
 pub(crate) enum AppDialog {
     #[cfg(target_os = "linux")]
     ProjectCopy {
@@ -216,7 +226,9 @@ pub(crate) enum AppDialog {
         text: String,
     },
     References {
-        locations: Vec<(std::path::PathBuf, u32, u32, String)>,
+        locations: Vec<ReferenceDialogRow>,
+        notes: Vec<String>,
+        show_empty: bool,
     },
     McpServer {
         command: String,
@@ -727,7 +739,7 @@ pub(crate) enum AppDialogResult {
     GitCancelNetwork,
     GitForgeCheck,
     GitForgeCancel,
-    OpenLocation(std::path::PathBuf, u32, u32),
+    OpenLocation(std::path::PathBuf, u32, u32, Option<(u64, String)>),
     RenameCitation(String, String),
     ReplaceProject(String, String, bool),
     ReplaceSelected {
@@ -2940,15 +2952,26 @@ impl AppDialog {
                     );
                 }
             }
-            AppDialog::References { locations } => {
+            AppDialog::References { locations, notes, show_empty } => {
+                for note in notes {
+                    ui.label(egui::RichText::new(note.as_str()).small().weak());
+                }
                 if locations.is_empty() {
-                    ui.label(t("No references found."));
+                    if *show_empty {
+                        ui.label(t("No references found."));
+                    }
                 } else {
                     egui::ScrollArea::vertical().id_salt("references-list").max_height(320.0).show(ui, |ui| {
-                        for (path, line, column, label) in locations {
-                            let text = format!("{label}:{line}");
+                        for row in locations {
+                            let mut text = format!("{}:{}", row.label, row.line);
+                            if row.checked.is_some() {
+                                text.push_str(&format!(":{}", row.column));
+                                if row.declaration {
+                                    text.push_str(&format!(" ({})", t("Literal definition")));
+                                }
+                            }
                             if crate::widgets::row(ui, crate::widgets::Row::new(&text)).response.clicked() {
-                                result = Some(AppDialogResult::OpenLocation(path.clone(), *line, *column));
+                                result = Some(AppDialogResult::OpenLocation(row.path.clone(), row.line, row.column, row.checked.clone()));
                             }
                         }
                     });
