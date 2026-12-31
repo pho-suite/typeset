@@ -2109,6 +2109,32 @@ fn submission_check_latex_image_advisories_use_exact_path_and_filename_line() {
 }
 
 #[test]
+fn submission_check_direct_bibliography_advisory_is_localized_and_source_line_exact() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\documentclass{article}\n\\cite{known,elsewhere}\n\\bibliography{selected}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(root.path().join("selected.bib"), "@article{known,title={Known}}\n").unwrap();
+    std::fs::write(root.path().join("other.bib"), "@article{elsewhere,title={Other}}\n").unwrap();
+    for (lang, expected) in [
+        ("en", "Citation key elsewhere is not found in directly declared bibliography files (advisory)"),
+        ("vi", "Không tìm thấy khóa trích dẫn elsewhere trong các tệp tài liệu tham khảo được khai báo trực tiếp (lưu ý)"),
+    ] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let row = issues.iter().find(|issue| issue.message == expected).unwrap();
+        assert_eq!(row.file.as_deref(), Some(main.as_path()));
+        assert_eq!(row.line, 2);
+        assert_eq!(row.origin, dialogs::PreflightIssueOrigin::Source);
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_latex_dependency_advisories_keep_exact_source_path_and_line() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");

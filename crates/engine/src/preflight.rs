@@ -1438,7 +1438,7 @@ pub(crate) enum LatexSourceInclude {
 /// line of each path. The LaTeX figure and citation/rename
 /// scanners remain separate.
 pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
-    scan_latex_dependencies(text, false, usize::MAX)
+    scan_latex_dependencies(text, false, false, usize::MAX)
         .0
         .into_iter()
         .filter_map(|record| match record {
@@ -1451,10 +1451,95 @@ pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
 /// The same literal scanner, restricted to input/include with explicit
 /// unsupported notices and a caller-provided retained-link budget.
 pub(crate) fn latex_source_includes(text: &str, limit: usize) -> (Vec<LatexSourceInclude>, bool) {
-    scan_latex_dependencies(text, true, limit)
+    scan_latex_dependencies(text, true, true, limit)
 }
 
-fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<LatexSourceInclude>, bool) {
+/// Direct resource evidence is narrower than the general dependency scan.
+/// Do not infer a complete resource set through includes, custom definitions,
+/// conditionals, remote/dynamic paths or additional bibliography scopes.
+pub(crate) fn latex_direct_bib_resources(text: &str) -> Option<Vec<LatexDependency>> {
+    use crate::tex_lexer::TokenKind;
+    let lexed = crate::tex_lexer::lex(text);
+    let visible = crate::tex_lexer::visible_text(text, &lexed);
+    // Also catches package options selecting automatic bibliography scopes.
+    if ["refsection", "refsegment", "refcontext", "datatype", "bibunit", "chapterbib", "multibib", "bibtopic", "thebibliography"]
+        .iter()
+        .any(|scope| visible.contains(scope))
+    {
+        return None;
+    }
+    for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
+        let name = &text[token.start + 1..token.end];
+        if name.starts_with("if")
+            || matches!(
+                name,
+                "else"
+                    | "fi"
+                    | "csname"
+                    | "catcode"
+                    | "def"
+                    | "gdef"
+                    | "edef"
+                    | "xdef"
+                    | "let"
+                    | "futurelet"
+                    | "newcommand"
+                    | "renewcommand"
+                    | "providecommand"
+                    | "DeclareRobustCommand"
+                    | "NewDocumentCommand"
+                    | "RenewDocumentCommand"
+                    | "ProvideDocumentCommand"
+                    | "DeclareDocumentCommand"
+                    | "newenvironment"
+                    | "renewenvironment"
+                    | "AtBeginDocument"
+                    | "AtEndDocument"
+                    | "import"
+                    | "subimport"
+                    | "includefrom"
+                    | "subincludefrom"
+                    | "inputfrom"
+                    | "subinputfrom"
+                    | "subfile"
+                    | "subfileinclude"
+                    | "includeonly"
+                    | "addglobalbib"
+                    | "addsectionbib"
+                    | "addbibresourceglobal"
+                    | "addbibresourcesection"
+                    | "newbibliography"
+                    | "bibitem"
+                    | "DeclareSourcemap"
+                    | "DeclareStyleSourcemap"
+                    | "DeclareDriverSourcemap"
+                    | "bibliographyunit"
+                    | "bibliographyunits"
+                    | "defaultbibliography"
+                    | "bibliographystyleunit"
+            )
+        {
+            return None;
+        }
+        if LatexDependencyKind::from_command(name).is_some() && token.depth != 0 {
+            return None;
+        }
+    }
+    let (records, limited) = scan_latex_dependencies(text, false, true, 512);
+    if limited {
+        return None;
+    }
+    let resources = records
+        .into_iter()
+        .map(|record| match record {
+            LatexSourceInclude::Literal(dep) if matches!(dep.kind, LatexDependencyKind::Bibliography | LatexDependencyKind::BibResource) => Some(dep),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!resources.is_empty()).then_some(resources)
+}
+
+fn scan_latex_dependencies(text: &str, source_only: bool, retain_unsupported: bool, limit: usize) -> (Vec<LatexSourceInclude>, bool) {
     use crate::tex_lexer::TokenKind;
     let lexed = crate::tex_lexer::lex(text);
     let visible = crate::tex_lexer::visible_text(text, &lexed);
@@ -1478,10 +1563,19 @@ fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<
     };
     let mut skipped_until = 0;
     'scan: for token in lexed.tokens.iter().filter(|token| token.kind == TokenKind::Command) {
+        let name = &text[token.start + 1..token.end];
         if token.depth != 0 || token.start < skipped_until {
+            // Only the new strict resource evidence needs every visible direct
+            // dependency inspected. Existing scans intentionally skip opaque arguments.
+            if retain_unsupported
+                && !source_only
+                && LatexDependencyKind::from_command(name).is_some()
+                && !push(LatexSourceInclude::Unsupported { line: line_of(token.start) })
+            {
+                break;
+            }
             continue;
         }
-        let name = &text[token.start + 1..token.end];
         let Some(kind) = LatexDependencyKind::from_command(name) else {
             if let Some(end) = unsupported_option_end(&visible, name, token.end) {
                 skipped_until = end;
@@ -1494,7 +1588,7 @@ fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<
             if let Some(end) = unsupported_option_end(&visible, name, token.end) {
                 skipped_until = end;
             }
-            if source_only && source && !push(unsupported()) {
+            if retain_unsupported && (!source_only || source) && !push(unsupported()) {
                 break;
             }
             continue;
@@ -1505,7 +1599,7 @@ fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<
             continue;
         }
         if overlaps_hidden(&argument) || !latex_dependency_options(kind, &visible[token.end..argument.start - 1]) {
-            if source_only && !push(unsupported()) {
+            if retain_unsupported && !push(unsupported()) {
                 break;
             }
             continue;
@@ -1513,6 +1607,9 @@ fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<
         let raw = &text[argument.clone()];
         let entries = if kind == LatexDependencyKind::Bibliography {
             if raw.split(',').any(|part| part.trim().is_empty()) {
+                if retain_unsupported && !push(unsupported()) {
+                    break;
+                }
                 continue;
             }
             keys(raw)
@@ -1521,7 +1618,7 @@ fn scan_latex_dependencies(text: &str, source_only: bool, limit: usize) -> (Vec<
             vec![(raw.len() - raw.trim_start().len(), trimmed)]
         };
         if entries.is_empty() || entries.iter().any(|(_, path)| !literal_tex_file_path(path)) {
-            if source_only && !push(unsupported()) {
+            if retain_unsupported && !push(unsupported()) {
                 break;
             }
             continue;
@@ -1803,6 +1900,34 @@ pub fn doubled_words(text: &str) -> Vec<(u32, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_bibliography_evidence_is_narrow_and_rejects_unsupported_scope() {
+        let source = "\\bibliography{refs,more}\n% \\input{ignored}\n\\verb|\\addbibresource{ignored}|\n";
+        let paths = latex_direct_bib_resources(source).unwrap().into_iter().map(|dep| dep.path).collect::<Vec<_>>();
+        assert_eq!(paths, ["refs", "more"]);
+        let modern = "\\addbibresource[location=local,glob=false]{refs.bib}\n";
+        assert_eq!(latex_direct_bib_resources(modern).unwrap()[0].path, "refs.bib");
+        for unsupported in [
+            "\\input{chapter}",
+            "\\input chapter",
+            "\\include{chapter}",
+            "\\bibliography{refs,,missing}",
+            "\\bibliography{\\dynamic}",
+            "\\addbibresource[location=remote]{remote.bib}",
+            "\\addbibresource[glob=true]{refs*.bib}",
+            "\\addbibresource[datatype=biblatexml]{remote.bib}",
+            "\\begin{refsection}\\end{refsection}",
+            "\\usepackage[refsection=chapter]{biblatex}",
+            "\\newcommand{\\loadrefs}{\\bibliography{other}}",
+            "\\foo[\\bibliography{other}]",
+            "\\iftrue\\bibliography{other}\\fi",
+            "\\subfile{chapter}",
+        ] {
+            assert!(latex_direct_bib_resources(&format!("{source}\n{unsupported}")).is_none(), "{unsupported}");
+        }
+        assert!(latex_direct_bib_resources("% \\bibliography{hidden}\n").is_none());
+    }
 
     #[test]
     fn citations_references_and_figures_are_found_but_comments_are_not() {

@@ -147,6 +147,52 @@ fn latex_input_error_and_cancel_keep_last_good_pdf_and_synctex_then_recover() {
 }
 
 #[test]
+fn latex_direct_bibliography_advisory_matches_actual_bibtex_warning() {
+    let copy = tempfile::tempdir().unwrap();
+    let root = copy.path();
+    let source = "\\documentclass{article}\n\\begin{document}\nRead \\cite{declared,orphan}.\n\\bibliographystyle{plain}\n\\bibliography{selected}\n\\end{document}\n";
+    let selected = "@book{declared,author={Example Author},title={Selected Book},publisher={Example Press},year={2020}}\n";
+    let unrelated = "@book{orphan,author={Example Author},title={Unselected Book},publisher={Example Press},year={2021}}\n";
+    for (file, text) in [
+        ("main.tex", source),
+        ("selected.bib", selected),
+        ("unrelated.bib", unrelated),
+        ("pho-typeset.toml", "main = \"main.tex\"\nengine = \"pdflatex\"\n"),
+    ] {
+        fs::write(root.join(file), text).unwrap();
+    }
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    let preflight = session.execute("project.preflight", &serde_json::json!({})).unwrap();
+    assert!(
+        preflight["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|issue| issue == &serde_json::json!({"kind":"citation-direct-resource","file":"main.tex","line":3,"key":"orphan"}))
+    );
+    let chain = session.toolchain();
+    if chain.pdflatex.is_none() || chain.bibtex.is_none() {
+        eprintln!("Skipped direct bibliography actual-compiler evidence: pdflatex/BibTeX not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    assert!(
+        session
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("orphan") && diagnostic.message.contains("undefined") && diagnostic.line == Some(3)),
+        "{:?}",
+        session.diagnostics()
+    );
+    assert!(session.last_good_pdf().is_some_and(|pdf| pdf.is_file()));
+    for (file, text) in [("main.tex", source), ("selected.bib", selected), ("unrelated.bib", unrelated)] {
+        assert_eq!(fs::read_to_string(root.join(file)).unwrap(), text);
+    }
+}
+
+#[test]
 fn latex_bibtex_compile_failure_keeps_pdf_and_rebuilds_after_bibliography_fix() {
     let copy = tempfile::tempdir().expect("temporary LaTeX bibliography fixture");
     let root = copy.path();
