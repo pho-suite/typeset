@@ -90,6 +90,11 @@ actual literal key in the checked TeX inventory, including multiline definitions
 buffers. Comments, verbatim and hidden macro bodies do not supply definitions; duplicate,
 unreadable, over-limit (512 sources / 64 MiB sampled text) or conflicting checked sources,
 a changed source inventory or unresolved recovery provide no target. Missing LaTeX citations do not fall through to document labels.
+LaTeX label completion uses checked TeX-only literal definitions, with each open buffer
+replacing its own cached source entries (not merging stale labels). Comments, verbatim
+and hidden macro bodies do not supply choices. Unopened sources update at index refresh;
+unchanged editor frames do not reread disk or re-lex open text. An explicitly opened new
+TeX file inside the pinned project contributes only while open, after checked original bytes.
 Find References for supported literal LaTeX keys works with the external compiler,
 without a prior Retex build. It reports exact checked source positions and separates
 label/citation namespaces, includes literal definitions on request, identifies duplicate
