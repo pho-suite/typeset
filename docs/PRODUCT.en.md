@@ -107,6 +107,10 @@ label/citation namespaces, includes literal definitions on request, identifies d
 definitions, and marks unchecked/incomplete or capped (500 rows) results. Literal evidence
 is not macro expansion or proof of compiled resolution. Stale row source bytes/revision
 are rejected before navigation; no source writes.
+The same checked LaTeX citation references can start at the exact key of a unique parsed
+entry in a checked `.bib` buffer, including unsaved edits. Field text is not a key origin;
+duplicate definitions or incomplete/malformed checked sources withhold navigation rows.
+Only LaTeX literal uses are listed (not Typst or metadata); declaration inclusion is optional.
 Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
 point when present, rather than an outer line-box margin; box-only entries keep their old target.
 When TeX emits an explicit complete source path containing spaces, the warning

@@ -1708,6 +1708,116 @@ fn native_bibliography_cite_card_inserts_at_caret_preserves_selection_and_disabl
 }
 
 #[test]
+fn native_bib_caret_find_references_uses_checked_rows_and_exact_latex_caret() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let child = root.path().join("child.tex");
+    let bib = root.path().join("refs.bib");
+    let source = "Việt 😀 \\cite{βeta}\n";
+    let child_source = "\\parencite[see][42]{βeta,other}\n";
+    let bib_source = "@misc{other,title={βeta metadata}} @misc{βeta,title={Synthetic}}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&child, child_source).unwrap();
+    std::fs::write(&bib, bib_source).unwrap();
+    std::fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    app.autosave = false;
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    app.open_file_at(&bib, 1);
+    assert_eq!(app.session.active_document().unwrap().path, bib);
+    let caret = bib_source[..bib_source.find("{βeta,title").unwrap() + 1].chars().count() + 1;
+    app.cursor_char = caret;
+    app.find_references();
+    let Some(dialogs::AppDialog::References { locations, notes, show_empty }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+        panic!("references dialog")
+    };
+    assert_eq!(locations.len(), 3);
+    assert!(*show_empty);
+    assert!(notes.iter().any(|note| note == i18n::t("Literal source matches only (not macro expansion).")));
+    let ctx = host_context();
+    let mut frames = Frames::new(&ctx);
+    let row = |frames: &mut Frames, app: &mut PhoTypesetApp| {
+        for _ in 0..3 {
+            let tree = frames.step(app, vec![]);
+            if let Some((id, _)) = tree.nodes.iter().find(|(_, node)| node.role() == egui::Role::ListItem && node.label() == Some("child.tex:1:21")) {
+                return *id;
+            }
+        }
+        panic!("checked citation reference row not found")
+    };
+    let click = |id| {
+        vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_node: id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })]
+    };
+    let stale = row(&mut frames, &mut app);
+    std::fs::write(&child, "Changed").unwrap();
+    frames.step(&mut app, click(stale));
+    assert_eq!(app.session.active_document().unwrap().path, bib);
+    assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("The reference location changed. Find references again."));
+    std::fs::write(&child, child_source).unwrap();
+    app.cursor_char = caret;
+    app.find_references();
+    let valid = row(&mut frames, &mut app);
+    frames.step(&mut app, click(valid));
+    assert_eq!(app.session.active_document().unwrap().path, child);
+    frames.step(&mut app, vec![]);
+    assert_eq!(app.cursor_char, child_source[..child_source.find("βeta").unwrap()].chars().count());
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(&bib).unwrap(), bib_source);
+    assert_eq!(std::fs::read_to_string(&child).unwrap(), child_source);
+}
+
+#[test]
+fn native_bib_caret_find_references_distinguishes_metadata_duplicate_and_incomplete() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let bib = root.path().join("refs.bib");
+    let other = root.path().join("other.bib");
+    let bib_source = "@misc{key,title={key metadata}}\n";
+    std::fs::write(&main, "\\cite{key}\n").unwrap();
+    std::fs::write(&bib, bib_source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        std::fs::write(&other, "@misc{key,title={Duplicate}}\n").unwrap();
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().into(), None, false));
+        app.open_file_at(&bib, 1);
+        app.cursor_char = bib_source[..bib_source.find("key metadata").unwrap()].chars().count() + 1;
+        app.find_references();
+        let Some(dialogs::AppDialog::References { locations, notes, show_empty }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("references dialog")
+        };
+        assert!(locations.is_empty() && !*show_empty);
+        assert_eq!(notes, &[i18n::t("Place the caret on a valid bibliography entry key.").to_owned()]);
+        if lang == "vi" {
+            assert_eq!(notes[0], "Đặt con trỏ tại khóa hợp lệ của mục tài liệu tham khảo.");
+        }
+        app.cursor_char = "@misc{k".chars().count();
+        app.find_references();
+        let Some(dialogs::AppDialog::References { locations, notes, show_empty }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("references dialog")
+        };
+        assert!(locations.is_empty() && !*show_empty);
+        assert!(notes.iter().any(|note| note == i18n::t("Multiple literal definitions were found.")));
+        assert!(!notes.iter().any(|note| note == i18n::t("Could not verify all checked sources. Refresh or recover the project and try again.")));
+        std::fs::write(&other, "@misc{broken,title={").unwrap();
+        app.find_references();
+        let Some(dialogs::AppDialog::References { locations, notes, show_empty }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("references dialog")
+        };
+        assert!(locations.is_empty() && !*show_empty);
+        assert!(notes.iter().any(|note| note == i18n::t("Could not verify all checked sources. Refresh or recover the project and try again.")));
+        assert!(!notes.iter().any(|note| note == i18n::t("Multiple literal definitions were found.")));
+        assert_eq!(std::fs::read_to_string(&bib).unwrap(), bib_source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn native_find_references_external_latex_populates_checked_locations() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");

@@ -30,6 +30,37 @@ fn citation_declaration_offsets(path: &Path, text: &str, key: &str) -> Option<Ve
     Some(entries)
 }
 
+/// Identify only the exact parsed entry key under the active Bib caret.
+/// Field values, comments, strings, and partially parsed/invalid records are
+/// not declaration origins. Keep the byte start for checked revalidation.
+fn bib_declaration_at(path: &Path, text: &str, caret: usize) -> std::result::Result<Option<(String, usize)>, ()> {
+    let parsed = pho_typeset_bib::BibFile::parse_text(path.to_path_buf(), text);
+    if !parsed.errors.is_empty() {
+        return Err(());
+    }
+    let mut found = None;
+    for entry in parsed.entries {
+        let start = entry.key_end.checked_sub(entry.key.len()).ok_or(())?;
+        if text.get(start..entry.key_end) != Some(entry.key.as_str()) {
+            return Err(());
+        }
+        if (start..=entry.key_end).contains(&caret) && preflight::rename_key_valid(&entry.key) {
+            if found.is_some() {
+                return Err(());
+            }
+            found = Some((entry.key, start));
+        }
+    }
+    Ok(found)
+}
+
+fn incomplete_bib_origin(revision: u64) -> Value {
+    json!({
+        "revision": revision, "scope":"literal", "namespace":"citation",
+        "complete":false, "truncated":false, "declarations":Value::Null, "locations":[],
+    })
+}
+
 impl Session {
     /// F12 resolves precisely one checked literal bibliography definition.
     /// The same inventory and parser as Find References are authoritative;
@@ -58,16 +89,32 @@ impl Session {
     /// route for build-defined macros and other document types.
     pub(crate) fn literal_reference_report(&self, cursor: usize, include_declaration: bool) -> Option<Value> {
         let active = self.active_document()?;
-        if FileKind::from_path(&active.path) != FileKind::Tex || active.text.len() as u64 > MAX_FILE_BYTES {
+        let active_kind = FileKind::from_path(&active.path);
+        if !matches!(active_kind, FileKind::Tex | FileKind::Bib) {
             return None;
         }
+        if active.text.len() as u64 > MAX_FILE_BYTES {
+            return (active_kind == FileKind::Bib).then(|| incomplete_bib_origin(self.revision()));
+        }
         let caret = completion::byte_offset(&active.text, cursor)?;
-        let (kind, key) = preflight::latex_literal_navigation_key(&active.text, caret)?;
+        let (kind, key, bib_origin) = if active_kind == FileKind::Bib {
+            match bib_declaration_at(&active.path, &active.text, caret) {
+                Ok(Some((key, start))) => (LiteralNavKind::Citation, key, Some(start)),
+                Ok(None) => return None,
+                Err(()) => return Some(incomplete_bib_origin(self.revision())),
+            }
+        } else {
+            let (kind, key) = preflight::latex_literal_navigation_key(&active.text, caret)?;
+            (kind, key, None)
+        };
         let namespace = match kind {
             LiteralNavKind::Citation => "citation",
             LiteralNavKind::Label => "label",
         };
-        let include_bib = kind == LiteralNavKind::Citation && include_declaration;
+        // A Bib origin must be uniquely checked even when declaration rows
+        // are excluded by the caller. TeX invocation behavior stays the same.
+        let include_bib = kind == LiteralNavKind::Citation && (include_declaration || bib_origin.is_some());
+        let mut origin_verified = bib_origin.is_none();
         let mut locations = Vec::new();
         let mut declarations = 0usize;
         let mut truncated = false;
@@ -78,6 +125,12 @@ impl Session {
                 } else {
                     preflight::latex_literal_navigation_occurrences(text, kind, &key)
                 };
+                if let Some(start) = bib_origin.filter(|_| path == active.path) {
+                    if file_kind != FileKind::Bib || !occurrences.contains(&(start, true)) {
+                        return None;
+                    }
+                    origin_verified = true;
+                }
                 let mut line = 1u32;
                 let mut column = 1u32;
                 let mut before = 0usize;
@@ -111,19 +164,27 @@ impl Session {
                 }
                 Some(())
             })
-            .is_some();
-        if !checked {
+            .is_some()
+            && origin_verified;
+        // An exact selected Bib declaration is not a unique origin if other
+        // checked entries share its key. Report ambiguity, not usable rows.
+        let ambiguous = checked && bib_origin.is_some() && declarations > 1;
+        if !checked || ambiguous {
             locations.clear();
             truncated = false;
         }
         // "complete" means all checked literal rows could be returned, not
         // that arbitrary macro expansion or compiled resolution was known.
-        Some(json!({
+        let mut report = json!({
             "revision": self.revision(), "scope": "literal", "namespace": namespace, "key": key,
-            "complete": checked && !truncated, "truncated": truncated,
+            "complete": checked && !ambiguous && !truncated, "truncated": truncated,
             "declarations": if checked && (kind == LiteralNavKind::Label || include_bib) { json!(declarations) } else { Value::Null },
             "locations": locations,
-        }))
+        });
+        if bib_origin.is_some() {
+            report["ambiguous_declaration"] = json!(ambiguous);
+        }
+        Some(report)
     }
 
     /// A dialog row is only a source version fingerprint, not path authority.
