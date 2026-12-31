@@ -1834,6 +1834,33 @@ fn submission_check_typst_dependency_advisories_keep_exact_path_and_source_file(
 }
 
 #[test]
+fn submission_check_latex_image_advisories_use_exact_path_and_filename_line() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let source = "\\includegraphics[width=4cm]{\nmissing.png\n}\n\\includegraphics{../outside.png}\n";
+    std::fs::write(&main, source).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("preflight dialog") };
+        let missing = i18n::tf("LaTeX image {path} is not in the scanned project", &[("path", "missing.png")]);
+        let outside = i18n::tf("LaTeX image path {path} leaves the project root", &[("path", "../outside.png")]);
+        assert_eq!(
+            issues
+                .iter()
+                .filter(|issue| [&missing, &outside].contains(&&issue.message))
+                .map(|issue| (issue.file.as_deref(), issue.line, issue.message.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(Some(main.as_path()), 2, missing.as_str()), (Some(main.as_path()), 4, outside.as_str())]
+        );
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_latex_dependency_advisories_keep_exact_source_path_and_line() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.tex");

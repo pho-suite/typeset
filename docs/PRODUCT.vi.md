@@ -72,8 +72,11 @@ tham chiếu phạm vi đơn giản, và lồng trực tiếp trong các lệnh 
 dòng của từng khóa; comment, ký hiệu escape, math/verbatim ẩn, wildcard `\nocite{*}`,
 lệnh cấu hình và thân macro không được hỗ trợ không cung cấp khóa citation tường minh.
 Giới hạn quét 16 KiB mỗi lệnh, 32 cấp nhóm; không mở rộng macro, không phải parser TeX
-đầy đủ hay chứng nhận bài nộp. Quét hình và phạm vi preview/ghi khi đổi
-khóa citation riêng vẫn giữ nguyên.
+đầy đủ hay chứng nhận bài nộp. Phạm vi preview/ghi khi đổi khóa citation riêng vẫn giữ nguyên.
+Lệnh includegraphics tường minh của LaTeX (hỗ trợ dấu sao, đối số nhiều dòng) báo
+cảnh báo ở dòng tên tệp, chỉ dựa vào tệp dự án đã quét tương đối với thư mục gốc
+và các đuôi ảnh phổ biến. Đường dẫn ra ngoài gốc bị báo mà không dò máy chủ; tên
+tệp động/tuyệt đối, graphicspath, tùy chọn riêng và tìm kiếm TeX không được suy diễn.
 Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung metadata .bib đang mở.
 Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
 không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh

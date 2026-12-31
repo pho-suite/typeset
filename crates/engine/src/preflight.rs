@@ -258,6 +258,10 @@ pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, Cita
     let has_opaque = |range: &std::ops::Range<usize>| {
         opaque.get(opaque.partition_point(|&(_, end)| end <= range.start)).is_some_and(|&(start, _)| start < range.end)
     };
+    let hidden = lexed.hidden_spans();
+    let overlaps_hidden = |range: &std::ops::Range<usize>| {
+        hidden.get(hidden.partition_point(|&(_, end)| end <= range.start)).is_some_and(|&(start, _)| start < range.end)
+    };
     let mut coverage = CitationCoverage::default();
     let mut found = Vec::new();
     let mut prose_scopes: Vec<(std::ops::Range<usize>, i32)> = Vec::new();
@@ -276,6 +280,21 @@ pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, Cita
         if prose_wrapper(name) {
             if let Some(mut arguments) = literal_arguments(&visible, token.end, 1) {
                 prose_scopes.push((arguments.remove(0), token.depth + 1));
+            }
+            continue;
+        }
+        if name == "includegraphics" {
+            let Some(mut arguments) = literal_arguments(&visible, token.end, 1) else { continue };
+            let argument = arguments.remove(0);
+            unsupported_until = argument.end + 1;
+            let raw = &visible[argument.clone()];
+            let path = raw.trim();
+            let start = argument.start + raw.len() - raw.trim_start().len();
+            let path_range = start..start + path.len();
+            // Do not infer dynamically formed or masked filenames. Optional
+            // graphics settings are not evaluated; this is a literal path advisory.
+            if literal_tex_file_path(path) && !overlaps_hidden(&path_range) {
+                found.push((start, Finding::Image { line: line_of(start), path: path.to_owned() }));
             }
             continue;
         }
@@ -331,28 +350,6 @@ pub(crate) fn findings_with_citation_coverage(text: &str) -> (Vec<Finding>, Cita
         }
     }
 
-    // Figures retain the existing conservative line-based behavior; this
-    // reference/citation change neither broadens image path authority nor
-    // changes the separate source-writing citation rename function.
-    let mut offset = 0;
-    for line in visible.split_inclusive('\n') {
-        let command_line = line.strip_suffix('\n').unwrap_or(line);
-        let command_line = command_line.strip_suffix('\r').unwrap_or(command_line);
-        // The old parser cannot return this command without its literal
-        // spelling; avoid a second command parse on ordinary prose lines.
-        if command_line.contains("\\includegraphics") {
-            for command in commands(command_line) {
-                if command.name == "includegraphics" {
-                    let path = command.argument.trim();
-                    if !path.is_empty() {
-                        let start = offset + command.start;
-                        found.push((start, Finding::Image { line: line_of(start), path: path.to_owned() }));
-                    }
-                }
-            }
-        }
-        offset += line.len();
-    }
     found.sort_by_key(|(position, _)| *position);
     (found.into_iter().map(|(_, finding)| finding).collect(), coverage)
 }
@@ -1202,8 +1199,8 @@ pub(crate) enum LatexSourceInclude {
 }
 
 /// Bounded direct braced dependency declarations with the actual source
-/// line of each path. The existing LaTeX figure and citation/rename
-/// scanners remain separate and unchanged.
+/// line of each path. The LaTeX figure and citation/rename
+/// scanners remain separate.
 pub(crate) fn latex_dependencies(text: &str) -> Vec<LatexDependency> {
     scan_latex_dependencies(text, false, usize::MAX)
         .0
@@ -1706,6 +1703,32 @@ mod tests {
         assert_eq!(findings(&long), vec![Finding::Citation { line: 2, key: "after".into() }]);
         let deep = format!("\\cite{{{}x{}}}\n\\ref{{after}}", "{".repeat(MAX_LITERAL_GROUP_DEPTH), "}".repeat(MAX_LITERAL_GROUP_DEPTH));
         assert_eq!(findings(&deep), vec![Finding::Reference { line: 2, key: "after".into() }]);
+    }
+
+    #[test]
+    fn latex_literal_images_keep_multiline_path_line_and_skip_hidden_dynamic_arguments() {
+        let source = r"\includegraphics*[
+width=\linewidth
+]{
+figures/ảnh minh họa.png
+}
+% \includegraphics{comment.png}
+\verb|\includegraphics{verbatim.png}|
+\newcommand{\macro}[1]{\includegraphics{macro.png}}
+\includegraphics{\dynamic}
+\includegraphics{a% hidden
+b.png}
+\includegraphics{visible}
+\cite{paper}
+";
+        assert_eq!(
+            findings(source),
+            vec![
+                Finding::Image { line: 4, path: "figures/ảnh minh họa.png".into() },
+                Finding::Image { line: 12, path: "visible".into() },
+                Finding::Citation { line: 13, key: "paper".into() },
+            ]
+        );
     }
 
     #[test]

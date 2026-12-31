@@ -2260,7 +2260,6 @@ impl Session {
     pub fn preflight(&mut self, ignore_grammar: &[String]) -> Result<Value> {
         self.refresh_labels();
         let Some(project) = &self.project else { return Err(EngineError::NoProject) };
-        let root = project.root().to_path_buf();
         let mut sources: Vec<(String, String)> = self
             .documents
             .iter()
@@ -2333,8 +2332,13 @@ impl Session {
                         preflight::Finding::Reference { line, key } if !tex_labels.contains_key(&key) => {
                             issues.push(json!({ "kind": "reference", "file": relative, "line": line, "key": key }));
                         }
-                        preflight::Finding::Image { line, path } if !latex_image_exists(&root, &path) => {
-                            issues.push(json!({ "kind": "image", "file": relative, "line": line, "key": path }));
+                        preflight::Finding::Image { line, path } => {
+                            let kind = match preflight::latex_project_path(&path) {
+                                preflight::CheckedProjectPath::OutsideRoot => "image-outside",
+                                preflight::CheckedProjectPath::Local(path) if !latex_checked_image_exists(&checked_paths, &path) => "image",
+                                _ => continue,
+                            };
+                            issues.push(json!({ "kind": kind, "file": relative, "line": line, "key": path }));
                         }
                         _ => {}
                     }
@@ -5303,13 +5307,14 @@ fn string_array(params: &Value, name: &str, cmd: &str) -> Result<Vec<String>> {
         .ok_or_else(|| EngineError::BadParams { cmd: cmd.into(), message: format!("missing string list `{name}`") })
 }
 
-// Common graphicx formats can be resolved when the source omits the extension. Dynamic
-// graphics paths and TeX macro-expanded filenames remain outside this conservative check.
-fn latex_image_exists(root: &Path, path: &str) -> bool {
-    let target = root.join(path);
-    target.is_file()
-        || (target.extension().is_none()
-            && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"].iter().any(|extension| target.with_extension(extension).is_file()))
+// Check only normalized, compile-root relative names in the existing
+// checked inventory, not host filesystem paths or TeX's search database.
+fn latex_checked_image_exists(checked: &std::collections::HashSet<&str>, path: &str) -> bool {
+    checked.contains(path)
+        || (Path::new(path).extension().is_none()
+            && ["pdf", "png", "jpg", "jpeg", "eps", "mps", "svg", "bmp"]
+                .iter()
+                .any(|extension| checked.contains(format!("{path}.{extension}").as_str())))
 }
 
 fn add_citations(counts: &mut std::collections::BTreeMap<String, u64>, text: &str, kind: FileKind) -> preflight::CitationCoverage {
@@ -8483,6 +8488,48 @@ mod tests {
         let images = result["issues"].as_array().unwrap().iter().filter(|issue| issue["kind"] == "image").collect::<Vec<_>>();
         assert_eq!(images.len(), 1, "{result}");
         assert_eq!(images[0]["key"], "missing");
+    }
+
+    #[test]
+    fn latex_image_advisories_check_only_inventory_and_live_literal_paths() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("project");
+        fs::create_dir_all(root.join("figures")).unwrap();
+        fs::create_dir_all(root.join("sections")).unwrap();
+        fs::write(root.join("figures/present.pdf"), b"fixture").unwrap();
+        fs::write(root.join(".hidden.png"), b"hidden project file").unwrap();
+        fs::write(fixture.path().join("outside.png"), b"outside project").unwrap();
+        let main = root.join("main.tex");
+        let source = "\\includegraphics{figures/present}\n\\includegraphics*[width=\\linewidth]{\n figures/missing.png\n}\n\\includegraphics{../outside.png}\n\\includegraphics{.hidden.png}\n\\includegraphics{/outside.png}\n\\includegraphics{\\dynamic}\n\\includegraphics{figures/../figures/present.pdf}\n";
+        fs::write(&main, source).unwrap();
+        let child = root.join("sections/child.tex");
+        fs::write(&child, "\\includegraphics{figures/present}\n").unwrap();
+        let mut session = Session::new();
+        session.open_project(&root).unwrap();
+        session.open_file(&child).unwrap();
+        session.execute("file.insert", &json!({"offset":0,"text":"\\includegraphics{live.png}\n"})).unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let mut observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("image" | "image-outside")))
+            .map(|issue| {
+                (issue["kind"].as_str().unwrap(), issue["file"].as_str().unwrap(), issue["line"].as_u64().unwrap(), issue["key"].as_str().unwrap())
+            })
+            .collect();
+        observed.sort_unstable();
+        let mut expected = vec![
+            ("image", "main.tex", 3, "figures/missing.png"),
+            ("image-outside", "main.tex", 5, "../outside.png"),
+            ("image", "main.tex", 6, ".hidden.png"),
+            ("image", "sections/child.tex", 1, "live.png"),
+        ];
+        expected.sort_unstable();
+        assert_eq!(observed, expected);
+        assert_eq!(fs::read_to_string(main).unwrap(), source);
+        assert_eq!(fs::read_to_string(child).unwrap(), "\\includegraphics{figures/present}\n");
+        assert!(session.active_document().unwrap().dirty);
     }
 
     #[test]

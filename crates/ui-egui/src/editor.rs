@@ -1509,7 +1509,9 @@ impl PhoTypesetApp {
                 Some("writing") => i18n::tf("Repeated word “{key}”", &[("key", key)]),
                 Some("grammar") => key.to_owned(),
                 Some("typeset") => key.to_owned(),
-                _ => i18n::tf("Image {path} does not exist", &[("path", key)]),
+                Some("image-outside") => i18n::tf("LaTeX image path {path} leaves the project root", &[("path", key)]),
+                Some("image") => i18n::tf("LaTeX image {path} is not in the scanned project", &[("path", key)]),
+                _ => key.to_owned(),
             };
             let file = issue["file"].as_str().map(|relative| root.join(relative));
             let rule = issue["rule"].as_str().map(str::to_owned);

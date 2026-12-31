@@ -72,8 +72,11 @@ and direct nesting in known prose wrappers. Diagnostics point to the actual key 
 comments, escaped control symbols, hidden math/verbatim, wildcard `\nocite{*}`, configuration
 commands and unsupported macro bodies do not supply literal citation keys. Argument scan is
 bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complete TeX parser,
-or proof of submission readiness. Figure scanning and the separate citation
-rename preview/write scope remain unchanged.
+or proof of submission readiness. Direct literal LaTeX includegraphics (starred and multiline supported options/argument)
+is an advisory at the filename line using checked project-root-relative filenames and
+common extensionless image variants; outside-root paths are reported without host probing.
+Dynamic/absolute filenames, graphicspath, custom option and TeX search semantics are
+not resolved. The separate citation rename preview/write scope remains unchanged.
 Bibliography usage counts scan only TeX/Typst sources, never open bibliography metadata.
 The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
 literal citation expressions or unreadable source files; literal counts remain evidence only,

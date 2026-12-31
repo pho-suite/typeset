@@ -367,7 +367,8 @@
 	LaTeX dependency path {path} leaves the project root	Đường dẫn tệp phụ thuộc LaTeX {path} vượt khỏi thư mục gốc dự án
 	Literal label {key} appears more than once in the scanned sources	Nhãn tường minh {key} xuất hiện nhiều lần trong các nguồn đã quét
 	Citation key {key} appears more than once in the scanned bibliography ({path})	Khóa trích dẫn {key} xuất hiện nhiều lần trong thư mục tài liệu tham khảo đã quét ({path})
-	Image {path} does not exist	Hình {path} không tồn tại
+	LaTeX image path {path} leaves the project root	Đường dẫn hình LaTeX {path} ra ngoài thư mục gốc dự án
+	LaTeX image {path} is not in the scanned project	Hình LaTeX {path} không nằm trong dự án đã quét
 	The PDF is not current; compile before submitting.	PDF chưa phải bản mới nhất; hãy biên dịch lại trước khi nộp.
 	No unresolved citations, references or figures found.	Không thấy trích dẫn, tham chiếu hoặc hình nào chưa giải quyết.
 	Conservative source scan; it does not prove the PDF is submission-ready.	Quét nguồn thận trọng; không chứng minh PDF đã sẵn sàng nộp.
