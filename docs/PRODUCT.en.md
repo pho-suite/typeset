@@ -109,6 +109,9 @@ is not macro expansion or proof of compiled resolution. Stale row source bytes/r
 are rejected before navigation; no source writes.
 Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
 point when present, rather than an outer line-box margin; box-only entries keep their old target.
+LaTeX warning line attribution is limited to its own diagnostic record; no-line
+warnings cannot borrow a nearby warning line, and supported MessageBreak continuations
+retain their actual source line.
 Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,
 ERROR and FATAL causes. Biber's temporary converted source locations are displayed as diagnostic
 text rather than misleading editor jump targets.

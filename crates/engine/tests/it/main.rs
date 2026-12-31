@@ -33,6 +33,29 @@ fn sample_project_builds_and_produces_synctex() {
 }
 
 #[test]
+fn latex_warning_no_line_does_not_borrow_neighbor_and_keeps_messagebreak_line() {
+    let copy = tempfile::tempdir().expect("temporary warning fixture");
+    let root = copy.path();
+    let source = "\\documentclass{article}\n\\begin{document}\n\\PackageWarningNoLine{dotfixture}{First no line}\n\\PackageWarning{dotfixture}{Second with line}\n\\PackageWarning{dotfixture}{Continuation\\MessageBreak Last line}\nText\n\\end{document}\n";
+    fs::write(root.join("main.tex"), source).unwrap();
+    fs::write(root.join("pho-typeset.toml"), "main = \"main.tex\"\nengine = \"pdflatex\"\n").unwrap();
+    let mut session = Session::new();
+    session.open_project(root).unwrap();
+    if session.toolchain().pdflatex.is_none() {
+        eprintln!("Skipped warning integration: pdflatex not installed");
+        return;
+    }
+    build_and_wait(&mut session);
+    assert_eq!(session.status(), BuildStatus::Succeeded, "{:?}", session.diagnostics());
+    let line = |needle: &str| session.diagnostics().iter().find(|d| d.message.contains(needle)).unwrap().line;
+    assert_eq!(line("First no line"), None);
+    assert_eq!(line("Second with line"), Some(4));
+    assert_eq!(line("Continuation"), Some(5));
+    assert!(session.last_good_pdf().is_some_and(|pdf| pdf.is_file()));
+    assert_eq!(fs::read_to_string(root.join("main.tex")).unwrap(), source);
+}
+
+#[test]
 fn latex_input_error_and_cancel_keep_last_good_pdf_and_synctex_then_recover() {
     let copy = tempfile::tempdir().expect("temporary LaTeX fixture");
     let root = copy.path();

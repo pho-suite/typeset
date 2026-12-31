@@ -107,6 +107,8 @@ giới hạn (500 dòng). Đây không phải mở rộng macro hay chứng minh
 Đích có dữ liệu nguồn/phiên bản thay đổi bị từ chối trước khi điều hướng; không ghi nguồn.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
+Dòng của cảnh báo LaTeX chỉ lấy từ chính bản ghi đó; cảnh báo không có dòng không
+vay dòng của cảnh báo kế bên, và phần tiếp nối MessageBreak giữ dòng nguồn thực tế.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân
 WARN, ERROR, FATAL của Biber. Vị trí tạm trong tệp dữ liệu đã chuyển đổi của Biber chỉ
 hiển thị dạng văn bản, không tạo liên kết sai đến nguồn trong trình soạn thảo.

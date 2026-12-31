@@ -154,7 +154,7 @@ pub fn parse(log: &str, root: &Path) -> Vec<Diagnostic> {
         if line.contains("Warning:") {
             let source = warning_source(line);
             let message = line.split_once("Warning:").map(|(_, rest)| rest.trim()).unwrap_or(line).to_string();
-            let line_number = line_number_in(&message).or_else(|| nearby_input_line(&lines, index));
+            let line_number = warning_record_line(&lines, index, line, &message);
             push(
                 &mut diagnostics,
                 Diagnostic {
@@ -572,6 +572,40 @@ fn looks_like_path(token: &str) -> bool {
     token.contains('/') && extension
 }
 
+/// LaTeX's WarningNoLine intentionally has no input line; never borrow
+/// from an adjacent warning/error. MessageBreak continuations are emitted
+/// with the same package/class marker, or the LaTeX warning indent.
+fn warning_record_line(lines: &[&str], index: usize, header: &str, message: &str) -> Option<u32> {
+    let suffix_line = |text: &str| {
+        let (_, suffix) = text.trim_end().rsplit_once("on input line ")?;
+        suffix.strip_suffix('.').unwrap_or(suffix).parse::<u32>().ok()
+    };
+    if let Some(line) = suffix_line(message) {
+        return Some(line);
+    }
+    let marker = header.strip_prefix("Package ").or_else(|| header.strip_prefix("Class ")).and_then(|rest| {
+        let (name, _) = rest.split_once(" Warning:")?;
+        (!name.is_empty() && !name.chars().any(|ch| ch.is_whitespace() || matches!(ch, '(' | ')'))).then(|| format!("({name})"))
+    });
+    let prefix = if let Some(marker) = &marker {
+        marker.as_str()
+    } else if header.starts_with("LaTeX Warning:") {
+        "               "
+    } else {
+        return None;
+    };
+    for candidate in lines.iter().skip(index + 1).take(5) {
+        let Some(rest) = candidate.strip_prefix(prefix) else { break };
+        if rest.trim().is_empty() || (marker.is_some() && !rest.starts_with(' ')) {
+            break;
+        }
+        if let Some(line) = suffix_line(rest) {
+            return Some(line);
+        }
+    }
+    None
+}
+
 fn nearby_input_line(lines: &[&str], index: usize) -> Option<u32> {
     lines.iter().skip(index + 1).take(5).find_map(|line| line_number_in(line).or_else(|| latex_line_number(line)))
 }
@@ -790,6 +824,31 @@ mod tests {
         assert_eq!(file_of("`x'").as_deref(), Some("sections/method.tex"));
         assert_eq!(file_of("Overfull").as_deref(), Some("main.tex"));
         assert_eq!(file_of("There were undefined references").as_deref(), Some("main.tex"));
+    }
+
+    #[test]
+    fn warning_line_belongs_only_to_the_same_record() {
+        // Actual pdfTeX 1.40.25 output from the synthetic WarningNoLine,
+        // Warning and MessageBreak fixture, including blank separators.
+        let log = "(./main.tex\n\nPackage dotfixture Warning: First no line.\n\n\nPackage dotfixture Warning: Second with line on input line 4.\n\n\nPackage dotfixture Warning: Continuation\n(dotfixture)                Last line on input line 5.\n\nClass article Warning: Class first\n(article)              class last on input line 6.\n\nLaTeX Warning: LaTeX first\n               LaTeX last on input line 7.\n\n)";
+        let diagnostics = parse(log, root());
+        let line = |needle: &str| diagnostics.iter().find(|d| d.message.contains(needle)).unwrap().line;
+        assert_eq!(line("First no line"), None);
+        assert_eq!(line("Second with line"), Some(4));
+        assert_eq!(line("Continuation"), Some(5));
+        assert_eq!(line("Class first"), Some(6));
+        assert_eq!(line("LaTeX first"), Some(7));
+    }
+
+    #[test]
+    fn warning_record_stops_at_unrelated_marker_or_next_warning() {
+        let log = "Package first Warning: No line.\n(second)               Other line on input line 8.\nPackage second Warning: Neighbor on input line 9.\nLaTeX Warning: Summary.\nPackage second Warning: Later on input line 10.\n";
+        let diagnostics = parse(log, root());
+        let line = |needle: &str| diagnostics.iter().find(|d| d.message.contains(needle)).unwrap().line;
+        assert_eq!(line("No line"), None);
+        assert_eq!(line("Neighbor"), Some(9));
+        assert_eq!(line("Summary"), None);
+        assert_eq!(line("Later"), Some(10));
     }
 
     #[test]
