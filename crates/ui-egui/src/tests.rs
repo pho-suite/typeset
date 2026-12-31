@@ -1654,6 +1654,86 @@ fn semantic_text_reads_the_citation_under_an_offset() {
 }
 
 #[test]
+fn native_bibliography_cite_card_inserts_at_caret_preserves_selection_and_disables_non_tex() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let bib = root.path().join("refs.bib");
+    let source = "Việt Nam";
+    let bib_text = "@misc{paper,title={Paper}}\n";
+    std::fs::write(&main, source).unwrap();
+    std::fs::write(&bib, bib_text).unwrap();
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        let ctx = host_context();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let pump = |app: &mut PhoTypesetApp, events| {
+            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| app.show_bibliography(ui));
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.unwrap()
+        };
+        app.cursor_char = 4;
+        app.selection = Some((main.clone(), 1, 4));
+        let tree = pump(&mut app, vec![]);
+        let button = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(i18n::t("Cite")) && !node.is_disabled())
+            .unwrap()
+            .0;
+        pump(
+            &mut app,
+            vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: button,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })],
+        );
+        assert_eq!(app.session.active_document().unwrap().text, "Việt\\cite{paper} Nam");
+        assert_eq!(app.cursor_char, 4 + "\\cite{paper}".chars().count());
+        assert!(app.selection.is_none());
+        assert_eq!(std::fs::read_to_string(&main).unwrap(), source);
+        let index = app.session.open_file(&bib).unwrap();
+        app.set_active_document(index);
+        let tree = pump(&mut app, vec![]);
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == egui::Role::Button && node.label() == Some(i18n::t("Cite")) && node.is_disabled()));
+        app.insert_citation("paper");
+        assert_eq!(app.session.active_document().unwrap().text, bib_text);
+        assert!(!app.session.active_document().unwrap().dirty);
+        assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("Open a checked LaTeX source before inserting a citation."));
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
+fn native_citation_picker_target_is_bound_to_original_activation_and_caret() {
+    let root = tempfile::tempdir().unwrap();
+    let main = root.path().join("main.tex");
+    let other = root.path().join("other.tex");
+    std::fs::write(&main, "Text").unwrap();
+    std::fs::write(&other, "Other").unwrap();
+    std::fs::write(root.path().join("refs.bib"), "@misc{paper,title={Paper}}").unwrap();
+    let mut app = PhoTypesetApp::empty();
+    assert!(app.open_project(root.path().to_path_buf(), None, false));
+    let ctx = host_context();
+    app.cursor_char = 2;
+    app.begin_citation_dialog();
+    app.show_cite_window(&ctx);
+    let Some(dialogs::AppDialog::Cite { target, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else { panic!("citation dialog") };
+    let target = target.clone();
+    let other_idx = app.session.open_file(&other).unwrap();
+    app.set_active_document(other_idx);
+    let main_idx = app.session.open_file(&main).unwrap();
+    app.set_active_document(main_idx);
+    app.apply_dialog(&ctx, pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Cite { key: "paper".into(), target }), None);
+    assert_eq!(app.session.active_document().unwrap().text, "Text");
+    assert!(!app.session.active_document().unwrap().dirty);
+    assert_eq!(app.toast.as_ref().unwrap().message, i18n::t("The citation insertion target changed. Open the citation picker again."));
+}
+
+#[test]
 fn citation_rename_previews_then_requires_confirmation() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("main.tex"), "\\documentclass{article}\\begin{document}\\cite{old}\\end{document}\n").unwrap();

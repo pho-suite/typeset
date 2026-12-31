@@ -45,13 +45,22 @@ impl PhoTypesetApp {
         if !self.cite_open || self.host_has_dialog(dialogs::CITE) {
             return;
         }
+        let Some(target) = self.cite_target.take() else {
+            self.cite_open = false;
+            return;
+        };
         let query = self.cite_query.clone();
         let bibliography = self.session.live_bibliography();
+        let mut counts = std::collections::HashMap::new();
+        for (_, entry) in bibliography.entries() {
+            *counts.entry(entry.key.as_str()).or_insert(0usize) += 1;
+        }
         let rows: Vec<(String, String, String)> = bibliography
             .entries()
+            .filter(|(_, entry)| pho_typeset_engine::Session::citation_rename_key_valid(&entry.key) && counts.get(entry.key.as_str()) == Some(&1))
             .map(|(_, entry)| (entry.key.clone(), entry.title().unwrap_or("Untitled").to_string(), entry.year().unwrap_or("").to_string()))
             .collect();
-        self.dialogs.open(dialogs::AppDialog::Cite { query, rows, focus: true });
+        self.dialogs.open(dialogs::AppDialog::Cite { query, rows, focus: true, target });
     }
 
     pub(crate) fn show_bibliography(&mut self, ui: &mut Ui) {
@@ -80,7 +89,12 @@ impl PhoTypesetApp {
             Open(PathBuf, u32),
         }
         let mut action = None;
+        let can_cite = self.session.can_insert_latex_citation();
         let bibliography = self.session.live_bibliography();
+        let mut citation_counts = std::collections::HashMap::new();
+        for (_, entry) in bibliography.entries() {
+            *citation_counts.entry(entry.key.clone()).or_insert(0usize) += 1;
+        }
         let has_entries = !bibliography.is_empty();
         let issues: Vec<(IssueSeverity, String, PathBuf, u32)> =
             bibliography.issues.iter().map(|issue| (issue.severity, issue.message.clone(), issue.file.clone(), issue.line)).collect();
@@ -249,10 +263,23 @@ impl PhoTypesetApp {
                         });
                         ui.add(egui::Label::new(RichText::new(title).small().color(tokens.text_secondary)).wrap());
                         ui.horizontal(|ui| {
-                            if components::button_with(ui, i18n::t("Cite"), components::Kind::Secondary, None, components::Density::Compact, true)
-                                .clicked()
-                            {
+                            let valid_key =
+                                pho_typeset_engine::Session::citation_rename_key_valid(key) && citation_counts.get(key.as_str()) == Some(&1);
+                            let cite = components::button_with(
+                                ui,
+                                i18n::t("Cite"),
+                                components::Kind::Secondary,
+                                None,
+                                components::Density::Compact,
+                                can_cite && valid_key,
+                            );
+                            if cite.clicked() {
                                 action = Some(Action::Cite(key.clone()));
+                            } else if !can_cite {
+                                cite.response.on_disabled_hover_text(i18n::t("Open a checked LaTeX source before inserting a citation."));
+                            } else if !valid_key {
+                                cite.response
+                                    .on_disabled_hover_text(i18n::t("Choose an exact unique literal citation key from the checked bibliography."));
                             }
                             if components::button_with(ui, i18n::t("Edit"), components::Kind::Secondary, None, components::Density::Compact, true)
                                 .clicked()

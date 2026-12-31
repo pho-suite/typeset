@@ -967,6 +967,7 @@ pub struct PhoTypesetApp {
     bib_usage_revision: Option<u64>,
     cite_open: bool,
     cite_query: String,
+    cite_target: Option<pho_typeset_engine::CitationInsertTarget>,
     cursor_char: usize,
     editor_cursor: Option<(PathBuf, usize)>,
     suggestions: completion::Suggestions,
@@ -1253,6 +1254,7 @@ impl PhoTypesetApp {
             bib_usage_revision: None,
             cite_open: false,
             cite_query: String::new(),
+            cite_target: None,
             cursor_char: 0,
             editor_cursor: None,
             suggestions: completion::Suggestions::default(),
@@ -1858,6 +1860,7 @@ impl PhoTypesetApp {
                 self.history_view = None;
                 self.editor_id = None;
                 self.cite_open = false;
+                self.cite_target = None;
                 if self.is_typst() && self.side_tab == SideTab::Bibliography {
                     self.side_tab = SideTab::Files;
                 }

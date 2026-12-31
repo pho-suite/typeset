@@ -961,9 +961,10 @@ impl PhoTypesetApp {
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Confirmation(choice)) => {
                 self.apply_confirmation(ctx, choice);
             }
-            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Cite(key)) => {
+            pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::Cite { key, target }) => {
                 self.cite_open = false;
-                self.insert_citation(&key);
+                self.cite_target = None;
+                self.insert_citation_at(&key, &target);
             }
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::BibImport(index)) => self.add_bib_import_item(index),
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::LocalReference(action)) => self.apply_local_reference(ctx, action),
@@ -1988,7 +1989,12 @@ impl PhoTypesetApp {
                 Some(dialogs::SETTINGS) => self.settings_dialog = None,
                 Some(dialogs::SHORTCUTS_ID) => self.shortcuts_open = false,
                 Some(dialogs::CONFIRMATION) => self.apply_confirmation(ctx, dialogs::ConfirmChoice::Cancel),
-                Some(dialogs::CITE) => self.cite_open = false,
+                Some(dialogs::CITE) => {
+                    if !self.host_has_dialog(dialogs::CITE) {
+                        self.cite_open = false;
+                        self.cite_target = None;
+                    }
+                }
                 Some(dialogs::BIB_IMPORT) => self.bib_import_open = false,
                 Some(dialogs::LOCAL_REFERENCES) => self.close_local_references(),
                 Some(dialogs::ZOTERO) => self.zotero_open = false,

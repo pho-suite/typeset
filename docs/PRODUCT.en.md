@@ -81,6 +81,10 @@ Bibliography usage counts scan only TeX/Typst sources, never open bibliography m
 The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
 literal citation expressions or unreadable source files; literal counts remain evidence only,
 not a proof that any particular entry is used or unused by the compiled document.
+Native LaTeX citation insertion is available only for an active checked TeX source. Picker
+targets retain the exact source/caret, revision and activation/file identity; a stale target
+or malformed/missing/duplicate checked bibliography key is rejected (128 checked bibliography paths / 16 MiB aggregate sampled text; standard macros and dependent fields are tolerated without evaluation). Insertion preserves
+selected text and moves the caret past the inserted literal citation; no disk write.
 Forward SyncTeX retains the exact selected source line/page and prefers its first actual text
 point when present, rather than an outer line-box margin; box-only entries keep their old target.
 Build diagnostics distinguish actual Biber log headers from BibTeX and retain Biber WARN,

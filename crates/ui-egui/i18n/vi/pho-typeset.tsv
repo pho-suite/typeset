@@ -315,7 +315,6 @@
 	No definition found for this key	Không tìm thấy định nghĩa cho khoá này
 	No file is open	Chưa mở tệp nào
 	No possible spelling issues	Không có lỗi chính tả
-	Open a .tex file before inserting a citation	Hãy mở một tệp .tex trước khi chèn trích dẫn
 	Open a source file before inserting text	Hãy mở một tệp nguồn trước khi chèn nội dung
 	Open the source file before applying a rewrite	Hãy mở tệp nguồn trước khi áp dụng bản viết lại
 	Open the source file before applying a suggestion	Hãy mở tệp nguồn trước khi áp dụng gợi ý
@@ -1551,3 +1550,6 @@
 	Checked citation rename requires a LaTeX-only project; Typst sources are present.	Đổi khóa trích dẫn có kiểm tra yêu cầu dự án chỉ dùng LaTeX; phát hiện nguồn Typst.
 	The source citation key must have one unique bibliography definition.	Khóa trích dẫn nguồn phải có đúng một định nghĩa bibliography duy nhất.
 	Matching checked files open as unsaved buffers; disk changes only on Save.	Các tệp đã kiểm tra khớp sẽ mở thành bộ đệm chưa lưu; chỉ ghi đĩa khi Lưu.
+	Open a checked LaTeX source before inserting a citation.	Mở tệp nguồn LaTeX đã kiểm tra trước khi chèn trích dẫn.
+	The citation insertion target changed. Open the citation picker again.	Đích chèn trích dẫn đã thay đổi. Hãy mở lại bộ chọn trích dẫn.
+	Choose an exact unique literal citation key from the checked bibliography.	Chọn khóa trích dẫn tường minh duy nhất từ thư mục tham khảo đã kiểm tra.
