@@ -282,6 +282,7 @@ pub(crate) enum AppDialog {
         query: String,
         rows: Vec<(String, String, String)>,
         focus: bool,
+        target: pho_typeset_engine::CitationInsertTarget,
     },
     LocalReferences {
         view: crate::local_references::LocalReferenceView,
@@ -662,7 +663,10 @@ pub(crate) enum AppDialogResult {
     Template(TemplateKind),
     Symbol(&'static str),
     Confirmation(ConfirmChoice),
-    Cite(String),
+    Cite {
+        key: String,
+        target: pho_typeset_engine::CitationInsertTarget,
+    },
     BibImport(usize),
     LocalReference(crate::local_references::LocalReferenceAction),
     OpenReferenceSettings(Box<Preferences>),
@@ -868,7 +872,7 @@ impl AppDialogResult {
             | AppDialogResult::ReviewRuntimeCancel(_)
             | AppDialogResult::ReviewRuntimeCancelWithDraft(..) => "feedback-v2",
             AppDialogResult::PreviewTemplate(_) => "template-preview",
-            AppDialogResult::Cite(_) => CITE,
+            AppDialogResult::Cite { .. } => CITE,
             AppDialogResult::BibImport(_) => BIB_IMPORT,
             AppDialogResult::LocalReference(_) => LOCAL_REFERENCES,
             AppDialogResult::OpenReferenceSettings(_) => SETTINGS,
@@ -1240,7 +1244,7 @@ impl AppDialog {
                     });
                 });
             }
-            AppDialog::Cite { query, rows, focus } => {
+            AppDialog::Cite { query, rows, focus, target } => {
                 ui.set_max_width(420.0);
                 crate::components::field(
                     ui,
@@ -1264,7 +1268,7 @@ impl AppDialog {
                         any = true;
                         let label = if year.is_empty() { format!("{key} — {title}") } else { format!("{key} — {title} ({year})") };
                         if crate::widgets::row(ui, crate::widgets::Row::new(&label).icon(crate::icons::CITE)).response.clicked() {
-                            result = Some(AppDialogResult::Cite(key.clone()));
+                            result = Some(AppDialogResult::Cite { key: key.clone(), target: target.clone() });
                         }
                     }
                 });

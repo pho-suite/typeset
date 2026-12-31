@@ -81,6 +81,10 @@ Số đếm trích dẫn chỉ quét nguồn TeX/Typst, không quét nội dung 
 Bảng thư mục tham khảo báo khi tìm thấy nocite wildcard của LaTeX, biểu thức trích dẫn
 không hỗ trợ hoặc tệp nguồn không đọc được. Số đếm tường minh không chứng minh
 mục cụ thể đã dùng hay chưa dùng trong bản biên dịch.
+Chèn trích dẫn LaTeX chỉ dùng với tệp TeX đang mở đã kiểm tra. Bộ chọn giữ đúng đích
+nguồn/vị trí con trỏ, phiên bản và định danh tệp/phiên mở; đích cũ hoặc khóa tham khảo
+không hợp lệ, thiếu hay trùng bị từ chối (128 đường dẫn bibliography đã kiểm tra / tổng 16 MiB văn bản; chấp nhận macro chuẩn và trường phụ thuộc mà không đánh giá). Không xóa văn bản đang chọn; con trỏ tiến sau
+trích dẫn tường minh vừa chèn; không ghi đĩa.
 SyncTeX đi tới PDF giữ nguyên dòng nguồn/trang đã chọn và ưu tiên vị trí văn bản thực
 đầu tiên nếu có, thay cho lề hộp dòng; mục chỉ có hộp vẫn giữ nguyên đích cũ.
 Chẩn đoán biên dịch phân biệt nhật ký Biber thực với BibTeX và giữ nguyên nguyên nhân

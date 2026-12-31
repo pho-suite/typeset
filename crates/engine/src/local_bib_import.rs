@@ -593,6 +593,62 @@ impl Session {
         }
     }
 
+    /// Native citation insertion checks the same fresh pinned path/identity
+    /// boundary as local references, but tolerates ordinary project BibTeX
+    /// macros, dependent fields and concatenated values. We only need one
+    /// exact parsed citation key, not an independent importable entry.
+    pub(crate) fn checked_citation_insert_key(&self, key: &str) -> Result<()> {
+        let root = self.reference_root()?;
+        let paths = self.fresh_reference_paths(&root)?;
+        let mut budget = MAX_BYTES;
+        let mut pins: Vec<RootIdentity> = Vec::new();
+        let mut matches = 0usize;
+        for (relative, path) in &paths {
+            let relative_path = Path::new(relative);
+            let parent = root.subdirectory(relative_path.parent().ok_or_else(|| error("invalid bibliography parent"))?).map_err(io_error)?;
+            let name = relative_path.file_name().ok_or_else(|| error("invalid bibliography name"))?;
+            let parent_pin = parent.pin_identity().map_err(io_error)?;
+            let file_pin = parent.pin_regular(name).map_err(io_error)?;
+            for previous in &pins {
+                if file_pin.same(previous).map_err(io_error)? {
+                    return Err(EngineError::CitationInsertKey);
+                }
+            }
+            let checked = parent.read_pinned(name, budget.min(LOCAL_BIB_MAX_BYTES) as u64, Some(&file_pin)).map_err(io_error)?;
+            parent.verify_identity(&parent_pin).map_err(io_error)?;
+            root.verify().map_err(io_error)?;
+            let disk = String::from_utf8(checked.bytes).map_err(|_| EngineError::CitationInsertKey)?;
+            budget -= disk.len();
+            let text = if let Some(document) = self.documents.iter().find(|document| document.path == *path) {
+                if document.original != disk || (!document.dirty && document.text != disk) {
+                    return Err(EngineError::SourceChanged(path.clone()));
+                }
+                if document.text != disk {
+                    if document.text.len() > LOCAL_BIB_MAX_BYTES {
+                        return Err(EngineError::CitationInsertKey);
+                    }
+                    budget = budget.checked_sub(document.text.len()).ok_or(EngineError::CitationInsertKey)?;
+                }
+                document.text.as_str()
+            } else {
+                disk.as_str()
+            };
+            let parsed = pho_typeset_bib::BibFile::parse_text(path.clone(), text);
+            if !parsed.errors.is_empty() {
+                return Err(EngineError::CitationInsertKey);
+            }
+            matches += parsed.entries.iter().filter(|entry| entry.key == key).count();
+            if matches > 1 {
+                return Err(EngineError::CitationInsertKey);
+            }
+            pins.push(file_pin);
+        }
+        if self.fresh_reference_paths(&root)? != paths || matches != 1 {
+            return Err(EngineError::CitationInsertKey);
+        }
+        Ok(())
+    }
+
     /// Discard must never leave the inserted key in the frozen cache, even if a checked
     /// sibling read is now unavailable. A visible issue and no keys are safer than a
     /// previous sample or the ordinary unchecked disk fallback.

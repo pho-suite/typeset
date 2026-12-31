@@ -45,6 +45,8 @@ pub mod project_copy;
 pub use local_bib_import::LocalBibImportPlan;
 #[doc(hidden)]
 pub mod asset_boundary;
+mod citation_insert;
+pub use citation_insert::CitationInsertTarget;
 mod citation_rename;
 mod nav;
 mod outline;
@@ -97,6 +99,12 @@ pub enum EngineError {
     CitationRenameMixed,
     #[error("The source citation key must have one unique bibliography definition.")]
     CitationRenameMissingDefinition,
+    #[error("Open a checked LaTeX source before inserting a citation.")]
+    CitationInsertUnavailable,
+    #[error("The citation insertion target changed. Open the citation picker again.")]
+    CitationInsertStale,
+    #[error("Choose an exact unique literal citation key from the checked bibliography.")]
+    CitationInsertKey,
     #[error("unsaved search input exceeds 64 MiB")]
     ProjectSearchBufferLimit,
     #[error("save or discard your unsaved changes before opening another project")]

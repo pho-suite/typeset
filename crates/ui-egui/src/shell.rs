@@ -941,10 +941,9 @@ impl PhoTypesetApp {
         if typst {
             self.insert_math_item(ui);
         } else {
-            let can_cite = self.session.active_document().is_some() && self.session.bibliography().entry_count() > 0;
+            let can_cite = self.session.can_insert_latex_citation() && self.session.bibliography().entry_count() > 0;
             if components::menu_item(ui, i18n::t("Citation…"), can_cite).clicked() {
-                self.cite_open = true;
-                self.cite_query.clear();
+                self.begin_citation_dialog();
                 ui.close();
             }
         }

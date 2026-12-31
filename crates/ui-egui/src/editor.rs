@@ -416,7 +416,7 @@ fn editor_popup_width(ui: &Ui, plan: EditorToolbarPlan, typst: bool, heading_onl
     EditorPopupWidth { inner, outer: inner + margins }
 }
 
-fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
+fn editor_toolbar_left(ui: &mut Ui, typst: bool, can_cite: bool, frame: &mut ToolbarFrame) {
     let plan = frame.popups.plan;
     frame.icon(ui, "undo", icons::UNDO, "Undo", true, ToolbarIntent::Undo(false));
     frame.icon(ui, "redo", icons::REDO, "Redo", true, ToolbarIntent::Undo(true));
@@ -457,7 +457,8 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
             theme::vrule(ui);
             for item in toolbar_insert_items(group, typst) {
                 let id = ui.make_persistent_id(("editor-toolbar", item.key, frame.popups.direct_generations[group.index()]));
-                frame.icon_with_id(ui, id, item.icon, item.label, item.enabled, item.intent);
+                let enabled = item.enabled && (!matches!(&item.intent, ToolbarIntent::Citation) || can_cite);
+                frame.icon_with_id(ui, id, item.icon, item.label, enabled, item.intent);
             }
         }
     }
@@ -515,7 +516,8 @@ fn editor_toolbar_left(ui: &mut Ui, typst: bool, frame: &mut ToolbarFrame) {
             for group in ToolbarInsertGroup::ALL {
                 if !group.direct(plan) {
                     for entry in toolbar_insert_items(group, typst) {
-                        item(ui, entry.overflow_key, entry.icon, entry.label, entry.enabled, entry.intent);
+                        let enabled = entry.enabled && (!matches!(&entry.intent, ToolbarIntent::Citation) || can_cite);
+                        item(ui, entry.overflow_key, entry.icon, entry.label, enabled, entry.intent);
                     }
                 }
             }
@@ -1709,23 +1711,71 @@ impl PhoTypesetApp {
         }
     }
 
-    pub(crate) fn insert_citation(&mut self, key: &str) {
-        let Some(document) = self.session.active_document() else {
-            self.notify_error(i18n::t("Open a .tex file before inserting a citation"));
-            return;
+    fn notify_citation_insert_error(&mut self, error: pho_typeset_engine::EngineError) {
+        let message = match error {
+            pho_typeset_engine::EngineError::CitationInsertUnavailable => {
+                i18n::t("Open a checked LaTeX source before inserting a citation.").to_owned()
+            }
+            pho_typeset_engine::EngineError::CitationInsertStale => {
+                i18n::t("The citation insertion target changed. Open the citation picker again.").to_owned()
+            }
+            pho_typeset_engine::EngineError::CitationInsertKey => {
+                i18n::t("Choose an exact unique literal citation key from the checked bibliography.").to_owned()
+            }
+            error => error.to_string(),
         };
-        let path = document.path.clone();
-        let text = format!("\\cite{{{key}}}");
-        let params = serde_json::json!({ "offset": self.cursor_char, "text": text });
-        match self.session.execute("file.insert", &params) {
+        self.notify_error(message);
+    }
+
+    fn current_citation_insert_target(&self) -> pho_typeset_engine::Result<pho_typeset_engine::CitationInsertTarget> {
+        let document = self.session.active_document().ok_or(pho_typeset_engine::EngineError::CitationInsertUnavailable)?;
+        let offset = match &self.editor_cursor {
+            Some((path, offset)) if *path == document.path => *offset,
+            Some(_) => return Err(pho_typeset_engine::EngineError::CitationInsertStale),
+            None => self.cursor_char,
+        };
+        self.session.prepare_latex_citation_insert(offset)
+    }
+
+    pub(crate) fn begin_citation_dialog(&mut self) {
+        match self.current_citation_insert_target() {
+            Ok(target) => {
+                self.cite_target = Some(target);
+                self.cite_open = true;
+                self.cite_query.clear();
+            }
+            Err(error) => {
+                self.cite_target = None;
+                self.cite_open = false;
+                self.notify_citation_insert_error(error);
+            }
+        }
+    }
+
+    pub(crate) fn insert_citation(&mut self, key: &str) {
+        match self.current_citation_insert_target() {
+            Ok(target) => self.insert_citation_at(key, &target),
+            Err(error) => self.notify_citation_insert_error(error),
+        }
+    }
+
+    pub(crate) fn insert_citation_at(&mut self, key: &str, target: &pho_typeset_engine::CitationInsertTarget) {
+        match self.session.apply_latex_citation_insert(target, key) {
             Ok(value) => {
-                if let Some(offset) = value.get("offset").and_then(serde_json::Value::as_u64) {
-                    self.editor_cursor = Some((path, offset as usize));
+                if let Some(offset) = value["offset"].as_u64()
+                    && let Some(document) = self.session.active_document()
+                {
+                    let offset = offset as usize;
+                    self.cursor_char = offset;
+                    self.cursor = self.text_index.update(&document.text).line_col(offset);
+                    self.editor_cursor = Some((document.path.clone(), offset));
+                    self.selection = None;
                 }
                 self.cite_open = false;
+                self.cite_target = None;
                 self.notify(i18n::tf("Inserted citation {key}", &[("key", key)]));
             }
-            Err(error) => self.notify_error(error.to_string()),
+            Err(error) => self.notify_citation_insert_error(error),
         }
     }
 
@@ -1748,6 +1798,7 @@ impl PhoTypesetApp {
 
     fn show_editor_toolbar(&mut self, ui: &mut Ui, changing_document: bool) {
         let typst = self.is_typst();
+        let can_cite = self.session.can_insert_latex_citation();
         let owner = ToolbarOwner {
             project: self.session.project().map(|project| project.root().to_owned()),
             document: self.session.active_document().map(|document| document.path.clone()),
@@ -1824,7 +1875,7 @@ impl PhoTypesetApp {
                 };
                 ui.horizontal(|ui| {
                     row(ui);
-                    editor_toolbar_left(ui, typst, &mut frame);
+                    editor_toolbar_left(ui, typst, can_cite, &mut frame);
                     if !plan.two_rows {
                         self.editor_toolbar_right(ui, &labels, &mut frame);
                     }
@@ -1850,10 +1901,7 @@ impl PhoTypesetApp {
                 self.symbol_open = true;
                 self.symbol_focus = true;
             }
-            Some(ToolbarIntent::Citation) => {
-                self.cite_open = true;
-                self.cite_query.clear();
-            }
+            Some(ToolbarIntent::Citation) => self.begin_citation_dialog(),
             Some(ToolbarIntent::Command(command)) => self.run_command(ui.ctx(), command),
             Some(ToolbarIntent::Mode(mode)) => self.editor_mode = mode,
             None => (),
