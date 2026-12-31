@@ -1705,6 +1705,35 @@ fn submission_check_lists_localized_literal_label_advisories_at_source_lines() {
 }
 
 #[test]
+fn submission_check_duplicate_keys_keep_relative_paths_and_native_source_actions() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.tex"), "\\cite{same}\n").unwrap();
+    for folder in ["one", "two"] {
+        std::fs::create_dir(root.path().join(folder)).unwrap();
+        std::fs::write(root.path().join(folder).join("refs.bib"), "@misc{same, title={Paper}}\n").unwrap();
+    }
+    for lang in ["en", "vi"] {
+        assert!(i18n::set_language(lang));
+        let mut app = PhoTypesetApp::empty();
+        assert!(app.open_project(root.path().to_path_buf(), None, false));
+        app.open_preflight_inner(false);
+        let Some(dialogs::AppDialog::Preflight { issues, .. }) = app.dialogs.get_mut::<dialogs::AppDialog>() else {
+            panic!("preflight dialog");
+        };
+        for relative in ["one/refs.bib", "two/refs.bib"] {
+            let text =
+                i18n::tf("Citation key {key} appears more than once in the scanned bibliography ({path})", &[("key", "same"), ("path", relative)]);
+            let issue = issues.iter().find(|issue| issue.message == text).expect("duplicate advisory");
+            assert_eq!(issue.file.as_deref(), Some(root.path().join(relative).as_path()));
+            assert_eq!(issue.line, 1);
+            assert_eq!(issue.origin, dialogs::PreflightIssueOrigin::Source);
+            assert!(issue.line_range.is_none());
+        }
+    }
+    assert!(i18n::set_language("en"));
+}
+
+#[test]
 fn submission_check_distinguishes_typst_citation_normal_reference_and_page_reference() {
     let root = tempfile::tempdir().unwrap();
     let main = root.path().join("main.typ");

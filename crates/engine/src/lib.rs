@@ -2374,6 +2374,23 @@ impl Session {
                 }
             }
         }
+        // Use only parsed entries in the existing checked .bib inventory. The
+        // live projection includes unsaved buffers, and retains every duplicate
+        // occurrence (including the first), rather than the deduplicated key index.
+        let checked_bib: std::collections::HashMap<_, _> =
+            project.files().iter().filter(|file| file.kind == FileKind::Bib).map(|file| (file.path.as_path(), file.relative.as_str())).collect();
+        let mut bib_locations: std::collections::BTreeMap<&str, Vec<(&str, u32)>> = std::collections::BTreeMap::new();
+        for (file, entry) in bibliography.entries() {
+            if let Some(relative) = checked_bib.get(file.path.as_path()) {
+                bib_locations.entry(entry.key.as_str()).or_default().push((relative, entry.start_line));
+            }
+        }
+        for (key, locations) in bib_locations.iter_mut().filter(|(_, locations)| locations.len() > 1) {
+            locations.sort_unstable();
+            for &(file, line) in locations.iter() {
+                issues.push(json!({ "kind": "duplicate-citation-key", "file": file, "line": line, "key": key }));
+            }
+        }
         // Typesetting warnings from the last build already carry a file and line; they are the
         // only overfull/underfull evidence the project has without a real validator.
         for diagnostic in self.diagnostics() {
@@ -8357,6 +8374,40 @@ mod tests {
         assert_eq!(fs::read_to_string(sections).unwrap(), saved);
         assert_eq!(fs::read_to_string(config).unwrap(), config_text);
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn submission_preflight_reports_every_duplicate_bib_key_with_live_relative_locations() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("main.tex");
+        fs::write(&main, "\\cite{same}\n").unwrap();
+        let one = root.path().join("one");
+        let two = root.path().join("two");
+        fs::create_dir(&one).unwrap();
+        fs::create_dir(&two).unwrap();
+        let first = one.join("refs.bib");
+        let second = two.join("refs.bib");
+        let saved_first = "@misc{same, title={A}}\n@misc{distinct, doi={10.1/test}}\n@misc{same, title={B}}\n";
+        let saved_second = "@misc{other, doi={10.1/test}}\n@misc{Same, title={Case}}\n";
+        fs::write(&first, saved_first).unwrap();
+        fs::write(&second, saved_second).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&second).unwrap();
+        session.execute("file.insert", &json!({"offset":saved_second.chars().count(),"text":"@misc{same, title={Live}}\n"})).unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let observed: Vec<_> = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| issue["kind"] == "duplicate-citation-key")
+            .map(|issue| (issue["file"].as_str().unwrap(), issue["line"].as_u64().unwrap(), issue["key"].as_str().unwrap()))
+            .collect();
+        assert_eq!(observed, vec![("one/refs.bib", 1, "same"), ("one/refs.bib", 3, "same"), ("two/refs.bib", 3, "same")]);
+        assert!(result["issues"].as_array().unwrap().iter().all(|issue| issue["kind"] != "citation"));
+        assert!(session.active_document().unwrap().dirty);
+        assert_eq!(fs::read_to_string(first).unwrap(), saved_first);
+        assert_eq!(fs::read_to_string(second).unwrap(), saved_second);
     }
 
     #[test]

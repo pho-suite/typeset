@@ -79,6 +79,10 @@ Typst; comments/verbatim/raw text and Typst code label values do not establish a
 while supported LaTeX display/environment labels remain eligible. Every repeated literal definition is an
 advisory at its source line, not a proven compiler duplicate (alternative documents or
 conditional execution may differ). The global completion/hover/write index is unchanged.
+Submission Check also reports every parsed occurrence of duplicate citation keys in checked
+local bibliography files, including unsaved buffers, at its project-relative path and entry
+line. These are source advisories, not proof that alternate bibliographies are loaded together;
+duplicate DOI values alone do not trigger this advisory. No source is changed.
 Direct Typst literal `#cite(<key>)`, `#cite(label("a/b"))` with a plain unescaped
 string, and `#ref(<key>)` are checked at the actual key line. Citations require a
 bibliography key; normal refs may target either a bibliography key or a document
