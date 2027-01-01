@@ -1394,6 +1394,165 @@ fn literal_tex_file_path(path: &str) -> bool {
             .any(|ch| ch.is_control() || matches!(ch, '\\' | '{' | '}' | '[' | ']' | '%' | '#' | '$' | '&' | '^' | '~' | '*' | '?' | '|' | '"'))
 }
 
+/// Narrow source evidence for one direct literal graphics path declaration
+/// in the preamble of a complete standalone LaTeX document. We do not
+/// evaluate TeX scope, macros, conditional branches or external search paths.
+pub(crate) fn latex_direct_graphics_paths(text: &str) -> Option<Vec<String>> {
+    use crate::tex_lexer::TokenKind;
+    const MAX_DIRECTORIES: usize = 32;
+    const MAX_DIRECTORY_BYTES: usize = 1024;
+    if !text.contains("\\graphicspath") {
+        return None;
+    }
+    let lexed = crate::tex_lexer::lex(text);
+    let mut documents = lexed.environments.iter().filter(|environment| environment.name == "document");
+    let document = documents.next()?;
+    if documents.next().is_some()
+        || !lexed.tokens.iter().any(|token| token.start == document.start && token.kind == TokenKind::EnvironmentBegin && token.depth == 0)
+        || lexed
+            .tokens
+            .iter()
+            .any(|token| token.start < document.start && matches!(token.kind, TokenKind::EnvironmentBegin | TokenKind::EnvironmentEnd))
+    {
+        return None;
+    }
+    let mut declaration = None;
+    let mut brackets = 0usize;
+    for token in &lexed.tokens {
+        // The lexer tracks braces rather than optional brackets. A command
+        // inside a preamble optional argument is not direct evidence.
+        if token.start < document.start && token.kind == TokenKind::Text && token.depth == 0 {
+            for byte in text[token.start..token.end].bytes() {
+                match byte {
+                    b'[' => {
+                        brackets += 1;
+                        if brackets > MAX_LITERAL_GROUP_DEPTH {
+                            return None;
+                        }
+                    }
+                    b']' => brackets = brackets.checked_sub(1)?,
+                    _ => {}
+                }
+            }
+        }
+        if token.kind != TokenKind::Command {
+            continue;
+        }
+        let name = &text[token.start + 1..token.end];
+        if name.starts_with("if")
+            || matches!(
+                name,
+                "else"
+                    | "fi"
+                    | "unless"
+                    | "begingroup"
+                    | "endgroup"
+                    | "bgroup"
+                    | "egroup"
+                    | "csname"
+                    | "catcode"
+                    | "def"
+                    | "gdef"
+                    | "edef"
+                    | "xdef"
+                    | "let"
+                    | "futurelet"
+                    | "newcommand"
+                    | "renewcommand"
+                    | "providecommand"
+                    | "DeclareRobustCommand"
+                    | "NewDocumentCommand"
+                    | "RenewDocumentCommand"
+                    | "ProvideDocumentCommand"
+                    | "DeclareDocumentCommand"
+                    | "newenvironment"
+                    | "renewenvironment"
+                    | "AtBeginDocument"
+                    | "AtEndDocument"
+                    | "input"
+                    | "include"
+                    | "import"
+                    | "subimport"
+                    | "includefrom"
+                    | "subincludefrom"
+                    | "inputfrom"
+                    | "subinputfrom"
+                    | "subfile"
+                    | "subfileinclude"
+                    | "includeonly"
+                    | "Ginput@path"
+                    | "input@path"
+                    | "DeclareGraphicsExtensions"
+                    | "DeclareGraphicsRule"
+            )
+        {
+            return None;
+        }
+        if name == "includegraphics" && !(document.begin_end..document.body_end).contains(&token.start) {
+            // A preamble or trailing use has no established declaration scope.
+            return None;
+        }
+        if name == "graphicspath" && (token.depth != 0 || brackets != 0 || token.start >= document.start || declaration.replace(token.end).is_some())
+        {
+            return None;
+        }
+    }
+    if brackets != 0 {
+        return None;
+    }
+    let end = declaration?;
+    // Parse the original bytes, not masked text: opaque material between
+    // the command and its argument must not turn into accepted whitespace.
+    let bytes = text.as_bytes();
+    let limit = bytes.len().min(end.saturating_add(MAX_LITERAL_ARGUMENT_BYTES));
+    let skip_space = |cursor: &mut usize, limit: usize| {
+        while *cursor < limit && bytes[*cursor].is_ascii_whitespace() {
+            *cursor += 1;
+        }
+    };
+    let mut cursor = end;
+    skip_space(&mut cursor, limit);
+    let outer = literal_group(bytes, cursor, limit, b'{')?;
+    if outer.end >= document.start {
+        return None;
+    }
+    // No hidden expression inside the list may become a path via masking.
+    if lexed.hidden_spans().iter().any(|&(start, end)| start < outer.end && end > outer.start) {
+        return None;
+    }
+    cursor = outer.start;
+    let mut directories = Vec::new();
+    let mut count = 0;
+    loop {
+        skip_space(&mut cursor, outer.end);
+        if cursor == outer.end {
+            break;
+        }
+        count += 1;
+        if count > MAX_DIRECTORIES {
+            return None;
+        }
+        let inner = literal_group(bytes, cursor, outer.end, b'{')?;
+        let raw = &text[inner.clone()];
+        if raw.len() > MAX_DIRECTORY_BYTES
+            || raw.trim() != raw
+            || !raw.ends_with('/')
+            || !literal_tex_file_path(raw)
+            || !checked_literal_path_supported(raw)
+            || raw.starts_with('/')
+            || raw.split('/').any(|part| part == "..")
+        {
+            return None;
+        }
+        if raw != "./" {
+            let CheckedProjectPath::Local(directory) = latex_project_path(raw) else { return None };
+            directories.push(directory);
+        }
+        cursor = inner.end + 1;
+    }
+    (count > 0).then_some(directories)
+}
+
 /// Biblatex permits resource options that change local-path semantics.
 /// Recognize only plain/default-local options; do not guess remote, glob,
 /// non-file or computed options. Other commands take just a braced path.
@@ -2013,6 +2172,43 @@ mod tests {
         assert_eq!(findings(&long), vec![Finding::Citation { line: 2, key: "after".into() }]);
         let deep = format!("\\cite{{{}x{}}}\n\\ref{{after}}", "{".repeat(MAX_LITERAL_GROUP_DEPTH), "}".repeat(MAX_LITERAL_GROUP_DEPTH));
         assert_eq!(findings(&deep), vec![Finding::Reference { line: 2, key: "after".into() }]);
+    }
+
+    #[test]
+    fn latex_graphicspath_accepts_only_one_bounded_direct_preamble_list() {
+        let doc = |preamble: &str| format!("{preamble}\n\\begin{{document}}\n\\includegraphics{{a}}\n\\end{{document}}\n");
+        assert_eq!(
+            latex_direct_graphics_paths(&doc("% \\graphicspath{{ignored/}}\n\\graphicspath{\n {./figures/} {plots/ảnh/} {./}\n}")),
+            Some(vec!["figures".into(), "plots/ảnh".into()])
+        );
+        for preamble in [
+            r"\graphicspath{{figures}}",
+            r"\graphicspath{{figures/}{\dynamic/}}",
+            r"\graphicspath{{figures/}{../outside/}}",
+            r"\graphicspath{{figures/}{a/../other/}}",
+            r"\graphicspath{{figures/}{/absolute/}}",
+            r"\graphicspath{{figures/}{C:/absolute/}}",
+            r"\graphicspath{{figures/}{https://example.test/}}",
+            r"\graphicspath{{figures/}}\graphicspath{{plots/}}",
+            r"\iftrue\graphicspath{{figures/}}\fi",
+            r"\newcommand{\custom}{\graphicspath{{figures/}}}",
+            r"{\graphicspath{{figures/}}}",
+            r"\graphicspath{{figures/}}\input{settings}",
+            r"\includegraphics{a}\graphicspath{{figures/}}",
+            r"\graphicspath{{figures/}}\DeclareGraphicsExtensions{.jpg}",
+            r"\usepackage[\graphicspath{{figures/}}]{example}",
+            r"\foo[\graphicspath{{figures/}}",
+            r"\graphicspath $x$ {{figures/}}",
+            r"\graphicspath \verb|x| {{figures/}}",
+            "% \\graphicspath{{figures/}}",
+            "\\graphicspath{{figures/% uninterpreted\n}}",
+        ] {
+            assert_eq!(latex_direct_graphics_paths(&doc(preamble)), None, "{preamble}");
+        }
+        assert_eq!(latex_direct_graphics_paths(r"\begin{document}\graphicspath{{figures/}}\includegraphics{a}\end{document}"), None);
+        assert_eq!(latex_direct_graphics_paths(&doc(&format!("\\graphicspath{{{}}}", "{figures/}".repeat(33)))), None);
+        assert_eq!(latex_direct_graphics_paths(&doc(&format!("\\graphicspath{{{{{}/}}}}", "x".repeat(1024)))), None);
+        assert_eq!(latex_direct_graphics_paths(r"\graphicspath{{figures/}}\begin{document}\includegraphics{a}"), None);
     }
 
     #[test]
