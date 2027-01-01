@@ -2546,6 +2546,31 @@ impl Session {
         // This is the project's existing checked inventory, not a host
         // path lookup. Do not probe a path supplied by a Typst document.
         let checked_paths: std::collections::HashSet<&str> = project.files().iter().map(|file| file.relative.as_str()).collect();
+        // The ordinary checked root-relative image advisory remains intact.
+        // Add alternate directory evidence only for the exact same source
+        // as the checked compile root, without reading any candidate image.
+        let main_relative = project.main_relative();
+        let main_graphics_dirs = sources.iter().find(|(relative, _)| relative == &main_relative).and_then(|(_, text)| {
+            if FileKind::from_path(project.main()) != FileKind::Tex {
+                return None;
+            }
+            let dirs = preflight::latex_direct_graphics_paths(text)?;
+            let mut checked_main = false;
+            self.checked_project_sources(
+                |kind| kind == FileKind::Tex,
+                false,
+                |path, _, checked| {
+                    if path == project.main() {
+                        if checked != text {
+                            return None;
+                        }
+                        checked_main = true;
+                    }
+                    Some(())
+                },
+            )?;
+            checked_main.then_some(dirs)
+        });
         // Preflight is a source-level check, not the existing deduplicated
         // completion/write index. Retain locations and separate the engines:
         // a label in an unrelated Typst source cannot satisfy a LaTeX ref.
@@ -2601,7 +2626,15 @@ impl Session {
                         preflight::Finding::Image { line, path } => {
                             let kind = match preflight::latex_project_path(&path) {
                                 preflight::CheckedProjectPath::OutsideRoot => "image-outside",
-                                preflight::CheckedProjectPath::Local(path) if !latex_checked_image_exists(&checked_paths, &path) => "image",
+                                preflight::CheckedProjectPath::Local(path)
+                                    if !latex_checked_image_exists(&checked_paths, &path)
+                                        && !(relative == &main_relative
+                                            && main_graphics_dirs.as_ref().is_some_and(|dirs| {
+                                                dirs.iter().any(|dir| latex_checked_image_exists(&checked_paths, &format!("{dir}/{path}")))
+                                            })) =>
+                                {
+                                    "image"
+                                }
                                 _ => continue,
                             };
                             issues.push(json!({ "kind": kind, "file": relative, "line": line, "key": path }));
@@ -9259,6 +9292,135 @@ other}
         assert_eq!(fs::read_to_string(main).unwrap(), source);
         assert_eq!(fs::read_to_string(child).unwrap(), "\\includegraphics{figures/present}\n");
         assert!(session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn latex_graphicspath_direct_root_uses_checked_multiple_directories_and_exact_lines() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("project");
+        fs::create_dir_all(root.join("figures")).unwrap();
+        fs::create_dir_all(root.join("plots")).unwrap();
+        fs::write(root.join("figures/ảnh.pdf"), b"fixture").unwrap();
+        fs::write(root.join("plots/other.png"), b"fixture").unwrap();
+        fs::write(root.join("root.png"), b"fixture").unwrap();
+        fs::write(fixture.path().join("outside.png"), b"outside fixture").unwrap();
+        let source = r"\documentclass{article}
+\usepackage{graphicx}
+\graphicspath{
+  {./figures/}
+  {plots/}
+}
+\begin{document}
+\includegraphics{ảnh}
+\includegraphics*[width=3cm]{other.png}
+\includegraphics{root}
+\includegraphics{
+ missing.png
+}
+\includegraphics{../outside.png}
+\end{document}
+";
+        let main = root.join("main.tex");
+        fs::write(&main, source).unwrap();
+        let mut session = Session::new();
+        session.open_project(&root).unwrap();
+        let result = session.execute("project.preflight", &json!({})).unwrap();
+        let images = result["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| matches!(issue["kind"].as_str(), Some("image" | "image-outside")))
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            images,
+            vec![
+                json!({"kind":"image","file":"main.tex","line":12,"key":"missing.png"}),
+                json!({"kind":"image-outside","file":"main.tex","line":14,"key":"../outside.png"})
+            ]
+        );
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        assert!(!session.active_document().unwrap().dirty);
+    }
+
+    #[test]
+    fn latex_graphicspath_unsupported_scopes_do_not_hide_missing_or_outside_advisories() {
+        for preamble in [
+            r"\graphicspath{{figures/}{\dynamic/}}",
+            r"\graphicspath{{figures/}{../outside/}}",
+            r"\graphicspath{{figures/}{/outside/}}",
+            r"\graphicspath{{figures/}}\graphicspath{{other/}}",
+            r"\iftrue\graphicspath{{figures/}}\fi",
+        ] {
+            let fixture = tempfile::tempdir().unwrap();
+            let root = fixture.path().join("project");
+            fs::create_dir_all(root.join("figures")).unwrap();
+            fs::write(root.join("figures/present.png"), b"fixture").unwrap();
+            fs::write(fixture.path().join("outside.png"), b"outside fixture").unwrap();
+            let source =
+                format!("{preamble}\n\\begin{{document}}\n\\includegraphics{{present}}\n\\includegraphics{{../outside.png}}\n\\end{{document}}\n");
+            let main = root.join("main.tex");
+            fs::write(&main, &source).unwrap();
+            let mut session = Session::new();
+            session.open_project(&root).unwrap();
+            let result = session.execute("project.preflight", &json!({})).unwrap();
+            let images = result["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| matches!(issue["kind"].as_str(), Some("image" | "image-outside")))
+                .cloned()
+                .collect::<Vec<_>>();
+            assert_eq!(
+                images,
+                vec![
+                    json!({"kind":"image","file":"main.tex","line":3,"key":"present"}),
+                    json!({"kind":"image-outside","file":"main.tex","line":4,"key":"../outside.png"})
+                ],
+                "{preamble}"
+            );
+            assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        }
+    }
+
+    #[test]
+    fn latex_graphicspath_checked_live_main_only_and_conflict_preserves_old_advisory() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("figures")).unwrap();
+        fs::write(root.path().join("figures/present.png"), b"fixture").unwrap();
+        fs::write(root.path().join("pho-typeset.toml"), "main = \"main.tex\"\n").unwrap();
+        let main = root.path().join("main.tex");
+        let secondary = root.path().join("secondary.tex");
+        let source = "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\includegraphics{present}\n\\end{document}\n";
+        let declaration = "\\graphicspath{{figures/}}\n";
+        fs::write(&main, source).unwrap();
+        let other_text = format!("{declaration}{source}");
+        fs::write(&secondary, &other_text).unwrap();
+        let mut session = Session::new();
+        session.open_project(root.path()).unwrap();
+        session.open_file(&main).unwrap();
+        session.execute("file.insert", &json!({"offset":source.find("\\begin").unwrap(),"text":declaration})).unwrap();
+        let expected_live = source.replacen("\\begin", &format!("{declaration}\\begin"), 1);
+        assert_eq!(session.active_document().unwrap().text, expected_live);
+        let images = |session: &mut Session| {
+            session.execute("project.preflight", &json!({})).unwrap()["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|issue| issue["kind"] == "image")
+                .map(|issue| issue["file"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(images(&mut session), ["secondary.tex"]);
+        assert_eq!(fs::read_to_string(&main).unwrap(), source);
+        // A conflict in the exact root identity sample must not lend new
+        // directory evidence to the ordinary source advisory.
+        fs::write(&main, format!("{source}% changed on disk\n")).unwrap();
+        let mut observed = images(&mut session);
+        observed.sort();
+        assert_eq!(observed, ["main.tex", "secondary.tex"]);
+        assert_eq!(session.active_document().unwrap().text, expected_live);
+        assert_eq!(fs::read_to_string(&secondary).unwrap(), other_text);
     }
 
     #[test]

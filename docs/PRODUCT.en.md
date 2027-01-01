@@ -75,8 +75,14 @@ bounded (16 KiB per command, 32 grouping levels), not macro expansion, a complet
 or proof of submission readiness. Direct literal LaTeX includegraphics (starred and multiline supported options/argument)
 is an advisory at the filename line using checked project-root-relative filenames and
 common extensionless image variants; outside-root paths are reported without host probing.
-Dynamic/absolute filenames, graphicspath, custom option and TeX search semantics are
-not resolved. Citation rename requires a LaTeX-only project (mixed Typst sources and missing/duplicate bibliography definitions are rejected) and uses the same exact supported literal LaTeX key spans (not macro/Typst/.bib metadata text). The checked project source inventory is bounded to 512 checked source paths and 64 MiB of sampled disk/live text and 64 MiB of changed output (per-file editor size limit enforced before expansion); unreadable/conflicting/malformed or ambiguous sources, shared file identities and unresolved recovery drafts fail closed. Preview issues a single-use token bound to all checked bytes and the project; apply requires the token, revalidates pinned file identities and exact bytes before opening any unopened tabs, changes buffers only, and preserves atomic Undo. API/MCP callers must now preview before apply and pass the resulting token.
+For a checked standalone LaTeX compile-root source, a single direct preamble
+`\graphicspath{{figures/}{plots/}}` also supplies directory candidates for
+literal figure uses in that same document body (up to 32 local directories,
+1 KiB each and 16 KiB per declaration; checked source snapshot required).
+Repeated, nested, dynamic or conditional declarations, traversal, absolute
+paths, source includes/imports and custom graphics search rules grant no
+extra directory evidence; the ordinary literal advisory remains. No host
+search, macro evaluation or compiler resolution is inferred. Citation rename requires a LaTeX-only project (mixed Typst sources and missing/duplicate bibliography definitions are rejected) and uses the same exact supported literal LaTeX key spans (not macro/Typst/.bib metadata text). The checked project source inventory is bounded to 512 checked source paths and 64 MiB of sampled disk/live text and 64 MiB of changed output (per-file editor size limit enforced before expansion); unreadable/conflicting/malformed or ambiguous sources, shared file identities and unresolved recovery drafts fail closed. Preview issues a single-use token bound to all checked bytes and the project; apply requires the token, revalidates pinned file identities and exact bytes before opening any unopened tabs, changes buffers only, and preserves atomic Undo. API/MCP callers must now preview before apply and pass the resulting token.
 Bibliography usage counts scan only TeX/Typst sources, never open bibliography metadata.
 The existing bibliography panel distinguishes observed LaTeX nocite wildcard and unsupported
 literal citation expressions or unreadable source files; literal counts remain evidence only,
