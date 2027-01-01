@@ -1563,3 +1563,21 @@
 	Open a checked LaTeX source before inserting a citation.	Mở tệp nguồn LaTeX đã kiểm tra trước khi chèn trích dẫn.
 	The citation insertion target changed. Open the citation picker again.	Đích chèn trích dẫn đã thay đổi. Hãy mở lại bộ chọn trích dẫn.
 	Choose an exact unique literal citation key from the checked bibliography.	Chọn khóa trích dẫn tường minh duy nhất từ thư mục tham khảo đã kiểm tra.
+	AI Agent	Trợ lý AI
+	Provider: {provider} ({model})	Nhà cung cấp: {provider} ({model})
+	AI Connection settings	Cài đặt kết nối AI
+	Clear history	Xóa lịch sử chat
+	Local chat history only. Each request is independent; earlier turns are not sent.	Chỉ lưu lịch sử chat cục bộ. Mỗi yêu cầu độc lập; không gửi các lượt trước.
+	Ask for writing feedback or propose changes to selected LaTeX sources.	Hỏi góp ý bài viết hoặc đề xuất sửa nguồn LaTeX đã chọn.
+	You	Bạn
+	{count} proposed edits; review in the AI dialog.	{count} đề xuất chỉnh sửa; xem xét trong hộp thoại AI.
+	Request failed. Preview again to retry.	Yêu cầu thất bại. Xem trước lại để thử lại.
+	Request canceled.	Đã hủy yêu cầu.
+	LaTeX context files	Tệp ngữ cảnh LaTeX
+	No checked LaTeX source files in this project.	Không có tệp nguồn LaTeX đã kiểm tra trong dự án này.
+	Use active file	Dùng tệp đang mở
+	{count}/{max} files selected	Đã chọn {count}/{max} tệp
+	Ask for writing feedback or describe a change	Hỏi góp ý bài viết hoặc mô tả thay đổi
+	{count}/{max} characters	{count}/{max} ký tự
+	Nothing is sent or applied until you approve the request and proposed edits.	Không gửi hay áp dụng gì cho tới khi bạn duyệt yêu cầu và đề xuất chỉnh sửa.
+	Choose LaTeX context files and enter a valid instruction.	Chọn tệp ngữ cảnh LaTeX và nhập yêu cầu hợp lệ.

@@ -473,6 +473,24 @@ pub fn button_with(ui: &mut Ui, label: &str, kind: Kind, icon: Option<&'static s
     button_with_identity(ui, label, kind, icon, density, enabled, None)
 }
 
+/// A dense composer action: a short or icon-only face with a full accessible label.
+pub(crate) fn compact_painted_action(
+    ui: &mut Ui,
+    label: &str,
+    painted: &str,
+    tooltip: &str,
+    kind: Kind,
+    icon: Option<&'static str>,
+    enabled: bool,
+) -> ButtonOutput {
+    let kind = if !enabled && kind == Kind::Primary { Kind::Secondary } else { kind };
+    let output = button_face(label, kind, icon, Density::Compact, enabled).painted(painted.to_owned()).tooltip(tooltip.to_owned()).show(ui);
+    if enabled && ui.is_enabled() && kind == Kind::Primary {
+        theme::solid_action_outline(ui, &output.response, theme::tokens(ui).primary_action());
+    }
+    output
+}
+
 /// The identical regular primary face, with a caller-owned interaction ID.
 pub(crate) fn primary_button_with_id(ui: &mut Ui, label: &str, id: egui::Id, enabled: bool) -> ButtonOutput {
     button_with_identity(ui, label, Kind::Primary, None, Density::Regular, enabled, Some(id))
@@ -724,9 +742,16 @@ pub fn field(ui: &mut Ui, label: &str, value: &mut String, options: FieldOptions
 /// A monospace multiline field from the kit for pasted text blocks. The label is exposed to
 /// AccessKit; the caller renders any visible heading/placeholder around it.
 pub fn multiline_field(ui: &mut Ui, label: &str, value: &mut String, placeholder: &str, rows: usize) -> Response {
-    let response = ui.add(
-        egui::TextEdit::multiline(value).desired_rows(rows).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace).hint_text(placeholder),
-    );
+    multiline_field_with_font(ui, label, value, placeholder, rows, egui::TextStyle::Monospace)
+}
+
+/// Writing-assistant prompt in the same kit field, with the prose body face.
+pub fn prose_multiline_field(ui: &mut Ui, label: &str, value: &mut String, placeholder: &str, rows: usize) -> Response {
+    multiline_field_with_font(ui, label, value, placeholder, rows, egui::TextStyle::Body)
+}
+
+fn multiline_field_with_font(ui: &mut Ui, label: &str, value: &mut String, placeholder: &str, rows: usize, font: egui::TextStyle) -> Response {
+    let response = ui.add(egui::TextEdit::multiline(value).desired_rows(rows).desired_width(f32::INFINITY).font(font).hint_text(placeholder));
     ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(label.to_owned()));
     response
 }
@@ -858,13 +883,17 @@ pub fn section_title(ui: &mut Ui, text: &str) -> Response {
 
 /// A container on the `surface` layer: corner `CONTAINER`, a hairline edge, no shadow.
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    card_frame(ui).show(ui, add)
+}
+
+/// The same card chrome for a panel that owns its own layout.
+pub(crate) fn card_frame(ui: &Ui) -> egui::Frame {
     let tokens = theme::tokens(ui);
     egui::Frame::new()
         .fill(tokens.surface)
         .stroke(egui::Stroke::new(1.0, tokens.separator))
         .corner_radius(theme::radius::CONTAINER)
         .inner_margin(egui::Margin::same(theme::spacing::MD as i8))
-        .show(ui, add)
 }
 
 /// One problem from a build: a severity badge, where it is, the message and the compiler's detail.

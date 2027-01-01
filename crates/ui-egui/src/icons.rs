@@ -29,6 +29,8 @@ pub const UPLOAD: &str = "ms_upload";
 pub const SEARCH: &str = "ms_search";
 /// The existing craft-ui note/chat glyph; no new icon assets.
 pub const REVIEW: &str = "note";
+pub const AI_AGENT: &str = "ms_smart_toy";
+pub const AI_PREVIEW: &str = "ms_arrow_upward";
 pub const SETTINGS: &str = "ms_settings";
 pub const HELP: &str = "ms_help";
 pub const PLUS: &str = "ms_add";
@@ -81,6 +83,7 @@ static MATERIAL: pho_ui::primitives::AppIcons = pho_ui::primitives::AppIcons::ne
         ("ms_add", include_bytes!("../icons/material/add.svg")),
         ("ms_arrow_back", include_bytes!("../icons/material/arrow_back.svg")),
         ("ms_arrow_forward", include_bytes!("../icons/material/arrow_forward.svg")),
+        ("ms_arrow_upward", include_bytes!("../icons/material/arrow_upward.svg")),
         ("ms_article", include_bytes!("../icons/material/article.svg")),
         ("ms_bookmark", include_bytes!("../icons/material/bookmark.svg")),
         ("ms_check", include_bytes!("../icons/material/check.svg")),
@@ -118,6 +121,7 @@ static MATERIAL: pho_ui::primitives::AppIcons = pho_ui::primitives::AppIcons::ne
         ("ms_remove", include_bytes!("../icons/material/remove.svg")),
         ("ms_search", include_bytes!("../icons/material/search.svg")),
         ("ms_settings", include_bytes!("../icons/material/settings.svg")),
+        ("ms_smart_toy", include_bytes!("../icons/material/smart_toy.svg")),
         ("ms_space_dashboard", include_bytes!("../icons/material/space_dashboard.svg")),
         ("ms_special_character", include_bytes!("../icons/material/special_character.svg")),
         ("ms_table_chart", include_bytes!("../icons/material/table_chart.svg")),
@@ -236,6 +240,8 @@ mod tests {
         ARCHIVE,
         TAG,
         TEMPLATE,
+        AI_AGENT,
+        AI_PREVIEW,
         SYNC_TO_PDF,
         SYNC_TO_CODE,
         UPLOAD,

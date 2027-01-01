@@ -9,6 +9,7 @@ fn view() -> NonZeroU64 {
 
 fn result_fixture(proposal: &str) -> AgentSession {
     AgentSession {
+        chat_turn: None,
         feedback_scope: None,
         prompt: "Synthetic".into(),
         files: vec![],

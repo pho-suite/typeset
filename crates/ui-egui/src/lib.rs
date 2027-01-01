@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agent_chat;
 mod ai_flow;
 mod app_dialogs;
 mod bibliography;
@@ -255,6 +256,8 @@ enum AgentStage {
 
 #[derive(Clone)]
 struct AgentSession {
+    // Presentation identity only; never a provider or source-edit grant.
+    chat_turn: Option<NonZeroU64>,
     feedback_scope: Option<review_runtime::Scope>,
     prompt: String,
     files: Vec<AgentFileChoice>,
@@ -564,6 +567,7 @@ enum SideTab {
     Search,
     Bibliography,
     Review,
+    AiAgent,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -1017,6 +1021,7 @@ pub struct PhoTypesetApp {
     /// not trigger a new formula preview before a verified Save or reopen.
     formula_preview_hold: std::collections::HashSet<PathBuf>,
     asset_undo: Option<AssetUndo>,
+    ai_chat: agent_chat::AgentChat,
     agent_result_guard: Option<AgentResultGuard>,
     agent_undo_view: Option<AgentUndoView>,
     /// AI-edited sources, including a clean Undo, cannot cause automatic
@@ -1297,6 +1302,7 @@ impl PhoTypesetApp {
             formula_undo: None,
             formula_preview_hold: Default::default(),
             asset_undo: None,
+            ai_chat: agent_chat::AgentChat::default(),
             agent_result_guard: None,
             agent_undo_view: None,
             agent_preview_hold: Default::default(),
@@ -1821,6 +1827,7 @@ impl PhoTypesetApp {
         self.checkpoint_workspace(true);
         match self.session.execute("project.open", &params) {
             Ok(_) => {
+                self.reset_ai_chat();
                 self.recovery_deadline = None;
                 if recovery_directory().is_some() {
                     self.recovery_error = None;
@@ -2082,6 +2089,7 @@ impl PhoTypesetApp {
         }
         if self.open_projects.len() <= 1 {
             self.open_projects.remove(index);
+            self.reset_ai_chat();
             self.enter_dashboard();
             self.flush_presenter_close(ctx);
             return;

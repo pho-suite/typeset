@@ -866,6 +866,17 @@ impl Session {
         Ok(self.ai_settings())
     }
 
+    /// Display-only AI provider/model metadata. No keyring, environment
+    /// credential, endpoint or transport access is needed to paint a pane.
+    pub fn ai_provider_descriptor(&self) -> (&'static str, &str) {
+        (self.ai.provider.label(), self.ai.model.as_str())
+    }
+
+    /// Read-free UI affordance; the canonical preview still enforces limits.
+    pub fn ai_agent_limits(&self) -> (usize, usize) {
+        (ai::AGENT_MAX_FILES, ai::AGENT_MAX_PROMPT_CHARS)
+    }
+
     /// Source files the multi-file AI agent may be offered.
     pub fn ai_agent_files(&self) -> Result<Value> {
         let project = self.project.as_ref().ok_or(EngineError::NoProject)?;

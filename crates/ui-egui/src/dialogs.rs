@@ -794,7 +794,7 @@ pub(crate) enum AgentAction {
     Preview(crate::AgentSession),
     Send(crate::AgentSession),
     Back(crate::AgentSession),
-    Cancel,
+    Cancel(Option<std::num::NonZeroU64>),
     Apply { session: crate::AgentSession, ids: Vec<usize> },
     Suggest(Vec<crate::AgentEditRow>, Option<crate::review_runtime::Scope>),
     Undo(crate::AgentSession),
@@ -1671,7 +1671,7 @@ impl AppDialog {
                             result = Some(AppDialogResult::AiAgent(AgentAction::Back(session.clone())));
                         }
                         if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
-                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel(session.chat_turn)));
                         }
                     });
                 } else if matches!(session.stage, crate::AgentStage::Running) {
@@ -1684,7 +1684,7 @@ impl AppDialog {
                             *focus = false;
                         }
                         if cancel.clicked() {
-                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel(session.chat_turn)));
                         }
                     });
                 } else if matches!(session.stage, crate::AgentStage::Result { .. }) {
@@ -1797,7 +1797,7 @@ impl AppDialog {
                             result = Some(AppDialogResult::AiAgent(AgentAction::Back(session.clone())));
                         }
                         if crate::components::button(ui, t("Cancel AI request"), crate::components::Kind::Ghost).clicked() {
-                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel));
+                            result = Some(AppDialogResult::AiAgent(AgentAction::Cancel(session.chat_turn)));
                         }
                     });
                 } else if let crate::AgentStage::Applied { files, count, undo, undo_view } = &session.stage {
