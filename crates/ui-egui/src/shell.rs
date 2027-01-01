@@ -607,6 +607,9 @@ impl PhoTypesetApp {
                             self.open_review();
                         }
                     }
+                    if widgets::rail_tab(ui, icons::AI_AGENT, i18n::t("AI Agent"), self.show_left && self.side_tab == SideTab::AiAgent).clicked() {
+                        self.select_side_tab(SideTab::AiAgent);
+                    }
                     ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
                         if widgets::rail_button(ui, icons::HELP, i18n::t("Help"), false).clicked() {
                             self.about_open = true;
@@ -655,6 +658,7 @@ impl PhoTypesetApp {
                     SideTab::Search => i18n::t("Search"),
                     SideTab::Bibliography => i18n::t("Bibliography"),
                     SideTab::Review => i18n::t("Review"),
+                    SideTab::AiAgent => i18n::t("AI Agent"),
                 };
                 // Exactly as tall as the editor's tab row (less the card's 2 px top padding and the
                 // item gap before the rule), so the two header rules meet at one height; the title
@@ -667,6 +671,11 @@ impl PhoTypesetApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if icons::icon_button(ui, icons::CLOSE, i18n::t("Hide panel")).clicked() {
                             close = true;
+                        }
+                        if self.side_tab == SideTab::AiAgent
+                            && icons::icon_button_enabled(ui, icons::TRASH, i18n::t("Clear history"), self.can_clear_ai_history()).clicked()
+                        {
+                            self.clear_ai_history();
                         }
                         if self.side_tab == SideTab::Files && self.session.project().is_some() {
                             if icons::icon_button(ui, icons::UPLOAD, i18n::t("Import file")).clicked() {
@@ -694,6 +703,10 @@ impl PhoTypesetApp {
                     }
                     SideTab::Bibliography => {
                         self.show_bibliography(ui);
+                        return;
+                    }
+                    SideTab::AiAgent => {
+                        self.show_ai_chat(ui);
                         return;
                     }
                     SideTab::Review => {

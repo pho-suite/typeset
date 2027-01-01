@@ -786,7 +786,8 @@ impl PhoTypesetApp {
             self.session.cancel_formula_edit();
         }
         if !self.host_has_dialog(dialogs::AI_AGENT) {
-            if self.agent_result_guard.take().is_some() {
+            let pending_chat = self.ai_chat.cancel_pending();
+            if self.agent_result_guard.take().is_some() || pending_chat {
                 let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
             }
             self.agent_undo_view = None;
@@ -1704,56 +1705,40 @@ impl PhoTypesetApp {
                 }
             },
             pho_ui::dialog::DialogResult::Ok(dialogs::AppDialogResult::AiAgent(action)) => match action {
-                dialogs::AgentAction::Preview(mut session) => {
-                    self.agent_result_guard = None;
-                    self.agent_undo_view = None;
-                    let Some(send_view) = crate::ai_flow::new_preview_view() else {
-                        let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
-                        session.stage = AgentStage::Error(i18n::t("The AI request changed or is unavailable. Preview it again.").to_owned());
-                        self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        return;
-                    };
-                    let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
-                    match self.session.execute("ai.agent.preview", &serde_json::json!({ "prompt": session.prompt, "files": files })) {
-                        Ok(value) => {
-                            session.stage = AgentStage::Preview {
-                                send_view,
-                                content: value["preview"].as_str().unwrap_or("").to_string(),
-                                grant: value["grant"].as_str().unwrap_or("").to_owned(),
-                                credential: value["credential"].as_str().unwrap_or("").to_owned(),
-                                provider: value["provider"].as_str().unwrap_or("the configured provider").to_string(),
-                                model: value["model"].as_str().unwrap_or("").to_string(),
-                            };
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                        Err(error) => {
-                            session.stage = AgentStage::Error(crate::ai_flow::request_error(error));
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                    }
-                }
-                dialogs::AgentAction::Send(mut session) => {
-                    let AgentStage::Preview { grant, .. } = &session.stage else { return };
-                    let files: Vec<String> = session.files.iter().filter(|file| file.selected).map(|file| file.relative.clone()).collect();
-                    match self.session.execute("ai.agent.run", &serde_json::json!({ "prompt": session.prompt, "files": files, "grant": grant })) {
-                        Ok(_) => {
-                            session.stage = AgentStage::Running;
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                        Err(error) => {
-                            session.stage = AgentStage::Error(crate::ai_flow::request_error(error));
-                            self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
-                        }
-                    }
+                dialogs::AgentAction::Preview(session) => self.preview_agent_session(session),
+                dialogs::AgentAction::Send(session) => {
+                    self.send_agent_session_with(session, |engine, params| engine.execute("ai.agent.run", params));
                 }
                 dialogs::AgentAction::Back(mut session) => {
+                    if session.chat_turn.is_none() && !self.ai_chat.owns(None) {
+                        self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+                        return;
+                    }
+                    if let Some(id) = session.chat_turn
+                        && !self.ai_chat.owns(Some(id))
+                    {
+                        if !self.ai_chat.has_pending() && self.ai_chat.completed(id) {
+                            // This completed turn stays in local history. A
+                            // later sidebar request is explicitly independent.
+                            self.ai_chat.cancel_pending();
+                            session.chat_turn = None;
+                        } else {
+                            self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+                            return;
+                        }
+                    }
                     self.agent_result_guard = None;
                     self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
                     session.stage = AgentStage::Compose;
                     self.dialogs.open(dialogs::AppDialog::AiAgent { session, focus: true });
                 }
-                dialogs::AgentAction::Cancel => {
+                dialogs::AgentAction::Cancel(origin) => {
+                    if !self.ai_chat.owns(origin) && !(origin.is_some_and(|id| self.ai_chat.completed(id)) && !self.ai_chat.has_pending()) {
+                        self.notify_error(i18n::t("The AI request changed or is unavailable. Preview it again."));
+                        return;
+                    }
+                    self.ai_chat.cancel_pending();
                     self.agent_result_guard = None;
                     self.agent_undo_view = None;
                     let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));
@@ -2014,6 +1999,7 @@ impl PhoTypesetApp {
                     // A replacement queues the old host's Cancel; only a
                     // genuinely absent current host may revoke its proposal.
                     if !self.host_has_dialog(dialogs::AI_AGENT) {
+                        self.ai_chat.cancel_pending();
                         self.agent_result_guard = None;
                         self.agent_undo_view = None;
                         let _ = self.session.execute("ai.agent.cancel", &serde_json::json!({}));

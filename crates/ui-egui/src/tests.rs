@@ -5906,6 +5906,7 @@ fn ai_agent_dialog_selects_files_and_previews_before_sending() {
 
     app.dialogs.open(dialogs::AppDialog::AiAgent {
         session: AgentSession {
+            chat_turn: None,
             feedback_scope: app.review_scope().ok(),
             prompt: "Fix both files".into(),
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
@@ -5936,6 +5937,7 @@ fn ai_agent_result_lists_changes_for_approval() {
     app.open_project(sample_dir().unwrap(), None, false);
     app.dialogs.open(dialogs::AppDialog::AiAgent {
         session: AgentSession {
+            chat_turn: None,
             feedback_scope: app.review_scope().ok(),
             prompt: "Fix".into(),
             files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
@@ -6133,6 +6135,7 @@ fn fp6_real_agent_preview_send_back_refuses_changed_unopened_source() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
     let compose = AgentSession {
+        chat_turn: None,
         feedback_scope: app.review_scope().ok(),
         prompt: "Check this".into(),
         files: vec![AgentFileChoice { relative: "other.tex".into(), selected: true }],
@@ -6243,6 +6246,7 @@ fn fp6_agent_reentry_revokes_old_cloned_send_before_compose() {
     let mut app = PhoTypesetApp::empty();
     assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
     let compose = AgentSession {
+        chat_turn: None,
         feedback_scope: app.review_scope().ok(),
         prompt: "Check".into(),
         files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
@@ -6325,6 +6329,7 @@ fn fp6_fake_send_dialog(kind: &str, grant: &str, content: &str) -> dialogs::AppD
         },
         "agent" => dialogs::AppDialog::AiAgent {
             session: AgentSession {
+                chat_turn: None,
                 feedback_scope: None,
                 prompt: "Check".into(),
                 files: vec![AgentFileChoice { relative: "main.tex".into(), selected: true }],
@@ -6467,6 +6472,7 @@ fn fp6_preview_actual_frames_held_enter_back_stale_pointer_send_and_escape() {
     app.build_on_save = false;
     assert!(app.open_project(root.path().to_path_buf(), Some(main.clone()), false));
     let compose = AgentSession {
+        chat_turn: None,
         feedback_scope: app.review_scope().ok(),
         prompt: "Check this".into(),
         files: vec![AgentFileChoice { relative: "other.tex".into(), selected: true }],
@@ -7975,10 +7981,10 @@ fn tabs_expose_tab_roles() {
     let mut step = |app: &mut PhoTypesetApp, events| frames.step(app, events);
     let tree = step(&mut app, vec![]);
     let tabs: Vec<_> = tree.nodes.iter().filter(|(_, node)| node.role() == egui::Role::Tab).collect();
-    // The two editor tabs and the rail's four panel tabs; Problems, Help and Settings are buttons.
+    // The two editor tabs and the rail's five panel tabs; Problems, Help and Settings are buttons.
     let mut labels: Vec<_> = tabs.iter().filter_map(|(_, node)| node.label()).collect();
     labels.sort_unstable();
-    assert_eq!(labels, ["Bibliography", "File tree", "Project search", "Review comments", "main.tex", "sections/method.tex"]);
+    assert_eq!(labels, ["AI Agent", "Bibliography", "File tree", "Project search", "Review comments", "main.tex", "sections/method.tex"]);
     let mut selected: Vec<_> = tabs.iter().filter(|(_, node)| node.is_selected() == Some(true)).filter_map(|(_, node)| node.label()).collect();
     selected.sort_unstable();
     assert_eq!(selected, ["File tree", "main.tex"]);
@@ -12715,6 +12721,7 @@ fn presenter_root_escape_cancels_hosted_ai_result_without_releasing_a5_hold() {
     app.autosave_revision = revision;
     app.autosave_deadline = Some(Instant::now());
     let session = AgentSession {
+        chat_turn: None,
         feedback_scope: app.review_scope().ok(),
         prompt: "Synthetic review".into(),
         files: vec![],

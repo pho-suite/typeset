@@ -209,6 +209,7 @@ impl PhoTypesetApp {
                     self.notify_error(error.to_string());
                     return;
                 }
+                self.reset_ai_chat();
                 self.quit_approved = true;
                 self.stop_presenting(ctx);
                 self.cancel_pending_pdf_load();
